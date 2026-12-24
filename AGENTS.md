@@ -793,6 +793,95 @@ is to retain the existing behavior and document it, with no code change.
   Do not inspect or repair individual networks. Refreshing weights requires
   moving the whole directory to backup first; existing collections are reused.
 
+## Lichess Online Play (Fork Feature)
+
+This fork can play games on lichess.org from the board through the Lichess
+Board API. The user guide is [`docs/lichess.md`](docs/lichess.md). The code is
+the `lichess/` package plus small hooks in upstream files; keep those hooks
+small, because upstream is merged into this fork by merge commit.
+
+- `lichess/http.py` is a minimal asyncio HTTP client, `lichess/session.py`
+  talks to Lichess and reconciles the server's move list with the local move
+  stack, and `lichess/host.py` (`LichessHostMixin`, mixed into `MainLoop`)
+  connects the session to PicoChess. Everything runs on the shared event loop;
+  do not add threads or blocking HTTP libraries.
+- Use the Board API only (`/api/board/...`, `/api/stream/event`, scope
+  `board:play`). Never call the Bot API: upgrading an account to a bot account
+  is permanent. A test asserts that no `/api/bot` path is requested.
+- Fair play is the first rule. While Lichess is switched on, with or without a
+  running game, no engine may search or analyse and no hint may reach the
+  clock, the browser or the voice. `FairPlayLock` in `uci/engine.py` refuses
+  `UciEngine.go()` and `UciEngine.start_analysis()` for every engine instance,
+  including both PicoTutor engines. `online_mode()` is true, so the existing
+  online gates (no book, no tutor, no takeback) apply. `lichess_blocks_event()`
+  refuses engine, mode, position, takeback and tutor events. The web server
+  returns no book moves, and `app.js` stops browser Stockfish and games-database
+  lookups. Lichess cannot be switched off during a game. Any new feature that
+  shows chess knowledge must respect this lock.
+- The Lichess server owns the position, the clock and the result.
+  `PicochessState.server_clock_provider` makes `start_clock()` take over the
+  server times and keeps the clock stopped while the server clock is not
+  running for the side to move. Do not let the local clock decide a Lichess
+  game on time.
+- Opponent moves enter the normal flow as `Event.BEST_MOVE`. The player's own
+  moves are sent from `think()`, which returns early instead of searching.
+  A game that ends on the board is announced by the normal move flow, except
+  for the player's own final move, which `lichess_game_finished()` announces.
+- The legacy "Online engine" code paths in `mainloop.py` are left in place but
+  guarded with `self.online_mode() and not lichess_online(self)`. Use the
+  module function `lichess_online(main)`; tests call `MainLoop` methods on
+  duck-typed stubs that have no mixin attributes.
+- Incoming challenges are only offered, never answered automatically. The
+  session keeps the one pending challenge that the board can play (standard
+  chess, clock, start position); accepting or declining happens only on the
+  player's command (`answer_challenge()`), from the page or the clock menu.
+- Clock texts for Lichess live in `lichess/texts.py` (English and German, in
+  the four display lengths, ASCII only in the short forms). `DgtTranslate`
+  resolves every text id that starts with `lichess_` there, and notices are
+  sent as `Message.SHOW_TEXT("K20_lichess_...")`. Do not add Lichess texts to
+  `dgt/translate.py` itself.
+- The clock menu has one entry `Game -> Lichess` (`MenuState.GAME_LICHESS`)
+  with a single rotating item state (`GAME_LICHESS_ITEM`) driven by
+  `CLOCK_MENU_ITEMS`. The submenu opens with the likely next step
+  (`menu_start_index()`), and `DgtMenu.focus_lichess()` points the menu button
+  at it while Lichess is on. Resigning is deliberately not a clock menu item,
+  and seeks from the clock are always unrated.
+- During a Lichess game only the Lichess page resigns (`Event.LICHESS` with the
+  action `resign`). `lichess_handle_drawresign()` refuses every win or loss
+  declared through `Event.DRAWRESIGN` (kings in the middle of the board, the
+  clock's game-end menu, the main page) and still passes a draw on as an offer.
+- Spoken Lichess notices are optional per speaker. `PicoTalkerDisplay`
+  speaks `lichess_<id>.ogg` for a `K20_lichess_<id>` text only when the chosen
+  speaker has that clip (`talk_if_recorded`); other speakers stay silent
+  without a warning. Only `talker/voices/de/thorsten` has these clips. They
+  are computer speech made by `build/make_voice.py` from `texts.txt` in that
+  folder. Before making clips with another voice file, follow its licence
+  chain to the end (see the README in that folder); do not commit clips from
+  a voice whose chain includes non-commercial or research-only recordings.
+- A speaker may have joined clips that speak several parts of an
+  announcement in one go, named after the parts with hyphens
+  (`knight-f-3.ogg`, `queen-takes-d-8.ogg`, `e-4.ogg`). `PicoTalker.join_parts()`
+  replaces the longest run of parts by such a clip when the chosen speaker has
+  it (a leading `t_` of a part is ignored) and otherwise leaves the parts
+  alone, so `say_last_move()` and the other callers keep building plain part
+  lists. Do not put a hyphen into the name of an ordinary clip. Only
+  `talker/voices/de/thorsten` has joined clips; `build/make_voice.py` builds
+  them from the words in `texts.txt`.
+- A speaker may have a second clip for a pronunciation variant, named
+  `<clip>_<variant>.ogg`. `PicoTalker.with_variant()` plays it instead of the
+  ordinary clip when the variant is chosen and the speaker has the clip; other
+  speakers are not affected. The only variant is `roschade`, chosen with the
+  setting `castling-voice` (default `rochade`), for the four castling clips of
+  `talker/voices/de/thorsten`. `PicoTalker.variant` is one value for all
+  speakers, set once by `PicoTalkerDisplay`.
+- The API token is a secret. It is read from its own file (default
+  `lichess.token` beside `picochess.py`, option `lichess-token-file`), never
+  from `picochess.ini`, and must never be logged, shown on a web page, put into
+  status data, or committed. Plain `http` is accepted only for localhost, which
+  the tests use.
+- Tests run against `tests/lichess_fake.py`, a local stand-in for the Lichess
+  server. Do not write tests that contact lichess.org or need a real token.
+
 ## Reference Branches
 
 - `web-client-424` is a permanent side branch for accessibility reference
@@ -803,6 +892,9 @@ is to retain the existing behavior and document it, with no code change.
   and adapt them to the current codebase.
 
 ## Touch Points
+
+- `lichess/`
+  - Lichess Board API client, session and `MainLoop` mixin (fork feature)
 
 - `mainloop.py`
   - tutor/engine routing policy

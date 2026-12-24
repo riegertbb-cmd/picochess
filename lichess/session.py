@@ -1,0 +1,748 @@
+# Copyright (C) 2026 riegertbb-cmd and PicoChess contributors
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/>.
+
+"""Lichess Board API session.
+
+The session keeps two views of one game: the move list the Lichess server
+reports and the move list PicoChess holds locally. It never trusts a single
+event to carry a move across. Instead a small loop compares both lists again
+and again and does the one thing that brings them closer together:
+
+- the server is one opponent move ahead: hand that move to PicoChess,
+- PicoChess is one own move ahead: send that move to Lichess,
+- anything else: ask PicoChess to take over the server position.
+
+That makes a dropped connection, a repeated event or a restart harmless.
+
+Only the Board API is used. The Bot API is deliberately not touched: calling
+its upgrade endpoint would turn the account into a bot account for good.
+"""
+
+import asyncio
+import logging
+import os
+import re
+import stat
+import time
+from dataclasses import dataclass, field
+from typing import Any, Protocol
+
+import chess
+
+from lichess.http import LichessHttp, LichessHttpError
+
+logger = logging.getLogger(__name__)
+
+# (label, minutes, increment in seconds) - all rapid or classical on Lichess
+SEEK_PRESETS: list[tuple[str, int, int]] = [
+    ("10+0", 10, 0),
+    ("10+5", 10, 5),
+    ("15+10", 15, 10),
+    ("30+0", 30, 0),
+    ("30+20", 30, 20),
+]
+
+RAPID_MIN_SECONDS = 480  # Lichess: estimated duration = initial + 40 * increment
+FINAL_STATUSES_WITHOUT_RESULT = ("aborted", "noStart")
+RECONCILE_INTERVAL = 2.0
+REDELIVER_AFTER = 4.0
+_TOKEN_RE = re.compile(r"^[A-Za-z0-9_\-]{8,200}$")
+
+
+def board_api_allows(initial_seconds: int, increment_seconds: int) -> bool:
+    """Return whether a public seek with this clock is allowed for boards.
+
+    https://lichess.org/page/eboards: the Board API is restricted to rapid,
+    classical and correspondence. Blitz is only possible in direct challenges
+    and against the AI, which are started on Lichess itself, not by a seek.
+    """
+    return initial_seconds + 40 * increment_seconds >= RAPID_MIN_SECONDS
+
+
+def read_token_file(path: str) -> str:
+    """Read the personal access token from its own file.
+
+    The token is kept out of picochess.ini on purpose: that file is shown and
+    edited in the web settings page. Returns "" when there is no usable token.
+    The token itself is never logged.
+    """
+    if not path:
+        return ""
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            token = handle.read().strip()
+        mode = os.stat(path).st_mode
+    except OSError:
+        return ""
+    if mode & (stat.S_IRGRP | stat.S_IROTH):
+        logger.warning("%s is readable by other users; run: chmod 600 %s", path, path)
+    if not _TOKEN_RE.match(token):
+        logger.error("%s does not contain a valid Lichess token", path)
+        return ""
+    return token
+
+
+@dataclass
+class LichessGame:
+    """What the server says about the game being played."""
+
+    game_id: str
+    color: chess.Color
+    own_name: str = ""
+    opponent: str = "?"
+    opponent_rating: int | None = None
+    own_rating: int | None = None
+    rated: bool = False
+    speed: str = ""
+    initial_ms: int = 0
+    increment_ms: int = 0
+    moves: list[chess.Move] = field(default_factory=list)
+    board: chess.Board = field(default_factory=chess.Board)
+    wtime_ms: int = 0
+    btime_ms: int = 0
+    clock_stamp: float = 0.0
+    status: str = "started"
+    winner: chess.Color | None = None
+    opponent_offers_draw: bool = False
+    own_draw_offer: bool = False
+    opponent_proposes_takeback: bool = False
+
+    @property
+    def finished(self) -> bool:
+        return self.status not in ("created", "started")
+
+    @property
+    def url(self) -> str:
+        return f"https://lichess.org/{self.game_id}"
+
+    def clock_now(self, now: float | None = None) -> tuple[float, float, chess.Color | None]:
+        """Return (white seconds, black seconds, running colour) as of now.
+
+        The server times are authoritative. They are valid at ``clock_stamp``;
+        since then only the side to move has used time. Lichess starts the
+        clocks once both sides have made their first move.
+        """
+        white = self.wtime_ms / 1000.0
+        black = self.btime_ms / 1000.0
+        if self.finished or len(self.moves) < 2:
+            return white, black, None
+        elapsed = max(0.0, (time.monotonic() if now is None else now) - self.clock_stamp)
+        if self.board.turn == chess.WHITE:
+            white = max(0.0, white - elapsed)
+        else:
+            black = max(0.0, black - elapsed)
+        return white, black, self.board.turn
+
+    def pgn_headers(self) -> dict[str, str]:
+        """Return the PGN tags that say whom this game was played against."""
+        own = self.own_name or "?"
+        own_elo = str(self.own_rating) if self.own_rating else "-"
+        opp_elo = str(self.opponent_rating) if self.opponent_rating else "-"
+        white_is_own = self.color == chess.WHITE
+        return {
+            "Event": "{} {} game".format("Rated" if self.rated else "Casual", self.speed or "online").strip(),
+            "Site": self.url,
+            "White": own if white_is_own else self.opponent,
+            "Black": self.opponent if white_is_own else own,
+            "WhiteElo": own_elo if white_is_own else opp_elo,
+            "BlackElo": opp_elo if white_is_own else own_elo,
+            "TimeControl": "{}+{}".format(self.initial_ms // 1000, self.increment_ms // 1000),
+        }
+
+    def result(self) -> str:
+        """PGN result of the finished game ("*" when there is none)."""
+        if not self.finished or self.status in FINAL_STATUSES_WITHOUT_RESULT:
+            return "*"
+        if self.winner is None:
+            return "1/2-1/2"
+        return "1-0" if self.winner == chess.WHITE else "0-1"
+
+
+class LichessHost(Protocol):
+    """What the session needs from PicoChess."""
+
+    def lichess_local_position(self) -> tuple[list[chess.Move], chess.Move | None]:
+        """Return the local move stack and an announced, not yet executed opponent move."""
+
+    async def lichess_game_started(self, game: LichessGame) -> None:
+        """A game was attached; set colours, names and clock. The position follows separately."""
+
+    async def lichess_install_position(self, game: LichessGame) -> None:
+        """Replace the local game with the server position."""
+
+    async def lichess_opponent_move(self, game: LichessGame, move: chess.Move) -> None:
+        """The opponent played ``move`` in the current local position."""
+
+    async def lichess_clock_changed(self, game: LichessGame) -> None:
+        """New authoritative clock times are available."""
+
+    async def lichess_game_finished(self, game: LichessGame) -> None:
+        """The server ended the game."""
+
+    async def lichess_notice(self, text: str) -> None:
+        """Show a short text to the player."""
+
+    def lichess_status_changed(self) -> None:
+        """Something in status() changed."""
+
+
+class LichessSession:
+    """One signed-in Lichess account playing through the Board API."""
+
+    def __init__(self, http: LichessHttp, host: LichessHost):
+        self._http = http
+        self._host = host
+        self.enabled = False
+        self.connected = False
+        self.account = ""
+        self._account_id = ""
+        self.error = ""
+        self.game: LichessGame | None = None
+        self.last_result = ""
+        self.seeking = ""
+        self.challenge: dict[str, Any] | None = None  # an incoming challenge waiting for an answer
+        self._tasks: set[asyncio.Task] = set()
+        self._main_task: asyncio.Task | None = None
+        self._game_task: asyncio.Task | None = None
+        self._seek_task: asyncio.Task | None = None
+        self._wake = asyncio.Event()
+        self._started_reported = False
+        self._finish_reported = False
+        self._clock_dirty = False
+        self._sent_ply = -1
+        self._delivered: tuple[int, float] = (-1, 0.0)
+        self._installed: tuple[int, tuple, float] | None = None
+
+    # ------------------------------------------------------------------ status
+
+    @property
+    def game_in_progress(self) -> bool:
+        return self.game is not None and not self.game.finished
+
+    def status(self) -> dict[str, Any]:
+        """Return a JSON-safe description for the web page. Never contains the token."""
+        if not self.enabled:
+            state = "off"
+        elif self.error:
+            state = "error"
+        elif self.game_in_progress:
+            state = "playing"
+        elif self.seeking:
+            state = "seeking"
+        elif self.connected:
+            state = "idle"
+        else:
+            state = "connecting"
+        info: dict[str, Any] = {
+            "enabled": self.enabled,
+            "state": state,
+            "account": self.account,
+            "error": self.error,
+            "seeking": self.seeking,
+            "last_result": self.last_result,
+            "game": None,
+            "challenge": dict(self.challenge) if self.challenge and not self.game_in_progress else None,
+        }
+        game = self.game
+        if game is not None:
+            info["game"] = {
+                "id": game.game_id,
+                "url": game.url,
+                "color": "white" if game.color == chess.WHITE else "black",
+                "opponent": game.opponent,
+                "opponent_rating": game.opponent_rating,
+                "rated": game.rated,
+                "speed": game.speed,
+                "clock": f"{game.initial_ms // 60000}+{game.increment_ms // 1000}",
+                "status": game.status,
+                "moves": len(game.moves),
+                "finished": game.finished,
+                "opponent_offers_draw": game.opponent_offers_draw,
+                "own_draw_offer": game.own_draw_offer,
+                "opponent_proposes_takeback": game.opponent_proposes_takeback,
+            }
+        return info
+
+    def _changed(self) -> None:
+        try:
+            self._host.lichess_status_changed()
+        except Exception:  # the web page must never break the game
+            logger.exception("lichess status update failed")
+
+    def _spawn(self, coro, name: str) -> asyncio.Task:
+        task = asyncio.create_task(coro, name=name)
+        self._tasks.add(task)
+
+        def done(finished: asyncio.Task) -> None:
+            self._tasks.discard(finished)
+            if finished.cancelled():
+                return
+            exc = finished.exception()
+            if exc is not None:
+                logger.error("lichess task %s failed: %s", name, repr(exc))
+
+        task.add_done_callback(done)
+        return task
+
+    # --------------------------------------------------------------- lifecycle
+
+    def start(self) -> None:
+        if self.enabled:
+            return
+        self.enabled = True
+        self.error = ""
+        self._main_task = self._spawn(self._run(), "lichess-events")
+        self._spawn(self._reconcile_loop(), "lichess-reconcile")
+        self._changed()
+
+    async def stop(self) -> None:
+        """Disconnect. A running game continues on Lichess; it is not resigned."""
+        self.enabled = False
+        self.connected = False
+        self.seeking = ""
+        tasks = list(self._tasks)
+        for task in tasks:
+            task.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+        self._main_task = self._game_task = self._seek_task = None
+        self.game = None
+        self._changed()
+
+    def local_position_changed(self) -> None:
+        """PicoChess made or executed a move; compare with the server soon."""
+        self._wake.set()
+
+    # ----------------------------------------------------------- event stream
+
+    async def _run(self) -> None:
+        backoff = 1.0
+        while self.enabled:
+            try:
+                if not self._account_id:
+                    account = await self._http.request("GET", "/api/account")
+                    if str(account.get("title") or "").upper() == "BOT":
+                        self.error = "bot account"
+                        logger.error("this is a Lichess bot account; the Board API needs a normal account")
+                        self._changed()
+                        return
+                    self._account_id = str(account.get("id") or "").lower()
+                    self.account = str(account.get("username") or self._account_id)
+                    logger.info("lichess account verified")
+                async for event in self._http.stream("GET", "/api/stream/event", idle_timeout=30.0):
+                    if not self.connected:
+                        self.connected = True
+                        self.error = ""
+                        backoff = 1.0
+                        self._changed()
+                    if event is not None:
+                        await self._on_event(event)
+                # the server closed the stream (for example another client opened one)
+                self.connected = False
+                self._changed()
+            except LichessHttpError as exc:
+                self.connected = False
+                if exc.status in (401, 403):
+                    self.error = "token rejected"
+                    logger.error("lichess rejected the token (HTTP %s); it needs the board:play scope", exc.status)
+                    self._changed()
+                    await self._host.lichess_notice("login error")
+                    return
+                if exc.status == 429:
+                    backoff = 60.0  # Lichess asks for a full minute after a 429
+                logger.warning("lichess event stream: %s", exc.message)
+                self._changed()
+            await asyncio.sleep(backoff)
+            backoff = min(backoff * 2, 30.0) if backoff < 60.0 else 60.0
+
+    async def _on_event(self, event: dict) -> None:
+        kind = event.get("type")
+        info = event.get("game") or {}
+        game_id = str(info.get("gameId") or info.get("id") or "")
+        if kind == "gameStart" and game_id:
+            if self.game_in_progress:
+                if self.game is not None and self.game.game_id != game_id:
+                    logger.info("ignoring a second lichess game while one is in progress")
+                return
+            compat = info.get("compat") or {}
+            if compat.get("board") is False:
+                logger.info("lichess game is not playable through the Board API (too fast)")
+                await self._host.lichess_notice("too fast")
+                return
+            variant = (info.get("variant") or {}).get("key", "standard")
+            if variant != "standard":
+                logger.info("lichess variant %s is not supported", variant)
+                await self._host.lichess_notice("variant")
+                return
+            if self._game_task is not None and not self._game_task.done():
+                self._game_task.cancel()
+            self._game_task = self._spawn(self._game_loop(game_id), "lichess-game")
+        elif kind == "gameFinish" and game_id:
+            self._wake.set()
+        elif kind == "challenge":
+            await self._on_challenge(event)
+        elif kind in ("challengeCanceled", "challengeDeclined"):
+            gone = str((event.get("challenge") or {}).get("id") or "")
+            if self.challenge is not None and self.challenge["id"] == gone:
+                self.challenge = None
+                self._changed()
+
+    async def _on_challenge(self, event: dict) -> None:
+        """Remember an incoming challenge that can be played on the board. Never answers it."""
+        data = event.get("challenge") or {}
+        challenge_id = str(data.get("id") or "")
+        challenger = data.get("challenger") or {}
+        if not challenge_id or data.get("direction") == "out":
+            return
+        if self._account_id and str(challenger.get("id") or "").lower() == self._account_id:
+            return  # the player's own challenge to somebody else
+        if str(data.get("status") or "created") != "created":
+            return
+        control = data.get("timeControl") or {}
+        playable = (
+            (data.get("variant") or {}).get("key", "standard") == "standard"
+            and str(data.get("initialFen") or chess.STARTING_FEN).split()[0] == chess.STARTING_BOARD_FEN
+            and control.get("type") == "clock"
+            and (event.get("compat") or {}).get("board") is not False
+        )
+        if not playable:
+            logger.info("lichess challenge %s cannot be played on the board; left for the Lichess app", challenge_id)
+            return
+        known = self.challenge is not None and self.challenge["id"] == challenge_id
+        rating = challenger.get("rating")
+        self.challenge = {
+            "id": challenge_id,
+            "from": str(challenger.get("name") or challenger.get("id") or "?"),
+            "rating": rating if isinstance(rating, int) else None,
+            "rated": bool(data.get("rated")),
+            "speed": str(data.get("speed") or ""),
+            "clock": str(control.get("show") or "")
+            or "{:g}+{}".format(int(control.get("limit") or 0) / 60, int(control.get("increment") or 0)),
+            # Lichess names the challenger's colour; the page shows the player's own
+            "color": {"white": "black", "black": "white"}.get(
+                str(data.get("finalColor") or data.get("color") or ""), "random"
+            ),
+        }
+        self._changed()
+        if not known and not self.game_in_progress:
+            await self._host.lichess_notice("challenge")
+
+    # ------------------------------------------------------------ game stream
+
+    async def _game_loop(self, game_id: str) -> None:
+        self.seeking = ""
+        self._started_reported = False
+        self._finish_reported = False
+        self._sent_ply = -1
+        self._delivered = (-1, 0.0)
+        self._installed = None
+        backoff = 1.0
+        while self.enabled:
+            try:
+                async for item in self._http.stream(
+                    "GET", f"/api/board/game/stream/{game_id}", idle_timeout=60.0
+                ):
+                    backoff = 1.0
+                    if item is None:
+                        continue
+                    kind = item.get("type")
+                    if kind == "gameFull":
+                        if not self._on_game_full(game_id, item):
+                            await self._host.lichess_notice("unsupported")
+                            return
+                    elif kind == "gameState":
+                        self._apply_state(item)
+                    elif kind == "opponentGone":
+                        if item.get("gone"):
+                            await self._host.lichess_notice("opp. gone")
+                    self._wake.set()
+                    self._changed()
+            except LichessHttpError as exc:
+                if exc.status in (401, 403, 404):
+                    logger.error("lichess game stream refused (HTTP %s)", exc.status)
+                    return
+                if exc.status == 429:
+                    backoff = 60.0
+                logger.warning("lichess game stream: %s", exc.message)
+            if self.game is not None and self.game.game_id == game_id and self.game.finished:
+                return
+            await asyncio.sleep(backoff)
+            backoff = min(backoff * 2, 15.0) if backoff < 60.0 else 60.0
+
+    def _on_game_full(self, game_id: str, full: dict) -> bool:
+        if (full.get("variant") or {}).get("key", "standard") != "standard":
+            return False
+        if str(full.get("initialFen") or "startpos") != "startpos":
+            return False
+        white = full.get("white") or {}
+        black = full.get("black") or {}
+        if str(white.get("id") or "").lower() == self._account_id:
+            color, own, other = chess.WHITE, white, black
+        elif str(black.get("id") or "").lower() == self._account_id:
+            color, own, other = chess.BLACK, black, white
+        else:
+            return False  # a game of somebody else
+        clock = full.get("clock") or {}
+        if not clock:
+            return False  # correspondence: no clock to follow
+        opponent = str(other.get("name") or "")
+        if not opponent and other.get("aiLevel"):
+            opponent = f"Stockfish {other.get('aiLevel')}"
+        previous = self.game if self.game is not None and self.game.game_id == game_id else None
+        game = previous or LichessGame(game_id=game_id, color=color)
+        game.color = color
+        game.own_name = str(own.get("name") or self.account)
+        game.opponent = opponent or "?"
+        game.opponent_rating = other.get("rating") if isinstance(other.get("rating"), int) else None
+        game.own_rating = own.get("rating") if isinstance(own.get("rating"), int) else None
+        game.rated = bool(full.get("rated"))
+        game.speed = str(full.get("speed") or "")
+        game.initial_ms = int(clock.get("initial") or 0)
+        game.increment_ms = int(clock.get("increment") or 0)
+        self.game = game
+        self._apply_state(full.get("state") or {})
+        return True
+
+    def _apply_state(self, state: dict) -> None:
+        game = self.game
+        if game is None:
+            return
+        board = chess.Board()
+        moves: list[chess.Move] = []
+        try:
+            for uci in str(state.get("moves") or "").split():
+                move = board.parse_uci(uci)
+                board.push(move)
+                moves.append(move)
+        except ValueError:
+            logger.error("lichess sent a move list that cannot be replayed")
+            return
+        game.moves = moves
+        game.board = board
+        game.wtime_ms = int(state.get("wtime") or 0)
+        game.btime_ms = int(state.get("btime") or 0)
+        game.clock_stamp = time.monotonic()
+        game.status = str(state.get("status") or "started")
+        winner = state.get("winner")
+        game.winner = chess.WHITE if winner == "white" else chess.BLACK if winner == "black" else None
+        white_draw, black_draw = bool(state.get("wdraw")), bool(state.get("bdraw"))
+        white_takeback, black_takeback = bool(state.get("wtakeback")), bool(state.get("btakeback"))
+        if game.color == chess.WHITE:
+            game.own_draw_offer, game.opponent_offers_draw = white_draw, black_draw
+            game.opponent_proposes_takeback = black_takeback
+        else:
+            game.own_draw_offer, game.opponent_offers_draw = black_draw, white_draw
+            game.opponent_proposes_takeback = white_takeback
+        self._clock_dirty = True
+
+    # -------------------------------------------------------------- reconcile
+
+    async def _reconcile_loop(self) -> None:
+        offered_draw = False
+        asked_takeback = False
+        while self.enabled:
+            try:
+                await asyncio.wait_for(self._wake.wait(), timeout=RECONCILE_INTERVAL)
+            except asyncio.TimeoutError:
+                pass
+            self._wake.clear()
+            game = self.game
+            if game is None:
+                continue
+            try:
+                if not self._started_reported:
+                    self._started_reported = True
+                    await self._host.lichess_game_started(game)
+                if game.opponent_offers_draw and not offered_draw:
+                    await self._host.lichess_notice("draw?")
+                offered_draw = game.opponent_offers_draw
+                if game.opponent_proposes_takeback and not asked_takeback and not game.finished:
+                    await self._host.lichess_notice("takeback?")
+                asked_takeback = game.opponent_proposes_takeback
+                await self._reconcile(game)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                logger.exception("lichess reconcile failed")
+
+    async def _reconcile(self, game: LichessGame) -> None:
+        local, pending = self._host.lichess_local_position()
+        effective = local + ([pending] if pending else [])
+        server = game.moves
+        now = time.monotonic()
+        one_opponent_move_ahead = (
+            pending is None
+            and len(server) == len(effective) + 1
+            and server[: len(effective)] == effective
+            and self._mover(len(effective)) != game.color
+        )
+        if game.finished:
+            # A finished game is never forced onto the board again: the player may
+            # already be setting up the pieces. Only a last opponent move (mate) is
+            # still handed over before the result.
+            if self._finish_reported:
+                return
+            if one_opponent_move_ahead:
+                ply, stamp = self._delivered
+                if ply != len(server):
+                    self._delivered = (len(server), now)
+                    await self._host.lichess_opponent_move(game, server[-1])
+                    return
+            self._finish_reported = True
+            self.last_result = f"{game.result()} ({game.status})"
+            await self._host.lichess_game_finished(game)
+            self._changed()
+            return
+        if effective == server:
+            if self._clock_dirty and pending is None:
+                self._clock_dirty = False
+                await self._host.lichess_clock_changed(game)
+            return
+        if one_opponent_move_ahead:
+            ply, stamp = self._delivered
+            if ply != len(server) or now - stamp > REDELIVER_AFTER:
+                self._delivered = (len(server), now)
+                await self._host.lichess_opponent_move(game, server[-1])
+            return
+        if (
+            pending is None
+            and len(effective) == len(server) + 1
+            and effective[: len(server)] == server
+            and self._mover(len(server)) == game.color
+        ):
+            if self._sent_ply != len(effective):
+                self._sent_ply = len(effective)
+                await self._send_move(game, effective[-1])
+            return
+        if pending is not None and len(effective) <= len(server) and server[: len(effective)] == effective:
+            return  # the announced move still has to be made on the board
+        key = (len(server), tuple(effective))
+        if self._installed is not None and self._installed[:2] == key and now - self._installed[2] < 15.0:
+            return
+        self._installed = (key[0], key[1], now)
+        logger.info("lichess position differs from the board (%s local, %s server moves)", len(effective), len(server))
+        await self._host.lichess_install_position(game)
+
+    @staticmethod
+    def _mover(ply_index: int) -> chess.Color:
+        return chess.WHITE if ply_index % 2 == 0 else chess.BLACK
+
+    async def _send_move(self, game: LichessGame, move: chess.Move) -> None:
+        try:
+            await self._http.request("POST", f"/api/board/game/{game.game_id}/move/{move.uci()}")
+        except LichessHttpError as exc:
+            logger.warning("lichess did not take the move: %s", exc.message)
+            if exc.status == 0 or exc.status >= 500 or exc.status == 429:
+                # nothing arrived; try again on the next round
+                self._sent_ply = -1
+                if exc.status == 429:
+                    await asyncio.sleep(60.0)
+                return
+            await self._host.lichess_notice("move error")
+            self._installed = None
+            await self._host.lichess_install_position(game)
+
+    # ---------------------------------------------------------------- actions
+
+    async def seek(self, minutes: int, increment: int, rated: bool) -> str:
+        """Look for an opponent. Returns "" or a short reason why not."""
+        if not self.enabled or not self.connected:
+            return "not connected"
+        if self.game_in_progress:
+            return "game in progress"
+        if not board_api_allows(minutes * 60, increment):
+            return "too fast for the Board API"
+        await self.cancel_seek()
+        label = f"{minutes}+{increment}"
+        self.seeking = label
+        self._seek_task = self._spawn(self._seek(minutes, increment, rated, label), "lichess-seek")
+        self._changed()
+        return ""
+
+    async def _seek(self, minutes: int, increment: int, rated: bool, label: str) -> None:
+        form = {"time": str(minutes), "increment": str(increment), "rated": "true" if rated else "false"}
+        try:
+            # The server keeps the seek alive as long as this connection stays open.
+            async for _ in self._http.stream("POST", "/api/board/seek", form=form, idle_timeout=90.0):
+                pass
+            if self.seeking == label and not self.game_in_progress:
+                await asyncio.sleep(3.0)  # a pairing is announced on the event stream
+                if not self.game_in_progress:
+                    await self._host.lichess_notice("no opponent")
+        except LichessHttpError as exc:
+            logger.warning("lichess seek failed: %s", exc.message)
+            await self._host.lichess_notice("seek error")
+        finally:
+            if self.seeking == label:
+                self.seeking = ""
+                self._changed()
+
+    async def cancel_seek(self) -> None:
+        task = self._seek_task
+        self._seek_task = None
+        self.seeking = ""
+        if task is not None and not task.done():
+            task.cancel()  # closes the connection, which withdraws the seek
+            await asyncio.gather(task, return_exceptions=True)
+        self._changed()
+
+    async def answer_challenge(self, accept: bool) -> str:
+        """Accept or decline the remembered challenge. Only ever called on the player's command."""
+        challenge = self.challenge
+        if challenge is None:
+            return "no challenge"
+        if accept and self.game_in_progress:
+            return "game in progress"
+        if accept:
+            await self.cancel_seek()
+        action = "accept" if accept else "decline"
+        try:
+            await self._http.request("POST", f"/api/challenge/{challenge['id']}/{action}")
+        except LichessHttpError as exc:
+            logger.warning("lichess challenge %s failed: %s", action, exc.message)
+            if exc.status == 404:
+                self.challenge = None  # withdrawn in the meantime
+                self._changed()
+            return exc.message
+        self.challenge = None  # an accepted challenge comes back as gameStart on the event stream
+        self._changed()
+        return ""
+
+    async def _game_action(self, action: str) -> str:
+        game = self.game
+        if game is None or game.finished:
+            return "no game"
+        try:
+            await self._http.request("POST", f"/api/board/game/{game.game_id}/{action}")
+        except LichessHttpError as exc:
+            logger.warning("lichess %s failed: %s", action.split("/")[0], exc.message)
+            return exc.message
+        return ""
+
+    async def resign(self) -> str:
+        """Resign, or abort while the game has not really begun."""
+        game = self.game
+        if game is not None and not game.finished and len(game.moves) < 2:
+            return await self._game_action("abort")
+        return await self._game_action("resign")
+
+    async def offer_or_accept_draw(self) -> str:
+        return await self._game_action("draw/yes")
+
+    async def decline_draw(self) -> str:
+        return await self._game_action("draw/no")
+
+    async def answer_takeback(self, accept: bool) -> str:
+        return await self._game_action("takeback/yes" if accept else "takeback/no")

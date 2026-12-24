@@ -1,0 +1,199 @@
+# Lichess direkt in PicoChess spielen
+
+*English summary: this fork can play games on lichess.org straight from the
+electronic board through the Lichess Board API. Put a personal API token with
+the single scope `board:play` into `/opt/picochess/lichess.token`, open
+`http://<your-pi>/lichess` and switch Lichess on. While it is on, every engine
+in PicoChess is locked.*
+
+Mit dieser Erweiterung spielst du auf [lichess.org](https://lichess.org) gegen
+Menschen, direkt vom Brett aus. Es braucht dafür weder DGT LiveChess noch einen
+zweiten Rechner. Die Züge des Gegners erscheinen wie sonst die Züge der Engine
+auf der Uhr und werden angesagt, die Bedenkzeit auf der Uhr kommt vom
+Lichess-Server.
+
+## Was du brauchst
+
+- Den Pi mit Internetverbindung.
+- Ein normales Lichess-Konto. PicoChess benutzt die Board-Schnittstelle für
+  elektronische Bretter. Die Bot-Schnittstelle wird nie angesprochen; ein
+  Bot-Konto lehnt PicoChess ab.
+- Ein persönliches Zugangs-Token von Lichess (einmalig, siehe unten).
+
+## Einmalig: Token anlegen und auf dem Pi ablegen
+
+1. Am Rechner oder Handy bei Lichess anmelden und diese Seite öffnen:
+   <https://lichess.org/account/oauth/token/create?scopes[]=board:play&description=PicoChess>
+2. Es darf nur **ein** Recht angehakt sein: „Partien mit der Brett-API spielen"
+   (`board:play`). Token erzeugen. Lichess zeigt es nur dieses eine Mal an.
+3. Auf dem Pi anmelden (per SSH, als der Benutzer, mit dem PicoChess
+   installiert wurde) und das Token in eine eigene Datei schreiben:
+
+   ```sh
+   cd /opt/picochess
+   nano lichess.token      # Token einfügen, mit Strg+O speichern, mit Strg+X beenden
+   chmod 600 lichess.token
+   ```
+
+Das Token ist ein Passwort für dein Konto. Es gehört nur in diese Datei, nicht
+in `picochess.ini`, nicht in ein Git-Repository und nicht in einen Chat.
+PicoChess schreibt es in kein Protokoll und zeigt es auf keiner Seite an. Die
+Datei steht in `.gitignore` und bleibt bei Updates erhalten. Wenn das Token in
+falsche Hände geraten sein könnte, lösche es bei Lichess unter
+<https://lichess.org/account/oauth/token> und lege ein neues an.
+
+Ein anderer Ablageort geht mit `lichess-token-file = /pfad/zur/datei` in
+`picochess.ini`.
+
+## Einschalten
+
+- **An der Uhr:** Menü, dann „Partie", dann „Lichess", dann „Lichess ein".
+- **Am Handy:** im Browser `http://<Name-oder-Adresse-des-Pi>/lichess` öffnen
+  und „Einschalten" tippen. Die Seite ist auch über das Menü der Weboberfläche
+  erreichbar (System, dann „Lichess").
+- Oder dauerhaft: `lichess = true` in `picochess.ini`. Dann ist Lichess nach
+  jedem Start eingeschaltet, und eine laufende Partie wird nach einem Neustart
+  wieder aufgenommen.
+
+Einschalten geht nur im normalen Spielmodus mit einer gewöhnlichen
+Schach-Engine (nicht mit einer Retro-Emulation und nicht im PGN-Modus). Die Uhr
+zeigt „Lichess".
+
+## Spielen
+
+- **Gegner suchen:** auf der Seite oder im Uhrmenü eine Bedenkzeit wählen
+  (10+0, 10+5, 15+10, 30+0, 30+20). Gewertete Partien gibt es nur über die
+  Seite; von der Uhr aus sucht PicoChess immer ungewertet.
+- **Herausforderung annehmen:** Fordert dich jemand heraus, meldet die Uhr
+  „Herausforderung", und die Seite zeigt, wer es ist und mit welcher
+  Bedenkzeit. Annehmen oder ablehnen geht auf der Seite und im Uhrmenü.
+  PicoChess nimmt nie von selbst an.
+- **Oder in der Lichess-App:** dort eine Partie starten. PicoChess übernimmt
+  jede laufende Partie des Kontos von selbst.
+- Lichess erlaubt elektronischen Brettern nur Rapid, klassische Partien und
+  Fernschach. Blitz geht nur bei direkten Herausforderungen und gegen den
+  Lichess-Computer. Schnellere Partien übernimmt PicoChess nicht
+  ([Regel bei Lichess](https://lichess.org/page/eboards)).
+- Zu Partiebeginn sagt PicoChess die Namen an und stellt die Farbe ein. Hast du
+  Schwarz, kommt der erste Zug des Gegners von selbst.
+- Du ziehst auf dem Brett. Den Zug des Gegners zeigt die Uhr; führe ihn auf dem
+  Brett aus, danach läuft deine Zeit.
+- **Uhr:** Maßgeblich ist die Zeit des Lichess-Servers. PicoChess stellt die
+  Uhr bei jedem Zug auf die Serverzeit. Wie bei Lichess beginnt die Zeit erst
+  zu laufen, wenn beide ihren ersten Zug gemacht haben.
+- **Remis und Zugrücknahme:** auf der Seite oder im Uhrmenü. Ein Remisangebot
+  oder eine Rücknahmebitte des Gegners meldet die Uhr und zeigt die Seite.
+- **Aufgabe:** über den Knopf auf der Seite; vor dem zweiten Zug heißt er
+  „Partie abbrechen". Nur dort kannst du aufgeben, damit keine Partie aus
+  Versehen verloren geht: Beide Könige in der Brettmitte, „Partie beenden" an
+  der Uhr und das Aufgeben auf der PicoChess-Hauptseite wirken in einer
+  Lichess-Partie nicht, die Uhr zeigt dann „geht nicht". Das Zeichen für Remis
+  (beide Könige nebeneinander in der Brettmitte) bietet weiterhin Remis an.
+- Das Partieende meldet PicoChess wie gewohnt. Die Partie wird als PGN mit den
+  Namen beider Spieler und dem Link zur Lichess-Partie gespeichert.
+
+Zum normalen Spiel gegen die Engine zurück: auf der Seite „Ausschalten" oder
+im Uhrmenü „Lichess aus". Das geht erst, wenn die Lichess-Partie beendet ist.
+
+## Das Lichess-Menü der Uhr
+
+Der Eintrag liegt unter Menü, „Partie", „Lichess". Solange Lichess
+eingeschaltet ist, führt die Menütaste direkt dorthin: viermal dieselbe Taste
+drücken wählt den jeweils naheliegenden Schritt aus und führt ihn aus.
+
+| Lage | Vorgeschlagener Eintrag |
+| --- | --- |
+| Lichess ist aus | Lichess ein |
+| verbunden, keine Partie | Suche 10+0 (mit den Pfeiltasten weiter zu den anderen Zeiten) |
+| eine Herausforderung wartet | Annehmen |
+| Suche läuft | Suche stopp |
+| Partie läuft | Remis (anbieten oder annehmen) |
+| der Gegner bittet um Rücknahme | Rücknahme erlauben |
+
+Mit den Pfeiltasten erreichst du alle Einträge: Lichess ein, die fünf
+Bedenkzeiten, Suche stopp, Annehmen, Ablehnen, Remis, Rücknahme ja, Rücknahme
+nein, Lichess aus. Geht ein Befehl gerade nicht, zeigt die Uhr „geht nicht";
+den Grund nennt die Seite.
+
+Die Texte der Uhr gibt es auf Deutsch und Englisch, je nach eingestellter
+Sprache.
+
+## Sprachansagen
+
+Züge, Partieende und Gegnersuche sagt jeder Sprecher von PicoChess an. Die
+Lichess-Meldungen (Herausforderung, Remisangebot, Rücknahmebitte, Fehler)
+spricht nur der deutsche Sprecher „Thorsten"; mit den anderen Sprechern
+erscheinen sie nur als Text auf der Uhr.
+
+„Thorsten" spricht außerdem jeden Zug als einen ganzen Satz („Springer f3",
+„Dame schlägt d8", „E-Bauer schlägt d5"). Die anderen Sprecher setzen einen
+Zug aus einzelnen Wörtern zusammen.
+
+Die Rochade spricht „Thorsten" als „Rochade" mit ch wie in „Dach". Wer lieber
+„Roschade" hört, trägt in `picochess.ini` ein:
+
+    castling-voice = roschade
+
+„Thorsten" ist eine Computerstimme. Du wählst ihn bei den Stimmen im
+System-Menü der Uhr oder der Weboberfläche, oder in `picochess.ini`:
+
+    computer-voice = de:thorsten
+    user-voice = de:thorsten
+
+Woher die Stimme kommt und unter welcher Lizenz sie steht, steht in
+[`talker/voices/de/thorsten/README.md`](../talker/voices/de/thorsten/README.md).
+Auf einer älteren Installation fehlt der Sprecher im Menü der Uhr, bis er in
+`talker/voices/voices.ini` eingetragen ist (Vorlage: `voices-example.ini`); in
+der Weboberfläche erscheint er sofort.
+
+## Keine Engine-Hilfe
+
+Hilfe durch ein Schachprogramm ist bei Lichess gegen Menschen verboten und
+kann das Konto kosten. Solange Lichess eingeschaltet ist, sperrt PicoChess
+deshalb alles, was helfen könnte:
+
+- keine Engine-Suche und keine Analyse, weder von der gewählten Engine noch
+  von den Tutor-Engines (die Sperre sitzt an der Stelle, an der PicoChess
+  Engines überhaupt rechnen lässt),
+- kein Tutor, kein Coach, keine Bewertung, keine Tipps, keine Eröffnungsnamen,
+- keine Buchzüge, weder auf der Uhr noch in der Weboberfläche,
+- keine Stockfish-Analyse und keine Datenbankabfrage im Browser,
+- kein Wechsel der Engine, des Spielmodus oder der Stellung, keine Zugrücknahme
+  am Server vorbei.
+
+Die Sperre gilt ab dem Einschalten, auch wenn gerade keine Partie läuft.
+
+## Grenzen dieser Fassung
+
+- Nur Standardschach. Varianten und Partien, die nicht aus der Grundstellung
+  beginnen, werden nicht übernommen.
+- Selbst jemanden herausfordern geht nur in der Lichess-App. PicoChess zeigt
+  nur Herausforderungen an, die am Brett spielbar sind (Standardschach mit
+  Uhr); andere bleiben für die App liegen.
+- Geprüft wurde gegen einen nachgebauten Lichess-Server mit PicoChess ohne
+  angeschlossenes Brett (Züge über die Weboberfläche). Am echten DGT-Brett mit
+  DGT 3000 und gegen den echten Lichess-Server ist diese Fassung noch nicht
+  erprobt. Für den ersten Versuch empfiehlt sich eine ungewertete Partie.
+
+## Wenn etwas nicht geht
+
+| Anzeige | Bedeutung |
+| --- | --- |
+| „no Lichess token found" | Die Datei `lichess.token` fehlt, ist leer oder für PicoChess nicht lesbar. |
+| „login error" / „token rejected" | Lichess lehnt das Token ab. Neues Token mit dem Recht `board:play` anlegen. |
+| „zu schnell" | Die Partie ist für die Brett-Schnittstelle zu schnell (Blitz oder Bullet). |
+| „nur Standard" | Keine Standardpartie aus der Grundstellung mit Uhr. |
+| „Zug Fehler" | Lichess hat einen Zug abgelehnt; PicoChess stellt die Stellung des Servers wieder her. |
+| „geht nicht" | Der Befehl aus dem Uhrmenü passt gerade nicht, zum Beispiel Annehmen ohne Herausforderung. |
+| „finish the Lichess game first" (Seite) | Ausschalten geht erst nach Partieende. |
+
+Bei Verbindungsabbrüchen versucht PicoChess es von selbst erneut und gleicht
+danach Stellung und Uhr mit dem Server ab. Einzelheiten stehen im Protokoll
+von PicoChess (`/opt/picochess/logs/`), Suchwort `lichess`.
+
+## Lizenz
+
+PicoChess steht unter der GNU General Public License, Version 3 oder später.
+Die Lichess-Erweiterung ist eine Änderung dieses Forks und steht unter
+derselben Lizenz. Welche Dateien geändert wurden, steht in
+[`FORK-CHANGES.md`](../FORK-CHANGES.md).

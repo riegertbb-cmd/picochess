@@ -1,0 +1,80 @@
+# Änderungen dieses Forks / Changes in this fork
+
+PicoChess is free software under the GNU General Public License, version 3 or
+(at your option) any later version; see [`LICENSE`](LICENSE). This fork
+(`riegertbb-cmd/picochess`) is based on
+[JohanSjoblom/picochess](https://github.com/JohanSjoblom/picochess) v4.4.1.
+Everything changed or added here is published under the same licence,
+GPL-3.0-or-later. The copyright notices of the original authors are kept
+unchanged. This file is the notice of modification that the licence asks for;
+the exact changes are in the Git history.
+
+PicoChess ist freie Software unter der GNU General Public License, Version 3
+oder später. Alle Änderungen dieses Forks stehen unter derselben Lizenz.
+
+## 2026-12-24: Lichess direkt vom Brett spielen
+
+Play on lichess.org from the electronic board through the Lichess Board API,
+with all engine help locked while Lichess is switched on. Guide:
+[`docs/lichess.md`](docs/lichess.md).
+
+New files (each carries a GPL-3.0-or-later header):
+
+- `lichess/__init__.py`, `lichess/http.py`, `lichess/session.py`, `lichess/host.py`,
+  `lichess/texts.py`
+- `web/picoweb/templates/lichess.html`
+- `tests/lichess_fake.py`, `tests/test_lichess.py`
+- `docs/lichess.md`, `FORK-CHANGES.md`
+
+Modified files of the original program:
+
+- `mainloop.py`: `MainLoop` uses `LichessHostMixin`; Lichess counts as online
+  mode; the legacy online-engine branches are skipped for Lichess; `think()`
+  sends the move to Lichess instead of searching; events that would bypass the
+  server are refused; new `Event.LICHESS` handler.
+- `picostate.py`: the clock takes its times from the game server
+  (`server_clock_provider`).
+- `uci/engine.py`: `FairPlayLock`, checked in `UciEngine.go()` and
+  `UciEngine.start_analysis()`.
+- `dgt/api.py`: new event `LICHESS`.
+- `dgt/menu.py`, `dgt/util.py`: clock menu entry "Lichess" in the Game menu
+  (switch on and off, seek, accept or decline a challenge, draw, takeback).
+- `dgt/translate.py`: text ids starting with `lichess_` are taken from
+  `lichess/texts.py`.
+- `configuration.py`: options `lichess`, `lichess-token-file`, `lichess-url`.
+- `picochess.py`: publishes the Lichess status and honours `lichess = true`.
+- `server.py`: pages `/lichess`, `/lichess/status`, `/lichess/action`; no book
+  moves while Lichess is on; Lichess player names in the PGN headers.
+- `web/picoweb/static/js/app.js`: browser engine and games database are locked
+  while Lichess is on.
+- `web/picoweb/templates/clock.html`: menu entry "Lichess".
+- `tests/test_picochess_analysis_routing.py`: one line-number bound adjusted.
+- `AGENTS.md`, `README.md`, `.gitignore`: documentation and the ignored token file.
+
+## 2026-12-24: Deutscher Sprecher "Thorsten" mit Lichess-Ansagen
+
+A fifth German speaker made with computer speech. It has every announcement of
+the other German speakers plus spoken Lichess notices. Source, tools and
+licences of the clips: [`talker/voices/de/thorsten/README.md`](talker/voices/de/thorsten/README.md).
+The clips are published under GPL-3.0-or-later; the recordings behind the
+voice, and behind the voice it was fine-tuned from, are CC0.
+
+New files:
+
+- `talker/voices/de/thorsten/*.ogg` (172 announcements and 820 whole moves),
+  `talker/voices/de/thorsten/texts.txt`,
+  `talker/voices/de/thorsten/README.md`
+- `build/make_voice.py` (GPL-3.0-or-later header): makes the clips from the
+  table of texts
+- `tests/test_voice_thorsten.py`
+
+Modified files of the original program:
+
+- `picotalker.py`: a Lichess notice is spoken when the chosen speaker has a
+  clip for it (`talk_if_recorded`); a whole move is played as one clip when
+  the chosen speaker has it (`join_parts`, clips such as `knight-f-3.ogg`).
+  A speaker may have a second clip for a pronunciation variant
+  (`with_variant`, `castlekingside_roschade.ogg`).
+- `configuration.py`, `picochess.py`, `picochess.ini.example-*`: new setting
+  `castling-voice` (`rochade`, the default, or `roschade`).
+- `voices-example.ini`: entry for the new speaker.

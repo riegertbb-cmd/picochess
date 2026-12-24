@@ -240,6 +240,13 @@ class Configuration:
             action="store_true",
             help="speak last computer move again when 'set pieces' displayed",
         )
+        self.parser.add_argument(
+            "--castling-voice",
+            type=str,
+            choices=["rochade", "roschade"],
+            default="rochade",
+            help="how a speaker that has both clips pronounces castling (fork)",
+        )
         self.parser.add_argument("-u", "--enable-update", action="store_true", help="enable picochess updates")
         self.parser.add_argument(
             "-ur", "--enable-update-reboot", action="store_true", help="reboot system after update"
@@ -432,6 +439,24 @@ class Configuration:
             "--alt-move",
             action="store_true",
             help="Playing direct alternative move for pico: default is off",
+        )
+        self.parser.add_argument(
+            "--lichess",
+            action="store_true",
+            help="Switch Lichess on at startup (play on lichess.org from the board; all engines stay locked)",
+        )
+        self.parser.add_argument(
+            "--lichess-token-file",
+            type=str,
+            default="",
+            help="File with the personal Lichess API token (scope board:play). Default: lichess.token "
+            "in the PicoChess folder. The token is kept out of picochess.ini on purpose",
+        )
+        self.parser.add_argument(
+            "--lichess-url",
+            type=str,
+            default="https://lichess.org",
+            help="Lichess server address (only changed for tests)",
         )
         self.parser.add_argument(
             "-odec",

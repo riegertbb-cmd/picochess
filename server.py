@@ -2375,6 +2375,12 @@ class BookHandler(ServerRequestHandler):
         book_file = current_book["file"]
         book_label = current_book["label"] or os.path.basename(book_file)
 
+        if _lichess_fair_play_lock(self.shared):
+            # An opening book is outside help in a game against a person.
+            self.set_header("Content-Type", "application/json")
+            self.write({"book": {"file": book_file or "", "label": book_label or ""}, "data": []})
+            return
+
         if book_file == OBOOKSRV_BOOK_FILE:
             moves_data = await self._get_obooksrv_moves(fen)
             if moves_data is None:
@@ -2669,6 +2675,75 @@ function closeManual() {
 </html>
 """
         )
+
+
+def _lichess_status(shared: dict | None) -> dict:
+    """Return the Lichess status the main loop published (never contains the token)."""
+    status = ((shared or {}).get("system_info") or {}).get("lichess")
+    return dict(status) if isinstance(status, dict) else {"enabled": False, "state": "off"}
+
+
+def _lichess_fair_play_lock(shared: dict | None) -> bool:
+    """Return whether Lichess is switched on, so that no playing help may be served."""
+    return bool(_lichess_status(shared).get("enabled"))
+
+
+LICHESS_ACTIONS = (
+    "on",
+    "off",
+    "seek",
+    "cancel_seek",
+    "resign",
+    "draw",
+    "draw_no",
+    "takeback_yes",
+    "takeback_no",
+    "challenge_yes",
+    "challenge_no",
+)
+
+
+class LichessPageHandler(ServerRequestHandler):
+    """The Lichess control page for the phone browser."""
+
+    def initialize(self, theme="dark", shared=None):
+        self.theme = theme
+        self.shared = shared
+
+    def get(self):
+        from lichess import SEEK_PRESETS
+
+        self.render(
+            "web/picoweb/templates/lichess.html",
+            theme=self.theme,
+            presets=[{"label": label, "minutes": minutes, "increment": increment} for label, minutes, increment in SEEK_PRESETS],
+        )
+
+
+class LichessStatusHandler(ServerRequestHandler):
+    def get(self):
+        self.set_header("Content-Type", "application/json")
+        self.set_header("Cache-Control", "no-store")
+        self.write(_lichess_status(self.shared))
+
+
+class LichessActionHandler(ServerRequestHandler):
+    async def post(self):
+        action = self.get_argument("action", "")
+        if action not in LICHESS_ACTIONS:
+            self.set_status(400)
+            self.write({"success": False, "error": "unknown action"})
+            return
+        try:
+            minutes = int(self.get_argument("minutes", "0"))
+            increment = int(self.get_argument("increment", "0"))
+        except ValueError:
+            self.set_status(400)
+            self.write({"success": False, "error": "invalid clock"})
+            return
+        rated = _truthy_web_arg(self.get_argument("rated", "false"))
+        await Observable.fire(Event.LICHESS(action=action, minutes=minutes, increment=increment, rated=rated))
+        self.write({"success": True})
 
 
 class UploadPageHandler(tornado.web.RequestHandler):
@@ -2971,6 +3046,9 @@ class WebServer:
             (r"/manual/?", ManualHandler),
             (r"/manual/user-manual-en-GB.html", ManualHandler),
             (r"/channel", ChannelHandler, dict(shared=shared)),
+            (r"/lichess", LichessPageHandler, dict(theme=theme, shared=shared)),
+            (r"/lichess/status", LichessStatusHandler, dict(shared=shared)),
+            (r"/lichess/action", LichessActionHandler, dict(shared=shared)),
         ]
         if UploadHandler is not None:
             handlers.extend(
@@ -3436,6 +3514,8 @@ class WebDisplay(DisplayMsg):
             cleaned = keep_essential_headers(keep_these_headers)
             ensure_important_headers(cleaned)  # #97 ensure "?" in important headers
             pgn_game.headers.update(cleaned)
+        # a Lichess game is played against a person, not against the selected engine
+        pgn_game.headers.update(self.shared.get("lichess_headers") or {})
 
     async def task(self, message):
         """Message task consumer for WebDisplay messages"""

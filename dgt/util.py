@@ -88,6 +88,7 @@ class Game(MyEnum):
     READ = "B00_game_read_menu"
     ALTMOVE = "B00_game_altmove_menu"
     CONTLAST = "B00_game_contlast_menu"
+    LICHESS = "B00_lichess_menu"  # play on lichess.org (fork feature)
 
     @classmethod
     def items(cls):
@@ -99,6 +100,7 @@ class Game(MyEnum):
             Game.READ,
             Game.ALTMOVE,
             Game.CONTLAST,
+            Game.LICHESS,
         ]
 
 

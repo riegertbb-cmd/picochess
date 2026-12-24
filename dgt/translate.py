@@ -25,6 +25,7 @@
 import logging
 from dgt.util import Beep, BeepLevel
 from dgt.api import Dgt
+from lichess.texts import clock_text as lichess_clock_text
 
 
 logger = logging.getLogger(__name__)
@@ -9809,6 +9810,13 @@ class DgtTranslate(object):
                 medium_text="batt" + msg,
                 small_text="b" + msg,
             )
+        if text_id.startswith("lichess_"):
+            lichess_forms = lichess_clock_text(text_id, msg)
+            if lichess_forms is not None:
+                entxt, detxt = (
+                    Dgt.DISPLAY_TEXT(web_text=form[0], large_text=form[1], medium_text=form[2], small_text=form[3])
+                    for form in lichess_forms
+                )
         for txt in [entxt, detxt, nltxt, frtxt, estxt, ittxt]:
             if txt:
                 txt.wait = wait

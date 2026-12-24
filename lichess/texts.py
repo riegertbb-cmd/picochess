@@ -1,0 +1,199 @@
+# Copyright (C) 2026 riegertbb-cmd and PicoChess contributors
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/>.
+
+"""Clock texts and clock menu entries for Lichess.
+
+Each text has four lengths: for the web clock, for an 11 character display,
+for the 8 characters of a DGT 3000 behind the board, and for 6 characters.
+The short forms avoid umlauts, which the clocks cannot show. DgtTranslate
+asks this module for every text id that starts with ``lichess_``.
+"""
+
+from lichess.session import SEEK_PRESETS
+
+# text id -> (English, German), each (web, 11 characters, 8 characters, 6 characters);
+# "{}" takes the argument of the text, for example a time control
+CLOCK_TEXTS: dict[str, tuple[tuple[str, str, str, str], tuple[str, str, str, str]]] = {
+    # the menu
+    "lichess_menu": (
+        ("Lichess", "Lichess", "Lichess", "liches"),
+        ("Lichess", "Lichess", "Lichess", "liches"),
+    ),
+    "lichess_on": (
+        ("Switch Lichess on", "Lichess on", "Lich on", "li on"),
+        ("Lichess einschalten", "Lichess ein", "Lich ein", "li ein"),
+    ),
+    "lichess_off": (
+        ("Switch Lichess off", "Lichess off", "Lich off", "li off"),
+        ("Lichess ausschalten", "Lichess aus", "Lich aus", "li aus"),
+    ),
+    "lichess_seek": (
+        ("Find an opponent {}", "Seek {}", "Sk {}", "{}"),
+        ("Gegner suchen {}", "Suche {}", "Su {}", "{}"),
+    ),
+    "lichess_cancel": (
+        ("Cancel the search", "Cancel seek", "noSearch", "cancel"),
+        ("Suche abbrechen", "Suche stopp", "SuchStop", "stopp"),
+    ),
+    "lichess_accept": (
+        ("Accept the challenge", "Accept", "Accept", "accept"),
+        ("Herausforderung annehmen", "Annehmen", "Annehmen", "annehm"),
+    ),
+    "lichess_decline": (
+        ("Decline the challenge", "Decline", "Decline", "declin"),
+        ("Herausforderung ablehnen", "Ablehnen", "Ablehnen", "ablehn"),
+    ),
+    "lichess_draw": (
+        ("Offer or accept a draw", "Draw", "Draw", "draw"),
+        ("Remis anbieten oder annehmen", "Remis", "Remis", "remis"),
+    ),
+    "lichess_takeback_yes": (
+        ("Allow the takeback", "Takeback ok", "Tb yes", "tb yes"),
+        ("Zugrücknahme erlauben", "Zurueck ja", "Zurck ja", "zur ja"),
+    ),
+    "lichess_takeback_no": (
+        ("Refuse the takeback", "Takeback no", "Tb no", "tb no"),
+        ("Zugrücknahme ablehnen", "ZurueckNein", "Zurck no", "zur no"),
+    ),
+    "lichess_ok": (
+        ("ok Lichess", "ok Lichess", "okLiches", "ok li"),
+        ("ok Lichess", "ok Lichess", "okLiches", "ok li"),
+    ),
+    # notices
+    "lichess_is_off": (
+        ("Lichess is switched off", "Lichess off", "Lich off", "li off"),
+        ("Lichess ist ausgeschaltet", "Lichess aus", "Lich aus", "li aus"),
+    ),
+    "lichess_toofast": (
+        ("Too fast for the board", "too fast", "too fast", "2 fast"),
+        ("Zu schnell für das Brett", "zu schnell", "zuschnel", "schnel"),
+    ),
+    "lichess_variant": (
+        ("Only standard chess with a clock", "only std", "only std", "onlstd"),
+        ("Nur Standardschach mit Uhr", "nurStandard", "nurStand", "nurstd"),
+    ),
+    "lichess_gone": (
+        ("Your opponent left the game", "opp. gone", "opp gone", "gone"),
+        ("Der Gegner hat die Partie verlassen", "Gegner weg", "Gegn weg", "weg"),
+    ),
+    "lichess_drawoffer": (
+        ("Your opponent offers a draw", "draw offer", "draw ?", "draw ?"),
+        ("Der Gegner bietet Remis an", "Remis ?", "Remis ?", "remis?"),
+    ),
+    "lichess_takeback": (
+        ("Your opponent asks to take back a move", "takeback ?", "takebk ?", "back ?"),
+        ("Der Gegner möchte einen Zug zurücknehmen", "Ruecknahme?", "zurueck?", "zurck?"),
+    ),
+    "lichess_challenge": (
+        ("You are challenged on Lichess", "challenge", "challeng", "chall"),
+        ("Herausforderung auf Lichess", "Herausford.", "Herausf.", "heraus"),
+    ),
+    "lichess_moveerror": (
+        ("Lichess rejected the move", "move error", "moveErr", "mverr"),
+        ("Lichess hat den Zug abgelehnt", "Zug Fehler", "ZugFehl", "zugerr"),
+    ),
+    "lichess_seekerror": (
+        ("The search failed", "seek error", "seek err", "skerr"),
+        ("Die Suche ist fehlgeschlagen", "Suchfehler", "SuchFehl", "suerr"),
+    ),
+    "lichess_drawsent": (
+        ("Draw offer sent", "draw sent", "drawSent", "sent"),
+        ("Remis angeboten", "angeboten", "angebot.", "remis"),
+    ),
+    "lichess_error": (
+        ("Lichess error", "error", "error", "error"),
+        ("Lichess-Fehler", "Fehler", "Fehler", "fehler"),
+    ),
+    "lichess_refused": (
+        ("Not possible right now", "not now", "not now", "notnow"),
+        ("Geht gerade nicht", "geht nicht", "gehtnich", "nein"),
+    ),
+}
+
+# what the session and the host call a notice -> text id
+NOTICE_TEXT_IDS = {
+    "Lichess off": "lichess_is_off",
+    "too fast": "lichess_toofast",
+    "variant": "lichess_variant",
+    "unsupported": "lichess_variant",
+    "opp. gone": "lichess_gone",
+    "draw?": "lichess_drawoffer",
+    "takeback?": "lichess_takeback",
+    "challenge": "lichess_challenge",
+    "move error": "lichess_moveerror",
+    "seek error": "lichess_seekerror",
+    "draw sent": "lichess_drawsent",
+    "draw err": "lichess_error",
+    "error": "lichess_error",
+    "refused": "lichess_refused",
+}
+
+# The Lichess submenu of the clock: (action, text id, text argument, minutes, increment).
+# Resigning is not offered here on purpose; games are always unrated from the clock.
+CLOCK_MENU_ITEMS: list[tuple[str, str, str, int, int]] = (
+    [("on", "lichess_on", "", 0, 0)]
+    + [("seek", "lichess_seek", label, minutes, increment) for label, minutes, increment in SEEK_PRESETS]
+    + [
+        ("cancel_seek", "lichess_cancel", "", 0, 0),
+        ("challenge_yes", "lichess_accept", "", 0, 0),
+        ("challenge_no", "lichess_decline", "", 0, 0),
+        ("draw", "lichess_draw", "", 0, 0),
+        ("takeback_yes", "lichess_takeback_yes", "", 0, 0),
+        ("takeback_no", "lichess_takeback_no", "", 0, 0),
+        ("off", "lichess_off", "", 0, 0),
+    ]
+)
+
+
+# What the clock menu should offer first; the host keeps it up to date.
+_menu_context = {"state": "off", "challenge": False, "takeback": False}
+
+
+def set_menu_context(status: dict) -> None:
+    """Remember the parts of the Lichess status that decide the first menu entry."""
+    game = status.get("game") or {}
+    _menu_context["state"] = str(status.get("state") or "off")
+    _menu_context["challenge"] = bool(status.get("challenge"))
+    _menu_context["takeback"] = bool(game.get("opponent_proposes_takeback"))
+
+
+def menu_start_index() -> int:
+    """Return the entry the Lichess submenu opens with: the likely next step."""
+    state = _menu_context["state"]
+    if state == "playing":
+        action = "takeback_yes" if _menu_context["takeback"] else "draw"
+    elif _menu_context["challenge"] and state in ("idle", "seeking"):
+        action = "challenge_yes"
+    elif state == "seeking":
+        action = "cancel_seek"
+    elif state == "idle":
+        action = "seek"
+    elif state == "off":
+        action = "on"
+    else:
+        action = "off"  # connecting or an error: the way out
+    return next(index for index, item in enumerate(CLOCK_MENU_ITEMS) if item[0] == action)
+
+
+def clock_text(text_id: str, argument: str = "") -> tuple[tuple[str, str, str, str], tuple[str, str, str, str]] | None:
+    """Return the English and German forms of a Lichess clock text, or None."""
+    forms = CLOCK_TEXTS.get(text_id)
+    if forms is None:
+        return None
+    english, german = forms
+    return (
+        tuple(form.format(argument) for form in english),  # type: ignore[return-value]
+        tuple(form.format(argument) for form in german),  # type: ignore[return-value]
+    )

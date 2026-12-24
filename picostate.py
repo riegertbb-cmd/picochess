@@ -107,6 +107,9 @@ class PicochessState:
         self.no_guess_black = 1
         self.no_guess_white = 1
         self.online_decrement = 0
+        # Set while an online server owns the clock (Lichess): returns
+        # (white seconds, black seconds, running colour or None), or None.
+        self.server_clock_provider = None
         self.pb_move = chess.Move.null()  # Best ponder move
         self.pgn_book_test = False
         self.pgn_replay_next_move_fen = ""
@@ -471,6 +474,8 @@ class PicochessState:
             self.game_started = True
             time_control = self.time_control
             assert time_control is not None
+            if not self._apply_server_clock(time_control):
+                return
             time_control.start_internal(self.game.turn, self.main_loop)
             tc_init = time_control.get_parameters()
             if self.interaction_mode == Mode.TRAINING:
@@ -486,6 +491,23 @@ class PicochessState:
                     self.clock_settle_until = time.monotonic() + 0.5
         else:
             logger.warning("wrong function call [start]! mode: %s", self.interaction_mode)
+
+    def _apply_server_clock(self, time_control: TimeControl) -> bool:
+        """Take over the times of an online server before the clock starts.
+
+        The server is the only authority for the time of an online game. Returns
+        False when its clock is not running for the side to move here, so the
+        local clock must stay stopped as well.
+        """
+        provider = getattr(self, "server_clock_provider", None)
+        server_times = provider() if provider is not None else None
+        if server_times is None:
+            return True
+        white, black, running = server_times
+        time_control.stop_internal(log=False)
+        time_control.internal_time = {chess.WHITE: float(white), chess.BLACK: float(black)}
+        time_control.clock_time = {chess.WHITE: int(white), chess.BLACK: int(black)}
+        return running is not None and running == self.game.turn
 
     async def stop_clock(self, refund_seconds: float = 0.0) -> None:
         """Stop the clock."""

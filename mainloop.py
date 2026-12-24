@@ -132,6 +132,7 @@ from picotalker import PicoTalkerDisplay
 from web_history import history_scope
 from dispatcher import Dispatcher
 from relay import EngineMatchClient, RelayError
+from lichess.host import LichessHostMixin, lichess_online
 
 from dgt.api import Message, Event
 from dgt.util import (
@@ -307,7 +308,7 @@ async def rollback_picotutor_for_alternative(picotutor, game: chess.Board, resyn
     return valid
 
 
-class MainLoop:
+class MainLoop(LichessHostMixin):
     """main turned into a class"""
 
     def __init__(
@@ -654,7 +655,7 @@ class MainLoop:
         else:
             ModeInfo.set_pgn_mode(mode=False)
 
-        if self.online_mode():
+        if self.online_mode() and not lichess_online(self):
             ModeInfo.set_online_mode(mode=True)
             await self.set_wait_state(self.state.new_game_msg(newgame=True))
         else:
@@ -870,6 +871,14 @@ class MainLoop:
         ``msg`` may be None when the caller already emitted the move and any
         related pre-search display messages.
         """
+        if lichess_online(self):
+            # The opponent is a person on Lichess: no book, no engine, no search.
+            # The session sends the own move and announces the reply when it arrives.
+            self._set_game_started(True)
+            if msg is not None:
+                await DisplayMsg.show(msg)
+            self.lichess_position_changed()
+            return
         self.state.engine_search_revision += 1
         search_revision = self.state.engine_search_revision
         rebased_for_recovery = await self._apply_pending_mame_recovery_rebase()
@@ -1145,6 +1154,8 @@ class MainLoop:
     async def call_pico_coach(self):
         if not tutor_analysis_allowed_in_mode(self.state.interaction_mode):
             return
+        if lichess_online(self):
+            return  # no hints during games against people
         if (
             (self.state.game.turn == chess.WHITE and self.state.play_mode == PlayMode.USER_WHITE)
             or (self.state.game.turn == chess.BLACK and self.state.play_mode == PlayMode.USER_BLACK)
@@ -1647,6 +1658,11 @@ class MainLoop:
         return enabled
 
     def online_mode(self):
+        """Return whether an online server owns the game (no engine help of any kind)."""
+        return lichess_online(self) or self.legacy_online_engine()
+
+    def legacy_online_engine(self):
+        """The old FICS/Lichess script engines, recognised by their engine name."""
         online = False
         if len(self.engine.get_name()) >= 6:
             if self.engine.get_name()[0:6] == ONLINE_PREFIX:
@@ -1972,7 +1988,7 @@ class MainLoop:
 
     async def switch_online(self):
         color = ""
-        if self.online_mode():
+        if self.online_mode() and not lichess_online(self):
             login, own_color, own_user, opp_user, game_time, fischer_inc = read_online_user_info()
             logger.debug("molli own_color in switch_online [%s]", own_color)
             logger.debug("molli self.own_user in switch_online [%s]", own_user)
@@ -2852,6 +2868,9 @@ class MainLoop:
         if move not in move_check_board.legal_moves:
             logger.warning("illegal move [%s]", move)
             return False
+        if lichess_online(self) and self.lichess_rejects_user_move():
+            logger.info("ignoring move [%s]: it is the Lichess opponent's turn", move)
+            return False
         else:
             if (
                 self.state.dgtmenu.get_picocoach() == PicoCoach.COACH_BRAIN
@@ -3577,6 +3596,8 @@ class MainLoop:
 
     def need_engine_analyser(self) -> bool:
         """return true if engine is analysing moves based on PlayMode"""
+        if self.online_mode():
+            return False  # no engine help against a person
         if self.state.position_checkpoint_restore_pending:
             return False
         if self.pgn_mode() or (self.engine and self.engine.should_skip_engine_analyser()):
@@ -3614,6 +3635,8 @@ class MainLoop:
 
     def tutor_analysis_enabled_for_current_mode(self) -> bool:
         """Return whether tutor analysis should run for the current mode."""
+        if self.online_mode():
+            return False  # no engine help against a person
         if not tutor_analysis_allowed_in_mode(self.state.interaction_mode):
             return False
         if self.playing_game_analysis_stopped():
@@ -5040,6 +5063,8 @@ class MainLoop:
         logger.debug("pre exit_or_reboot_cleanups")
         self.shutdown_requested.set()
         await self._stop_engine_match()
+        if lichess_online(self):
+            await self.lichess_shutdown()
         if self.state.fen_timer_running:
             self.state.stop_fen_timer()
         # @todo are there other timers to stop here?
@@ -5300,6 +5325,10 @@ class MainLoop:
             and not isinstance(event, Event.NEW_SCORE)
         ):
             logger.debug("received event from evt_queue: %s", event)
+        if lichess_online(self) and self.lichess_filter_event(event):
+            logger.info("refusing %s while Lichess is switched on", type(event).__name__)
+            await DisplayMsg.show(Message.SHOW_TEXT(text_string="Lichess"))
+            return
         if (
             self.state.position_checkpoint_restore_pending
             and isinstance(event, Event.SET_INTERACTION_MODE)
@@ -5504,7 +5533,7 @@ class MainLoop:
 
             ModeInfo.set_retro_features(self.engine.get_mame_capabilities().retro_info())
 
-            if self.online_mode():
+            if self.online_mode() and not lichess_online(self):
                 await self.state.stop_clock()
                 await DisplayMsg.show(Message.ONLINE_LOGIN())
                 # check if login successful (correct server & correct user)
@@ -5738,7 +5767,7 @@ class MainLoop:
                     await DisplayMsg.show(msg)
                     await asyncio.sleep(1)
 
-            if self.online_mode():
+            if self.online_mode() and not lichess_online(self):
                 ModeInfo.set_online_mode(mode=True)
                 logger.debug("online game fen: %s", self.state.game.fen())
                 _start_fen = RK_STARTING_BOARD_FEN if self.state.variant == "racingkings" else chess.STARTING_BOARD_FEN
@@ -6072,13 +6101,13 @@ class MainLoop:
                     except Exception as exc:
                         logger.warning("engine.send() failed during new game setup: %s", exc)
 
-                if self.online_mode():
+                if self.online_mode() and not lichess_online(self):
                     await DisplayMsg.show(Message.SEEKING())
                     self.state.seeking_flag = True
                     self.state.stop_fen_timer()
                     ModeInfo.set_online_mode(mode=True)
                 else:
-                    ModeInfo.set_online_mode(mode=False)
+                    ModeInfo.set_online_mode(mode=lichess_online(self))
 
                 if self.pgn_mode():
                     self._advance_pgn_engine_game()
@@ -6097,7 +6126,7 @@ class MainLoop:
                     await self.state.picotutor.set_analysis_enabled(self.tutor_analysis_enabled_for_current_mode())
                 await self.update_elo_display()
 
-                if self.online_mode():
+                if self.online_mode() and not lichess_online(self):
                     await asyncio.sleep(0.5)
                     (
                         self.login,
@@ -6152,7 +6181,7 @@ class MainLoop:
                                 chess.WHITE, self.pgn_mode() or not self.eng_plays()
                             )
             else:
-                if self.online_mode():
+                if self.online_mode() and not lichess_online(self):
                     logger.debug("starting a new game with code: %s", event.pos960)
                     uci960 = event.pos960 != 518
                     await self.state.stop_clock()
@@ -6576,7 +6605,9 @@ class MainLoop:
                     await DisplayMsg.show(Message.SWITCH_SIDES(game=self.state.game.copy(), move=move))
 
         elif isinstance(event, Event.DRAWRESIGN):
-            if not self.state.game_declared:  # in case user leaves kings in place while moving other pieces
+            if lichess_online(self) and await self.lichess_handle_drawresign(event.result):
+                pass  # the Lichess server decides and reports the result
+            elif not self.state.game_declared:  # in case user leaves kings in place while moving other pieces
                 # Events run as concurrent tasks, so a New Game can be handled while
                 # this one waits for the search to stop. Its result must not end that game.
                 game_generation = self.state.game_generation
@@ -6585,6 +6616,9 @@ class MainLoop:
                     logger.info("dropping game result %s: a new game has started", event.result)
                 else:
                     await self._declare_game_result(event.result, game_generation)
+
+        elif isinstance(event, Event.LICHESS):
+            await self.lichess_handle_action(event)
 
         elif isinstance(event, Event.ENGINE_MATCH_MOVE):
             if self.state.interaction_mode != Mode.ENGINE_MATCH:
@@ -6764,7 +6798,7 @@ class MainLoop:
                         self.state.legal_fens_after_cmove = []
                         game_msg = self.state.game.copy()
                         self.game_end_event()
-                        if self.online_mode():
+                        if self.online_mode() and not lichess_online(self):
                             winner = ""
                             result_str = ""
                             await asyncio.sleep(0.5)
