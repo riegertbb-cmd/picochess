@@ -33,6 +33,7 @@ from typing import Any
 
 import chess
 
+from board_position import boards_match_position_and_history, compute_legal_fens
 from dgt.api import Event, Message
 from dgt.util import GameResult, Mode, PlayMode, TimeMode
 from lichess.http import LichessHttp
@@ -100,6 +101,9 @@ class LichessHostMixin:
 
     lichess: LichessSession | None = None
     _lichess_message = ""
+    _lichess_board_game = ""  # id of the Lichess game whose position the board holds
+    _lichess_own_time_control: dict | None = None  # the player's own setting, for after Lichess
+    _lichess_clock_taken = False  # a Lichess game has replaced that setting
 
     # MainLoop provides these
     args: Any
@@ -120,10 +124,43 @@ class LichessHostMixin:
         """Return whether MainLoop must drop this event while Lichess is on."""
         if lichess_blocks_event(event, self.lichess_game_in_progress()):
             return True
-        if isinstance(event, Event.NEW_GAME) and not getattr(event, LICHESS_EVENT_MARK, False):
+        if getattr(event, LICHESS_EVENT_MARK, False):
+            return False
+        if isinstance(event, Event.NEW_GAME):
             # a new local position: the names of the last Lichess game no longer belong to it
             self._lichess_set_headers(None)
+            self._lichess_board_game = ""
+        elif isinstance(event, Event.SET_TIME_CONTROL):
+            # chosen by the player between two games: this is what stays after Lichess
+            self._lichess_own_time_control = self._lichess_fresh_clock(event.tc_init)
+            self._lichess_clock_taken = False
         return False
+
+    @staticmethod
+    def _lichess_fresh_clock(tc_init: dict) -> dict:
+        """Return a time control as chosen, without the clock times of a game played with it."""
+        return dict(tc_init, internal_time=None)
+
+    def _lichess_remember_time_control(self) -> None:
+        """Keep the player's own time control: Lichess games bring their own."""
+        time_control = getattr(self.state, "time_control", None)
+        self._lichess_clock_taken = False
+        self._lichess_own_time_control = (
+            self._lichess_fresh_clock(time_control.get_parameters()) if time_control is not None else None
+        )
+
+    async def _lichess_restore_time_control(self) -> None:
+        """Give the engine games their time control back when Lichess is switched off."""
+        own, taken = self._lichess_own_time_control, self._lichess_clock_taken
+        self._lichess_own_time_control, self._lichess_clock_taken = None, False
+        if own is None or not taken:
+            return
+        state = self.state
+        state.time_control.stop_internal(log=False)
+        state.time_control = TimeControl(**own)
+        await DisplayMsg.show(
+            Message.TIME_CONTROL(time_text=state.dgttranslate.text("N00_oktime"), show_ok=True, tc_init=own)
+        )
 
     def _lichess_set_headers(self, game: LichessGame | None) -> None:
         """Publish the PGN tags of the attached game; server.py keeps them over rebuilds."""
@@ -162,7 +199,11 @@ class LichessHostMixin:
             return "Lichess needs the normal playing mode"
         if self.state.variant != "chess":
             return "Lichess needs standard chess"
-        if self.pgn_mode() or self.emulation_mode():  # type: ignore[attr-defined]
+        if (
+            self.pgn_mode()  # type: ignore[attr-defined]
+            or self.emulation_mode()  # type: ignore[attr-defined]
+            or self.legacy_online_engine()  # type: ignore[attr-defined]
+        ):
             return "select a normal chess engine first"
         token = read_token_file(lichess_token_path(self.args))
         if not token:
@@ -187,6 +228,8 @@ class LichessHostMixin:
         await DisplayMsg.show(Message.WEB_ANALYSIS(analysis={"source": "tutor", "clear": True}))
 
         ModeInfo.set_online_mode(mode=True)
+        self._lichess_board_game = ""
+        self._lichess_remember_time_control()
         self.state.server_clock_provider = self._lichess_clock
         self.lichess = LichessSession(http, self)  # type: ignore[arg-type]
         self.lichess.start()
@@ -207,12 +250,19 @@ class LichessHostMixin:
         await session.stop()
         self.lichess = None
         self._lichess_set_headers(None)
+        self._lichess_board_game = ""
         self.state.server_clock_provider = None
         ModeInfo.set_online_mode(mode=False)
         await self.state.stop_clock()
+        await self._lichess_restore_time_control()
         FairPlayLock.set_active(False)
-        if self.state.picotutor is not None:
-            await self.state.picotutor.set_analysis_enabled(
+        tutor = self.state.picotutor
+        if tutor is not None:
+            if not boards_match_position_and_history(tutor.board, self.state.game):
+                # It saw none of the moves made while Lichess was on, and would
+                # go on to analyse a position that is no longer on the board.
+                await self.set_picotutor_position()  # type: ignore[attr-defined]
+            await tutor.set_analysis_enabled(
                 self.tutor_analysis_enabled_for_current_mode()  # type: ignore[attr-defined]
             )
         self.lichess_status_changed()
@@ -323,22 +373,27 @@ class LichessHostMixin:
         setattr(event, LICHESS_EVENT_MARK, True)
         return event
 
-    async def _lichess_apply_setup(self, game: LichessGame) -> None:
-        """Colours, clock and legal moves for the attached game."""
+    async def _lichess_apply_setup(self, game: LichessGame, colour_before: PlayMode | None = None) -> None:
+        """Colours, clock and legal moves for the attached game.
+
+        ``colour_before`` is the colour the board had before a handler reset it.
+        """
         state = self.state
+        if colour_before is None:
+            colour_before = state.play_mode
+        new_on_the_board = self._lichess_board_game != game.game_id
+        self._lichess_board_game = game.game_id
+        if new_on_the_board and state.picotutor is not None:
+            # While Lichess is on the tutor is told of no new game. What it marked
+            # in the last engine game is found again by move number and move
+            # alone, and would be written into the PGN of this game.
+            await state.picotutor.newgame()
         self._lichess_set_headers(game)
         state.game_declared = False
         state.newgame_happened = False  # the opponent's first move is not a stale engine move
         ModeInfo.set_game_ending(result="*")
         wanted = PlayMode.USER_WHITE if game.color == chess.WHITE else PlayMode.USER_BLACK
-        if state.play_mode != wanted:
-            state.play_mode = wanted
-            await DisplayMsg.show(
-                Message.PLAY_MODE(
-                    play_mode=state.play_mode,
-                    play_mode_text=state.dgttranslate.text(str(state.play_mode.value)),
-                )
-            )
+        state.play_mode = wanted
         # The clock shows what the server says, from the first second on.
         await state.stop_clock()
         state.time_control.stop_internal(log=False)
@@ -352,36 +407,67 @@ class LichessHostMixin:
         tc_init["moves_to_go"] = 0
         tc_init["internal_time"] = {chess.WHITE: float(white), chess.BLACK: float(black)}
         state.time_control = TimeControl(**tc_init)
+        self._lichess_clock_taken = True
         await DisplayMsg.show(
             Message.TIME_CONTROL(time_text=state.dgttranslate.text("N00_oktime"), show_ok=True, tc_init=tc_init)
         )
+        if colour_before != wanted or new_on_the_board:
+            # Said at every game start, also when the colour is the same as last time.
+            # It comes after the time: the time text does not wait for its turn on
+            # the clock, so a colour shown before it would be wiped off at once.
+            await DisplayMsg.show(
+                Message.PLAY_MODE(
+                    play_mode=state.play_mode,
+                    play_mode_text=state.dgttranslate.text(str(state.play_mode.value)),
+                )
+            )
         state.stop_fen_timer()
-        if state.game.turn != game.color:
-            state.legal_fens = []
-            state.last_legal_fens = []
+        # Never rely on what the last game left behind: after a game with Black the
+        # list is empty, and a first move with White would not be recognised.
+        own_turn = state.game.turn == game.color
+        state.legal_fens = compute_legal_fens(state.game, state.get_variant_board()) if own_turn else []
+        state.last_legal_fens = []
 
     async def lichess_game_started(self, game: LichessGame) -> None:
         logger.info("lichess game attached (%s, %s moves so far)", game.speed, len(game.moves))
+        # Decide before the names are shown: a first move made meanwhile belongs to the game.
+        untouched = not self.state.game.move_stack and not self.state.done_computer_fen
         await DisplayMsg.show(Message.ONLINE_NAMES(own_user=game.own_name, opp_user=game.opponent + " "))
         await asyncio.sleep(1.5)
-        if not self.state.game.move_stack and not self.state.done_computer_fen:
+        if untouched:
             await self._lichess_apply_setup(game)
         self.lichess_status_changed()
 
     async def lichess_install_position(self, game: LichessGame) -> None:
         board = game.board.copy()
         state = self.state
-        self._lichess_set_headers(game)  # before the new game is announced
-        state.play_mode = PlayMode.USER_WHITE if game.color == chess.WHITE else PlayMode.USER_BLACK
+        correction = self._lichess_board_game == game.game_id
+        if correction:
+            # A takeback or a refused move inside the running game. The game goes
+            # on: the handlers below must not announce and save it as aborted,
+            # which they do for an undeclared game with moves.
+            state.game_declared = True
+        # Otherwise the moves on the board are from before this game. They end
+        # under the names they were played with; the new names follow below.
+        colour_before = state.play_mode
         if board.move_stack:
             event = Event.SETUP_POSITION(fen=board.fen(), uci960=False, game=board, preserve_play_mode=True)
         else:
             event = Event.NEW_GAME(pos960=518)
+            if not state.game.move_stack or state.game_declared or state.game.is_game_over():
+                # The handler turns the board to White and says "you play White".
+                # Nothing is saved here that needs the old colour, so turn it
+                # quietly: the colour of this game is said once, in the setup.
+                state.play_mode = PlayMode.USER_WHITE
         # Run the handler in line: the setup below must come after it.
-        await self.process_main_events(self._lichess_mark(event))  # type: ignore[attr-defined]
+        try:
+            await self.process_main_events(self._lichess_mark(event))  # type: ignore[attr-defined]
+        finally:
+            if correction:
+                state.game_declared = False  # also when the handler gave up half-way
         if self.lichess is None or self.lichess.game is not game:
             return
-        await self._lichess_apply_setup(game)
+        await self._lichess_apply_setup(game, colour_before)
         self.lichess_position_changed()
 
     async def lichess_opponent_move(self, game: LichessGame, move: chess.Move) -> None:
@@ -435,6 +521,12 @@ class LichessHostMixin:
         if generation != state.game_generation:
             return
         self._clear_pending_engine_move()  # type: ignore[attr-defined]
+        # The saved game is the game that was played: add what never reached the
+        # board, such as an opponent's move that was announced but not yet made.
+        played = len(state.game.move_stack)
+        if game.moves[:played] == state.game.move_stack:
+            for move in game.moves[played:]:
+                state.game.push(move)
         if game.status == "outoftime":
             await DisplayMsg.show(Message.LOST_ON_TIME())
             await asyncio.sleep(1.5)

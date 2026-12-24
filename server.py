@@ -29,6 +29,7 @@ import ipaddress
 import subprocess
 from collections import OrderedDict
 from typing import Any, Set, TypedDict
+from urllib.parse import urlsplit
 import asyncio
 import platform
 from web_history import history_scope, reset_history, preserve, project_message
@@ -2712,11 +2713,14 @@ class LichessPageHandler(ServerRequestHandler):
 
     def get(self):
         from lichess import SEEK_PRESETS
+        from lichess.texts import PAGE_MESSAGES_DE
 
         self.render(
             "web/picoweb/templates/lichess.html",
             theme=self.theme,
             presets=[{"label": label, "minutes": minutes, "increment": increment} for label, minutes, increment in SEEK_PRESETS],
+            # as a script value: nothing in it may end the script element
+            messages_de=json.dumps(PAGE_MESSAGES_DE, ensure_ascii=False).replace("<", "\\u003c"),
         )
 
 
@@ -2727,8 +2731,26 @@ class LichessStatusHandler(ServerRequestHandler):
         self.write(_lichess_status(self.shared))
 
 
+def _request_from_another_site(request) -> bool:
+    """Return whether a browser sent this request from a page of another web site.
+
+    A browser names the page's origin with every POST. A page from elsewhere
+    that the player happens to have open must not resign or start a Lichess game.
+    Clients that are no browser send no Origin and are served.
+    """
+    origin = request.headers.get("Origin")
+    if not origin:
+        return False
+    host = str(request.headers.get("Host") or "").strip().lower()
+    return urlsplit(origin).netloc.lower() != host or not host
+
+
 class LichessActionHandler(ServerRequestHandler):
     async def post(self):
+        if _request_from_another_site(self.request):
+            self.set_status(403)
+            self.write({"success": False, "error": "request from another web site"})
+            return
         action = self.get_argument("action", "")
         if action not in LICHESS_ACTIONS:
             self.set_status(400)

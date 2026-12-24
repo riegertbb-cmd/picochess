@@ -34,6 +34,7 @@ from urllib.parse import urlencode, urlsplit
 logger = logging.getLogger(__name__)
 
 CONNECT_TIMEOUT = 15.0
+NEXT_ADDRESS_AFTER = 0.3
 REQUEST_TIMEOUT = 20.0
 MAX_BODY_BYTES = 4 * 1024 * 1024
 MAX_LINE_BYTES = 1024 * 1024
@@ -147,8 +148,16 @@ class LichessHttp:
     async def _open(self, method: str, path: str, form: dict | None) -> _Response:
         body = urlencode(form).encode("ascii") if form else b""
         try:
+            # Try the next address soon when one does not answer: a home network with a
+            # dead IPv6 route must not keep the board from reaching Lichess over IPv4.
             reader, writer = await asyncio.wait_for(
-                asyncio.open_connection(self._host, self._port, ssl=self._ssl, limit=MAX_LINE_BYTES),
+                asyncio.open_connection(
+                    self._host,
+                    self._port,
+                    ssl=self._ssl,
+                    limit=MAX_LINE_BYTES,
+                    happy_eyeballs_delay=NEXT_ADDRESS_AFTER,
+                ),
                 timeout=CONNECT_TIMEOUT,
             )
         except (OSError, asyncio.TimeoutError, ssl.SSLError) as exc:
@@ -209,7 +218,8 @@ class LichessHttp:
             raise LichessHttpError(0, f"connection to {self._host} failed: {type(exc).__name__}") from None
         finally:
             response.close()
-        if response.status >= 400:
+        if not 200 <= response.status < 300:
+            # a redirect is no success either: it would hide the page of a guest network
             raise LichessHttpError(response.status, self._error_text(response.status, raw))
         try:
             return json.loads(raw.decode("utf-8", "replace")) if raw.strip() else {}
@@ -227,7 +237,7 @@ class LichessHttp:
         """
         response = await self._open(method, path, form)
         try:
-            if response.status >= 400:
+            if not 200 <= response.status < 300:
                 try:
                     raw = await asyncio.wait_for(response.read_all(), timeout=REQUEST_TIMEOUT)
                 except (OSError, asyncio.TimeoutError, ssl.SSLError, ValueError):

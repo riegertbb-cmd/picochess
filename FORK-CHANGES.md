@@ -102,3 +102,40 @@ GPL-3.0-or-later like the rest.
 - `dgt/menu.py` (file of the original program): the question "Really resign?",
   which always starts with "no".
 - `docs/lichess.md`, `AGENTS.md`, `tests/test_lichess.py`: guide, rule and tests.
+
+## 2026-12-24: Lichess corrections after a second review
+
+GPL-3.0-or-later like the rest. The assumptions about the Lichess server were
+compared with its source code (`lichess-org/lila`, AGPL-3.0; read only, nothing
+copied).
+
+- `lichess/host.py`: a takeback is no longer announced and saved as an aborted
+  game; moves from before a game are saved under their own names, not those of
+  the new opponent; the first move with White is recognised after a game with
+  Black; the colour is said at every game start, once and after the time, so
+  that it stays on the clock (a game after one with Black was announced as
+  "you play White" first); the tutor forgets its marks of the last engine game
+  when a Lichess game starts, so that they do not land in its PGN, and stands
+  on the position of the board again when Lichess is switched off; a move made
+  while the names are shown still gets the game set up; the saved game has the
+  opponent's last
+  move also when it was not executed on the board; the player's own time
+  control returns when Lichess is switched off; the old "Online" engine has to
+  be deselected first.
+- `lichess/session.py`: an absent opponent is reported once instead of every
+  five seconds; a draw offer that Lichess does not pass on is no longer
+  reported as sent; after a failed setup a move that was taken back is not sent
+  again; the status names the winner.
+- `lichess/http.py`: a redirect is an error; the next address is tried when
+  one does not answer (dead IPv6 route).
+- `lichess/texts.py`, `web/picoweb/templates/lichess.html`: the page gives
+  reasons and results in German, shows an absent opponent and asks the right
+  question before an abort.
+- `server.py` (file of the original program): `/lichess/action` refuses
+  requests sent by a page of another web site; the page gets the German
+  reasons.
+- `tests/test_lichess.py`, `tests/lichess_fake.py`: tests for these cases; the
+  stand-in server follows the rules of the real one for draw offers, takebacks
+  and absent opponents.
+- `docs/lichess.md`, `AGENTS.md`: guide (first-move time limit, clock, draw,
+  takeback) and rules.

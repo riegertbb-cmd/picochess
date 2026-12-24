@@ -61,6 +61,7 @@ RECONCILE_INTERVAL = 2.0
 REDELIVER_AFTER = 4.0
 REFUSED_MOVE_WAIT = 30.0  # longer than the idle timeout of the game stream
 GAME_IDLE_TIMEOUT = 20.0  # Lichess sends a keep-alive line every few seconds
+DRAW_ANSWER_WAIT = 1.5  # how long the game stream may take to show an own draw offer
 _TOKEN_RE = re.compile(r"^[A-Za-z0-9_\-]{8,200}$")
 
 
@@ -121,6 +122,7 @@ class LichessGame:
     opponent_offers_draw: bool = False
     own_draw_offer: bool = False
     opponent_proposes_takeback: bool = False
+    opponent_gone: bool = False
 
     @property
     def finished(self) -> bool:
@@ -280,11 +282,13 @@ class LichessSession:
                 "speed": game.speed,
                 "clock": f"{game.initial_ms // 60000}+{game.increment_ms // 1000}",
                 "status": game.status,
+                "winner": {chess.WHITE: "white", chess.BLACK: "black"}.get(game.winner),  # type: ignore[arg-type]
                 "moves": len(game.moves),
                 "finished": game.finished,
                 "opponent_offers_draw": game.opponent_offers_draw,
                 "own_draw_offer": game.own_draw_offer,
                 "opponent_proposes_takeback": game.opponent_proposes_takeback,
+                "opponent_gone": game.opponent_gone and not game.finished,
             }
         return info
 
@@ -506,8 +510,7 @@ class LichessSession:
                     elif kind == "gameState":
                         self._apply_state(item)
                     elif kind == "opponentGone":
-                        if item.get("gone"):
-                            await self._host.lichess_notice("opp. gone")
+                        await self._on_opponent_gone(bool(item.get("gone")))
                     self._wake.set()
                     self._changed()
             except LichessHttpError as exc:
@@ -529,6 +532,15 @@ class LichessSession:
                 return
             await asyncio.sleep(backoff)
             backoff = min(backoff * 2, 15.0) if backoff < 60.0 else 60.0
+
+    async def _on_opponent_gone(self, gone: bool) -> None:
+        """Tell the player once that the opponent left; Lichess repeats it every few seconds."""
+        game = self.game
+        if game is None or game.finished:
+            return
+        was_gone, game.opponent_gone = game.opponent_gone, gone
+        if gone and not was_gone:
+            await self._host.lichess_notice("opp. gone")
 
     def _on_game_full(self, game_id: str, full: dict) -> bool:
         if (full.get("variant") or {}).get("key", "standard") != "standard":
@@ -583,6 +595,8 @@ class LichessSession:
             # next move may have the same number, or even be the same move again.
             self._forget_exchanged_moves()
             self._server_went_back = True
+        elif len(moves) > len(game.moves) and board.turn == game.color:
+            game.opponent_gone = False  # a move has just come from there
         game.moves = moves
         game.board = board
         game.wtime_ms = int(state.get("wtime") or 0)
@@ -702,9 +716,16 @@ class LichessSession:
 
     async def _install(self, game: LichessGame, local: list[chess.Move]) -> None:
         """Ask PicoChess to take over the server position."""
+        went_back = self._server_went_back
         self._forget_exchanged_moves()
+        # Only a board that has followed ends a takeback. If the setup fails, the
+        # move that was taken back must not look like a new move of the player.
+        self._server_went_back = went_back
         self._installed = (len(game.moves), tuple(local), time.monotonic())
         await self._host.lichess_install_position(game)
+        local_now, _pending = self._host.lichess_local_position()
+        if local_now == game.moves[: len(local_now)]:
+            self._server_went_back = False
 
     @staticmethod
     def _mover(ply_index: int) -> chess.Color:
@@ -821,7 +842,22 @@ class LichessSession:
         return await self._game_action("resign")
 
     async def offer_or_accept_draw(self) -> str:
-        return await self._game_action("draw/yes")
+        """Offer a draw, or accept the opponent's offer. Returns "" or why nothing was offered.
+
+        Lichess answers "ok" also when it passes no offer on: before both sides
+        have moved, within 20 half-moves of the last offer, against its computer.
+        Only the game stream tells whether the offer stands.
+        """
+        game = self.game
+        error = await self._game_action("draw/yes")
+        if error or game is None:
+            return error
+        deadline = time.monotonic() + DRAW_ANSWER_WAIT
+        while not (game.finished or game.own_draw_offer):
+            if time.monotonic() >= deadline:
+                return "Lichess does not pass a draw offer on right now"
+            await asyncio.sleep(0.05)
+        return ""
 
     async def decline_draw(self) -> str:
         return await self._game_action("draw/no")
