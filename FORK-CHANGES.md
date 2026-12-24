@@ -139,3 +139,38 @@ copied).
   and absent opponents.
 - `docs/lichess.md`, `AGENTS.md`: guide (first-move time limit, clock, draw,
   takeback) and rules.
+
+## 2026-12-24: Lichess corrections after a test with an emulated DGT board
+
+GPL-3.0-or-later like the rest. PicoChess was run with `board-type = dgt`
+against a script that speaks the serial protocol of a DGT board with a
+DGT 3000, and against the stand-in Lichess server.
+
+- `lichess/host.py`: a game lost by a mate that the player did not make on the
+  board is announced and saved as lost, not as aborted under the names of an
+  engine game; the clock no longer runs on after the player's own mating move
+  and starts again after "set pieces"; no second stop and start of the clock
+  after every move of the opponent; after a restart the opponent's move made
+  meanwhile is announced; "time control okay" is not said at a takeback; a
+  refused command gives the clock back to the announced move.
+- `lichess/host.py`, `lichess/session.py`: a move that stands on the board
+  when PicoChess cannot use it is taken again without the piece being touched
+  (a DGT board reports a position once): the opponent's move made before the
+  clock announced it, and an own move made right after the opponent's.
+- `lichess/session.py`: the clock is asked again until the board has followed;
+  what the board could not take yet is tried again after half a second.
+- `lichess/texts.py`: `lichess_is_on()` for the clock, and the note that keeps
+  the speaker from calling a takeback a new game.
+- `mainloop.py` (file of the original program): the hook asks
+  `lichess_gate_event()`; an own move that came too early is handed to
+  `lichess_early_move()`.
+- `dgt/display.py` (file of the original program): the lever and the middle
+  button of the clock do nothing while Lichess is on; they wiped the announced
+  move off the clock.
+- `picotalker.py` (file of the original program): a takeback on Lichess is not
+  announced as "new game".
+- `dgt/translate.py` (file of the original program): German clock text for
+  "seeking".
+- `tests/test_lichess.py`: tests for these cases.
+- `docs/lichess.md`, `AGENTS.md`: guide (lift pieces instead of sliding them,
+  the clock is not pressed, quick hands, restart during a game) and rules.

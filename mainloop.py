@@ -2049,6 +2049,8 @@ class MainLoop(LichessHostMixin):
         ):
             logger.info("allowing another board scan of early legal move: %s", early_fen)
             self.state.dgtmenu.allow_dgt_fen_rescan(early_fen)
+            if lichess_online(self):
+                self.lichess_early_move(early_fen)  # a DGT board reports a position only once
 
     async def process_fen(self, fen: str, state: PicochessState):
         """Process given fen like doMove, undoMove, takebackPosition, handleSliding."""
@@ -5325,9 +5327,7 @@ class MainLoop(LichessHostMixin):
             and not isinstance(event, Event.NEW_SCORE)
         ):
             logger.debug("received event from evt_queue: %s", event)
-        if lichess_online(self) and self.lichess_filter_event(event):
-            logger.info("refusing %s while Lichess is switched on", type(event).__name__)
-            await DisplayMsg.show(Message.SHOW_TEXT(text_string="Lichess"))
+        if lichess_online(self) and await self.lichess_gate_event(event):
             return
         if (
             self.state.position_checkpoint_restore_pending

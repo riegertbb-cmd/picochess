@@ -53,6 +53,7 @@ from utilities import DisplayMsg
 from audio_volume import set_system_volume
 from dgt.api import Message
 from dgt.util import GameResult, PlayMode, Voice, EBoard
+from lichess.texts import is_correction as lichess_correction
 
 logger = logging.getLogger(__name__)
 SOUND_CACHE_LIMIT = 128
@@ -1045,13 +1046,16 @@ class PicoTalkerDisplay(DisplayMsg):
 
         elif isinstance(message, Message.START_NEW_GAME):
             last_pos_dir = ""
+            fresh = not lichess_correction(message.game.fen())  # fork: a takeback on Lichess is no new game
             if message.newgame:
                 logger.debug("announcing START_NEW_GAME")
-                await self.talk(["new_game.ogg"], self.BEEPER)
-                await self.talk(["newgame.ogg"])
+                if fresh:
+                    await self.talk(["new_game.ogg"], self.BEEPER)
+                    await self.talk(["newgame.ogg"])
                 self.play_game = None
-                await self.comment("newgame")
-                await self.comment("uwhite")
+                if fresh:
+                    await self.comment("newgame")
+                    await self.comment("uwhite")
                 previous_move = chess.Move.null()
 
         elif isinstance(message, Message.COMPUTER_MOVE):

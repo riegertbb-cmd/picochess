@@ -2125,7 +2125,12 @@ class DgtTranslate(object):
                 medium_text="Ricerca ",
                 small_text="Cerco ",
             )
-            detxt = entxt
+            detxt = Dgt.DISPLAY_TEXT(
+                web_text="",
+                large_text="Suche...   ",
+                medium_text="Suche...",
+                small_text="suche ",
+            )
             nltxt = Dgt.DISPLAY_TEXT(
                 web_text="",
                 large_text="Zoeken...  ",
