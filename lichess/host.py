@@ -460,7 +460,8 @@ class LichessHostMixin:
 
         status = self.lichess_status()
         status["message"] = self._lichess_message
-        status["token_file"] = bool(read_token_file(lichess_token_path(self.args)))
+        # while Lichess is on, the token was found; do not read the secret again for every move
+        status["token_file"] = self.lichess_online() or bool(read_token_file(lichess_token_path(self.args)))
         set_menu_context(status)
         menu = getattr(self.state, "dgtmenu", None)
         if status.get("enabled") and menu is not None:

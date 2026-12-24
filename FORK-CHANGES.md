@@ -78,3 +78,18 @@ Modified files of the original program:
 - `configuration.py`, `picochess.py`, `picochess.ini.example-*`: new setting
   `castling-voice` (`rochade`, the default, or `roschade`).
 - `voices-example.ini`: entry for the new speaker.
+
+## 2026-12-24: Lichess corrections after a code review
+
+GPL-3.0-or-later like the rest. Only files of the fork are changed:
+
+- `lichess/session.py`: the next move is sent again after a takeback or a
+  refused move; a second game in one session is announced as its own game;
+  moves left on the board from before a game are never sent; a move whose
+  confirmation got lost is not taken back; a correspondence game does not
+  displace the live game; a game started during another one follows it; an
+  unexpected error no longer ends the connection for good.
+- `lichess/http.py`: every failed answer is reported as a connection error.
+- `lichess/host.py`: the token file is not read again while Lichess is on.
+- `tests/test_lichess.py`, `tests/lichess_fake.py`: tests for these cases.
+- `AGENTS.md`: the rules behind them.
