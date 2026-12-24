@@ -83,12 +83,15 @@ zeigt „Lichess".
   zu laufen, wenn beide ihren ersten Zug gemacht haben.
 - **Remis und Zugrücknahme:** auf der Seite oder im Uhrmenü. Ein Remisangebot
   oder eine Rücknahmebitte des Gegners meldet die Uhr und zeigt die Seite.
-- **Aufgabe:** über den Knopf auf der Seite; vor dem zweiten Zug heißt er
-  „Partie abbrechen". Nur dort kannst du aufgeben, damit keine Partie aus
-  Versehen verloren geht: Beide Könige in der Brettmitte, „Partie beenden" an
-  der Uhr und das Aufgeben auf der PicoChess-Hauptseite wirken in einer
-  Lichess-Partie nicht, die Uhr zeigt dann „geht nicht". Das Zeichen für Remis
-  (beide Könige nebeneinander in der Brettmitte) bietet weiterhin Remis an.
+- **Aufgabe:** über den Knopf auf der Seite (vor dem zweiten Zug heißt er
+  „Partie abbrechen") oder im Lichess-Menü der Uhr mit dem letzten Eintrag
+  „Aufgeben". Beide fragen nach; an der Uhr steht zuerst „nein", mit einer
+  Pfeiltaste wechselst du auf „ja" und bestätigst. Andere Wege sind gesperrt,
+  damit keine Partie aus Versehen verloren geht: Beide Könige in der
+  Brettmitte, „Partie beenden" an der Uhr und das Aufgeben auf der
+  PicoChess-Hauptseite wirken in einer Lichess-Partie nicht, die Uhr zeigt dann
+  „geht nicht". Das Zeichen für Remis (beide Könige nebeneinander in der
+  Brettmitte) bietet weiterhin Remis an.
 - Das Partieende meldet PicoChess wie gewohnt. Die Partie wird als PGN mit den
   Namen beider Spieler und dem Link zur Lichess-Partie gespeichert.
 
@@ -112,7 +115,7 @@ drücken wählt den jeweils naheliegenden Schritt aus und führt ihn aus.
 
 Mit den Pfeiltasten erreichst du alle Einträge: Lichess ein, die fünf
 Bedenkzeiten, Suche stopp, Annehmen, Ablehnen, Remis, Rücknahme ja, Rücknahme
-nein, Lichess aus. Geht ein Befehl gerade nicht, zeigt die Uhr „geht nicht";
+nein, Lichess aus, Aufgeben (mit Rückfrage). Geht ein Befehl gerade nicht, zeigt die Uhr „geht nicht";
 den Grund nennt die Seite.
 
 Die Texte der Uhr gibt es auf Deutsch und Englisch, je nach eingestellter

@@ -67,6 +67,22 @@ CLOCK_TEXTS: dict[str, tuple[tuple[str, str, str, str], tuple[str, str, str, str
         ("Refuse the takeback", "Takeback no", "Tb no", "tb no"),
         ("Zugrücknahme ablehnen", "ZurueckNein", "Zurck no", "zur no"),
     ),
+    "lichess_resign": (
+        ("Resign the game", "Resign", "Resign", "resign"),
+        ("Partie aufgeben", "Aufgeben", "Aufgeben", "aufgeb"),
+    ),
+    "lichess_resign_yes": (
+        ("Really resign? Yes", "Resign? yes", "Sure yes", "ok yes"),
+        ("Wirklich aufgeben? Ja", "Sicher ja", "OK? ja", "ok ja"),
+    ),
+    "lichess_resign_no": (
+        ("Really resign? No", "Resign? no", "Sure no", "ok no"),
+        ("Wirklich aufgeben? Nein", "Sicher nein", "OK? nein", "oknein"),
+    ),
+    "lichess_play_on": (
+        ("Play on", "Play on", "Play on", "playon"),
+        ("Weiterspielen", "Weiter", "Weiter", "weiter"),
+    ),
     "lichess_ok": (
         ("ok Lichess", "ok Lichess", "okLiches", "ok li"),
         ("ok Lichess", "ok Lichess", "okLiches", "ok li"),
@@ -141,7 +157,7 @@ NOTICE_TEXT_IDS = {
 }
 
 # The Lichess submenu of the clock: (action, text id, text argument, minutes, increment).
-# Resigning is not offered here on purpose; games are always unrated from the clock.
+# Games are always unrated from the clock. "resign" stands last and the menu asks before it.
 CLOCK_MENU_ITEMS: list[tuple[str, str, str, int, int]] = (
     [("on", "lichess_on", "", 0, 0)]
     + [("seek", "lichess_seek", label, minutes, increment) for label, minutes, increment in SEEK_PRESETS]
@@ -153,6 +169,7 @@ CLOCK_MENU_ITEMS: list[tuple[str, str, str, int, int]] = (
         ("takeback_yes", "lichess_takeback_yes", "", 0, 0),
         ("takeback_no", "lichess_takeback_no", "", 0, 0),
         ("off", "lichess_off", "", 0, 0),
+        ("resign", "lichess_resign", "", 0, 0),
     ]
 )
 

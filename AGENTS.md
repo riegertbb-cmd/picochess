@@ -853,10 +853,13 @@ small, because upstream is merged into this fork by merge commit.
   with a single rotating item state (`GAME_LICHESS_ITEM`) driven by
   `CLOCK_MENU_ITEMS`. The submenu opens with the likely next step
   (`menu_start_index()`), and `DgtMenu.focus_lichess()` points the menu button
-  at it while Lichess is on. Resigning is deliberately not a clock menu item,
-  and seeks from the clock are always unrated.
-- During a Lichess game only the Lichess page resigns (`Event.LICHESS` with the
-  action `resign`). `lichess_handle_drawresign()` refuses every win or loss
+  at it while Lichess is on. Seeks from the clock are always unrated. `resign`
+  stands last, is never the suggested step, and opens its own question
+  (`GAME_LICHESS_RESIGN_YESNO`) that always starts with "no". Keep it that way:
+  a resigned game cannot be taken back.
+- During a Lichess game only the Lichess page and the Lichess menu of the clock
+  resign (`Event.LICHESS` with the action `resign`), both after a question.
+  `lichess_handle_drawresign()` refuses every win or loss
   declared through `Event.DRAWRESIGN` (kings in the middle of the board, the
   clock's game-end menu, the main page) and still passes a draw on as an offer.
 - Spoken Lichess notices are optional per speaker. `PicoTalkerDisplay`

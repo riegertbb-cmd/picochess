@@ -93,3 +93,12 @@ GPL-3.0-or-later like the rest. Only files of the fork are changed:
 - `lichess/host.py`: the token file is not read again while Lichess is on.
 - `tests/test_lichess.py`, `tests/lichess_fake.py`: tests for these cases.
 - `AGENTS.md`: the rules behind them.
+
+## 2026-12-24: Resign from the Lichess menu of the clock
+
+GPL-3.0-or-later like the rest.
+
+- `lichess/texts.py`: entry "Resign" and its question; `lichess/host.py`: comment.
+- `dgt/menu.py` (file of the original program): the question "Really resign?",
+  which always starts with "no".
+- `docs/lichess.md`, `AGENTS.md`, `tests/test_lichess.py`: guide, rule and tests.

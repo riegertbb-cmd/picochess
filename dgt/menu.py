@@ -252,6 +252,7 @@ class MenuState(object):
     GAME_GAMECONTLAST_ONOFF = 941000
     GAME_LICHESS = 960000  # play on lichess.org (fork feature)
     GAME_LICHESS_ITEM = 961000
+    GAME_LICHESS_RESIGN_YESNO = 961100
 
 
 class DgtMenu(object):
@@ -312,6 +313,7 @@ class DgtMenu(object):
         self.menu_game = Game.NEW
         self.menu_game_end = GameEnd.WHITE_WINS
         self.menu_lichess = 0  # index into LICHESS_MENU_ITEMS
+        self.menu_lichess_resign = False
         self.menu_game_save = GameSave.GAME1
         self.menu_game_read = GameRead.GAMELAST
         self.menu_game_altmove = altmove
@@ -1538,6 +1540,13 @@ class DgtMenu(object):
         text = self.dgttranslate.text("B00_" + text_id, argument)
         return text
 
+    def enter_game_lichess_resign_menu(self):
+        """Ask whether to resign the Lichess game."""
+        self.state = MenuState.GAME_LICHESS_RESIGN_YESNO
+        msg = "yes" if self.menu_lichess_resign else "no"
+        text = self.dgttranslate.text("B00_lichess_resign_" + msg)
+        return text
+
     def enter_game_contlast_onoff_menu(self):
         """Set the menu state."""
         self.state = MenuState.GAME_GAMECONTLAST_ONOFF
@@ -2731,6 +2740,9 @@ class DgtMenu(object):
         elif self.state == MenuState.GAME_LICHESS_ITEM:
             text = self.enter_game_lichess_menu()
 
+        elif self.state == MenuState.GAME_LICHESS_RESIGN_YESNO:
+            text = self.enter_game_lichess_item_menu()
+
         else:  # Default
             pass
         self.current_text = text
@@ -2806,9 +2818,23 @@ class DgtMenu(object):
 
         elif self.state == MenuState.GAME_LICHESS_ITEM:
             action, _text_id, _argument, minutes, increment = LICHESS_MENU_ITEMS[self.menu_lichess]
-            event = Event.LICHESS(action=action, minutes=minutes, increment=increment, rated=False, from_clock=True)
-            await Observable.fire(event)
-            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_lichess_ok"))
+            if action == "resign":
+                self.menu_lichess_resign = False  # a resigned game is lost for good: always start with "no"
+                text = self.enter_game_lichess_resign_menu()
+            else:
+                event = Event.LICHESS(
+                    action=action, minutes=minutes, increment=increment, rated=False, from_clock=True
+                )
+                await Observable.fire(event)
+                text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_lichess_ok"))
+
+        elif self.state == MenuState.GAME_LICHESS_RESIGN_YESNO:
+            if self.menu_lichess_resign:
+                event = Event.LICHESS(action="resign", minutes=0, increment=0, rated=False, from_clock=True)
+                await Observable.fire(event)
+                text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_lichess_ok"))
+            else:
+                text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_lichess_play_on"))
 
         elif self.state == MenuState.GAME_GAMEEND:
             if self.menu_game_end == GameEnd.WHITE_WINS:
@@ -3836,6 +3862,10 @@ class DgtMenu(object):
             self.menu_lichess = (self.menu_lichess - 1) % len(LICHESS_MENU_ITEMS)
             text = self.enter_game_lichess_item_menu()
 
+        elif self.state == MenuState.GAME_LICHESS_RESIGN_YESNO:
+            self.menu_lichess_resign = not self.menu_lichess_resign
+            text = self.enter_game_lichess_resign_menu()
+
         elif self.state == MenuState.GAME_GAMENEW_YESNO:
             self.menu_game_new = not self.menu_game_new
             msg = "yes" if self.menu_game_new else "no"
@@ -4612,6 +4642,10 @@ class DgtMenu(object):
         elif self.state == MenuState.GAME_LICHESS_ITEM:
             self.menu_lichess = (self.menu_lichess + 1) % len(LICHESS_MENU_ITEMS)
             text = self.enter_game_lichess_item_menu()
+
+        elif self.state == MenuState.GAME_LICHESS_RESIGN_YESNO:
+            self.menu_lichess_resign = not self.menu_lichess_resign
+            text = self.enter_game_lichess_resign_menu()
 
         elif self.state == MenuState.GAME_GAMENEW:
             self.state = MenuState.GAME_GAMETAKEBACK

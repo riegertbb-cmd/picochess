@@ -296,7 +296,8 @@ class LichessHostMixin:
         Returns True when a Lichess game is running, so that no local result is
         declared. A draw is offered or accepted. A resignation is refused: both
         kings in the middle of the board or a menu item must not lose a real
-        game by accident. The Lichess page resigns, after a question.
+        game by accident. The Lichess page and the Lichess menu of the clock
+        resign, after a question.
         """
         session = self.lichess
         if session is None or not session.enabled:
