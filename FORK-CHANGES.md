@@ -1,0 +1,47 @@
+# Änderungen dieses Forks / Changes in this fork
+
+PicoChess is free software under the GNU General Public License, version 3 or
+(at your option) any later version; see [`LICENSE`](LICENSE). This fork
+(`riegertbb-cmd/picochess`) is based on
+[JohanSjoblom/picochess](https://github.com/JohanSjoblom/picochess) v4.4.1.
+Everything changed or added here is published under the same licence,
+GPL-3.0-or-later. The copyright notices of the original authors are kept
+unchanged. This file is the notice of modification that the licence asks for;
+the exact changes are in the Git history.
+
+PicoChess ist freie Software unter der GNU General Public License, Version 3
+oder später. Alle Änderungen dieses Forks stehen unter derselben Lizenz.
+
+## 2026-12-24: Lichess direkt vom Brett spielen
+
+Play on lichess.org from the electronic board through the Lichess Board API,
+with all engine help locked while Lichess is switched on. Guide:
+[`docs/lichess.md`](docs/lichess.md).
+
+New files (each carries a GPL-3.0-or-later header):
+
+- `lichess/__init__.py`, `lichess/http.py`, `lichess/session.py`, `lichess/host.py`
+- `web/picoweb/templates/lichess.html`
+- `tests/lichess_fake.py`, `tests/test_lichess.py`
+- `docs/lichess.md`, `FORK-CHANGES.md`
+
+Modified files of the original program:
+
+- `mainloop.py`: `MainLoop` uses `LichessHostMixin`; Lichess counts as online
+  mode; the legacy online-engine branches are skipped for Lichess; `think()`
+  sends the move to Lichess instead of searching; events that would bypass the
+  server are refused; new `Event.LICHESS` handler.
+- `picostate.py`: the clock takes its times from the game server
+  (`server_clock_provider`).
+- `uci/engine.py`: `FairPlayLock`, checked in `UciEngine.go()` and
+  `UciEngine.start_analysis()`.
+- `dgt/api.py`: new event `LICHESS`.
+- `configuration.py`: options `lichess`, `lichess-token-file`, `lichess-url`.
+- `picochess.py`: publishes the Lichess status and honours `lichess = true`.
+- `server.py`: pages `/lichess`, `/lichess/status`, `/lichess/action`; no book
+  moves while Lichess is on; Lichess player names in the PGN headers.
+- `web/picoweb/static/js/app.js`: browser engine and games database are locked
+  while Lichess is on.
+- `web/picoweb/templates/clock.html`: menu entry "Lichess".
+- `tests/test_picochess_analysis_routing.py`: one line-number bound adjusted.
+- `AGENTS.md`, `README.md`, `.gitignore`: documentation and the ignored token file.

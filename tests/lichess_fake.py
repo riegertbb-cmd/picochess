@@ -1,0 +1,389 @@
+# Copyright (C) 2026 riegertbb-cmd and PicoChess contributors
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/>.
+
+"""A small stand-in for the Lichess Board API, for tests only.
+
+It speaks just enough HTTP/1.1 on 127.0.0.1 to exercise the PicoChess Lichess
+client: the account, the event stream, the game stream, moves, seeks, resign,
+abort and draw offers. It keeps real clocks so that the clock handling can be
+checked. Run it directly to try PicoChess against a random-moving opponent:
+
+    python tests/lichess_fake.py 8765
+"""
+
+import asyncio
+import json
+import random
+import sys
+import time
+from urllib.parse import parse_qs
+
+import chess
+
+TOKEN = "fake_token_for_tests_only"
+ACCOUNT = {"id": "boardplayer", "username": "BoardPlayer"}
+OPPONENT = {"id": "opponent", "name": "Opponent", "rating": 1500}
+
+
+class FakeGame:
+    def __init__(self, game_id: str, user_color: chess.Color, initial_ms: int, increment_ms: int, rated: bool):
+        self.game_id = game_id
+        self.user_color = user_color
+        self.initial_ms = initial_ms
+        self.increment_ms = increment_ms
+        self.rated = rated
+        self.board = chess.Board()
+        self.times = {chess.WHITE: initial_ms, chess.BLACK: initial_ms}
+        self.turn_started = time.monotonic()
+        self.status = "started"
+        self.winner: chess.Color | None = None
+        self.draw_offers: set[chess.Color] = set()
+        self.listeners: list[asyncio.Queue] = []
+
+    def _time_left(self, color: chess.Color) -> int:
+        left = self.times[color]
+        if self.status == "started" and len(self.board.move_stack) >= 2 and self.board.turn == color:
+            left -= int((time.monotonic() - self.turn_started) * 1000)
+        return max(0, left)
+
+    def state(self) -> dict:
+        data = {
+            "type": "gameState",
+            "moves": " ".join(move.uci() for move in self.board.move_stack),
+            "wtime": self._time_left(chess.WHITE),
+            "btime": self._time_left(chess.BLACK),
+            "winc": self.increment_ms,
+            "binc": self.increment_ms,
+            "status": self.status,
+        }
+        if self.winner is not None:
+            data["winner"] = "white" if self.winner == chess.WHITE else "black"
+        if chess.WHITE in self.draw_offers:
+            data["wdraw"] = True
+        if chess.BLACK in self.draw_offers:
+            data["bdraw"] = True
+        return data
+
+    def full(self) -> dict:
+        user = dict(ACCOUNT, name=ACCOUNT["username"], rating=1500)
+        white, black = (user, OPPONENT) if self.user_color == chess.WHITE else (OPPONENT, user)
+        return {
+            "type": "gameFull",
+            "id": self.game_id,
+            "variant": {"key": "standard", "name": "Standard"},
+            "clock": {"initial": self.initial_ms, "increment": self.increment_ms},
+            "speed": "rapid",
+            "perf": {"name": "Rapid"},
+            "rated": self.rated,
+            "createdAt": 0,
+            "white": white,
+            "black": black,
+            "initialFen": "startpos",
+            "state": self.state(),
+        }
+
+    def broadcast(self) -> None:
+        state = self.state()
+        for queue in self.listeners:
+            queue.put_nowait(state)
+        if self.status != "started":
+            for queue in self.listeners:
+                queue.put_nowait(None)
+
+    def push(self, move: chess.Move) -> None:
+        mover = self.board.turn
+        if len(self.board.move_stack) >= 2:
+            self.times[mover] = self._time_left(mover) + self.increment_ms
+        self.board.push(move)
+        self.turn_started = time.monotonic()
+        self.draw_offers.clear()
+        if self.board.is_checkmate():
+            self.status, self.winner = "mate", mover
+        elif self.board.is_stalemate():
+            self.status = "stalemate"
+        elif self.board.is_insufficient_material():
+            self.status = "draw"
+        self.broadcast()
+
+    def finish(self, status: str, winner: chess.Color | None) -> None:
+        if self.status != "started":
+            return
+        self.times = {color: self._time_left(color) for color in (chess.WHITE, chess.BLACK)}
+        self.status, self.winner = status, winner
+        self.broadcast()
+
+
+class FakeLichess:
+    """The server. ``auto_opponent`` lets the opponent answer with random moves."""
+
+    def __init__(self, auto_opponent: float | None = None, seek_delay: float = 0.3):
+        self.auto_opponent = auto_opponent
+        self.seek_delay = seek_delay
+        self.server: asyncio.AbstractServer | None = None
+        self.port = 0
+        self.games: dict[str, FakeGame] = {}
+        self.event_listeners: list[asyncio.Queue] = []
+        self.requests: list[tuple[str, str]] = []
+        self.rejected_tokens = 0
+        self.active_seeks = 0
+        self.next_user_color = chess.WHITE
+        self.opponent_script: list[str] = []  # moves the automatic opponent plays first
+        self._counter = 0
+        self._tasks: set[asyncio.Task] = set()
+
+    @property
+    def url(self) -> str:
+        return f"http://127.0.0.1:{self.port}"
+
+    async def start(self, port: int = 0) -> None:
+        self.server = await asyncio.start_server(self._handle, "127.0.0.1", port)
+        self.port = self.server.sockets[0].getsockname()[1]
+
+    async def stop(self) -> None:
+        for task in list(self._tasks):
+            task.cancel()
+        for queue in self.event_listeners:
+            queue.put_nowait(None)
+        for game in self.games.values():
+            for queue in game.listeners:
+                queue.put_nowait(None)
+        if self.server is not None:
+            self.server.close()
+            await self.server.wait_closed()
+
+    # ------------------------------------------------------------- controls
+
+    def start_game(
+        self, user_color: chess.Color = chess.WHITE, minutes: int = 10, increment: int = 5, rated: bool = False
+    ) -> FakeGame:
+        self._counter += 1
+        game = FakeGame(f"game{self._counter:04d}", user_color, minutes * 60000, increment * 1000, rated)
+        self.games[game.game_id] = game
+        event = {
+            "type": "gameStart",
+            "game": {
+                "gameId": game.game_id,
+                "id": game.game_id,
+                "fullId": game.game_id + "abcd",
+                "color": "white" if user_color == chess.WHITE else "black",
+                "variant": {"key": "standard", "name": "Standard"},
+                "speed": "rapid",
+                "compat": {"bot": False, "board": True},
+                "opponent": {"id": OPPONENT["id"], "username": OPPONENT["name"]},
+            },
+        }
+        for queue in self.event_listeners:
+            queue.put_nowait(event)
+        if self.auto_opponent is not None and user_color == chess.BLACK:
+            self._spawn(self._auto_reply(game))
+        return game
+
+    def _spawn(self, coro) -> None:
+        task = asyncio.create_task(coro)
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    async def _auto_reply(self, game: FakeGame) -> None:
+        await asyncio.sleep(self.auto_opponent or 0)
+        if game.status == "started" and game.board.turn != game.user_color:
+            move = None
+            if self.opponent_script:
+                try:
+                    move = game.board.parse_uci(self.opponent_script.pop(0))
+                except ValueError:
+                    move = None
+            game.push(move or random.choice(list(game.board.legal_moves)))
+
+    # ----------------------------------------------------------------- http
+
+    async def _handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        try:
+            request_line = (await reader.readline()).decode("latin-1").split()
+            if len(request_line) < 2:
+                return
+            method, path = request_line[0], request_line[1]
+            headers = {}
+            while True:
+                line = await reader.readline()
+                if line in (b"\r\n", b"\n", b""):
+                    break
+                name, _, value = line.decode("latin-1").partition(":")
+                headers[name.strip().lower()] = value.strip()
+            body = b""
+            if int(headers.get("content-length", "0") or 0):
+                body = await reader.readexactly(int(headers["content-length"]))
+            form = {key: values[0] for key, values in parse_qs(body.decode("ascii")).items()}
+            self.requests.append((method, path))
+            if headers.get("authorization") != f"Bearer {TOKEN}":
+                self.rejected_tokens += 1
+                await self._json(writer, 401, {"error": "No such token"})
+                return
+            await self._route(method, path, form, reader, writer)
+        except (ConnectionError, asyncio.IncompleteReadError):
+            pass
+        finally:
+            try:
+                writer.close()
+            except Exception:
+                pass
+
+    async def _json(self, writer: asyncio.StreamWriter, status: int, data: dict) -> None:
+        raw = json.dumps(data).encode()
+        head = f"HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {len(raw)}\r\n\r\n"
+        writer.write(head.encode() + raw)
+        await writer.drain()
+
+    async def _stream(self, writer: asyncio.StreamWriter, reader: asyncio.StreamReader, queue: asyncio.Queue) -> None:
+        """Send queue items as chunked ndjson until a None item or until the client leaves."""
+        writer.write(b"HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson\r\nTransfer-Encoding: chunked\r\n\r\n")
+        gone = asyncio.create_task(reader.read())
+        try:
+            while True:
+                getter = asyncio.create_task(queue.get())
+                done, _ = await asyncio.wait({getter, gone}, timeout=1.0, return_when=asyncio.FIRST_COMPLETED)
+                if gone in done:
+                    getter.cancel()
+                    return
+                if getter not in done:
+                    getter.cancel()
+                    line = b"\n"  # keep-alive
+                else:
+                    item = getter.result()
+                    if item is None:
+                        writer.write(b"0\r\n\r\n")
+                        await writer.drain()
+                        return
+                    line = json.dumps(item).encode() + b"\n"
+                writer.write(f"{len(line):x}\r\n".encode() + line + b"\r\n")
+                await writer.drain()
+        finally:
+            gone.cancel()
+
+    async def _route(self, method, path, form, reader, writer) -> None:
+        parts = path.strip("/").split("/")
+        if method == "GET" and path == "/api/account":
+            await self._json(writer, 200, ACCOUNT)
+        elif method == "GET" and path == "/api/stream/event":
+            queue: asyncio.Queue = asyncio.Queue()
+            for game in self.games.values():
+                if game.status == "started":
+                    queue.put_nowait(
+                        {"type": "gameStart", "game": {"gameId": game.game_id, "compat": {"board": True}}}
+                    )
+            self.event_listeners.append(queue)
+            try:
+                await self._stream(writer, reader, queue)
+            finally:
+                self.event_listeners.remove(queue)
+        elif method == "POST" and path == "/api/board/seek":
+            minutes, increment = int(float(form.get("time", "0"))), int(form.get("increment", "0"))
+            if minutes * 60 + 40 * increment < 480:
+                await self._json(writer, 400, {"error": "Only rapid, classical and correspondence"})
+                return
+            queue = asyncio.Queue()
+            self.active_seeks += 1
+
+            async def pair() -> None:
+                await asyncio.sleep(self.seek_delay)
+                color = self.next_user_color
+                self.start_game(color, minutes, increment, form.get("rated") == "true")
+                queue.put_nowait(None)
+
+            task = asyncio.create_task(pair())
+            try:
+                await self._stream(writer, reader, queue)
+            finally:
+                self.active_seeks -= 1
+                if not task.done():
+                    task.cancel()  # the client closed the connection: the seek is withdrawn
+        elif len(parts) >= 5 and parts[:3] == ["api", "board", "game"]:
+            if method == "GET" and parts[3] == "stream":
+                game = self.games.get(parts[4])
+                if game is None:
+                    await self._json(writer, 404, {"error": "Not found"})
+                    return
+                queue = asyncio.Queue()
+                queue.put_nowait(game.full())
+                if game.status != "started":
+                    queue.put_nowait(None)
+                game.listeners.append(queue)
+                try:
+                    await self._stream(writer, reader, queue)
+                finally:
+                    game.listeners.remove(queue)
+                return
+            game = self.games.get(parts[3])
+            if game is None:
+                await self._json(writer, 404, {"error": "Not found"})
+            elif game.status != "started":
+                await self._json(writer, 400, {"error": "Game is over"})
+            elif parts[4] == "move" and len(parts) == 6:
+                await self._move(game, parts[5], writer)
+            elif parts[4] == "resign":
+                if len(game.board.move_stack) < 2:
+                    await self._json(writer, 400, {"error": "Cannot resign yet"})
+                    return
+                game.finish("resign", not game.user_color)
+                await self._json(writer, 200, {"ok": True})
+            elif parts[4] == "abort":
+                if len(game.board.move_stack) >= 2:
+                    await self._json(writer, 400, {"error": "Cannot abort"})
+                    return
+                game.finish("aborted", None)
+                await self._json(writer, 200, {"ok": True})
+            elif parts[4] == "draw" and len(parts) == 6:
+                if parts[5] == "yes":
+                    if (not game.user_color) in game.draw_offers:
+                        game.finish("draw", None)
+                    else:
+                        game.draw_offers.add(game.user_color)
+                        game.broadcast()
+                else:
+                    game.draw_offers.discard(not game.user_color)
+                    game.broadcast()
+                await self._json(writer, 200, {"ok": True})
+            else:
+                await self._json(writer, 404, {"error": "Not found"})
+        else:
+            await self._json(writer, 404, {"error": "Not found"})
+
+    async def _move(self, game: FakeGame, uci: str, writer: asyncio.StreamWriter) -> None:
+        if game.board.turn != game.user_color:
+            await self._json(writer, 400, {"error": "Not your turn"})
+            return
+        try:
+            move = game.board.parse_uci(uci)
+        except ValueError:
+            await self._json(writer, 400, {"error": "Illegal move"})
+            return
+        game.push(move)
+        await self._json(writer, 200, {"ok": True})
+        if self.auto_opponent is not None and game.status == "started":
+            self._spawn(self._auto_reply(game))
+
+
+async def _main(port: int, color: str, script: list[str]) -> None:
+    fake = FakeLichess(auto_opponent=2.0, seek_delay=2.0)
+    fake.next_user_color = chess.BLACK if color == "black" else chess.WHITE
+    fake.opponent_script = script
+    await fake.start(port)
+    print(f"fake lichess on {fake.url} (token {TOKEN})", flush=True)
+    await asyncio.Event().wait()
+
+
+if __name__ == "__main__":
+    # usage: lichess_fake.py [port] [white|black] [opponent moves in UCI ...]
+    _args = sys.argv[1:]
+    asyncio.run(_main(int(_args[0]) if _args else 8765, _args[1] if len(_args) > 1 else "white", _args[2:]))

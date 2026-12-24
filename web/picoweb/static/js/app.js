@@ -655,7 +655,8 @@ var gameDataTable = $('#GameTable').DataTable({
         'dataSrc': 'data',
         'data': function (d) {
             d.action = 'get_games';
-            d.fen = dataTableFen;
+            // no position lookup in the games database during a Lichess session
+            d.fen = lichessFairPlayLock() ? '8/8/8/8/8/8/8/8 w - - 0 1' : dataTableFen;
         },
         'error': function (xhr, error, thrown) {
             // Silenciar errores de conexión a servidores auxiliares
@@ -2441,7 +2442,31 @@ function importPv(multipv) {
     updateStatus();
 }
 
+// Lichess fair play: while Lichess is switched on in PicoChess, this page must not
+// offer any playing help either (browser Stockfish, opening book, games database).
+function lichessFairPlayLock() {
+    var lichess = (window._picoSystemInfo || {}).lichess;
+    return Boolean(lichess && lichess.enabled);
+}
+
+function applyLichessFairPlayLock() {
+    if (!lichessFairPlayLock()) {
+        return;
+    }
+    if (window.analysis) {
+        window.analysis = false;
+        setSF18Placeholder();
+        stopAnalysis();
+        $('#engineStatus').html('');
+    }
+    $('#evaluationBar').css('visibility', 'hidden');
+}
+
 function analyzePressed() {
+    if (lichessFairPlayLock()) {
+        applyLichessFairPlayLock();
+        return;
+    }
     if (!window.analysis) {
         $('#evaluationBar').css('visibility', 'visible');
     } else {
@@ -2618,6 +2643,10 @@ function getPreviousMoves(node, format) {
 }
 
 function analyze(position_update) {
+    if (lichessFairPlayLock()) {
+        applyLichessFairPlayLock();
+        return;
+    }
     if (isLocalWebClient()) {
         window.multipv = 1;
     }
@@ -3656,6 +3685,7 @@ function getAllInfo() {
         // when a physical board is the source of truth for piece positions.
         window._picoSystemInfo = window._picoSystemInfo || {};
         Object.assign(window._picoSystemInfo, data);
+        applyLichessFairPlayLock();
         updateDgtBatteryStatus();
         applyInitialWebExploreBoardPolicy();
         if (Object.prototype.hasOwnProperty.call(data, 'game_started') && window.setPicoGameActive) {
@@ -4116,6 +4146,7 @@ $(function () {
                         // diagram immediately locks/unlocks when mode changes.
                         var _analysisClockModeChanged = updateAnalysisClockSystemInfo(data.msg);
                         updateDgtBatteryStatus();
+                        applyLichessFairPlayLock();
                         applyInitialWebExploreBoardPolicy();
                         // Refresh the clock on entry and exit, preserving a finished
                         // position's result when entering Ponder/free-analysis mode.

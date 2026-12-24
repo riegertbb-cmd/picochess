@@ -6,6 +6,10 @@ PicoChess
 > Eigene Änderungen gehören deshalb hierher und nicht direkt nach `/opt/picochess`: Ein Update setzt
 > geänderte Programmdateien dort auf den Stand von `master` zurück. `picochess.ini` bleibt erhalten.
 > Engines, Bücher und Partien werden weiterhin von den Releases des Originals geladen.
+>
+> **Lichess:** Dieser Fork kann direkt vom Brett aus auf lichess.org spielen, siehe [docs/lichess.md](docs/lichess.md).
+> Alle Änderungen des Forks stehen wie PicoChess selbst unter der GPL-3.0-or-later und sind in
+> [FORK-CHANGES.md](FORK-CHANGES.md) vermerkt.
 
 PicoChess is chess engine management software for Raspberry Pi, other Linux computers, Windows, and macOS; it is not itself a chess engine. Its distinctive strength is combining modern and retro chess engines with physical electronic chess boards. Retro chess computers can be emulated through MAME on Linux. Native Windows and macOS support is experimental and intended primarily for web-only play with native UCI engines. See the [Windows](docs/windows-install.md) and [macOS](docs/mac-install.md) installation guides for setup and current limitations.
 

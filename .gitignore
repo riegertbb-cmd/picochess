@@ -148,3 +148,6 @@ release-assets/
 
 # remote logs downloaded to dev machines
 rlogs/
+# personal Lichess API token: a secret, never commit it
+lichess.token
+*.token

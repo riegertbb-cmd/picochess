@@ -39,13 +39,13 @@ from uci.engine_provider import EngineProvider
 
 from theme import ThemeResolver
 from utilities import update_pico_v4
-from utilities import AsyncRepeatingTimer, DisplayMsg, version, set_window_control_backend_preference
+from utilities import AsyncRepeatingTimer, DisplayMsg, Observable, version, set_window_control_backend_preference
 from pgn import Emailer, PgnDisplay, ModeInfo
 from server import WebDisplay, WebServer, WebVr, EventHandler
 from picotalker import PicoTalkerDisplay
 from dispatcher import Dispatcher
 
-from dgt.api import Message
+from dgt.api import Event, Message
 from dgt.util import PicoComment, PicoCoach
 from dgt.hw import DgtHw
 from dgt.pi import DgtPi
@@ -529,6 +529,9 @@ async def main() -> None:
     )
 
     await my_main.initialise(time_text)
+    my_main.lichess_status_changed()  # tell the web page whether a Lichess token is installed
+    if getattr(args, "lichess", False):
+        await Observable.fire(Event.LICHESS(action="on"))
     main_task = main_loop.create_task(my_main.event_consumer())  # start main message loop
     board_wait_task = main_loop.create_task(my_main.wait_for_board_connection())
     non_main_tasks.add(board_wait_task)  # ensure it gets cancelled on shutdown if still waiting

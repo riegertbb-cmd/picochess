@@ -1,0 +1,214 @@
+<!doctype html>
+<!--
+  PicoChess Lichess page.
+  Copyright (C) 2026 riegertbb-cmd and PicoChess contributors.
+  This file is part of PicoChess and is licensed under the GNU General Public
+  License, version 3 or (at your option) any later version. See LICENSE.
+-->
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>PicoChess Lichess</title>
+    <link rel="shortcut icon" type="image/x-icon" href="/static/img/favicon.ico">
+    <style>
+        :root {
+            --bg: {% if theme == 'light' %}#f4f4f1{% else %}#1d1f21{% end %};
+            --card: {% if theme == 'light' %}#ffffff{% else %}#2a2d30{% end %};
+            --text: {% if theme == 'light' %}#1d1f21{% else %}#e8e6e3{% end %};
+            --muted: {% if theme == 'light' %}#5f6368{% else %}#a0a4a8{% end %};
+            --line: {% if theme == 'light' %}#d5d5d0{% else %}#44484c{% end %};
+            --accent: #3692e7;
+            --danger: #c9463d;
+        }
+        * { box-sizing: border-box; }
+        body { margin: 0; background: var(--bg); color: var(--text);
+               font: 17px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+        main { max-width: 34rem; margin: 0 auto; padding: 1rem; }
+        h1 { font-size: 1.35rem; margin: .2rem 0 1rem; display: flex; justify-content: space-between; align-items: baseline; }
+        h1 a { font-size: .95rem; color: var(--accent); text-decoration: none; }
+        h2 { font-size: 1rem; margin: 0 0 .6rem; color: var(--muted); font-weight: 600; }
+        section { background: var(--card); border: 1px solid var(--line); border-radius: .6rem;
+                  padding: .9rem 1rem; margin-bottom: .9rem; }
+        .state { font-size: 1.2rem; font-weight: 600; }
+        .muted { color: var(--muted); }
+        .row { display: flex; flex-wrap: wrap; gap: .5rem; }
+        button { font: inherit; padding: .7rem 1rem; border-radius: .5rem; border: 1px solid var(--line);
+                 background: transparent; color: var(--text); min-width: 5.2rem; cursor: pointer; }
+        button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+        button.danger { border-color: var(--danger); color: var(--danger); }
+        button:disabled { opacity: .4; cursor: default; }
+        label { display: flex; align-items: center; gap: .5rem; margin-top: .7rem; }
+        input[type=checkbox] { width: 1.2rem; height: 1.2rem; }
+        .error { color: var(--danger); margin-top: .5rem; }
+        .hidden { display: none; }
+        dl { display: grid; grid-template-columns: auto 1fr; gap: .2rem .9rem; margin: 0; }
+        dt { color: var(--muted); }
+        dd { margin: 0; overflow-wrap: anywhere; }
+    </style>
+</head>
+<body>
+<main>
+    <h1><span>Lichess</span> <a href="/" data-t="board">Board</a></h1>
+
+    <section>
+        <div class="state" id="state">…</div>
+        <div class="muted" id="account"></div>
+        <div class="error hidden" id="message"></div>
+        <div class="row" style="margin-top:.8rem">
+            <button class="primary" id="btn-on" data-action="on" data-t="on">Switch on</button>
+            <button id="btn-off" data-action="off" data-t="off">Switch off</button>
+        </div>
+        <p class="muted" id="lock-note" data-t="lock"></p>
+        <p class="muted hidden" id="token-note" data-t="token"></p>
+    </section>
+
+    <section id="seek-box" class="hidden">
+        <h2 data-t="seek">Find an opponent</h2>
+        <div class="row" id="presets">
+            {% for preset in presets %}
+            <button data-action="seek" data-minutes="{{ preset['minutes'] }}" data-increment="{{ preset['increment'] }}">{{ preset['label'] }}</button>
+            {% end %}
+        </div>
+        <label><input type="checkbox" id="rated"> <span data-t="rated">Rated game</span></label>
+        <div class="row" style="margin-top:.8rem">
+            <button id="btn-cancel" data-action="cancel_seek" data-t="cancel">Cancel search</button>
+        </div>
+        <p class="muted" data-t="seekhint"></p>
+    </section>
+
+    <section id="game-box" class="hidden">
+        <h2 data-t="game">Game</h2>
+        <dl>
+            <dt data-t="opponent">Opponent</dt><dd id="g-opponent"></dd>
+            <dt data-t="color">You play</dt><dd id="g-color"></dd>
+            <dt data-t="clock">Clock</dt><dd id="g-clock"></dd>
+            <dt data-t="status">Status</dt><dd id="g-status"></dd>
+        </dl>
+        <p id="g-draw" class="hidden"><strong data-t="drawoffer">Your opponent offers a draw.</strong></p>
+        <p id="g-takeback" class="hidden"><strong data-t="takeback">Your opponent asks to take back a move.</strong></p>
+        <div class="row" style="margin-top:.8rem">
+            <button id="btn-draw" data-action="draw" data-t="draw">Offer draw</button>
+            <button id="btn-draw-no" class="hidden" data-action="draw_no" data-t="drawno">Decline draw</button>
+            <button id="btn-tb-yes" class="hidden" data-action="takeback_yes" data-t="tbyes">Allow takeback</button>
+            <button id="btn-tb-no" class="hidden" data-action="takeback_no" data-t="tbno">Refuse takeback</button>
+            <button id="btn-resign" class="danger" data-action="resign" data-t="resign">Resign</button>
+        </div>
+    </section>
+
+    <section id="result-box" class="hidden">
+        <h2 data-t="last">Last game</h2>
+        <div id="last-result"></div>
+    </section>
+</main>
+<script>
+(function () {
+    'use strict';
+    var TEXT = {
+        en: {
+            board: 'Board', on: 'Switch on', off: 'Switch off',
+            lock: 'While Lichess is switched on, PicoChess gives no engine help at all: no engine moves, no evaluation, no hints, no tutor, no opening book.',
+            token: 'No Lichess token is installed on the PicoChess computer yet. See docs/lichess.md.',
+            seek: 'Find an opponent', rated: 'Rated game', cancel: 'Cancel search',
+            seekhint: 'You can also start a game or accept a challenge in the Lichess app. PicoChess joins it automatically. Lichess allows boards rapid and classical games; blitz only in direct challenges and against the computer.',
+            game: 'Game', opponent: 'Opponent', color: 'You play', clock: 'Clock', status: 'Status', running: 'in progress', moves_played: 'move',
+            drawoffer: 'Your opponent offers a draw.', takeback: 'Your opponent asks to take back a move.',
+            draw: 'Offer draw', drawaccept: 'Accept draw', drawno: 'Decline draw',
+            tbyes: 'Allow takeback', tbno: 'Refuse takeback', resign: 'Resign', abort: 'Abort game',
+            last: 'Last game', white: 'White', black: 'Black', ratedyes: 'rated', ratedno: 'casual',
+            s_off: 'Switched off', s_connecting: 'Connecting…', s_idle: 'Connected, no game',
+            s_seeking: 'Looking for an opponent', s_playing: 'Game in progress', s_error: 'Error',
+            confirm_resign: 'Really resign this game?'
+        },
+        de: {
+            board: 'Brett', on: 'Einschalten', off: 'Ausschalten',
+            lock: 'Solange Lichess eingeschaltet ist, gibt PicoChess keinerlei Engine-Hilfe: keine Engine-Züge, keine Bewertung, keine Tipps, kein Tutor, kein Eröffnungsbuch.',
+            token: 'Auf dem PicoChess-Rechner ist noch kein Lichess-Token hinterlegt. Siehe docs/lichess.md.',
+            seek: 'Gegner suchen', rated: 'Gewertete Partie', cancel: 'Suche abbrechen',
+            seekhint: 'Du kannst eine Partie auch in der Lichess-App starten oder dort eine Herausforderung annehmen. PicoChess übernimmt sie von selbst. Lichess erlaubt Brettern Rapid und klassische Partien; Blitz nur bei direkten Herausforderungen und gegen den Computer.',
+            game: 'Partie', opponent: 'Gegner', color: 'Du spielst', clock: 'Bedenkzeit', status: 'Stand', running: 'läuft', moves_played: 'Zug',
+            drawoffer: 'Dein Gegner bietet Remis an.', takeback: 'Dein Gegner möchte einen Zug zurücknehmen.',
+            draw: 'Remis anbieten', drawaccept: 'Remis annehmen', drawno: 'Remis ablehnen',
+            tbyes: 'Rücknahme erlauben', tbno: 'Rücknahme ablehnen', resign: 'Aufgeben', abort: 'Partie abbrechen',
+            last: 'Letzte Partie', white: 'Weiß', black: 'Schwarz', ratedyes: 'gewertet', ratedno: 'ungewertet',
+            s_off: 'Ausgeschaltet', s_connecting: 'Verbinde…', s_idle: 'Verbunden, keine Partie',
+            s_seeking: 'Suche Gegner', s_playing: 'Partie läuft', s_error: 'Fehler',
+            confirm_resign: 'Diese Partie wirklich aufgeben?'
+        }
+    };
+    var lang = (navigator.language || 'en').toLowerCase().indexOf('de') === 0 ? 'de' : 'en';
+    function t(key) { return TEXT[lang][key] || TEXT.en[key] || key; }
+    function byId(id) { return document.getElementById(id); }
+    function show(id, visible) { byId(id).classList.toggle('hidden', !visible); }
+
+    Array.prototype.forEach.call(document.querySelectorAll('[data-t]'), function (node) {
+        node.textContent = t(node.getAttribute('data-t'));
+    });
+
+    function render(status) {
+        var state = status.state || 'off';
+        var game = status.game;
+        var playing = state === 'playing';
+        byId('state').textContent = t('s_' + state) + (state === 'seeking' && status.seeking ? ' ' + status.seeking : '');
+        byId('account').textContent = status.account || '';
+        var message = status.message || status.error || '';
+        byId('message').textContent = message;
+        show('message', Boolean(message));
+        show('token-note', status.token_file === false);
+        byId('btn-on').disabled = Boolean(status.enabled);
+        byId('btn-off').disabled = !status.enabled || playing;
+        show('seek-box', Boolean(status.enabled) && !playing && state !== 'error');
+        byId('btn-cancel').disabled = state !== 'seeking';
+        Array.prototype.forEach.call(document.querySelectorAll('#presets button'), function (button) {
+            button.disabled = state !== 'idle';
+        });
+        show('game-box', Boolean(game) && playing);
+        if (game && playing) {
+            var rating = game.opponent_rating ? ' (' + game.opponent_rating + ')' : '';
+            byId('g-opponent').textContent = (game.opponent || '?') + rating;
+            byId('g-color').textContent = t(game.color);
+            byId('g-clock').textContent = game.clock + ', ' + t(game.rated ? 'ratedyes' : 'ratedno');
+            byId('g-status').textContent = (game.finished ? game.status : t('running')) + ', ' + t('moves_played') + ' ' + Math.ceil(game.moves / 2);
+            show('g-draw', Boolean(game.opponent_offers_draw));
+            show('btn-draw-no', Boolean(game.opponent_offers_draw));
+            byId('btn-draw').textContent = t(game.opponent_offers_draw ? 'drawaccept' : 'draw');
+            byId('btn-draw').disabled = Boolean(game.own_draw_offer) && !game.opponent_offers_draw;
+            show('g-takeback', Boolean(game.opponent_proposes_takeback));
+            show('btn-tb-yes', Boolean(game.opponent_proposes_takeback));
+            show('btn-tb-no', Boolean(game.opponent_proposes_takeback));
+            byId('btn-resign').textContent = t(game.moves < 2 ? 'abort' : 'resign');
+        }
+        show('result-box', Boolean(status.last_result) && !playing);
+        byId('last-result').textContent = status.last_result || '';
+    }
+
+    function refresh() {
+        fetch('/lichess/status', {cache: 'no-store'})
+            .then(function (response) { return response.json(); })
+            .then(render)
+            .catch(function () { byId('state').textContent = '…'; });
+    }
+
+    document.addEventListener('click', function (event) {
+        var button = event.target.closest('button[data-action]');
+        if (!button || button.disabled) { return; }
+        var action = button.getAttribute('data-action');
+        if (action === 'resign' && !window.confirm(t('confirm_resign'))) { return; }
+        var body = new URLSearchParams({action: action});
+        if (action === 'seek') {
+            body.set('minutes', button.getAttribute('data-minutes'));
+            body.set('increment', button.getAttribute('data-increment'));
+            body.set('rated', byId('rated').checked ? 'true' : 'false');
+        }
+        fetch('/lichess/action', {method: 'POST', body: body}).then(function () {
+            window.setTimeout(refresh, 400);
+            window.setTimeout(refresh, 1500);
+        });
+    });
+
+    refresh();
+    window.setInterval(refresh, 2000);
+}());
+</script>
+</body>
+</html>

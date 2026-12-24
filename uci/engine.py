@@ -107,6 +107,29 @@ ENGINE_QUIT_TIMEOUT = 3.0  # waiting seconds for a normal engine to quit
 ENGINE_TERMINATE_TIMEOUT = 2.0  # if not send SIGTERM and wait a bit
 ENGINE_KILL_TIMEOUT = 1.0  # finally send SIGKILL, wait time gives OS some time
 ENGINE_READY_POLL_TIMEOUT = 0.5  # short poll; a timeout does not make the ping safe to abandon
+
+
+class FairPlayLock:
+    """Process-wide switch that keeps every chess engine silent.
+
+    While an online game against another person is possible (Lichess), no
+    engine may search or analyse: not the selected engine and not the
+    PicoTutor engines either. All of them are UciEngine instances, so the two
+    entry points go() and start_analysis() check this switch. It is a class
+    level flag on purpose: engines are replaced at runtime and a new instance
+    must not come up unlocked.
+    """
+
+    _active = False
+
+    @classmethod
+    def set_active(cls, active: bool) -> None:
+        cls._active = bool(active)
+
+    @classmethod
+    def active(cls) -> bool:
+        return cls._active
+
 ENGINE_READY_DEADLINE = 5.0  # retire an engine that never completes its active readiness command
 ENGINE_ANALYSER_CANCEL_TIMEOUT = 10.0  # allow bounded shutdown/restart cleanup after cancellation
 
@@ -2169,6 +2192,9 @@ class UciEngine(object):
         Returns True when a search was started; its result will arrive on result_queue:
         a PlayResult, an EngineError for an illegal or unreadable bestmove, or None.
         Returns False when no search was started; nothing will be put on result_queue."""
+        if FairPlayLock.active():
+            logger.info("%s go() refused - fair play lock is active", self.whoami)
+            return False
         if not self.engine:
             logger.error("go called but no engine loaded")
             return False
@@ -2205,6 +2231,8 @@ class UciEngine(object):
         game: the game position to be analysed
         limit: limit for analysis - None means forever
         multipv: multipv for analysis - None means 1"""
+        if FairPlayLock.active():
+            return False
         if self._shutting_down:
             logger.debug("%s start_analysis skipped - engine is shutting down", self.whoami)
             return False

@@ -434,6 +434,24 @@ class Configuration:
             help="Playing direct alternative move for pico: default is off",
         )
         self.parser.add_argument(
+            "--lichess",
+            action="store_true",
+            help="Switch Lichess on at startup (play on lichess.org from the board; all engines stay locked)",
+        )
+        self.parser.add_argument(
+            "--lichess-token-file",
+            type=str,
+            default="",
+            help="File with the personal Lichess API token (scope board:play). Default: lichess.token "
+            "in the PicoChess folder. The token is kept out of picochess.ini on purpose",
+        )
+        self.parser.add_argument(
+            "--lichess-url",
+            type=str,
+            default="https://lichess.org",
+            help="Lichess server address (only changed for tests)",
+        )
+        self.parser.add_argument(
             "-odec",
             "--online-decrement",
             type=float,
