@@ -644,6 +644,41 @@ class LichessSessionTest(unittest.IsolatedAsyncioTestCase):
                 pass
 
 
+class LichessReconnectTest(unittest.IsolatedAsyncioTestCase):
+    """How long the session waits before it tries to reach a running game again."""
+
+    async def pauses(self, error: LichessHttpError, count: int) -> list[float]:
+        def stream(*_args, **_kwargs):
+            async def lines():
+                raise error
+                yield  # an async generator, as LichessHttp.stream() is
+
+            return lines()
+
+        session = LichessSession(Mock(stream=stream), FakeHost())
+        session.enabled = True
+        waits: list[float] = []
+
+        async def pause(seconds: float) -> None:
+            waits.append(seconds)
+            if len(waits) == count:
+                session.enabled = False  # ends the attempts
+
+        with patch("lichess.session.asyncio.sleep", pause), self.assertLogs("lichess.session", level=logging.WARNING):
+            await session._follow_game("game0001")
+        return waits
+
+    async def test_running_game_is_tried_again_every_few_seconds(self):
+        """Time goes on at the server: the opponent's move must not wait long after the network is back."""
+        waits = await self.pauses(LichessHttpError(0, "no connection"), 6)
+        self.assertEqual([1.0, 2.0, 4.0, 4.0, 4.0, 4.0], waits)
+        self.assertLessEqual(max(waits), 4.0)
+
+    async def test_lichess_gets_its_full_minute_after_too_many_requests(self):
+        waits = await self.pauses(LichessHttpError(429, "too many requests"), 3)
+        self.assertEqual([60.0, 60.0, 60.0], waits)
+
+
 class LichessResultTest(unittest.TestCase):
     def test_result_follows_the_winner(self):
         cases = [

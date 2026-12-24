@@ -944,6 +944,13 @@ small, because upstream is merged into this fork by merge commit.
   10 seconds. `tests/lichess_fake.py` follows these rules.
 - An HTTP answer outside 200-299 is an error, a redirect included. Connections
   use `happy_eyeballs_delay` so that a dead IPv6 route does not block IPv4.
+- A lost connection is tried again after a pause that doubles with every
+  failed attempt. For the stream of a running game the pause ends at
+  `GAME_RETRY_MAX` (four seconds): time goes on at the server, and with a
+  longer pause the opponent's move was announced up to 15 seconds after the
+  network was back. The event stream, which a running game does not need,
+  keeps its longer pauses. After a 429 both wait a full minute, as Lichess
+  asks.
 - The legacy "Online engine" code paths in `mainloop.py` are left in place but
   guarded with `self.online_mode() and not lichess_online(self)`. Use the
   module function `lichess_online(main)`; tests call `MainLoop` methods on

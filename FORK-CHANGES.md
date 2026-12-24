@@ -158,7 +158,10 @@ DGT 3000, and against the stand-in Lichess server.
   (a DGT board reports a position once): the opponent's move made before the
   clock announced it, and an own move made right after the opponent's.
 - `lichess/session.py`: the clock is asked again until the board has followed;
-  what the board could not take yet is tried again after half a second.
+  what the board could not take yet is tried again after half a second. A
+  running game whose connection was lost is tried again after four seconds at
+  the latest (it was up to 15), so that the opponent's move is not announced
+  long after the network is back.
 - `lichess/texts.py`: `lichess_is_on()` for the clock, and the note that keeps
   the speaker from calling a takeback a new game.
 - `mainloop.py` (file of the original program): the hook asks

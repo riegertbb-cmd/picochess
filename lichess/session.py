@@ -62,6 +62,10 @@ RETRY_INTERVAL = 0.5  # while PicoChess could not take something yet
 REDELIVER_AFTER = 4.0
 REFUSED_MOVE_WAIT = 30.0  # longer than the idle timeout of the game stream
 GAME_IDLE_TIMEOUT = 20.0  # Lichess sends a keep-alive line every few seconds
+# The longest pause between two attempts to reach a running game again. The pause
+# grows with every failed attempt, but time goes on at the server: the opponent's
+# move must not wait much longer than the network was away.
+GAME_RETRY_MAX = 4.0
 DRAW_ANSWER_WAIT = 1.5  # how long the game stream may take to show an own draw offer
 _TOKEN_RE = re.compile(r"^[A-Za-z0-9_\-]{8,200}$")
 
@@ -540,7 +544,7 @@ class LichessSession:
             if self.game is not None and self.game.game_id == game_id and self.game.finished:
                 return
             await asyncio.sleep(backoff)
-            backoff = min(backoff * 2, 15.0) if backoff < 60.0 else 60.0
+            backoff = min(backoff * 2, GAME_RETRY_MAX) if backoff < 60.0 else 60.0
 
     async def _on_opponent_gone(self, gone: bool) -> None:
         """Tell the player once that the opponent left; Lichess repeats it every few seconds."""

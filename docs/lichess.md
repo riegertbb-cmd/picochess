@@ -250,10 +250,13 @@ Die Sperre gilt ab dem Einschalten, auch wenn gerade keine Partie läuft.
 Die Seite nennt die Gründe auf Deutsch, wenn der Browser auf Deutsch
 eingestellt ist. Antworten des Lichess-Servers selbst erscheinen auf Englisch.
 
-Bei Verbindungsabbrüchen versucht PicoChess es von selbst erneut und gleicht
-danach Stellung und Uhr mit dem Server ab. Ein Zug, den du ohne Verbindung
-machst, geht hinaus, sobald sie wieder steht. Solange die Verbindung fehlt,
-zeigt die Uhr nichts davon an; die Zeit läuft beim Server weiter.
+Bei Verbindungsabbrüchen versucht PicoChess es von selbst erneut, während
+einer Partie spätestens alle vier Sekunden, und gleicht danach Stellung und
+Uhr mit dem Server ab. Ein Zug, den du ohne Verbindung machst, geht hinaus,
+sobald sie wieder steht. Solange die Verbindung fehlt, zeigt die Uhr nichts
+davon an; die Zeit läuft beim Server weiter. Hat der Gegner inzwischen
+gezogen, sagt die Uhr seinen Zug wenige Sekunden nach der Rückkehr des Netzes
+an.
 
 Startet der Pi mitten in einer Partie neu und steht `lichess = true` in
 `picochess.ini`, übernimmt PicoChess die Partie wieder. Hat der Gegner
