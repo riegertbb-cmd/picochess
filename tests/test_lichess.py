@@ -32,7 +32,7 @@ from dgt.translate import DgtTranslate
 from dgt.util import Game, GameResult, Mode
 from lichess import LichessGame, LichessHttp, LichessHttpError, LichessSession, board_api_allows, read_token_file
 from lichess.host import LichessHostMixin, lichess_blocks_event, lichess_online
-from lichess.texts import CLOCK_MENU_ITEMS, CLOCK_TEXTS, NOTICE_TEXT_IDS, clock_text, set_menu_context
+from lichess.texts import CLOCK_MENU_ITEMS, CLOCK_TEXTS, NOTICE_TEXT_IDS, clock_text, menu_start_index, set_menu_context
 from picostate import PicochessState
 from tests.lichess_fake import TOKEN, FakeLichess
 from timecontrol import TimeControl
@@ -628,8 +628,39 @@ class LichessClockTextTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual("draw ?", dutch.medium_text)  # no translation yet: English
         self.assertEqual("Su 15+10", DgtTranslate("none", 0, "de", "version").text("B00_lichess_seek", "15+10").medium_text)
 
-    def test_resigning_is_not_in_the_clock_menu(self):
-        self.assertNotIn("resign", [item[0] for item in CLOCK_MENU_ITEMS])
+    @patch("platform.machine")
+    async def test_clock_menu_resigns_only_after_a_question(self, machine_mock):
+        self.assertEqual("resign", CLOCK_MENU_ITEMS[-1][0])
+        menu = menu_tests.TestDgtMenu.create_menu(self, machine_mock)
+        with patch("dgt.menu.Observable.fire", new=AsyncMock()) as fire, patch(
+            "dgt.menu.DispatchDgt.fire", new=AsyncMock()
+        ) as shown:
+
+            async def open_question():
+                menu.menu_lichess = len(CLOCK_MENU_ITEMS) - 1
+                self.assertEqual("Resign", menu.enter_game_lichess_item_menu().medium_text.strip())
+                self.assertEqual("Sure no", (await menu.main_down()).medium_text.strip())
+
+            await open_question()
+            await menu.main_down()  # "no" plays on
+            self.assertEqual(MenuState.TOP, menu.state)
+            self.assertEqual("Play on", shown.await_args.args[0].medium_text.strip())
+            await open_question()
+            self.assertEqual("Sure yes", menu.main_right().medium_text.strip())
+            self.assertEqual("Resign", menu.main_up().medium_text.strip())  # back out
+            await open_question()  # starts with "no" again
+            self.assertEqual("Sure yes", menu.main_left().medium_text.strip())
+            fire.assert_not_awaited()
+            await menu.main_down()
+        event = fire.await_args.args[0]
+        self.assertEqual(("resign", True), (event.action, event.from_clock))
+        self.assertEqual(MenuState.TOP, menu.state)
+
+    def test_resigning_is_never_the_suggested_entry(self):
+        for state in ("off", "connecting", "idle", "seeking", "playing", "error"):
+            set_menu_context({"state": state, "game": {}})
+            self.assertNotEqual("resign", CLOCK_MENU_ITEMS[menu_start_index()][0], state)
+        set_menu_context({"state": "off"})
 
     @patch("platform.machine")
     async def test_clock_menu_reaches_lichess_and_fires_commands(self, machine_mock):
@@ -649,7 +680,8 @@ class LichessClockTextTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual("Sk 10+5", menu.main_right().medium_text.strip())
         self.assertEqual("Sk 10+0", menu.main_left().medium_text.strip())
         menu.main_left()
-        self.assertEqual("Lich off", menu.main_left().medium_text.strip())  # wraps around
+        self.assertEqual("Resign", menu.main_left().medium_text.strip())  # wraps around
+        self.assertEqual("Lich off", menu.main_left().medium_text.strip())
         self.assertEqual("Lichess", menu.main_up().medium_text.strip())
         # the submenu opens with the likely next step
         for status, first in (
