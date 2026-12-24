@@ -42,6 +42,8 @@ done
 # REPO_DIR must be set early and remember that the Python code has hardcoded /opt/picochess paths
 # See install-picochess.md documentation for more info
 REPO_DIR="/opt/picochess"
+# Fresh installations clone this fork. Later updates follow the "origin" of the checkout.
+REPO_URL="https://github.com/riegertbb-cmd/picochess"
 BRANCH="master"
 INSTALL_USER="${SUDO_USER:-${USER:-}}"
 if [ -z "$INSTALL_USER" ] || [ "$INSTALL_USER" = "root" ]; then
@@ -508,7 +510,7 @@ else
     echo "No git repo found — fetching picochess... cloning using install user"
     mkdir -p "$(dirname "$REPO_DIR")"
     chown "$INSTALL_USER:$INSTALL_USER" "$(dirname "$REPO_DIR")"
-    sudo -u "$INSTALL_USER" git clone https://github.com/JohanSjoblom/picochess "$REPO_DIR"
+    sudo -u "$INSTALL_USER" git clone "$REPO_URL" "$REPO_DIR"
     cd "$REPO_DIR" || exit 1
 fi
 echo " ------- "

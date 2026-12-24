@@ -1,5 +1,12 @@
 PicoChess
 =========
+
+> **Eigener Fork.** Basis ist [JohanSjoblom/picochess](https://github.com/JohanSjoblom/picochess) v4.4.1.
+> Der Installer holt PicoChess aus diesem Repository, und Updates am Gerät folgen dessen Branch `master`.
+> Eigene Änderungen gehören deshalb hierher und nicht direkt nach `/opt/picochess`: Ein Update setzt
+> geänderte Programmdateien dort auf den Stand von `master` zurück. `picochess.ini` bleibt erhalten.
+> Engines, Bücher und Partien werden weiterhin von den Releases des Originals geladen.
+
 PicoChess is chess engine management software for Raspberry Pi, other Linux computers, Windows, and macOS; it is not itself a chess engine. Its distinctive strength is combining modern and retro chess engines with physical electronic chess boards. Retro chess computers can be emulated through MAME on Linux. Native Windows and macOS support is experimental and intended primarily for web-only play with native UCI engines. See the [Windows](docs/windows-install.md) and [macOS](docs/mac-install.md) installation guides for setup and current limitations.
 
 PicoChess can also be used without an electronic board: play entirely from a web browser on a phone, tablet, or desktop. Raspberry Pi and Linux installations include Stockfish and Leela Chess Zero (LC0) as examples, and you can add other modern or retro engines, including classics such as Mephisto and TuroChamp. See the "How to add more engines" section below for details. Windows and macOS use their own native engine setup, described in the platform guides.
@@ -64,7 +71,7 @@ Quick Installation (Raspberry Pi / Linux)
 -----------------------------------------
 Get the installation script, give it execution rights, and run it as sudo. It will clone the repository to /opt/picochess and install the needed services. It also downloads a basic set of engines (Stockfish 17.1 and LC0 0.32) plus LC0 weights; downloading the weights can take a while.
 
-- `wget -L https://raw.github.com/JohanSjoblom/Picochess/master/install-picochess.sh`
+- `wget -L https://raw.githubusercontent.com/riegertbb-cmd/picochess/master/install-picochess.sh`
 - `chmod +x install-picochess.sh`
 - `sudo ./install-picochess.sh`
 - Default engine pack is `small`. If you want more engines and are OK with a longer download, use `sudo ./install-picochess.sh large`.
