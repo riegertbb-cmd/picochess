@@ -846,6 +846,10 @@ small, because upstream is merged into this fork by merge commit.
   (`menu_start_index()`), and `DgtMenu.focus_lichess()` points the menu button
   at it while Lichess is on. Resigning is deliberately not a clock menu item,
   and seeks from the clock are always unrated.
+- During a Lichess game only the Lichess page resigns (`Event.LICHESS` with the
+  action `resign`). `lichess_handle_drawresign()` refuses every win or loss
+  declared through `Event.DRAWRESIGN` (kings in the middle of the board, the
+  clock's game-end menu, the main page) and still passes a draw on as an offer.
 - Spoken Lichess notices are optional per speaker. `PicoTalkerDisplay`
   speaks `lichess_<id>.ogg` for a `K20_lichess_<id>` text only when the chosen
   speaker has that clip (`talk_if_recorded`); other speakers stay silent

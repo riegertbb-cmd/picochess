@@ -84,8 +84,11 @@ zeigt „Lichess".
 - **Remis und Zugrücknahme:** auf der Seite oder im Uhrmenü. Ein Remisangebot
   oder eine Rücknahmebitte des Gegners meldet die Uhr und zeigt die Seite.
 - **Aufgabe:** über den Knopf auf der Seite; vor dem zweiten Zug heißt er
-  „Partie abbrechen". Im Lichess-Menü der Uhr gibt es die Aufgabe absichtlich
-  nicht.
+  „Partie abbrechen". Nur dort kannst du aufgeben, damit keine Partie aus
+  Versehen verloren geht: Beide Könige in der Brettmitte, „Partie beenden" an
+  der Uhr und das Aufgeben auf der PicoChess-Hauptseite wirken in einer
+  Lichess-Partie nicht, die Uhr zeigt dann „geht nicht". Das Zeichen für Remis
+  (beide Könige nebeneinander in der Brettmitte) bietet weiterhin Remis an.
 - Das Partieende meldet PicoChess wie gewohnt. Die Partie wird als PGN mit den
   Namen beider Spieler und dem Link zur Lichess-Partie gespeichert.
 

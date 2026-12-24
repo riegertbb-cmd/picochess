@@ -29,7 +29,7 @@ import tests.test_menu as menu_tests
 from dgt.api import Event
 from dgt.menu import MenuState
 from dgt.translate import DgtTranslate
-from dgt.util import Game, Mode
+from dgt.util import Game, GameResult, Mode
 from lichess import LichessGame, LichessHttp, LichessHttpError, LichessSession, board_api_allows, read_token_file
 from lichess.host import LichessHostMixin, lichess_blocks_event, lichess_online
 from lichess.texts import CLOCK_MENU_ITEMS, CLOCK_TEXTS, NOTICE_TEXT_IDS, clock_text, set_menu_context
@@ -408,6 +408,48 @@ class LichessGameEndTest(unittest.IsolatedAsyncioTestCase):
             host = self._host(local, pending)
             await host.lichess_game_finished(self._server_game(chess.WHITE, mate))
             self.assertEqual([], host.shown, (local, pending))
+
+
+class LichessDrawResignTest(unittest.IsolatedAsyncioTestCase):
+    """Only the Lichess page resigns; board gestures and clock menu do not."""
+
+    def _host(self, finished: bool = False, color: chess.Color = chess.WHITE):
+        host = _host_stub({})
+        host.lichess = types.SimpleNamespace(
+            enabled=True,
+            game=types.SimpleNamespace(finished=finished, color=color),
+            resign=AsyncMock(return_value=""),
+            offer_or_accept_draw=AsyncMock(return_value=""),
+        )
+        host.lichess_notice = AsyncMock()
+        host.lichess_status_changed = lambda: None
+        return host
+
+    async def test_a_declared_win_or_loss_never_resigns(self):
+        for color in chess.COLORS:
+            for result in (GameResult.WIN_WHITE, GameResult.WIN_BLACK):
+                host = self._host(color=color)
+                self.assertTrue(await host.lichess_handle_drawresign(result))
+                host.lichess.resign.assert_not_awaited()
+                host.lichess.offer_or_accept_draw.assert_not_awaited()
+                host.lichess_notice.assert_awaited_once_with("refused")
+
+    async def test_a_declared_draw_is_offered(self):
+        host = self._host()
+        self.assertTrue(await host.lichess_handle_drawresign(GameResult.DRAW))
+        host.lichess.offer_or_accept_draw.assert_awaited_once_with()
+        host.lichess.resign.assert_not_awaited()
+        host.lichess_notice.assert_awaited_once_with("draw sent")
+
+    async def test_the_page_still_resigns(self):
+        host = self._host()
+        await host.lichess_handle_action(Event.LICHESS(action="resign"))
+        host.lichess.resign.assert_awaited_once_with()
+
+    async def test_without_a_running_game_the_result_stays_local(self):
+        host = self._host(finished=True)
+        self.assertFalse(await host.lichess_handle_drawresign(GameResult.WIN_BLACK))
+        host.lichess_notice.assert_not_awaited()
 
 
 class LichessClockTextTest(unittest.IsolatedAsyncioTestCase):

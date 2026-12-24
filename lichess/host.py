@@ -291,7 +291,13 @@ class LichessHostMixin:
         return self.state.game.turn != session.game.color
 
     async def lichess_handle_drawresign(self, result: GameResult) -> bool:
-        """Route a draw or resignation to Lichess. Returns True when handled."""
+        """Handle a result declared on the board, the clock or the main page.
+
+        Returns True when a Lichess game is running, so that no local result is
+        declared. A draw is offered or accepted. A resignation is refused: both
+        kings in the middle of the board or a menu item must not lose a real
+        game by accident. The Lichess page resigns, after a question.
+        """
         session = self.lichess
         if session is None or not session.enabled:
             return False
@@ -302,14 +308,8 @@ class LichessHostMixin:
             error = await session.offer_or_accept_draw()
             await self.lichess_notice("draw err" if error else "draw sent")
             return True
-        opponent_wins = GameResult.WIN_BLACK if game.color == chess.WHITE else GameResult.WIN_WHITE
-        if result == opponent_wins:
-            error = await session.resign()
-            if error:
-                await self.lichess_notice("error")
-        else:
-            # never resign for the player because of a result that says the player won
-            logger.info("ignoring local result %s during a lichess game", result)
+        logger.info("ignoring local result %s during a lichess game", result)
+        await self.lichess_notice("refused")
         return True
 
     # ---------------------------------------------------------- LichessHost
