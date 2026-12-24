@@ -50,6 +50,7 @@ PROMOTION = "Umwandlung in"  # a joined clip says more than the single word "pro
 LETTER_LENGTH = 2.4  # the letter of the square in a joined clip is spoken this much longer
 BOS, EOS, PAD = "^", "$", "_"  # the marks Piper puts around and between the sounds of a sentence
 PLOSIVES = "bdgɡkpt"  # sounds that cannot be held: a long "d" is heard as "g", so "D" becomes "Deeh"
+BREATH_LENGTH = {"h": 5.0}  # the breath of "Hah" is held longer still, to tell "H" from "A"
 
 
 def read_texts(path: Path) -> dict:
@@ -168,7 +169,7 @@ def sound_lengths(voice, text: str, factor: float):
     ``ids`` is what the voice model reads: the sounds of the sentence with a
     pad between them. ``lengths`` has one number per id: ``factor`` for the
     sounds of a part in curly brackets, except its plosives, and 1.0 for the
-    others.
+    others. A sound in ``BREATH_LENGTH`` has its own number there.
     """
     sentences = voice.phonemize(without_brackets(text))
     if len(sentences) != 1:
@@ -194,7 +195,7 @@ def sound_lengths(voice, text: str, factor: float):
             continue
         new = [*id_map[sound], *id_map[PAD]]
         ids += new
-        lengths += [factor if is_longer else 1.0] * len(new)
+        lengths += [BREATH_LENGTH.get(sound, factor) if is_longer else 1.0] * len(new)
     ids += id_map[EOS]
     lengths += [1.0] * len(id_map[EOS])
     return ids, lengths

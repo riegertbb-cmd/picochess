@@ -219,9 +219,17 @@ class LongerLetterTest(unittest.TestCase):
         self.assertEqual({1.0, 1.7}, set(lengths))
 
     def test_two_parts_and_a_part_at_the_start(self):
-        ids, lengths = make_voice.sound_lengths(self._Voice(), "{h}-bx {f} a.", 2.0)
+        ids, lengths = make_voice.sound_lengths(self._Voice(), "{c}-bx {f} a.", 2.0)
         longer = [chr(sound) for sound, length in zip(ids, lengths) if length == 2.0 and sound != 0]
-        self.assertEqual(["h", "f"], longer)
+        self.assertEqual(["c", "f"], longer)
+
+    def test_the_breath_of_h_is_held_longer_than_its_vowel(self):
+        # "Hah" and "A" sound alike: the breath tells them apart
+        ids, lengths = make_voice.sound_lengths(self._Voice(), "x {ha} e.", 2.4)
+        self.assertEqual(5.0, lengths[ids.index(ord("h"))])
+        self.assertEqual(2.4, lengths[ids.index(ord("a"))])
+        _ids, plain = make_voice.sound_lengths(self._Voice(), "x ha e.", 2.4)
+        self.assertEqual({1.0}, set(plain))
 
     def test_a_plosive_keeps_its_length(self):
         # a held "d" is heard as "g": only the vowel of "De" is spoken longer

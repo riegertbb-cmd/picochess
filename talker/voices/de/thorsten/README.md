@@ -32,7 +32,8 @@ speak it by itself, which is only about a tenth of a second. For that,
 length per sound, so that the voice lengthens the letter inside the fluent
 sentence. The voice file itself is not changed. In a text, the longer part
 stands in curly brackets ("Springer, {F} drei."). Its plosives keep their
-length ("D" becomes "Deeh"): a held "d" is heard as "g".
+length ("D" becomes "Deeh"): a held "d" is heard as "g". The breath of "H"
+is held five times as long, because "Hah" and "A" sound alike otherwise.
 
 The joined clips are not listed in `texts.txt`. `build/make_voice.py` builds
 their texts from the words of the table, so a changed word changes them too.
