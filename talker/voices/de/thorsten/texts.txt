@@ -86,7 +86,7 @@ put = Hier fehlt eine Figur:
 remove = Dieses Feld muss leer sein:
 
 # --- game
-picoChess = Piko Tschess
+picoChess = [und,] Piko Tschess.
 newgame = Neue Partie
 userwhite = Du spielst Weiß
 userblack = Du spielst Schwarz

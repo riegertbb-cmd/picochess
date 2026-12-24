@@ -105,6 +105,8 @@ class TextTableTest(unittest.TestCase):
     def test_lead_in_and_speed_marks_are_read(self):
         self.assertEqual(("und,", "D!"), make_voice.split_lead_in("[und,] D!"))
         self.assertEqual(("", "Schach"), make_voice.split_lead_in("Schach"))
+        with self.assertRaises(ValueError):
+            make_voice.split_lead_in("[und,] Piko, Tschess.")
         self.assertEqual(("Acht.", 1.3), make_voice.split_speed("Acht. *1.3"))
         self.assertEqual(("Schach", 1.0), make_voice.split_speed("Schach"))
 

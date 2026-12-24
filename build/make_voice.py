@@ -71,7 +71,12 @@ def split_lead_in(text: str):
     the voice speaks ``und, D!`` and the lead-in is cut away at the pause.
     """
     match = re.fullmatch(r"\[(.+?)\]\s*(.+)", text)
-    return (match.group(1), match.group(2)) if match else ("", text)
+    if not match:
+        return "", text
+    if re.search(r"[,;:.!?]\s+\S", match.group(2)):
+        # the cut is made at the last pause, which must be the one after the lead-in
+        raise ValueError(f"a text with a lead-in must not pause again: {text}")
+    return match.group(1), match.group(2)
 
 
 def split_speed(text: str):
