@@ -827,6 +827,15 @@ small, because upstream is merged into this fork by merge commit.
   moves are sent from `think()`, which returns early instead of searching.
   A game that ends on the board is announced by the normal move flow, except
   for the player's own final move, which `lichess_game_finished()` announces.
+- `LichessSession._reconcile()` sends a local move only when it is certain that
+  it was made in the running game. Moves that were on the board before the game
+  was attached are replaced by the server position, even if they would fit.
+  When the server's move list loses moves (a takeback),
+  `_forget_exchanged_moves()` clears what was sent and announced, because the
+  next move can have the same number or be the same move. A move that got no
+  answer is repeated; if the repeat is refused, the game stream decides whether
+  the first attempt had arrived. One game is followed at a time: a further
+  `gameStart` waits, and correspondence games are left to the Lichess app.
 - The legacy "Online engine" code paths in `mainloop.py` are left in place but
   guarded with `self.online_mode() and not lichess_online(self)`. Use the
   module function `lichess_online(main)`; tests call `MainLoop` methods on

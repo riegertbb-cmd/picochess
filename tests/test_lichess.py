@@ -311,6 +311,158 @@ class LichessSessionTest(unittest.IsolatedAsyncioTestCase):
         await self.session.resign()
         self.assertFalse([path for _method, path in self.fake.requests if "/api/bot" in path])
 
+    async def start_with_moves(self, color: chess.Color, moves: str):
+        """Attach a new game and play ``moves`` for both sides."""
+        await self.connect()
+        game = self.fake.start_game(color)
+        await wait_for(lambda: "started" in self.host.names())
+        for uci in moves.split():
+            if game.board.turn == color:
+                count = len(game.board.move_stack)
+                self.host.play(uci)
+                await wait_for(lambda: len(game.board.move_stack) == count + 1)
+            else:
+                game.push(chess.Move.from_uci(uci))
+                await wait_for(lambda: ("move", uci) in self.host.calls)
+        return game
+
+    async def test_second_game_is_not_mixed_up_with_the_first(self):
+        first = await self.start_with_moves(chess.WHITE, "e2e4 e7e5")
+        first.finish("resign", chess.WHITE)
+        await wait_for(lambda: "finished" in self.host.names())
+        self.host.calls.clear()
+        self.fake.game_stream_delay = 0.5  # the old game is still known for a while
+        second = self.fake.start_game(chess.BLACK)
+        await asyncio.sleep(0.2)
+        self.session.local_position_changed()
+        await wait_for(lambda: ("started", second.game_id) in self.host.calls)
+        self.assertNotIn(("started", first.game_id), self.host.calls)
+        self.assertNotIn("finished", self.host.names())
+        second.finish("aborted", None)
+        await wait_for(lambda: ("finished", "aborted", None) in self.host.calls)
+
+    async def test_moves_left_on_the_board_are_not_played_in_a_new_game(self):
+        self.host.moves = [chess.Move.from_uci("e2e4")]  # tried out before the game began
+        await self.connect()
+        game = self.fake.start_game(chess.WHITE)
+        await wait_for(lambda: ("install", 0) in self.host.calls)
+        await asyncio.sleep(0.2)
+        self.assertEqual([], game.board.move_stack)
+        self.host.play("d2d4")
+        await wait_for(lambda: len(game.board.move_stack) == 1)
+        self.assertEqual("d2d4", game.board.peek().uci())
+
+    async def test_leftover_equal_to_the_server_position_is_set_up_as_well(self):
+        # the same first move by chance: colour and clock still have to be set
+        self.host.moves = [chess.Move.from_uci("e2e4")]
+        game = self.fake.start_game(chess.BLACK)
+        game.board.push_uci("e2e4")
+        await self.connect()
+        await wait_for(lambda: ("install", 1) in self.host.calls)
+
+    async def test_next_move_is_sent_after_the_opponent_took_back(self):
+        game = await self.start_with_moves(chess.WHITE, "e2e4 e7e5 g1f3")
+        game.take_back(2)  # the opponent wants another reply than e5
+        await wait_for(lambda: ("install", 1) in self.host.calls)
+        game.push(chess.Move.from_uci("c7c5"))
+        await wait_for(lambda: ("move", "c7c5") in self.host.calls)
+        self.host.play("g1f3")
+        await wait_for(lambda: len(game.board.move_stack) == 3)
+
+    async def test_the_same_moves_can_be_played_again_after_a_takeback(self):
+        game = await self.start_with_moves(chess.WHITE, "e2e4 e7e5 g1f3")
+        game.take_back(2)
+        await wait_for(lambda: ("install", 1) in self.host.calls)
+        self.host.calls.clear()
+        game.push(chess.Move.from_uci("e7e5"))
+        await wait_for(lambda: ("move", "e7e5") in self.host.calls, timeout=2.0)
+        self.host.play("g1f3")
+        await wait_for(lambda: len(game.board.move_stack) == 3)
+
+    async def test_own_takeback_in_the_app_reaches_the_board(self):
+        game = await self.start_with_moves(chess.WHITE, "e2e4 e7e5 g1f3")
+        game.take_back(1)
+        await wait_for(lambda: ("install", 2) in self.host.calls)
+        self.host.play("f1c4")
+        await wait_for(lambda: len(game.board.move_stack) == 3)
+        self.assertEqual("f1c4", game.board.peek().uci())
+
+    async def test_another_move_can_be_sent_after_a_refused_one(self):
+        game = await self.start_with_moves(chess.WHITE, "")
+        self.host.play("e2e5")  # Lichess refuses it
+        await wait_for(lambda: ("install", 0) in self.host.calls)
+        self.host.play("e2e4")
+        await wait_for(lambda: len(game.board.move_stack) == 1)
+
+    async def test_lost_answer_does_not_take_the_move_back(self):
+        game = await self.start_with_moves(chess.WHITE, "")
+        self.fake.lose_move_answers = 1
+        self.fake.game_stream_delay = 0.0
+        # the stream is late as well, so the retry comes before the news
+        listeners, game.listeners = game.listeners, []
+        self.host.play("e2e4")
+        path = ("POST", f"/api/board/game/{game.game_id}/move/e2e4")
+        await wait_for(lambda: self.fake.requests.count(path) == 2, timeout=6.0)
+        await asyncio.sleep(0.3)
+        game.listeners.extend(listeners)
+        game.broadcast()
+        await asyncio.sleep(0.3)
+        self.assertNotIn("install", self.host.names())
+        self.assertNotIn(("notice", "move error"), self.host.calls)
+        game.push(chess.Move.from_uci("e7e5"))
+        await wait_for(lambda: ("move", "e7e5") in self.host.calls)
+
+    async def test_correspondence_game_does_not_displace_the_live_game(self):
+        self.fake.game_stream_delay = 0.3
+        await self.connect()
+        game = self.fake.start_game(chess.WHITE)
+        self.fake._broadcast_event(
+            {"type": "gameStart", "game": {"gameId": "corr0001", "speed": "correspondence", "compat": {"board": True}}}
+        )
+        await wait_for(lambda: ("started", game.game_id) in self.host.calls)
+
+    async def test_game_started_during_another_one_follows_it(self):
+        first = await self.start_with_moves(chess.WHITE, "")
+        second = self.fake.start_game(chess.BLACK)
+        await asyncio.sleep(0.2)
+        self.assertEqual(first.game_id, self.session.game.game_id)
+        first.finish("aborted", None)
+        await wait_for(lambda: ("started", second.game_id) in self.host.calls)
+        self.assertIn(("finished", "aborted", None), self.host.calls)
+
+    async def test_unexpected_error_does_not_end_the_connection(self):
+        await self.connect()
+        with patch.object(self.host, "lichess_notice", AsyncMock(side_effect=RuntimeError("display broke"))):
+            with self.assertLogs("lichess.session", level=logging.ERROR):
+                self.fake.send_challenge("chal0001")
+                await wait_for(lambda: not self.session.connected)
+        await wait_for(lambda: self.session.connected)
+        game = self.fake.start_game(chess.WHITE)
+        await wait_for(lambda: ("started", game.game_id) in self.host.calls)
+
+    async def test_lost_access_to_the_game_does_not_block_lichess_for_good(self):
+        game = await self.start_with_moves(chess.WHITE, "")
+        self.fake.refuse_game_streams = 404
+        with patch("lichess.session.REFUSED_STREAM_LIMIT", 2):
+            for queue in game.listeners:
+                queue.put_nowait(None)
+            await wait_for(lambda: not self.session.game_in_progress, timeout=6.0)
+        self.assertIn(("notice", "login error"), self.host.calls)
+
+
+class LichessResultTest(unittest.TestCase):
+    def test_result_follows_the_winner(self):
+        cases = [
+            ("started", None, "*"),
+            ("aborted", None, "*"),
+            ("noStart", chess.BLACK, "0-1"),  # White did not make the first move in time
+            ("draw", None, "1/2-1/2"),
+            ("resign", chess.WHITE, "1-0"),
+        ]
+        for status, winner, expected in cases:
+            game = LichessGame(game_id="x", color=chess.WHITE, status=status, winner=winner)
+            self.assertEqual(expected, game.result(), status)
+
 
 class LichessTokenTest(unittest.IsolatedAsyncioTestCase):
     async def test_rejected_token_stops_quietly_and_is_not_logged(self):

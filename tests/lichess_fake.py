@@ -122,6 +122,14 @@ class FakeGame:
             self.status = "draw"
         self.broadcast()
 
+    def take_back(self, plies: int) -> None:
+        """Both players agreed to take back the last moves."""
+        for _ in range(plies):
+            self.board.pop()
+        self.turn_started = time.monotonic()
+        self.takeback_offers.clear()
+        self.broadcast()
+
     def finish(self, status: str, winner: chess.Color | None) -> None:
         if self.status != "started":
             return
@@ -146,6 +154,9 @@ class FakeLichess:
         self.next_user_color = chess.WHITE
         self.opponent_script: list[str] = []  # moves the automatic opponent plays first
         self.challenges: dict[str, dict] = {}  # incoming challenges that wait for an answer
+        self.game_stream_delay = 0.0  # seconds before a game stream answers
+        self.refuse_game_streams = 0  # HTTP status for every game stream, 0 = normal
+        self.lose_move_answers = 0  # so many moves are taken without the client hearing of it
         self._counter = 0
         self._tasks: set[asyncio.Task] = set()
 
@@ -382,6 +393,10 @@ class FakeLichess:
                     task.cancel()  # the client closed the connection: the seek is withdrawn
         elif len(parts) >= 5 and parts[:3] == ["api", "board", "game"]:
             if method == "GET" and parts[3] == "stream":
+                await asyncio.sleep(self.game_stream_delay)
+                if self.refuse_game_streams:
+                    await self._json(writer, self.refuse_game_streams, {"error": "refused"})
+                    return
                 played = self.games.get(parts[4])
                 if played is None:
                     await self._json(writer, 404, {"error": "Not found"})
@@ -441,6 +456,9 @@ class FakeLichess:
             await self._json(writer, 400, {"error": "Illegal move"})
             return
         game.push(move)
+        if self.lose_move_answers > 0:
+            self.lose_move_answers -= 1
+            return  # the connection closes without an answer
         await self._json(writer, 200, {"ok": True})
         if self.auto_opponent is not None and game.status == "started":
             self._spawn(self._auto_reply(game))

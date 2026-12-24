@@ -205,7 +205,7 @@ class LichessHttp:
         response = await self._open(method, path, form)
         try:
             raw = await asyncio.wait_for(response.read_all(), timeout=REQUEST_TIMEOUT)
-        except (OSError, asyncio.TimeoutError, ssl.SSLError) as exc:
+        except (OSError, asyncio.TimeoutError, ssl.SSLError, ValueError) as exc:
             raise LichessHttpError(0, f"connection to {self._host} failed: {type(exc).__name__}") from None
         finally:
             response.close()
@@ -228,7 +228,10 @@ class LichessHttp:
         response = await self._open(method, path, form)
         try:
             if response.status >= 400:
-                raw = await asyncio.wait_for(response.read_all(), timeout=REQUEST_TIMEOUT)
+                try:
+                    raw = await asyncio.wait_for(response.read_all(), timeout=REQUEST_TIMEOUT)
+                except (OSError, asyncio.TimeoutError, ssl.SSLError, ValueError):
+                    raw = b""  # the status alone says enough
                 raise LichessHttpError(response.status, self._error_text(response.status, raw))
             buffer = b""
             while True:
@@ -236,7 +239,7 @@ class LichessHttp:
                     data = await asyncio.wait_for(response.read_some(), timeout=idle_timeout)
                 except asyncio.TimeoutError:
                     raise LichessHttpError(0, "stream went silent") from None
-                except (OSError, ssl.SSLError, asyncio.IncompleteReadError) as exc:
+                except (OSError, ssl.SSLError, asyncio.IncompleteReadError, ValueError) as exc:
                     raise LichessHttpError(0, f"stream broke: {type(exc).__name__}") from None
                 if not data:
                     return

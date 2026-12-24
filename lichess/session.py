@@ -55,9 +55,12 @@ SEEK_PRESETS: list[tuple[str, int, int]] = [
 ]
 
 RAPID_MIN_SECONDS = 480  # Lichess: estimated duration = initial + 40 * increment
+REFUSED_STREAM_LIMIT = 5  # give a game up when Lichess refuses its stream so many times in a row
 FINAL_STATUSES_WITHOUT_RESULT = ("aborted", "noStart")
 RECONCILE_INTERVAL = 2.0
 REDELIVER_AFTER = 4.0
+REFUSED_MOVE_WAIT = 30.0  # longer than the idle timeout of the game stream
+GAME_IDLE_TIMEOUT = 20.0  # Lichess sends a keep-alive line every few seconds
 _TOKEN_RE = re.compile(r"^[A-Za-z0-9_\-]{8,200}$")
 
 
@@ -163,11 +166,11 @@ class LichessGame:
 
     def result(self) -> str:
         """PGN result of the finished game ("*" when there is none)."""
-        if not self.finished or self.status in FINAL_STATUSES_WITHOUT_RESULT:
+        if not self.finished:
             return "*"
-        if self.winner is None:
-            return "1/2-1/2"
-        return "1-0" if self.winner == chess.WHITE else "0-1"
+        if self.winner is not None:  # also "noStart": the player who did not start loses
+            return "1-0" if self.winner == chess.WHITE else "0-1"
+        return "*" if self.status in FINAL_STATUSES_WITHOUT_RESULT else "1/2-1/2"
 
 
 class LichessHost(Protocol):
@@ -216,14 +219,24 @@ class LichessSession:
         self._tasks: set[asyncio.Task] = set()
         self._main_task: asyncio.Task | None = None
         self._game_task: asyncio.Task | None = None
+        self._game_id = ""  # the game that _game_task follows
+        self._waiting_start: dict | None = None  # gameStart of a further game, taken up afterwards
         self._seek_task: asyncio.Task | None = None
         self._wake = asyncio.Event()
         self._started_reported = False
         self._finish_reported = False
         self._clock_dirty = False
-        self._sent_ply = -1
+        self._send_after = 0.0
+        self._forget_exchanged_moves()
+
+    def _forget_exchanged_moves(self) -> None:
+        """Start afresh: nothing was sent, announced or set up for the present position."""
+        self._sent: list[chess.Move] | None = None  # the local moves up to the last one sent
+        self._unsure: list[chess.Move] | None = None  # sent, but Lichess never answered
+        self._refused_at: float | None = None
         self._delivered: tuple[int, float] = (-1, 0.0)
         self._installed: tuple[int, tuple, float] | None = None
+        self._server_went_back = False
 
     # ------------------------------------------------------------------ status
 
@@ -318,6 +331,8 @@ class LichessSession:
         if tasks:
             await asyncio.gather(*tasks, return_exceptions=True)
         self._main_task = self._game_task = self._seek_task = None
+        self._game_id = ""
+        self._waiting_start = None
         self.game = None
         self._changed()
 
@@ -364,6 +379,10 @@ class LichessSession:
                     backoff = 60.0  # Lichess asks for a full minute after a 429
                 logger.warning("lichess event stream: %s", exc.message)
                 self._changed()
+            except Exception:  # one odd event must not end the connection for good
+                self.connected = False
+                logger.exception("lichess event stream failed")
+                self._changed()
             await asyncio.sleep(backoff)
             backoff = min(backoff * 2, 30.0) if backoff < 60.0 else 60.0
 
@@ -372,9 +391,10 @@ class LichessSession:
         info = event.get("game") or {}
         game_id = str(info.get("gameId") or info.get("id") or "")
         if kind == "gameStart" and game_id:
-            if self.game_in_progress:
-                if self.game is not None and self.game.game_id != game_id:
-                    logger.info("ignoring a second lichess game while one is in progress")
+            if info.get("speed") == "correspondence":
+                return  # reported at every connection; such games stay in the Lichess app
+            following = self._game_id if self._game_task is not None and not self._game_task.done() else ""
+            if following == game_id:
                 return
             compat = info.get("compat") or {}
             if compat.get("board") is False:
@@ -386,10 +406,18 @@ class LichessSession:
                 logger.info("lichess variant %s is not supported", variant)
                 await self._host.lichess_notice("variant")
                 return
-            if self._game_task is not None and not self._game_task.done():
+            if following and not (self.game is not None and self.game.finished):
+                logger.info("a second lichess game has to wait until the first is over")
+                self._waiting_start = event
+                return
+            if following and self._game_task is not None:
                 self._game_task.cancel()
+            self._game_id = game_id
             self._game_task = self._spawn(self._game_loop(game_id), "lichess-game")
         elif kind == "gameFinish" and game_id:
+            waiting = (self._waiting_start or {}).get("game") or {}
+            if game_id in (waiting.get("gameId"), waiting.get("id")):
+                self._waiting_start = None
             self._wake.set()
         elif kind == "challenge":
             await self._on_challenge(event)
@@ -398,6 +426,11 @@ class LichessSession:
             if self.challenge is not None and self.challenge["id"] == gone:
                 self.challenge = None
                 self._changed()
+
+    async def _start_waiting_game(self) -> None:
+        event, self._waiting_start = self._waiting_start, None
+        if event is not None:
+            await self._on_event(event)
 
     async def _on_challenge(self, event: dict) -> None:
         """Remember an incoming challenge that can be played on the board. Never answers it."""
@@ -442,19 +475,27 @@ class LichessSession:
     # ------------------------------------------------------------ game stream
 
     async def _game_loop(self, game_id: str) -> None:
-        self.seeking = ""
+        if self.game is not None and self.game.game_id != game_id:
+            self.game = None  # the last game must not be reported as this one
         self._started_reported = False
         self._finish_reported = False
-        self._sent_ply = -1
-        self._delivered = (-1, 0.0)
-        self._installed = None
+        self._forget_exchanged_moves()
+        await self.cancel_seek()
+        await self._follow_game(game_id)
+        if self.game is None:  # never attached, or given up
+            self._game_id = ""
+            await self._start_waiting_game()
+
+    async def _follow_game(self, game_id: str) -> None:
+        refused = 0
         backoff = 1.0
         while self.enabled:
             try:
                 async for item in self._http.stream(
-                    "GET", f"/api/board/game/stream/{game_id}", idle_timeout=60.0
+                    "GET", f"/api/board/game/stream/{game_id}", idle_timeout=GAME_IDLE_TIMEOUT
                 ):
                     backoff = 1.0
+                    refused = 0
                     if item is None:
                         continue
                     kind = item.get("type")
@@ -471,11 +512,19 @@ class LichessSession:
                     self._changed()
             except LichessHttpError as exc:
                 if exc.status in (401, 403, 404):
-                    logger.error("lichess game stream refused (HTTP %s)", exc.status)
-                    return
+                    refused += 1
+                    if refused >= REFUSED_STREAM_LIMIT:
+                        logger.error("lichess game stream refused (HTTP %s); giving the game up", exc.status)
+                        if self.game is not None:
+                            self.game = None  # else Lichess could never be switched off again
+                            self._changed()
+                            await self._host.lichess_notice("login error")
+                        return
                 if exc.status == 429:
                     backoff = 60.0
                 logger.warning("lichess game stream: %s", exc.message)
+            except Exception:
+                logger.exception("lichess game stream failed")
             if self.game is not None and self.game.game_id == game_id and self.game.finished:
                 return
             await asyncio.sleep(backoff)
@@ -529,6 +578,11 @@ class LichessSession:
         except ValueError:
             logger.error("lichess sent a move list that cannot be replayed")
             return
+        if moves[: len(game.moves)] != game.moves:
+            # A takeback. What was sent or announced before no longer counts: the
+            # next move may have the same number, or even be the same move again.
+            self._forget_exchanged_moves()
+            self._server_went_back = True
         game.moves = moves
         game.board = board
         game.wtime_ms = int(state.get("wtime") or 0)
@@ -564,7 +618,12 @@ class LichessSession:
             try:
                 if not self._started_reported:
                     self._started_reported = True
+                    leftover, pending = self._host.lichess_local_position()
                     await self._host.lichess_game_started(game)
+                    if (leftover or pending) and not game.finished:
+                        # Moves from before this game. They must never be taken for
+                        # moves in it, not even when they happen to fit.
+                        await self._install(game, leftover)
                 if game.opponent_offers_draw and not offered_draw:
                     await self._host.lichess_notice("draw?")
                 offered_draw = game.opponent_offers_draw
@@ -582,6 +641,8 @@ class LichessSession:
         effective = local + ([pending] if pending else [])
         server = game.moves
         now = time.monotonic()
+        if server[: len(effective)] == effective:
+            self._server_went_back = False  # PicoChess has followed the takeback
         one_opponent_move_ahead = (
             pending is None
             and len(server) == len(effective) + 1
@@ -604,6 +665,7 @@ class LichessSession:
             self.last_result = f"{game.result()} ({game.status})"
             await self._host.lichess_game_finished(game)
             self._changed()
+            await self._start_waiting_game()
             return
         if effective == server:
             if self._clock_dirty and pending is None:
@@ -618,41 +680,61 @@ class LichessSession:
             return
         if (
             pending is None
+            and not self._server_went_back
             and len(effective) == len(server) + 1
             and effective[: len(server)] == server
             and self._mover(len(server)) == game.color
         ):
-            if self._sent_ply != len(effective):
-                self._sent_ply = len(effective)
-                await self._send_move(game, effective[-1])
+            if self._refused_at is not None:
+                if game.clock_stamp > self._refused_at or now - self._refused_at > REFUSED_MOVE_WAIT:
+                    await self._move_refused(game, effective)
+            elif self._sent != effective and now >= self._send_after:
+                self._sent = effective
+                await self._send_move(game, effective)
             return
         if pending is not None and len(effective) <= len(server) and server[: len(effective)] == effective:
             return  # the announced move still has to be made on the board
         key = (len(server), tuple(effective))
         if self._installed is not None and self._installed[:2] == key and now - self._installed[2] < 15.0:
             return
-        self._installed = (key[0], key[1], now)
         logger.info("lichess position differs from the board (%s local, %s server moves)", len(effective), len(server))
+        await self._install(game, effective)
+
+    async def _install(self, game: LichessGame, local: list[chess.Move]) -> None:
+        """Ask PicoChess to take over the server position."""
+        self._forget_exchanged_moves()
+        self._installed = (len(game.moves), tuple(local), time.monotonic())
         await self._host.lichess_install_position(game)
 
     @staticmethod
     def _mover(ply_index: int) -> chess.Color:
         return chess.WHITE if ply_index % 2 == 0 else chess.BLACK
 
-    async def _send_move(self, game: LichessGame, move: chess.Move) -> None:
+    async def _send_move(self, game: LichessGame, local: list[chess.Move]) -> None:
+        """Send the last of the local moves."""
         try:
-            await self._http.request("POST", f"/api/board/game/{game.game_id}/move/{move.uci()}")
+            await self._http.request("POST", f"/api/board/game/{game.game_id}/move/{local[-1].uci()}")
         except LichessHttpError as exc:
             logger.warning("lichess did not take the move: %s", exc.message)
-            if exc.status == 0 or exc.status >= 500 or exc.status == 429:
-                # nothing arrived; try again on the next round
-                self._sent_ply = -1
-                if exc.status == 429:
-                    await asyncio.sleep(60.0)
-                return
-            await self._host.lichess_notice("move error")
-            self._installed = None
-            await self._host.lichess_install_position(game)
+            if self.game is not game or game.finished:
+                return  # the game ended in the meantime
+            if exc.status == 429:
+                self._sent = None
+                self._send_after = time.monotonic() + 60.0  # Lichess asks for a full minute
+            elif exc.status == 0 or exc.status >= 500:
+                # No answer: try again on the next round. The move may have arrived all the same.
+                self._sent = None
+                self._unsure = local
+            elif self._unsure == local:
+                # Most likely refused because the first attempt did arrive. The game
+                # stream will tell; until then the move stays on the board.
+                self._refused_at = time.monotonic()
+            else:
+                await self._move_refused(game, local)
+
+    async def _move_refused(self, game: LichessGame, local: list[chess.Move]) -> None:
+        await self._host.lichess_notice("move error")
+        await self._install(game, local)
 
     # ---------------------------------------------------------------- actions
 
