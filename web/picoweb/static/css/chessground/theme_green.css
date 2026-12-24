@@ -1,0 +1,6 @@
+/*
+ * Board: Green
+ */
+.green .cg-board-wrap {
+  background-image: url(images/board/green.svg);
+}

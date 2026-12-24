@@ -21,6 +21,39 @@ var/
 .installed.cfg
 *.egg
 include/
+engines/aarch64/old/
+engines/x86_64/old/
+engines/mame_emulation/
+engines/mame/
+# pgn engine audio files are large
+engines/pgn_engine/pgn_audio/
+# ignore files that pgn_engine writes
+engines/aarch64/extra/pgn_game_info.txt
+engines/aarch64/extra/pgn_engine-log.txt
+engines/x86_64/extra/pgn_game_info.txt
+engines/x86_64/extra/pgn_engine-log.txt
+engines/pgn_engine/pgn_game_info.txt
+engines/pgn_engine/pgn_engine-log.txt
+# Script engines are not yet in repo
+engines/script_engines/
+# ignore engine folders - let user manage them
+engines/aarch64/
+engines/x86_64/
+engines/AMD64/
+engines/arm64/
+engines/mac_x86_64/
+engines/lc0_weights/
+engines/mame_emulation/
+engines/rodent3/
+engines/rodent4/
+engines/.update-backups/
+engines/descriptions.txt
+# obooksrv symlink (created by install-picochess.sh)
+obooksrv/obooksrv
+obooksrv/opening.data
+# ignore resource folders - let user manage them
+books/
+gamesdb/
 
 # Installer logs
 pip-log.txt
@@ -53,6 +86,9 @@ coverage.xml
 # Sphinx documentation
 docs/_build/
 
+# Generated manual previews
+manual/html/
+
 # c9.io
 .c9/
 
@@ -64,10 +100,51 @@ docs/_build/
 
 # Config file
 picochess.ini
+picochess.ini.backup
 picochess.uci
 *.swp
 .venv/
 
 # Generated files
 .bluetoothctl_history
+bluetooth.txt
 games/
+
+# Visual Code files
+.vscode/
+
+# Local Codex tool artifact
+.codex
+
+# Local Codex issue/case planning artifacts
+.codex-cases/
+
+# Game database files
+# some small twic 2024 files included
+
+# linked files with ln -sf
+gamesdb/tcscid
+etc/dgtpicom
+etc/dgtpicom.so
+
+# ignore the talker voices.ini
+talker/voices/voices.ini
+
+# ignore resource files
+engines-aarch64-small.tar.gz
+engines-x86_64-small.tar.gz
+lc0-weights-small.tar.gz
+
+# pylint-check.sh temporary and comparison files
+pylint_errors.txt
+pylint_diff.txt
+pylint_raw_output.txt
+
+# Local release helper scripts
+scripts/release-assets-v4.2.0.sh
+
+# Staged GitHub release archives and checksums
+release-assets/
+
+# remote logs downloaded to dev machines
+rlogs/

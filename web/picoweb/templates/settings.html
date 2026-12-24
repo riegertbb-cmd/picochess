@@ -1,0 +1,642 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Picochess Settings</title>
+    <style>
+        :root {
+            color-scheme: light;
+            --settings-bg: #ffffff;
+            --settings-surface: #f7f8fa;
+            --settings-surface-strong: #eef2f7;
+            --settings-row-alt: #f1f4f7;
+            --settings-text: #1f2933;
+            --settings-muted: #52606d;
+            --settings-border: #c8d0da;
+            --settings-button-bg: #f4f6f8;
+            --settings-button-active: #dfe8ff;
+            --settings-input-bg: #ffffff;
+            --settings-input-text: #1f2933;
+            --settings-focus: #3b71ca;
+        }
+        body.theme-dark {
+            color-scheme: dark;
+            --settings-bg: #050608;
+            --settings-surface: #11161d;
+            --settings-surface-strong: #1a222d;
+            --settings-row-alt: #151c25;
+            --settings-text: #edf2f7;
+            --settings-muted: #b6c2cf;
+            --settings-border: #344253;
+            --settings-button-bg: #1d2631;
+            --settings-button-active: #263a58;
+            --settings-input-bg: #0b1016;
+            --settings-input-text: #edf2f7;
+            --settings-focus: #7aa2e8;
+        }
+        body {
+            margin: 0;
+            padding: clamp(0.75rem, 2.5vw, 1.25rem);
+            background: var(--settings-bg);
+            color: var(--settings-text);
+            font-family: Arial, sans-serif;
+        }
+        h1,
+        h2,
+        p,
+        label {
+            color: var(--settings-text);
+        }
+        p {
+            color: var(--settings-muted);
+        }
+        .tab-bar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            margin-bottom: 0.75rem;
+        }
+        .tab-button {
+            border: 0.0625rem solid var(--settings-border);
+            background: var(--settings-button-bg);
+            color: var(--settings-text);
+            padding: 0.45rem 0.8rem;
+            cursor: pointer;
+            border-radius: 0.35rem;
+        }
+        .tab-button.active {
+            background: var(--settings-button-active);
+            font-weight: 600;
+        }
+        .tab-panel {
+            display: none;
+        }
+        .tab-panel.active {
+            display: block;
+        }
+        .page-actions {
+            margin-bottom: 0.75rem;
+        }
+        button,
+        .back-link {
+            display: inline-block;
+            padding: 0.45rem 0.7rem;
+            border: 0.0625rem solid var(--settings-border);
+            background: var(--settings-button-bg);
+            color: var(--settings-text);
+            text-decoration: none;
+            border-radius: 0.35rem;
+            cursor: pointer;
+        }
+        button:hover,
+        .back-link:hover {
+            border-color: var(--settings-focus);
+        }
+        button:focus,
+        .back-link:focus,
+        input:focus,
+        select:focus {
+            outline: 0.12rem solid var(--settings-focus);
+            outline-offset: 0.08rem;
+        }
+        .touch-only {
+            display: none;
+        }
+        .touch-device .touch-only {
+            display: inline-block;
+        }
+        .help-icon {
+            margin-left: 0.4rem;
+            padding: 0 0.4rem;
+            border: 0.0625rem solid var(--settings-border);
+            border-radius: 0.6rem;
+            font-size: 0.9em;
+            line-height: 1.2em;
+            cursor: pointer;
+            user-select: none;
+        }
+        table {
+            background: var(--settings-surface);
+            border-color: var(--settings-border);
+            color: var(--settings-text);
+            border-collapse: collapse;
+        }
+        th,
+        td {
+            border-color: var(--settings-border);
+        }
+        th {
+            background: var(--settings-surface-strong);
+        }
+        tr:nth-child(even) td {
+            background: var(--settings-row-alt);
+        }
+        input,
+        select {
+            background: var(--settings-input-bg);
+            color: var(--settings-input-text);
+            border: 0.0625rem solid var(--settings-border);
+            border-radius: 0.25rem;
+            padding: 0.3rem 0.4rem;
+        }
+        .setting-value {
+            max-width: 100%;
+        }
+        #status {
+            min-height: 1.4rem;
+            margin-bottom: 0.5rem;
+            font-weight: 600;
+        }
+        .help-row td {
+            font-size: 0.95em;
+            color: var(--settings-muted);
+            background: var(--settings-surface-strong);
+            word-wrap: break-word;
+            overflow-wrap: anywhere;
+        }
+        .help-row {
+            font-size: 0.95em;
+            color: var(--settings-muted);
+            background: var(--settings-surface-strong);
+            padding: 0.38rem;
+        }
+        @media (max-width: 600px) {
+            table {
+                font-size: 0.95em;
+            }
+            .help-row td {
+                font-size: 0.9em;
+            }
+        }
+    </style>
+</head>
+
+<body class="{% if theme == 'dark' %}theme-dark{% else %}theme-light{% end %}">
+    <h1>Picochess Settings</h1>
+    <div class="page-actions">
+        <a href="/" class="back-link">Back to game</a>
+    </div>
+
+    <div class="tab-bar">
+        <button type="button" class="tab-button active" data-tab="settings">Picochess.ini</button>
+        <button type="button" class="tab-button" data-tab="wifi">Wi-Fi</button>
+        <button type="button" class="tab-button" data-tab="bluetooth">Bluetooth</button>
+    </div>
+
+    <div id="status"></div>
+
+    <div id="settings-panel" class="tab-panel active">
+        <p>Most changes take effect after the next restart. Web theme, pieces, and board theme apply on the next page load.</p>
+        <div style="margin-top: 10px; margin-bottom: 10px;">
+            <button type="button" id="saveBtnTop">Save</button>
+        </div>
+        <table border="1" cellpadding="4" cellspacing="0" style="width:100%; table-layout:fixed;">
+            <thead>
+                <tr>
+                    <th>Enabled</th>
+                    <th>Key</th>
+                    <th>Value</th>
+                </tr>
+            </thead>
+            <tbody id="settings-body"></tbody>
+        </table>
+
+        <div style="margin-top: 10px;">
+            <button type="button" id="addRowBtn">Add setting</button>
+            <button type="button" id="saveBtn">Save</button>
+            <a href="/" class="back-link">Back to game</a>
+        </div>
+    </div>
+
+    <div id="wifi-panel" class="tab-panel">
+        <h2>Connect Pi to Wi-Fi</h2>
+        <p class="help-row">Enter the phone hotspot or Wi-Fi credentials. The Pi will connect and keep the network for future use.</p>
+        <p class="help-row">If you see a permissions error, run <code>sudo ./enable-wifi-setup.sh</code> on the Pi once.</p>
+        <p class="help-row">If your phone hotspot credentials are saved in picochess.ini, you can also use the Quick connect button.</p>
+
+        <div style="margin-top: 10px; margin-bottom: 10px;">
+            <button type="button" id="wifi-hotspot-btn">Quick connect</button>
+        </div>
+
+        <label for="wifi-ssid">Wi-Fi SSID</label>
+        <input type="text" id="wifi-ssid" maxlength="32" autocomplete="off" required>
+
+        <label for="wifi-pass">Password</label>
+        <input type="password" id="wifi-pass" autocomplete="new-password">
+
+        <div style="margin-top: 8px;">
+            <input type="checkbox" id="wifi-hidden">
+            <label for="wifi-hidden">Hidden network</label>
+        </div>
+
+        <div style="margin-top: 10px;">
+            <button type="button" id="wifi-connect-btn">Connect</button>
+            <a href="/" class="back-link" style="margin-left: 8px;">Back to game</a>
+        </div>
+    </div>
+
+    <div id="bluetooth-panel" class="tab-panel">
+        <h2>Bluetooth pairing</h2>
+        <p class="help-row">Use these tools to pair a phone or reset Bluetooth if needed.</p>
+        <div style="margin-top: 10px;">
+            <button type="button" id="bt-pair-btn">Pair phone</button>
+            <button type="button" id="bt-fix-btn">Fix Bluetooth</button>
+        </div>
+        <h2 style="margin-top: 18px;">Web client audio</h2>
+        <div style="margin-top: 8px;">
+            <input type="checkbox" id="web-audio-backend-remote-toggle">
+            <label for="web-audio-backend-remote-toggle">Play sound on your phone from the Picochess web page</label>
+        </div>
+        <p class="help-row">Enable this to use your phone web browser as the picochess speaker.</p>
+        <p class="help-row">After changing and saving this setting, restart picochess.</p>
+        <div style="margin-top: 10px;">
+            <button type="button" id="web-audio-backend-save-btn">Save web audio setting</button>
+            <a href="/" class="back-link" style="margin-left: 8px;">Back to game</a>
+        </div>
+    </div>
+
+    <script>
+        var isTouchDevice = ("ontouchstart" in window) || (navigator.maxTouchPoints > 0);
+        if (isTouchDevice) {
+            document.documentElement.classList.add("touch-device");
+        }
+
+        function isBooleanValue(value) {
+            return value.trim().toLowerCase() === "true" || value.trim().toLowerCase() === "false";
+        }
+
+        function selectOptionsForKey(key) {
+            var normalized = (key || "").trim().toLowerCase();
+            if (normalized === "log-level") {
+                return ["debug", "info", "warning", "error"];
+            }
+            if (normalized === "tutor-coach") {
+                return ["off", "on", "lift", "brain", "hand"];
+            }
+            if (normalized === "tutor-brain-hint-display") {
+                return ["0", "1", "2", "3", "4", "5", "6", "7", "8"];
+            }
+            if (normalized === "tutor-brain-reveal-text") {
+                return ["on", "off"];
+            }
+            if (normalized === "tutor-comment") {
+                return ["single", "all", "off"];
+            }
+            if (normalized === "board-type") {
+                return ["dgt", "certabo", "chesslink", "chessnut", "ichessone", "citrine", "osa", "noeboard"];
+            }
+            if (normalized === "clockside") {
+                return ["left", "right"];
+            }
+            if (normalized === "language") {
+                return ["en", "de", "nl", "fr", "es", "it"];
+            }
+            if (normalized === "audio-backend") {
+                return ["sox", "native"];
+            }
+            if (normalized === "beep-config") {
+                return ["none", "some", "all", "sample"];
+            }
+            if (normalized === "theme") {
+                return ["", "auto", "light", "dark", "time"];
+            }
+            if (normalized === "pieces") {
+                return ["alpha", "berlin", "leipzig", "merida", "neo", "uscf"];
+            }
+            if (normalized === "web-board-theme") {
+                return ["natural_wood", "blue", "green", "metal", "newspaper", "soft", "wood"];
+            }
+            return null;
+        }
+
+        function setStatus(message, isError) {
+            var status = document.getElementById("status");
+            status.textContent = message;
+            status.style.color = isError ? "red" : "green";
+        }
+
+        function normalizeBoolean(value, fallback) {
+            var normalized = String(value || "").trim().toLowerCase();
+            if (normalized === "true" || normalized === "1" || normalized === "yes" || normalized === "on") {
+                return true;
+            }
+            if (normalized === "false" || normalized === "0" || normalized === "no" || normalized === "off") {
+                return false;
+            }
+            return fallback;
+        }
+
+        function getWebAudioBackendRemoteEnabled(entries) {
+            var found = null;
+            (entries || []).forEach(function (entry) {
+                if (((entry.key || "").trim().toLowerCase()) === "web-audio-backend-remote") {
+                    found = entry;
+                }
+            });
+            if (!found || !found.enabled) {
+                return false;
+            }
+            return normalizeBoolean(found.value, false);
+        }
+
+        function updateBluetoothTab(entries) {
+            document.getElementById("web-audio-backend-remote-toggle").checked =
+                getWebAudioBackendRemoteEnabled(entries);
+        }
+
+        function saveWebAudioBackendSetting() {
+            var enabled = document.getElementById("web-audio-backend-remote-toggle").checked;
+            var entries = [{
+                key: "web-audio-backend-remote",
+                value: enabled ? "true" : "false",
+                enabled: true
+            }];
+
+            setStatus("Saving web audio setting...", false);
+            fetch("/settings/save", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ entries: entries })
+            })
+                .then(function (response) {
+                    if (!response.ok) {
+                        throw new Error("Failed to save web audio setting");
+                    }
+                    return response.json();
+                })
+                .then(function () {
+                    setStatus("Saved. Restart Picochess, then open the phone web page and tap Unmute.", false);
+                    loadSettings();
+                })
+                .catch(function (error) {
+                    setStatus(error.message, true);
+                });
+        }
+
+        function triggerAction(action, busyMessage, successMessage) {
+            setStatus(busyMessage, false);
+            fetch("/settings/action/" + action, { method: "POST" })
+                .then(function (response) {
+                    if (!response.ok) {
+                        return response.json().then(function (data) {
+                            throw new Error(data.error || "Action failed");
+                        });
+                    }
+                    return response.json();
+                })
+                .then(function () {
+                    setStatus(successMessage, false);
+                })
+                .catch(function (error) {
+                    setStatus(error.message, true);
+                });
+        }
+
+        function renderEntry(entry) {
+            var row = document.createElement("tr");
+
+            var enabledCell = document.createElement("td");
+            var enabledInput = document.createElement("input");
+            enabledInput.type = "checkbox";
+            enabledInput.checked = Boolean(entry.enabled);
+            enabledInput.className = "setting-enabled";
+            enabledCell.appendChild(enabledInput);
+
+            var keyCell = document.createElement("td");
+            if (entry.editableKey) {
+                var keyInput = document.createElement("input");
+                keyInput.type = "text";
+                keyInput.value = entry.key || "";
+                keyInput.size = 20;
+                keyInput.className = "setting-key";
+                keyCell.appendChild(keyInput);
+            } else {
+                keyCell.textContent = entry.key;
+            }
+            if (entry.help) {
+                row.title = entry.help;
+                keyCell.title = entry.help;
+            }
+            if (entry.help && isTouchDevice) {
+                var helpIcon = document.createElement("span");
+                helpIcon.textContent = "?";
+                helpIcon.className = "help-icon touch-only";
+                helpIcon.title = "Show help";
+                helpIcon.addEventListener("click", function () {
+                    var next = row.nextSibling;
+                    if (next && next.classList && next.classList.contains("help-row")) {
+                        next.parentNode.removeChild(next);
+                        return;
+                    }
+                    var helpRow = document.createElement("tr");
+                    helpRow.className = "help-row";
+                    var helpCell = document.createElement("td");
+                    helpCell.colSpan = 3;
+                    helpCell.textContent = entry.help;
+                    helpRow.appendChild(helpCell);
+                    row.parentNode.insertBefore(helpRow, row.nextSibling);
+                });
+                keyCell.appendChild(helpIcon);
+            }
+
+            var valueCell = document.createElement("td");
+            var valueInput;
+            var options = selectOptionsForKey(entry.key);
+            if (options) {
+                valueInput = document.createElement("select");
+                options.forEach(function (optionValue) {
+                    var option = document.createElement("option");
+                    option.value = optionValue;
+                    option.textContent = optionValue;
+                    valueInput.appendChild(option);
+                });
+                valueInput.value = (entry.value || "").trim().toLowerCase();
+            } else if (isBooleanValue(entry.value)) {
+                valueInput = document.createElement("select");
+                ["true", "false"].forEach(function (optionValue) {
+                    var option = document.createElement("option");
+                    option.value = optionValue;
+                    option.textContent = optionValue;
+                    valueInput.appendChild(option);
+                });
+                valueInput.value = entry.value.trim().toLowerCase();
+            } else {
+                valueInput = document.createElement("input");
+                valueInput.type = "text";
+                valueInput.value = entry.value || "";
+                valueInput.size = 40;
+            }
+            valueInput.className = "setting-value";
+            valueCell.appendChild(valueInput);
+
+            row.appendChild(enabledCell);
+            row.appendChild(keyCell);
+            row.appendChild(valueCell);
+            row.dataset.key = entry.key;
+            if (entry.editableKey) {
+                row.dataset.editableKey = "1";
+            }
+
+            return row;
+        }
+
+        function collectEntries() {
+            var rows = document.querySelectorAll("#settings-body tr");
+            var entries = [];
+            rows.forEach(function (row) {
+                var keyInput = row.querySelector(".setting-key");
+                var key = keyInput ? keyInput.value.trim() : row.dataset.key;
+                var enabled = row.querySelector(".setting-enabled").checked;
+                var valueInput = row.querySelector(".setting-value");
+                if (!key) {
+                    return;
+                }
+                entries.push({
+                    key: key,
+                    value: valueInput.value,
+                    enabled: enabled
+                });
+            });
+            return entries;
+        }
+
+        function addEmptyRow() {
+            var body = document.getElementById("settings-body");
+            var entry = { key: "", value: "", enabled: true, editableKey: true, help: "" };
+            var row = renderEntry(entry);
+            body.appendChild(row);
+        }
+
+        function loadSettings() {
+            fetch("/settings/data")
+                .then(function (response) {
+                    if (!response.ok) {
+                        throw new Error("Failed to load settings");
+                    }
+                    return response.json();
+                })
+                .then(function (data) {
+                    var body = document.getElementById("settings-body");
+                    body.innerHTML = "";
+                    (data.entries || []).forEach(function (entry) {
+                        body.appendChild(renderEntry(entry));
+                    });
+                    updateBluetoothTab(data.entries || []);
+                    if (!data.entries || data.entries.length === 0) {
+                        setStatus("No settings found in picochess.ini", true);
+                    } else {
+                        setStatus("", false);
+                    }
+                })
+                .catch(function (error) {
+                    setStatus(error.message, true);
+                });
+        }
+
+        function saveSettings() {
+            var entries = collectEntries();
+            fetch("/settings/save", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ entries: entries })
+            })
+                .then(function (response) {
+                    if (!response.ok) {
+                        throw new Error("Failed to save settings");
+                    }
+                    return response.json();
+                })
+                .then(function () {
+                    setStatus("Settings saved.", false);
+                })
+                .catch(function (error) {
+                    setStatus(error.message, true);
+                });
+        }
+
+        document.getElementById("saveBtnTop").addEventListener("click", saveSettings);
+        document.getElementById("saveBtn").addEventListener("click", saveSettings);
+
+        document.getElementById("addRowBtn").addEventListener("click", function () {
+            addEmptyRow();
+        });
+
+        document.querySelectorAll(".tab-button").forEach(function (btn) {
+            btn.addEventListener("click", function () {
+                document.querySelectorAll(".tab-button").forEach(function (b) { b.classList.remove("active"); });
+                document.querySelectorAll(".tab-panel").forEach(function (p) { p.classList.remove("active"); });
+                btn.classList.add("active");
+                var tab = btn.getAttribute("data-tab");
+                if (tab === "wifi") {
+                    document.getElementById("wifi-panel").classList.add("active");
+                } else if (tab === "bluetooth") {
+                    document.getElementById("bluetooth-panel").classList.add("active");
+                } else {
+                    document.getElementById("settings-panel").classList.add("active");
+                }
+            });
+        });
+
+        document.getElementById("wifi-connect-btn").addEventListener("click", function () {
+            var ssid = document.getElementById("wifi-ssid").value.trim();
+            var password = document.getElementById("wifi-pass").value;
+            var hidden = document.getElementById("wifi-hidden").checked;
+
+            if (!ssid) {
+                setStatus("SSID is required", true);
+                return;
+            }
+            if (password && password.length < 8) {
+                setStatus("Password must be at least 8 characters", true);
+                return;
+            }
+
+            setStatus("Connecting...", false);
+            fetch("/onboard/wifi", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ ssid: ssid, password: password, hidden: hidden })
+            })
+                .then(function (response) {
+                    if (!response.ok) {
+                        return response.json().then(function (data) {
+                            throw new Error(data.error || "Wi-Fi connect failed");
+                        });
+                    }
+                    return response.json();
+                })
+                .then(function (data) {
+                    if (data.ip) {
+                        setStatus("Connected. Pi IP: " + data.ip, false);
+                    } else {
+                        setStatus("Connected.", false);
+                    }
+                })
+                .catch(function (error) {
+                    setStatus(error.message, true);
+                });
+        });
+
+        document.getElementById("wifi-hotspot-btn").addEventListener("click", function () {
+            triggerAction("wifi-hotspot", "Connecting hotspot...", "Hotspot connect started.");
+        });
+
+        document.getElementById("bt-pair-btn").addEventListener("click", function () {
+            triggerAction("bt-pair", "Starting Bluetooth pairing...", "Bluetooth pairing started.");
+        });
+
+        document.getElementById("bt-fix-btn").addEventListener("click", function () {
+            triggerAction("bt-fix", "Running Bluetooth fix...", "Bluetooth fix started.");
+        });
+
+        document.getElementById("web-audio-backend-save-btn").addEventListener("click", function () {
+            saveWebAudioBackendSetting();
+        });
+
+        loadSettings();
+    </script>
+</body>
+
+</html>

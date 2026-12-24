@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="en" data-theme="{{ 'light' if theme == 'light' else 'dark' }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#252a2f">
+    <title>Picochess Clock</title>
+    <link rel="shortcut icon" type="image/x-icon" href="/static/img/favicon.ico">
+    <link rel="stylesheet" href="/static/css/font-awesome.min.css">
+    <style>
+        :root {
+            color-scheme: dark;
+            --case: #6c3e22;
+            --case-edge: #2b160b;
+            --lcd: #c8ca9e;
+            --lcd-text: #222b20;
+            --button: #515960;
+            --button-active: #68737b;
+            --accent: #e7a42d;
+            --page-padding: clamp(8px, 3vw, 24px);
+        }
+
+        * { box-sizing: border-box; }
+
+        html, body { height: 100%; margin: 0; }
+
+        body {
+            height: 100svh;
+            min-height: 100svh;
+            display: grid;
+            place-items: center;
+            overflow: hidden;
+            padding: var(--page-padding);
+            background: radial-gradient(circle at top, #2c211b, #100e0c 70%);
+            color: #f4f5f6;
+            font-family: system-ui, sans-serif;
+        }
+
+        .clock-case {
+            width: auto;
+            max-width: 100%;
+            height: min(100%, 410px);
+            aspect-ratio: 1.65;
+            min-height: 0;
+            display: grid;
+            container-type: inline-size;
+            grid-template-rows: auto 1fr auto;
+            gap: clamp(8px, 2.4cqw, 18px);
+            padding: clamp(12px, 4cqw, 28px);
+            border: 3px solid var(--case-edge);
+            border-radius: 18px;
+            background:
+                linear-gradient(125deg, rgba(255, 211, 143, .15), transparent 34%, rgba(24, 9, 3, .32)),
+                repeating-linear-gradient(101deg, rgba(54, 24, 10, .22) 0 2px, rgba(169, 105, 57, .08) 2px 8px, rgba(61, 27, 11, .18) 8px 11px),
+                linear-gradient(145deg, #9a6237, var(--case) 55%, #482511);
+            box-shadow: inset 0 2px 1px rgba(255, 234, 194, .22), inset 0 -6px 12px rgba(37, 13, 3, .25), 0 14px 35px rgba(0, 0, 0, .55);
+        }
+
+        .top-controls {
+            justify-self: center;
+            width: min(82%, 440px);
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 48px;
+            gap: clamp(6px, 1.8cqw, 12px);
+        }
+
+        #lever {
+            width: 100%;
+            min-height: clamp(30px, 8cqw, 48px);
+            border-radius: 8px 8px 3px 3px;
+            background: linear-gradient(180deg, #121517, #3b4247 45%, #171b1e);
+            box-shadow: inset 0 2px 1px rgba(255, 255, 255, .16), 0 3px 0 #101214;
+            color: #d8dde0;
+            font-size: clamp(.72rem, 2.4cqw, 1rem);
+            letter-spacing: .12em;
+            text-transform: uppercase;
+        }
+
+        #lever.lever-right { transform: translateX(3px) rotate(1deg); }
+
+        #back {
+            min-width: 44px;
+            min-height: clamp(42px, 8cqw, 48px);
+            padding: 0;
+            border-radius: 8px 8px 3px 3px;
+            background: linear-gradient(180deg, #343b40, #1a1e21);
+            font-size: clamp(1rem, 3.8cqw, 1.35rem);
+        }
+
+        .lcd {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 0;
+            overflow: hidden;
+            padding: clamp(8px, 2.5cqw, 20px) clamp(4px, 1.5cqw, 12px);
+            border: clamp(4px, 1.4cqw, 7px) solid #15191b;
+            border-radius: 7px;
+            background: linear-gradient(135deg, #b6b98d, var(--lcd));
+            box-shadow: inset 0 0 18px rgba(38, 44, 32, .38);
+            color: var(--lcd-text);
+        }
+
+        #clock-text {
+            display: grid;
+            width: 100%;
+            min-width: 0;
+            align-items: center;
+            grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+            font-family: "Courier New", monospace;
+            font-size: clamp(1.3rem, 8.5cqw, 3.6rem);
+            font-weight: 700;
+            letter-spacing: -.08em;
+            line-height: 1;
+            white-space: nowrap;
+        }
+
+        #clock-text .ctime-l, #clock-text .ctime-r { min-width: 0; text-align: center; }
+        #clock-text .ctime-inactive { opacity: .4; }
+        #clock-text .fa { flex: 0 0 auto; font-size: .48em; opacity: .55; }
+
+        .controls {
+            display: grid;
+            grid-template-columns: repeat(5, minmax(0, 1fr));
+            gap: clamp(3px, 1.4cqw, 10px);
+            padding: clamp(4px, 1.2cqw, 8px);
+            border-radius: 7px;
+            background: #161a1d;
+        }
+
+        button {
+            min-width: 44px;
+            min-height: clamp(42px, 9cqw, 60px);
+            border: 2px solid #1d2226;
+            border-radius: 5px;
+            background: linear-gradient(145deg, #68727a, var(--button));
+            box-shadow: inset 0 1px 1px rgba(255, 255, 255, .22), 0 3px 0 #161a1d;
+            color: white;
+            cursor: pointer;
+            font-size: clamp(1rem, 4.6cqw, 1.6rem);
+            touch-action: manipulation;
+        }
+
+        button:hover, button:focus-visible { background: var(--button-active); outline: 2px solid var(--accent); outline-offset: 2px; }
+        button:active { transform: translateY(2px); box-shadow: inset 0 2px 4px rgba(0, 0, 0, .4), 0 1px 0 #161a1d; }
+        #center { background: linear-gradient(145deg, #dcad4d, #b77c16); }
+        #connection { min-height: 1em; margin: 3px 0 -2px; text-align: center; color: #aeb5ba; font-size: .72rem; }
+
+        @media (orientation: landscape) and (max-height: 500px) {
+            body { padding: 8px; }
+
+            .clock-case {
+                width: auto;
+                max-width: 100%;
+                /* Keep the 1.65:1 case within both the short viewport and its width. */
+                height: min(410px, calc(100svh - 16px), calc(60.606vw - 10px));
+            }
+        }
+    </style>
+    {% if artwork %}
+    <link rel="stylesheet" href="/static/css/clock-photo.css?v=4">
+    {% end %}
+</head>
+<body>
+    <main class="clock-case{% if artwork %} clock-photo clock-photo--{{ artwork }}{% end %}" aria-label="Picochess clock">
+        {% if artwork == "original" %}
+        <svg class="clock-artwork" viewBox="138 95 1500 732" aria-hidden="true">
+            <defs>
+                <clipPath id="case-outline">
+                    <path d="M219 197 H1555
+                             Q1584 254 1612 426 Q1641 609 1632 800 L1620 812 L1601 813
+                             Q1597 825 1551 825 Q1509 825 1501 813 H270 Q266 825 219 825
+                             Q173 825 167 813 Q146 813 143 806 Q132 675 148 518
+                             Q167 317 219 197 Z"/>
+                </clipPath>
+            </defs>
+            <image href="/static/img/dgt3000-original.webp" width="1772" height="1112" clip-path="url(#case-outline)"/>
+        </svg>
+        <svg class="clock-rocker-artwork" viewBox="138 95 1500 102" data-rocker-down="left" aria-hidden="true">
+            <defs>
+                <clipPath id="rocker-outline">
+                    <path d="M219 197 Q229 165 251 166 L873 166 L883 170 L888 166 L1505 97
+                             Q1526 95 1536 113 L1572 184 L1534 193 L1555 197 Z"/>
+                </clipPath>
+                <image id="rocker-photo" href="/static/img/dgt3000-original.webp" width="1772" height="1112" clip-path="url(#rocker-outline)"/>
+            </defs>
+            <use class="rocker-right-up" href="#rocker-photo"/>
+            <use class="rocker-left-up" href="#rocker-photo" transform="translate(1774 0) scale(-1 1)"/>
+        </svg>
+        {% elif artwork == "limited" %}
+        <svg class="clock-artwork" viewBox="194 82 1396 650" aria-hidden="true">
+            <defs>
+                <clipPath id="case-outline">
+                    <path d="M292 162 H1473
+                             Q1491 173 1536 366 Q1573 519 1587 713 L1552 716
+                             Q1550 728 1503 728 Q1468 728 1459 717 L319 721
+                             Q307 732 260 731 Q228 730 226 720 L203 720 Q195 718 195 710
+                             Q202 455 292 162 Z"/>
+                </clipPath>
+            </defs>
+            <image href="/static/img/dgt3000-limited.webp" width="1772" height="824" clip-path="url(#case-outline)"/>
+        </svg>
+        <svg class="clock-rocker-artwork" viewBox="194 82 1396 80" data-rocker-down="left" aria-hidden="true">
+            <defs>
+                <clipPath id="rocker-outline">
+                    <path d="M292 162 Q307 141 322 142 H874 L877 147 L885 141 L1426 84
+                             Q1449 81 1459 98 L1487 152 L1424 161 L1473 162 Z"/>
+                </clipPath>
+                <image id="rocker-photo" href="/static/img/dgt3000-limited.webp" width="1772" height="824" clip-path="url(#rocker-outline)"/>
+            </defs>
+            <use class="rocker-right-up" href="#rocker-photo"/>
+            <use class="rocker-left-up" href="#rocker-photo" transform="translate(1765 0) scale(-1 1)"/>
+        </svg>
+        {% end %}
+        <div class="top-controls">
+            {% if artwork %}
+            <button type="button" id="photo-rocker" aria-label="Switch sides"></button>
+            {% else %}
+            <button type="button" id="lever" title="Switch sides" aria-label="Switch sides">Lever</button>
+            {% end %}
+            <button type="button" id="back" title="Return to Picochess" aria-label="Return to Picochess"><i class="fa fa-arrow-left" aria-hidden="true"></i></button>
+        </div>
+        <section class="lcd" aria-live="polite" aria-label="Clock" role="timer">
+            <div id="clock-text">--:--</div>
+        </section>
+        <div>
+            <div class="controls" aria-label="Clock controls">
+                <button type="button" id="left" title="Last move or menu up" aria-label="Last move or menu up"><i class="fa fa-caret-left" aria-hidden="true"></i></button>
+                <button type="button" id="evaluation" title="Show evaluation" aria-label="Show evaluation"><i class="fa fa-bar-chart-o" aria-hidden="true"></i></button>
+                <button type="button" id="center" title="Pause, resume, or menu select" aria-label="Pause, resume, or menu select"><i class="fa fa-play" aria-hidden="true"></i></button>
+                <button type="button" id="hint" title="Show hint" aria-label="Show hint"><i class="fa fa-lightbulb-o" aria-hidden="true"></i></button>
+                <button type="button" id="right" title="Open menu or menu down" aria-label="Open menu or menu down"><i class="fa fa-caret-right" aria-hidden="true"></i></button>
+            </div>
+            <p id="connection" aria-live="polite"></p>
+        </div>
+    </main>
+    {% if artwork %}
+    <script src="/static/js/clock-photo.js?v=4"></script>
+    {% end %}
+    <script>
+        (() => {
+            const clockText = document.getElementById('clock-text');
+            const connection = document.getElementById('connection');
+            const centerButton = document.getElementById('center');
+            const backButton = document.getElementById('back');
+            const evaluationButton = document.getElementById('evaluation');
+            const hintButton = document.getElementById('hint');
+
+            const setMenuMode = (active) => {
+                const evaluationIcon = evaluationButton.querySelector('.fa');
+                const hintIcon = hintButton.querySelector('.fa');
+                evaluationIcon.classList.toggle('fa-bar-chart-o', !active);
+                evaluationIcon.classList.toggle('fa-minus', active);
+                hintIcon.classList.toggle('fa-lightbulb-o', !active);
+                hintIcon.classList.toggle('fa-plus', active);
+                evaluationButton.title = active ? 'Menu previous' : 'Show evaluation';
+                evaluationButton.setAttribute('aria-label', evaluationButton.title);
+                hintButton.title = active ? 'Menu next' : 'Show hint';
+                hintButton.setAttribute('aria-label', hintButton.title);
+            };
+
+            const refreshMenuState = () => fetch('/info?action=get_clock_menu_state')
+                .then((response) => response.json())
+                .then((state) => setMenuMode(Boolean(state.active)))
+                .catch(() => {});
+
+            const updateClock = (text, running) => {
+                if (typeof text === 'string' && text) {
+                    clockText.innerHTML = text;
+                    {% if artwork %}
+                    renderClockPhotoLCD(clockText);
+                    {% end %}
+                }
+                if (typeof running === 'boolean') {
+                    const icon = centerButton.querySelector('.fa');
+                    icon.classList.toggle('fa-pause', running);
+                    icon.classList.toggle('fa-play', !running);
+                    centerButton.title = running ? 'Pause clock' : 'Resume clock';
+                    centerButton.setAttribute('aria-label', centerButton.title);
+                }
+            };
+
+            const channel = (action, extra = {}) => {
+                const body = new URLSearchParams({ action, ...extra });
+                return fetch('/channel', { method: 'POST', body })
+                    .then((response) => {
+                        if (!response.ok) throw new Error('Control unavailable');
+                        if (connection.textContent === 'Control unavailable') connection.textContent = '';
+                        window.setTimeout(refreshMenuState, 150);
+                        return true;
+                    })
+                    .catch(() => {
+                        connection.textContent = 'Control unavailable';
+                        return false;
+                    });
+            };
+
+            {% if artwork %}
+            bindClockPhotoRocker(document.querySelector('.clock-photo'), (button) => channel('clockbutton', { button }));
+            {% else %}
+            const leverButton = document.getElementById('lever');
+            let leverRight = false;
+            leverButton.addEventListener('click', () => {
+                leverRight = !leverRight;
+                leverButton.classList.toggle('lever-right', leverRight);
+                channel('clockbutton', { button: leverRight ? '64' : '-64' });
+            });
+            {% end %}
+            backButton.addEventListener('click', () => window.location.assign('/'));
+            document.getElementById('left').addEventListener('click', () => channel('clockbutton', { button: '0' }));
+            document.getElementById('evaluation').addEventListener('click', () => channel('clockbutton', { button: '1' }));
+            document.getElementById('center').addEventListener('click', () => channel('clockbutton', { button: '2' }));
+            document.getElementById('hint').addEventListener('click', () => channel('clockbutton', { button: '3' }));
+            document.getElementById('right').addEventListener('click', () => {
+                // Give immediate visual feedback; the backend state refresh confirms it.
+                setMenuMode(true);
+                channel('clockbutton', { button: '4' });
+            });
+
+            fetch('/info?action=get_clock_text').then((response) => response.text()).then((text) => updateClock(text)).catch(() => {});
+            fetch('/info?action=get_clock_state').then((response) => response.json()).then((state) => updateClock(null, Boolean(state.running))).catch(() => {});
+            refreshMenuState();
+
+            const connect = () => {
+                const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+                const socket = new WebSocket(protocol + '//' + location.host + '/event');
+                socket.onopen = () => { connection.textContent = ''; };
+                socket.onmessage = (event) => {
+                    const data = JSON.parse(event.data);
+                    if (data.event === 'Clock') {
+                        updateClock(data.msg, data.running);
+                        if (Object.prototype.hasOwnProperty.call(data, 'menu_active')) {
+                            setMenuMode(Boolean(data.menu_active));
+                        }
+                    }
+                };
+                socket.onclose = () => {
+                    connection.textContent = 'Reconnecting…';
+                    window.setTimeout(connect, 2000);
+                };
+                socket.onerror = () => socket.close();
+            };
+            connect();
+        })();
+    </script>
+</body>
+</html>

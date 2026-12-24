@@ -15,15 +15,15 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
+import asyncio
 import logging
-import time
-from threading import Lock, Timer
+from threading import Lock
 from ctypes import cdll, c_byte, create_string_buffer, pointer
 
-from utilities import DisplayMsg, hms_time
-from dgt.api import Dgt, Message
-from dgt.util import ClockIcons, ClockSide
+from utilities import DisplayMsg, hms_time, AsyncRepeatingTimer
 from eboard.eboard import EBoard
+from dgt.api import Message
+from dgt.util import ClockIcons, ClockSide
 from dgt.iface import DgtIface
 from dgt.board import Rev2Info
 from pgn import ModeInfo
@@ -33,11 +33,10 @@ logger = logging.getLogger(__name__)
 
 
 class DgtPi(DgtIface):
-
     """Handle the DgtPi communication."""
 
-    def __init__(self, dgtboard: EBoard):
-        super(DgtPi, self).__init__(dgtboard)
+    def __init__(self, dgtboard: EBoard, loop: asyncio.AbstractEventLoop):
+        super(DgtPi, self).__init__(dgtboard, loop)
 
         self.lib_lock = Lock()
         self.lib = cdll.LoadLibrary("etc/dgtpicom.so")
@@ -47,91 +46,97 @@ class DgtPi(DgtIface):
         self.l_time = 3600 * 10  # max value cause 10h cant be reached by clock
 
         self.in_settime = False  # this is true between set_clock and clock_start => use set values instead of clock
+        self._startup_complete = asyncio.Event()
 
-        self._startup_i2c_clock()
-        incoming_clock_thread = Timer(0, self._process_incoming_clock_forever)
-        incoming_clock_thread.start()
+        self.loop.create_task(self._startup_i2c_clock())
 
-    def _startup_i2c_clock(self):
-        while self.lib.dgtpicom_init() < 0:
-            logger.warning("Init() failed - Jack half connected?")
-            DisplayMsg.show(Message.DGT_JACK_CONNECTED_ERROR())
-            time.sleep(0.5)  # dont flood the log
-        if self.lib.dgtpicom_configure() < 0:
-            logger.warning("Configure() failed - Jack connected back?")
-            DisplayMsg.show(Message.DGT_JACK_CONNECTED_ERROR())
-        DisplayMsg.show(Message.DGT_CLOCK_VERSION(main=2, sub=2, dev="i2c", text=None))
+    async def _startup_i2c_clock(self):
+        try:
+            while self.lib.dgtpicom_init() < 0:
+                logger.warning("Init() failed - Jack half connected?")
+                await DisplayMsg.show(Message.DGT_JACK_CONNECTED_ERROR())
+                await asyncio.sleep(0.5)  # dont flood the log
+            if self.lib.dgtpicom_configure() < 0:
+                logger.warning("Configure() failed - Jack connected back?")
+                await DisplayMsg.show(Message.DGT_JACK_CONNECTED_ERROR())
+            await DisplayMsg.show(Message.DGT_CLOCK_VERSION(main=2, sub=2, dev="i2c", text=None))
+        finally:
+            self._startup_complete.set()
 
-    def _process_incoming_clock_forever(self):
-        but = c_byte(0)
-        buttime = c_byte(0)
-        clktime = create_string_buffer(6)
-        counter = 0
-        logger.debug("incoming_clock ready")
-        while True:
-            with self.lib_lock:
-                # get button events
-                res = self.lib.dgtpicom_get_button_message(pointer(but), pointer(buttime))
-                if res > 0:
-                    ack3 = but.value
-                    if ack3 == 0x01:
-                        logger.debug("(i2c) clock button 0 pressed")
-                        DisplayMsg.show(Message.DGT_BUTTON(button=0, dev="i2c"))
-                    if ack3 == 0x02:
-                        logger.debug("(i2c) clock button 1 pressed")
-                        DisplayMsg.show(Message.DGT_BUTTON(button=1, dev="i2c"))
-                    if ack3 == 0x04:
-                        logger.debug("(i2c) clock button 2 pressed")
-                        DisplayMsg.show(Message.DGT_BUTTON(button=2, dev="i2c"))
-                    if ack3 == 0x08:
-                        logger.debug("(i2c) clock button 3 pressed")
-                        DisplayMsg.show(Message.DGT_BUTTON(button=3, dev="i2c"))
-                    if ack3 == 0x10:
-                        logger.debug("(i2c) clock button 4 pressed")
-                        DisplayMsg.show(Message.DGT_BUTTON(button=4, dev="i2c"))
-                    if ack3 == 0x20:
-                        logger.debug("(i2c) clock button on/off pressed")
-                        self.lib.dgtpicom_configure()  # restart the clock - cause its OFF
-                        DisplayMsg.show(Message.DGT_BUTTON(button=0x20, dev="i2c"))
-                    if ack3 == 0x11:
-                        logger.debug("(i2c) clock button 0+4 pressed")
-                        DisplayMsg.show(Message.DGT_BUTTON(button=0x11, dev="i2c"))
-                    if ack3 == 0x40:
-                        logger.debug("(i2c) clock lever pressed > right side down")
-                        DisplayMsg.show(Message.DGT_BUTTON(button=0x40, dev="i2c"))
-                    if ack3 == -0x40:
-                        logger.debug("(i2c) clock lever pressed > left side down")
-                        DisplayMsg.show(Message.DGT_BUTTON(button=-0x40, dev="i2c"))
-                if res < 0:
-                    logger.warning("GetButtonMessage returned error %i", res)
+    async def process_incoming_clock_forever(self):
+        try:
+            await self._startup_complete.wait()
+            but = c_byte(0)
+            buttime = c_byte(0)
+            clktime = create_string_buffer(6)
+            counter = 0
+            logger.debug("incoming_clock ready")
+            while True:
+                with self.lib_lock:
+                    # get button events
+                    res = self.lib.dgtpicom_get_button_message(pointer(but), pointer(buttime))
+                    if res > 0:
+                        ack3 = but.value
+                        if ack3 == 0x01:
+                            logger.debug("(i2c) clock button 0 pressed")
+                            await DisplayMsg.show(Message.DGT_BUTTON(button=0, dev="i2c"))
+                        if ack3 == 0x02:
+                            logger.debug("(i2c) clock button 1 pressed")
+                            await DisplayMsg.show(Message.DGT_BUTTON(button=1, dev="i2c"))
+                        if ack3 == 0x04:
+                            logger.debug("(i2c) clock button 2 pressed")
+                            await DisplayMsg.show(Message.DGT_BUTTON(button=2, dev="i2c"))
+                        if ack3 == 0x08:
+                            logger.debug("(i2c) clock button 3 pressed")
+                            await DisplayMsg.show(Message.DGT_BUTTON(button=3, dev="i2c"))
+                        if ack3 == 0x10:
+                            logger.debug("(i2c) clock button 4 pressed")
+                            await DisplayMsg.show(Message.DGT_BUTTON(button=4, dev="i2c"))
+                        if ack3 == 0x20:
+                            logger.debug("(i2c) clock button on/off pressed")
+                            self.lib.dgtpicom_configure()  # restart the clock - cause its OFF
+                            await DisplayMsg.show(Message.DGT_BUTTON(button=0x20, dev="i2c"))
+                        if ack3 == 0x11:
+                            logger.debug("(i2c) clock button 0+4 pressed")
+                            await DisplayMsg.show(Message.DGT_BUTTON(button=0x11, dev="i2c"))
+                        if ack3 == 0x40:
+                            logger.debug("(i2c) clock lever pressed > right side down")
+                            await DisplayMsg.show(Message.DGT_BUTTON(button=0x40, dev="i2c"))
+                        if ack3 == -0x40:
+                            logger.debug("(i2c) clock lever pressed > left side down")
+                            await DisplayMsg.show(Message.DGT_BUTTON(button=-0x40, dev="i2c"))
+                    if res < 0:
+                        logger.warning("GetButtonMessage returned error %i", res)
 
-                # get time events
-                self.lib.dgtpicom_get_time(clktime)
+                    # get time events
+                    self.lib.dgtpicom_get_time(clktime)
 
-            times = list(clktime.raw)
-            counter = (counter + 1) % 10
-            if counter == 0:
-                if ModeInfo.get_clock_side() == "left":
-                    l_hms = times[:3]
-                    r_hms = times[3:]
-                else:
-                    l_hms = times[3:]
-                    r_hms = times[:3]
-                logger.debug("(i2c) clock new time received l:%s r:%s", l_hms, r_hms)
-                if self.in_settime:
-                    logger.debug("(i2c) clock still not finished set time, sending old time")
-                else:
-                    # DgtPi needs 2secs for a stopped clock to return the correct(!) time
-                    # we make it easy here and just set the time from the side counting down
-                    if self.side_running == ClockSide.LEFT:
-                        self.l_time = l_hms[0] * 3600 + l_hms[1] * 60 + l_hms[2]
-                    if self.side_running == ClockSide.RIGHT:
-                        self.r_time = r_hms[0] * 3600 + r_hms[1] * 60 + r_hms[2]
-                text = Message.DGT_CLOCK_TIME(
-                    time_left=self.l_time, time_right=self.r_time, connect=True, dev="i2c"
-                )
-                DisplayMsg.show(text)
-            time.sleep(0.1)
+                times = list(clktime.raw)
+                counter = (counter + 1) % 10
+                if counter == 0:
+                    if ModeInfo.get_clock_side() == "left":
+                        l_hms = times[:3]
+                        r_hms = times[3:]
+                    else:
+                        l_hms = times[3:]
+                        r_hms = times[:3]
+                    logger.debug("(i2c) clock new time received l:%s r:%s", l_hms, r_hms)
+                    if self.in_settime:
+                        logger.debug("(i2c) clock still not finished set time, sending old time")
+                    else:
+                        # DgtPi needs 2secs for a stopped clock to return the correct(!) time
+                        # we make it easy here and just set the time from the side counting down
+                        if self.side_running == ClockSide.LEFT:
+                            self.l_time = l_hms[0] * 3600 + l_hms[1] * 60 + l_hms[2]
+                        if self.side_running == ClockSide.RIGHT:
+                            self.r_time = r_hms[0] * 3600 + r_hms[1] * 60 + r_hms[2]
+                    text = Message.DGT_CLOCK_TIME(
+                        time_left=self.l_time, time_right=self.r_time, connect=True, dev="i2c"
+                    )
+                    await DisplayMsg.show(text)
+                await asyncio.sleep(0.05)
+        except asyncio.CancelledError:
+            logger.debug("incoming_clock cancelled")
 
     def _run_configure(self):
         res = self.lib.dgtpicom_configure()
@@ -140,9 +145,7 @@ class DgtPi(DgtIface):
             self.lib.dgtpicom_stop()
             self.lib.dgtpicom_init()
 
-    def _display_on_dgt_pi(
-        self, text: str, beep=False, left_icons=ClockIcons.NONE, right_icons=ClockIcons.NONE
-    ):
+    def _display_on_dgt_pi(self, text: str, beep=False, left_icons=ClockIcons.NONE, right_icons=ClockIcons.NONE):
         if len(text) > 11:
             logger.warning("(i2c) clock message too long [%s]", text)
         logger.debug("[%s]", text)
@@ -165,11 +168,14 @@ class DgtPi(DgtIface):
         else:
             return True
 
-    def display_text_on_clock(self, message: Dgt.DISPLAY_TEXT):
+    def display_text_on_clock(self, message):
         """Display a text on the dgtpi."""
         text = message.large_text
         if text is None:
             text = message.medium_text
+        if not self._startup_complete.is_set():
+            logger.debug("(i2c) clock not ready yet - drop text %s", text)
+            return False
         if self.get_name() not in message.devs:
             logger.debug("ignored %s - devs: %s", text, message.devs)
             return
@@ -183,6 +189,9 @@ class DgtPi(DgtIface):
         if Rev2Info.get_new_rev2_mode():
             text = ". " + text
         text = "{:3d}{:s}".format(bit_board.fullmove_number, text)
+        if not self._startup_complete.is_set():
+            logger.debug("(i2c) clock not ready yet - drop move %s", text)
+            return False
         if self.get_name() not in message.devs:
             logger.debug("ignored %s - devs: %s", text, message.devs)
             return True
@@ -192,6 +201,9 @@ class DgtPi(DgtIface):
 
     def display_time_on_clock(self, message):
         """Display the time on the dgtpi."""
+        if not self._startup_complete.is_set():
+            logger.debug("(i2c) clock not ready yet - drop endText")
+            return False
         if self.get_name() not in message.devs:
             logger.debug("ignored endText - devs: %s", message.devs)
             return True
@@ -221,8 +233,9 @@ class DgtPi(DgtIface):
         """Handle this by hw.py."""
         return True
 
-    def stop_clock(self, devs: set):
+    async def stop_clock(self, devs: set):
         """Stop the dgtpi."""
+        await self._startup_complete.wait()
         if self.get_name() not in devs:
             logger.debug("ignored stopClock - devs: %s", devs)
             return True
@@ -263,16 +276,15 @@ class DgtPi(DgtIface):
             self.side_running = side
             return True
 
-    def start_clock(self, side: ClockSide, devs: set):
+    async def start_clock(self, side: ClockSide, devs: set):
         """Start the dgtpi."""
+        await self._startup_complete.wait()
         if self.get_name() not in devs:
             logger.debug("ignored startClock - devs: %s", devs)
             return True
         l_hms = hms_time(self.l_time)
         r_hms = hms_time(self.r_time)
-        logger.debug(
-            "(%s) clock sending start time to clock l:%s r:%s", ",".join(devs), l_hms, r_hms
-        )
+        logger.debug("(%s) clock sending start time to clock l:%s r:%s", ",".join(devs), l_hms, r_hms)
 
         l_run = r_run = 0
         if ModeInfo.get_clock_side() == "left":
@@ -310,8 +322,8 @@ class DgtPi(DgtIface):
             return False
         else:
             self.side_running = side
-            Timer(
-                0.9, self.out_settime
+            AsyncRepeatingTimer(
+                0.9, self.out_settime, self.loop, False
             ).start()  # delay abit cause the clock needs time to update its time result
             return True
 
@@ -332,9 +344,7 @@ class DgtPi(DgtIface):
             hms_time(self.l_time),
             hms_time(self.r_time),
         )
-        logger.debug(
-            "(%s) clock sending set time to clock l:%s r:%s [use]", ",".join(devs), l_hms, r_hms
-        )
+        logger.debug("(%s) clock sending set time to clock l:%s r:%s [use]", ",".join(devs), l_hms, r_hms)
 
         self.in_settime = True
         self.l_time = time_left

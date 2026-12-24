@@ -1,23 +1,39 @@
 # PicoTutor Constants
 
 LOW_DEPTH = 5  # for 'obvious moves' calculation
-DEEP_DEPTH = 17  # for best move calculation
-NUM_THREADS = 1  # number of parallel threads (should not be higher)
+LOW_TIME = 0.2  # time limit for 'obvious moves' and first analysis
+DEEP_DEPTH = 20  # limit picotutor deep analysis (also used as analysis engine)
+MIN_WATCHER_EVAL_DEPTH = 10  # twice LOW_DEPTH for authoritative WATCHER move evaluations
+LOW_NUM_THREADS = 1  # parallel threads for low
+NUM_THREADS = 1  # threads for deep - 1 to save CPU, 2 to have faster analysis
+# VALID_ROOT_MOVES must be high enough to find also some bad moves
+# but not so high that depth on PI 4 is as low as 5 or LOW_DEPTH
+VALID_ROOT_MOVES = 30  # number of multipv best moves
+LOW_ROOT_MOVES = 30  # number of obvious multipv root moves
 
-VERY_BAD_MOVE_TH = 2.5  # difference user to best move ??
-BAD_MOVE_TH = 1.5  # difference user to best move ?
-DUBIOUS_TH = 0.3  # difference user to best move ?!
+# Session-only experimental choices exposed by the modern web client.
+DEEP_THREAD_CHOICES = (1, 2)
+DESKTOP_DEEP_THREAD_CHOICES = (1, 2, 3, 4)
+DEEP_MULTIPV_CHOICES = (5, 10, 15, 20, 30, 50)
+DEEP_DEPTH_CHOICES = (17, 20, 23, 28, 30, 40)
+
+VERY_BAD_MOVE_TH = 250  # difference user to best move ??
+BAD_MOVE_TH = 150  # difference user to best move ?
+DUBIOUS_TH = 30  # difference user to best move ?!
+
+INACCURACY_TH = 20  # inaccuracy limit - only for PGN comments
+ALTERNATIVE_TH = 20  # limit for alternative moves
 
 VERY_GOOD_MOVE_TH = 0  # difference user to best move
-GOOD_MOVE_TH = 0.3  # difference user to best move
-INTERESTING_TH = 0.3  # difference user to best move !?
+GOOD_MOVE_TH = 30  # difference user to best move
+INTERESTING_TH = 30  # difference user to best move !?
 
-POS_INCREASE = 0.5  # for history diffs and ?!
-POS_DECREASE = -0.5  # for history diffs and !?
+POS_INCREASE = 50  # for history diffs and ?!
+POS_DECREASE = -50  # for history diffs and !?
 
-VERY_GOOD_IMPROVE_TH = 3.5  # for low_deep_diff
-GOOD_IMPROVE_TH = 2.5  # for low_deep_diff
-UNCLEAR_DIFF = 0.7  # for low_deep_diff unclear position & move
+VERY_GOOD_IMPROVE_TH = 350  # for low_deep_diff
+GOOD_IMPROVE_TH = 250  # for low_deep_diff
+UNCLEAR_DIFF = 70  # for low_deep_diff unclear position & move
 
 """
 http://www2.eng.cam.ac.uk/~tpl/chess/annotation.html
@@ -38,12 +54,29 @@ http://www2.eng.cam.ac.uk/~tpl/chess/annotation.html
 
     Classification occurs as follows:
 
-    Blunders (?, ??) are characterised as being clearly much worse than the optimal move in a given position. Hence, we define a move as a blunder if both Δ1 and Δ2 are greater than a certain threshold - for example, I have found thresholds of 50 for ? and 150 for ?? to work well in test games.
+    Blunders (?, ??) are characterised as being clearly much worse than the optimal move in a given position. 
+    Hence, we define a move as a blunder if both Δ1 and Δ2 are greater than a certain threshold - for example, 
+    I have found thresholds of 50 for ? and 150 for ?? to work well in test games.
 
     # noqa E501
-    Exceptional Moves (!, !!) are always ultimately good moves (hence Δ2 must either be small, or, especially in the case of !!, zero), and show improvement with ply (ie. ΔS is positive and, in the case of !!, greater than a positive threshold). We need to take care that the move is not too obviously good - thus we require Δ1 to be greater than a threshold, such that the move was not clearly the best at first glance. We also don't want the move to rapidly become good, as this makes the move's goodness clear to the player without very intensive evaluation - we therefore require the model's curvature to be concave, linear, or at most shallowly convex, otherwise the move's true nature becomes clear at relatively low ply.
+    Exceptional Moves (!, !!) are always ultimately good moves (hence Δ2 must either be small, or, especially 
+    in the case of !!, zero), and show improvement with ply (ie. ΔS is positive and, in the case of !!, 
+    greater than a positive threshold). We need to take care that the move is not too obviously good - 
+    thus we require Δ1 to be greater than a threshold, such that the move was not clearly the best at 
+    first glance. We also don't want the move to rapidly become good, as this makes the move's goodness 
+    clear to the player without very intensive evaluation - we therefore require the model's curvature 
+    to be concave, linear, or at most shallowly convex, otherwise the move's true nature becomes clear 
+    at relatively low ply.
 
-    Unclear Moves (?!, !?) need to be both sufficiently good/bad-seeming to warrant a mark, and sufficiently volatile to warrant denotation as being unclear. We detect the apparent initial interest in the move by a high magnitude of G1 - very positive initial gradient makes a move look as though it might be exceptional (!?), while very negative initial gradient makes the move look as though it might be a blunder (?!). We detect the volatility by the curvature - we demand that the curvature be both high in magnitude and acting in the opposite direction to the initial gradient. Finally, we need the max. ply value to be reasonably close to the initial value for the move (ie. the magnitude of ΔS needs to be low) - if it's a lot higher, then the move is better described as exceptional, if a lot lower, the move is more accurately a blunder.
+    Unclear Moves (?!, !?) need to be both sufficiently good/bad-seeming to warrant a mark, and sufficiently 
+    volatile to warrant denotation as being unclear. We detect the apparent initial interest in the move by 
+    a high magnitude of G1 - very positive initial gradient makes a move look as though it might be 
+    exceptional (!?), while very negative initial gradient makes the move look as 
+    though it might be a blunder (?!). We detect the volatility by the curvature - we demand that the 
+    curvature be both high in magnitude and acting in the opposite direction to the initial gradient. 
+    Finally, we need the max. ply value to be reasonably close to the initial value for the move 
+    (ie. the magnitude of ΔS needs to be low) - if it's a lot higher, then the move is better described 
+    as exceptional, if a lot lower, the move is more accurately a blunder.
 
 
 

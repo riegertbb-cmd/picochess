@@ -15,18 +15,12 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
-import threading
 import base64
 import datetime
 import logging
 import os
-import queue
-import dgt.util
 import mimetypes
-import requests
-import chess  # type: ignore
-import chess.pgn  # type: ignore
-import subprocess
+import asyncio
 
 from email import encoders
 from email.mime.multipart import MIMEMultipart
@@ -35,12 +29,225 @@ from email.mime.base import MIMEBase
 from email.mime.image import MIMEImage
 from email.mime.text import MIMEText
 from typing import Optional
+from smtplib import SMTP
+from ssl import create_default_context
+
+import requests
+import chess  # type: ignore
+import chess.engine  # type: ignore
+import chess.pgn  # type: ignore
+import chess.variant  # type: ignore
+import dgt.util
+
 from timecontrol import TimeControl
-from utilities import DisplayMsg
+from utilities import DisplayMsg, ensure_important_headers
 from dgt.api import Dgt, Message
 from dgt.util import PlayMode, Mode, TimeMode
+from picotutor import PicoTutor
 
 logger = logging.getLogger(__name__)
+
+
+def replay_variant_board(game: chess.Board, board_type: type[chess.Board]) -> chess.Board:
+    """Replay a game's moves under variant rules from its actual root position."""
+    board = board_type(game.root().fen())
+    for move in game.move_stack:
+        board.push(move)
+    return board
+
+
+def game_with_legal_pending_move(game: chess.Board, move_uci: object, variant: str = "chess") -> chess.Board:
+    """Return a copy with a pending move when it is legal for the active variant."""
+    if not isinstance(move_uci, str):
+        logger.debug("ignoring invalid pending engine move at game end: %r", move_uci)
+        return game
+    try:
+        pending_move = chess.Move.from_uci(move_uci)
+    except ValueError:
+        logger.debug("ignoring invalid pending engine move at game end: %r", move_uci)
+        return game
+
+    variant_boards: dict[str, type[chess.Board]] = {
+        "atomic": chess.variant.AtomicBoard,
+        "antichess": chess.variant.AntichessBoard,
+        "racingkings": chess.variant.RacingKingsBoard,
+        "3check": chess.variant.ThreeCheckBoard,
+    }
+    board_type = variant_boards.get(variant)
+    legality_board = game
+    if board_type is not None:
+        try:
+            legality_board = replay_variant_board(game, board_type)
+        except Exception as exc:
+            logger.debug("cannot reconstruct variant board for pending move: %s", exc)
+            return game
+
+    if pending_move not in legality_board.legal_moves:
+        logger.debug("ignoring illegal pending engine move at game end: %s", pending_move.uci())
+        return game
+
+    augmented = game.copy()
+    augmented.push(pending_move)
+    return augmented
+
+
+def _parse_legal_picotutor_variation_moves(parent: chess.pgn.GameNode, variation: dict) -> list[chess.Move]:
+    """Convert a stored tutor PV payload into legal moves from parent."""
+    if not isinstance(variation, dict):
+        return []
+    move_ucis = variation.get("moves", [])
+    if not isinstance(move_ucis, list):
+        return []
+    moves = []
+    board = parent.board()
+    for move_uci in move_ucis:
+        if not isinstance(move_uci, str):
+            return []
+        try:
+            move = chess.Move.from_uci(move_uci)
+        except ValueError:
+            return []
+        if move not in board.legal_moves:
+            return []
+        moves.append(move)
+        board.push(move)
+    return moves
+
+
+def _picotutor_variation_first_move_exists(parent: chess.pgn.GameNode, move: chess.Move) -> bool:
+    return any(variation.move == move for variation in parent.variations)
+
+
+def _copy_variation_subtree(target_parent: chess.pgn.GameNode, source_node: chess.pgn.ChildNode) -> None:
+    """Copy a PGN subtree below target_parent."""
+    target_node = target_parent.add_variation(source_node.move)
+    target_node.comment = source_node.comment
+    target_node.starting_comment = source_node.starting_comment
+    target_node.nags.update(source_node.nags)
+    for source_child in source_node.variations:
+        _copy_variation_subtree(target_node, source_child)
+
+
+def preserve_loaded_pgn_variations(target_game: chess.pgn.Game, loaded_game: chess.pgn.Game | None) -> None:
+    """Copy existing loaded PGN side variations onto a regenerated mainline game."""
+    if not loaded_game:
+        return
+    target_parent: chess.pgn.GameNode = target_game
+    loaded_parent: chess.pgn.GameNode = loaded_game
+    while True:
+        for loaded_variation in loaded_parent.variations[1:]:
+            if not _picotutor_variation_first_move_exists(target_parent, loaded_variation.move):
+                _copy_variation_subtree(target_parent, loaded_variation)
+
+        if not loaded_parent.variations or not target_parent.variations:
+            return
+        loaded_mainline = loaded_parent.variations[0]
+        target_mainline = target_parent.variations[0]
+        if loaded_mainline.move != target_mainline.move:
+            return
+        loaded_parent = loaded_mainline
+        target_parent = target_mainline
+
+
+def _is_definitive_pgn_result(result: object) -> bool:
+    return str(result or "").strip() in ("1-0", "0-1", "1/2-1/2")
+
+
+def preserve_loaded_pgn_result(target_game: chess.pgn.Game, loaded_game: chess.pgn.Game | None) -> None:
+    """Keep a loaded finished PGN result when regenerated save headers are non-final."""
+    if not loaded_game:
+        return
+    loaded_result = loaded_game.headers.get("Result") if loaded_game.headers else None
+    target_result = target_game.headers.get("Result") if target_game.headers else None
+    if _is_definitive_pgn_result(loaded_result) and not _is_definitive_pgn_result(target_result):
+        target_game.headers["Result"] = str(loaded_result).strip()
+
+
+def add_picotutor_variations_to_node(node: chess.pgn.GameNode, value: dict):
+    """Add stored tutor PVs as sibling variations before the evaluated node."""
+    parent = node.parent
+    if parent is None:
+        return
+    for variation in value.get("variations", []):
+        pv_moves = _parse_legal_picotutor_variation_moves(parent, variation)
+        if not pv_moves:
+            continue
+        if _picotutor_variation_first_move_exists(parent, pv_moves[0]):
+            continue
+        variation_node = parent.add_variation(pv_moves[0])
+        for move in pv_moves[1:]:
+            variation_node = variation_node.add_variation(move)
+
+
+def add_picotutor_variations_to_game(game: chess.pgn.Game, picotutor: PicoTutor | None):
+    """Add stored tutor PV alternatives to a PGN game tree."""
+    if not picotutor:
+        return
+    eval_moves = picotutor.get_eval_moves()
+    nodes = list(game.mainline())
+    for (halfmove_nr, user_move, turn), value in eval_moves.items():
+        if halfmove_nr <= 0:
+            continue
+        if halfmove_nr - 1 >= len(nodes):
+            continue
+        node = nodes[halfmove_nr - 1]
+        pgn_move = node.move
+        if pgn_move == user_move and node.turn() == turn:
+            add_picotutor_variations_to_node(node, value)
+        else:
+            logger.debug("skipped move %s-%s picotutor variation mismatch", pgn_move.uci(), user_move.uci())
+
+
+def pgn_has_variations(game: chess.pgn.Game | None) -> bool:
+    """Return True if a PGN game contains any side variations."""
+    if not game:
+        return False
+    stack: list[chess.pgn.GameNode] = [game]
+    while stack:
+        node = stack.pop()
+        if len(node.variations) > 1:
+            return True
+        stack.extend(node.variations)
+    return False
+
+
+def pgn_variation_review_points(game: chess.pgn.Game | None) -> list[dict]:
+    """Return lightweight WATCHER review points for mainline moves with sidelines."""
+    if not game:
+        return []
+
+    points: list[dict] = []
+    board = game.board()
+    parent: chess.pgn.GameNode = game
+    halfmove = 0
+
+    while parent.variations:
+        mainline_node = parent.variations[0]
+        halfmove += 1
+        move_prefix = f"{board.fullmove_number}." if board.turn == chess.WHITE else f"{board.fullmove_number}..."
+        try:
+            user_move = board.san(mainline_node.move)
+        except (AssertionError, ValueError):
+            user_move = mainline_node.move.uci()
+
+        if len(parent.variations) > 1:
+            points.append(
+                {
+                    "halfmove": halfmove,
+                    "target_halfmove": halfmove - 1 if halfmove > 2 else halfmove,
+                    "move_no": move_prefix,
+                    "user_move": user_move,
+                    "reason": "variation",
+                }
+            )
+
+        try:
+            board.push(mainline_node.move)
+        except (AssertionError, ValueError):
+            break
+        parent = mainline_node
+
+    return points
 
 
 # molli: support for player names from online game
@@ -58,28 +265,20 @@ class ModeInfo:
     clock_side = "left"
     flipped_board = False
     eboard_type = dgt.util.EBoard.DGT
+    variant = "chess"
+
+    @staticmethod
+    def _sanitize(text: str) -> str:
+        """Strip whitespace and remove characters that break PGN headers."""
+        for char in ["\n", "\r", "\t", "[", "]", "(", ")"]:
+            text = text.replace(char, "")
+        return text.strip()
 
     @classmethod
     def set_opening(cls, book_in_use, op_name, op_eco):
-        ModeInfo.opening_name = op_name
-        ModeInfo.opening_eco = op_eco
+        ModeInfo.opening_name = cls._sanitize(op_name)
+        ModeInfo.opening_eco = cls._sanitize(op_eco)
         ModeInfo.book_in_use = book_in_use
-        ModeInfo.opening_name = ModeInfo.opening_name.strip()
-        ModeInfo.opening_name.replace("\n", "")
-        ModeInfo.opening_name.replace("\r", "")
-        ModeInfo.opening_name.replace("\t", "")
-        ModeInfo.opening_name.replace("[", "")
-        ModeInfo.opening_name.replace("]", "")
-        ModeInfo.opening_name.replace("(", "")
-        ModeInfo.opening_name.replace(")", "")
-        ModeInfo.opening_name = ModeInfo.opening_name.strip()
-        ModeInfo.opening_eco.replace("\n", "")
-        ModeInfo.opening_eco.replace("\r", "")
-        ModeInfo.opening_eco.replace("\t", "")
-        ModeInfo.opening_eco.replace("[", "")
-        ModeInfo.opening_eco.replace("]", "")
-        ModeInfo.opening_eco.replace("(", "")
-        ModeInfo.opening_eco.replace(")", "")
 
     @classmethod
     def reset_opening(cls):
@@ -95,6 +294,10 @@ class ModeInfo:
     @classmethod
     def get_retro_features(cls):
         return ModeInfo.retro_engine_features
+
+    @classmethod
+    def set_retro_features(cls, features: str):
+        ModeInfo.retro_engine_features = features
 
     @classmethod
     def get_game_ending(cls):
@@ -136,6 +339,14 @@ class ModeInfo:
         return ModeInfo.eboard_type
 
     @classmethod
+    def set_variant(cls, variant):
+        ModeInfo.variant = variant
+
+    @classmethod
+    def get_variant(cls):
+        return ModeInfo.variant
+
+    @classmethod
     def set_emulation_mode(cls, mode):
         ModeInfo.emulation_mode = mode
         if mode:
@@ -159,14 +370,7 @@ class ModeInfo:
 
     @classmethod
     def set_online_opponent(cls, name):
-        ModeInfo.online_opponent = name
-        ModeInfo.online_opponent.replace("[", "")
-        ModeInfo.online_opponent.replace("]", "")
-        ModeInfo.online_opponent.replace("(", "")
-        ModeInfo.online_opponent.replace(")", "")
-        ModeInfo.online_opponent.replace("\n", "")
-        ModeInfo.online_opponent.replace("\r", "")
-        ModeInfo.online_opponent.replace("\t", "")
+        ModeInfo.online_opponent = cls._sanitize(name)
 
     @classmethod
     def get_online_opponent(cls):
@@ -174,26 +378,14 @@ class ModeInfo:
 
     @classmethod
     def set_online_own_user(cls, name):
-        ModeInfo.online_own_user = name
-        ModeInfo.online_own_user.replace("[", "")
-        ModeInfo.online_own_user.replace("]", "")
-        ModeInfo.online_own_user.replace("(", "")
-        ModeInfo.online_own_user.replace(")", "")
-        ModeInfo.online_own_user.replace("\n", "")
-        ModeInfo.online_own_user.replace("\r", "")
-        ModeInfo.online_own_user.replace("\t", "")
+        ModeInfo.online_own_user = cls._sanitize(name)
 
     @classmethod
     def get_online_own_user(cls):
-        if ModeInfo.online_own_user != "":
-            pass
-        else:
-            ModeInfo.online_own_user = cls.user_name
         return ModeInfo.online_own_user
 
 
 class Emailer(object):
-
     """Handle eMail with subject, body and an attached file."""
 
     def __init__(self, email=None, mailgun_key=None):
@@ -206,6 +398,8 @@ class Emailer(object):
         self.smtp_user = None
         self.smtp_pass = None
         self.smtp_from = None
+        self.smtp_port = None
+        self.smtp_starttls = None
 
         if email and mailgun_key:
             self.mailgun_key = base64.b64decode(str.encode(mailgun_key)).decode("utf-8")
@@ -220,12 +414,12 @@ class Emailer(object):
         if self.smtp_encryption:
             # lib with ssl encryption
             logger.debug("SMTP Mail delivery: Import SSL SMTP Lib")
-            from smtplib import SMTP_SSL as SMTP
+        elif self.smtp_starttls:
+            logger.debug("SMTP Mail delivery: Import SSL SMTP Lib (with STARTTLS)")
         else:
             # lib without encryption (SMTP-port 21)
             logger.debug("SMTP Mail delivery: Import standard SMTP Lib (no SSL encryption)")
-            from smtplib import SMTP
-        conn = False
+        conn = None
         try:
             outer = MIMEMultipart()
             outer["Subject"] = subject  # put subject to mail
@@ -238,7 +432,7 @@ class Emailer(object):
                 ctype = "application/octet-stream"
             maintype, subtype = ctype.split("/", 1)
             if maintype == "text":
-                with open(path) as fpath:
+                with open(path, encoding="utf-8") as fpath:
                     msg = MIMEText(fpath.read(), _subtype=subtype)
             elif maintype == "image":
                 with open(path, "rb") as fpath:
@@ -254,9 +448,26 @@ class Emailer(object):
             msg.add_header("Content-Disposition", "attachment", filename=os.path.basename(path))
             outer.attach(msg)
 
-            logger.debug("SMTP Mail delivery: trying to connect to " + self.smtp_server)
-            conn = SMTP(self.smtp_server)  # contact smtp server
-            conn.set_debuglevel(False)  # no debug info from smtp lib
+            if self.smtp_starttls:
+
+                # handle starttls smtp server connections
+                logger.debug(
+                    "SMTP Mail delivery: trying to connect to " + self.smtp_server + " via port " + str(self.smtp_port)
+                )
+                context = create_default_context()
+                conn = SMTP(self.smtp_server, self.smtp_port)
+                conn.set_debuglevel(1)
+                # conn.ehlo()  # Can be omitted
+                conn.starttls(context=context)
+                # conn.ehlo()  # Can be omitted
+                logger.debug("SMTP Username, password: " + self.smtp_user + ", " + "XXXXXXX")
+
+            else:
+
+                logger.debug("SMTP Mail delivery: trying to connect to " + self.smtp_server)
+                conn = SMTP(self.smtp_server)  # contact smtp server
+                conn.set_debuglevel(False)  # no debug info from smtp lib
+
             if self.smtp_user is not None and self.smtp_pass is not None:
                 logger.debug("SMTP Mail delivery: trying to log to SMTP Server")
                 conn.login(self.smtp_user, self.smtp_pass)  # login at smtp server
@@ -268,7 +479,7 @@ class Emailer(object):
             logger.error("SMTP Mail delivery: Failed")
             logger.error("SMTP Mail delivery: " + str(smtp_exc))
         finally:
-            if conn:
+            if conn is not None:
                 conn.close()
             logger.debug("SMTP Mail delivery: Ended")
 
@@ -285,36 +496,41 @@ class Emailer(object):
         )
         logger.debug(out)
 
-    def set_smtp(self, sserver=None, sencryption=None, suser=None, spass=None, sfrom=None):
+    def set_smtp(self, sserver=None, sencryption=None, suser=None, spass=None, sfrom=None, sport=None, sstarttls=None):
         """Store information for SMTP based mail delivery."""
         self.smtp_server = sserver
         self.smtp_encryption = sencryption
         self.smtp_user = suser
         self.smtp_pass = spass
         self.smtp_from = sfrom
+        self.smtp_port = sport
+        self.smtp_starttls = sstarttls
 
     def send(self, subject: str, body: str, path: str):
         """Send the email out."""
         if self.email:  # check if email address to send the pgn to is provided
-            if (
-                self.mailgun_key
-            ):  # check if we have mailgun-key available to send the pgn successful
+            if self.mailgun_key:  # check if we have mailgun-key available to send the pgn successful
                 self._use_mailgun(subject=subject, body=body)
             if self.smtp_server:  # check if smtp server address provided
                 self._use_smtp(subject=subject, body=body, path=path)
 
 
-class PgnDisplay(DisplayMsg, threading.Thread):
-
+class PgnDisplay(DisplayMsg):
     """Deal with DisplayMessages related to pgn."""
 
-    def __init__(self, file_name: str, emailer: Emailer):
-        super(PgnDisplay, self).__init__()
+    @staticmethod
+    def _sanitize(text: str) -> str:
+        return ModeInfo._sanitize(text)
+
+    def __init__(self, file_name: str, emailer: Emailer, shared: dict, loop: asyncio.AbstractEventLoop):
+        super(PgnDisplay, self).__init__(loop)
         self.file_name = file_name
         self.last_file_name = "games" + os.sep + "last_game.pgn"
         self.emailer = emailer
 
         self.engine_name = "?"
+        self.engine_match_remote_engine_name = "Remote"
+        self.engine_match_remote_engine_elo = "-"
         self.old_engine = ""
         self.user_name = "?"
         self.old_user_name = "?"
@@ -328,16 +544,60 @@ class PgnDisplay(DisplayMsg, threading.Thread):
         self.old_user_elo = "-"
         self.user_elo = "-"
         self.engine_elo = "-"
-        self.mode = ""
         self.startime = datetime.datetime.now().strftime("%H:%M:%S")
         self.last_saved_game = None
+        self.last_saved_game_signature = None
+        self.picotutor: PicoTutor | None = None
+        self.shared = shared  # shared headers needed in generate_pgn_from_message
 
-    def _generate_pgn_from_message(self, message):
-        pgn_game = chess.pgn.Game().from_board(message.game)
+    def set_picotutor(self, picotutor: PicoTutor):
+        """Assign a reference to the picotutor object."""
+        self.picotutor = picotutor
+
+    def _pgn_game_from_message(self, message) -> chess.pgn.Game:
+        """common routine for pgn creators to create a savable game
+        wraps the two _generate_pgn_from... functions"""
+        # if message.mode in (Mode.NORMAL, Mode.BRAIN, Mode.TRAINING):
+        # same as main eng_plays()
+        pgn_game: chess.pgn.Game = self._generate_pgn_from_message(message)
+        # else:
+        # in analysis try to preserve original headers as we have not played
+        # pgn_game: chess.pgn.Game = self._generate_pgn_from_existing_headers(message)
+        return pgn_game
+
+    def _pgn_game_from_board(self, game: chess.Board) -> chess.pgn.Game:
+        """Create a chess.pgn.Game using the variant board when appropriate.
+
+        Using the variant board ensures correct SAN notation (e.g. no + in antichess).
+        """
+        variant = self.shared.get("variant", "chess") if self.shared else "chess"
+        if variant == "atomic" and game.move_stack:
+            try:
+                atm = replay_variant_board(game, chess.variant.AtomicBoard)
+                return chess.pgn.Game().from_board(atm)
+            except Exception:
+                pass
+        elif variant == "antichess" and game.move_stack:
+            try:
+                acb = replay_variant_board(game, chess.variant.AntichessBoard)
+                return chess.pgn.Game().from_board(acb)
+            except Exception:
+                pass
+        return chess.pgn.Game().from_board(game)
+
+    def _generate_pgn_from_existing_headers(self, message) -> chess.pgn.Game:
+        """create a pgn.game and fill it with existing headers"""
+        pgn_game = self._pgn_game_from_board(message.game)
+        pgn_game.headers.update(self.shared["headers"])  # overwrite with existing headers
+        return pgn_game
+
+    def _generate_pgn_from_message(self, message) -> chess.pgn.Game:
+        """create a pgn.game and fill it with headers from a played game"""
+        pgn_game = self._pgn_game_from_board(message.game)
 
         # Headers
         if ModeInfo.get_online_mode():
-            pgn_game.headers["Event"] = "PicoChess" + self.engine_name
+            pgn_game.headers["Event"] = "PicoChess" + self._sanitize(self.engine_name)
         else:
             pgn_game.headers["Event"] = "PicoChess Game"
 
@@ -345,9 +605,9 @@ class PgnDisplay(DisplayMsg, threading.Thread):
         pgn_game.headers["Date"] = datetime.date.today().strftime("%Y.%m.%d")
         pgn_game.headers["Time"] = self.startime
 
-        logger.debug("molli: pgn save result = %s", ModeInfo.get_game_ending())
-        if pgn_game.headers["Result"] == "*":
-            pgn_game.headers["Result"] = ModeInfo.get_game_ending()
+        game_ending = ModeInfo.get_game_ending()
+        logger.debug("molli: pgn save result = %s", game_ending)
+        pgn_game.headers["Result"] = game_ending
 
         if not self.level_text:
             engine_level = ""
@@ -357,10 +617,22 @@ class PgnDisplay(DisplayMsg, threading.Thread):
         if self.level_name.startswith("Elo@"):
             comp_elo = self.level_name[4:]
             engine_level = ""
+        elif "@" in self.level_name:
+            suffix = self.level_name.rsplit("@", 1)[-1]
+            if suffix.isdigit():
+                comp_elo = suffix
+                engine_level = ""
+            else:
+                comp_elo = self.engine_elo
         else:
             comp_elo = self.engine_elo
 
-        if ModeInfo.get_online_mode():
+        if getattr(message, "mode", None) == Mode.ENGINE_MATCH:
+            pgn_game.headers["White"] = self._sanitize(self.engine_name)
+            pgn_game.headers["Black"] = self._sanitize(self.engine_match_remote_engine_name or "Remote")
+            pgn_game.headers["WhiteElo"] = str(self.engine_elo)
+            pgn_game.headers["BlackElo"] = str(self.engine_match_remote_engine_elo or "-")
+        elif ModeInfo.get_online_mode():
             help1 = ModeInfo.get_online_opponent()
             help2 = "(Opp.)"
             logger.debug("Opp name %s", ModeInfo.get_online_opponent())
@@ -382,24 +654,24 @@ class PgnDisplay(DisplayMsg, threading.Thread):
 
             logger.debug("Play Mode %s", message.play_mode)
             if message.play_mode == PlayMode.USER_WHITE:
-                pgn_game.headers["White"] = user_name
-                pgn_game.headers["Black"] = engine_name
+                pgn_game.headers["White"] = self._sanitize(user_name)
+                pgn_game.headers["Black"] = self._sanitize(engine_name)
                 pgn_game.headers["WhiteElo"] = str(self.user_elo)
                 pgn_game.headers["BlackElo"] = str(comp_elo)
             if message.play_mode == PlayMode.USER_BLACK:
-                pgn_game.headers["White"] = engine_name
-                pgn_game.headers["Black"] = user_name
+                pgn_game.headers["White"] = self._sanitize(engine_name)
+                pgn_game.headers["Black"] = self._sanitize(user_name)
                 pgn_game.headers["WhiteElo"] = str(comp_elo)
                 pgn_game.headers["BlackElo"] = str(self.user_elo)
         else:
             if message.play_mode == PlayMode.USER_WHITE:
-                pgn_game.headers["White"] = self.user_name
-                pgn_game.headers["Black"] = self.engine_name + engine_level
+                pgn_game.headers["White"] = self._sanitize(self.user_name)
+                pgn_game.headers["Black"] = self._sanitize(self.engine_name + engine_level)
                 pgn_game.headers["WhiteElo"] = str(self.user_elo)
                 pgn_game.headers["BlackElo"] = str(comp_elo)
             if message.play_mode == PlayMode.USER_BLACK:
-                pgn_game.headers["White"] = self.engine_name + engine_level
-                pgn_game.headers["Black"] = self.user_name
+                pgn_game.headers["White"] = self._sanitize(self.engine_name + engine_level)
+                pgn_game.headers["Black"] = self._sanitize(self.user_name)
                 pgn_game.headers["WhiteElo"] = str(comp_elo)
                 pgn_game.headers["BlackElo"] = str(self.user_elo)
 
@@ -459,32 +731,144 @@ class PgnDisplay(DisplayMsg, threading.Thread):
             pgn_game.headers["Opening"] = ModeInfo.opening_name
             pgn_game.headers["ECO"] = ModeInfo.opening_eco
 
+        # Variant tag for variant games (3check, atomic, etc.), but not for normal chess
+        variant = self.shared.get("variant") if self.shared else None
+        if variant and variant.lower() not in ("chess", "standard", "normal", ""):
+            variant_map = {
+                "atomic": "Atomic",
+                "3check": "Three-Check",
+                "kingofthehill": "King of the Hill",
+                "antichess": "Antichess",
+                "horde": "Horde",
+                "racingkings": "Racing Kings"
+            }
+            pgn_game.headers["Variant"] = variant_map.get(variant.lower(), variant.capitalize())
+
         return pgn_game
 
+    def get_node_at_halfmove_nr(self, game: chess.pgn.Game, halfmove_nr: int) -> Optional[chess.pgn.ChildNode]:
+        """get the node halfmove_nr (ply) in the game tree - 0 is like 1. e4"""
+        nodes = list(game.mainline())
+        if halfmove_nr - 1 < len(nodes):
+            return nodes[halfmove_nr - 1]  # first halfmove index zero
+        else:
+            return None
+
+    def add_picotutor_evaluation(self, game: chess.pgn.Game):
+        """add picotutor evaluations to the game"""
+        # see if we have an evaluation in picotutor
+        if self.picotutor:
+            eval_moves = self.picotutor.get_eval_moves()
+            for (halfmove_nr, user_move, turn), value in eval_moves.items():
+                # key=(ply halfmove number, move)
+                node = self.get_node_at_halfmove_nr(game, halfmove_nr)
+                if node:  # game has this ply node
+                    pgn_move = node.move
+                    if pgn_move == user_move and node.turn() == turn:  # checksum
+                        nag = value["nag"]  # $N symbol for !!, ! etc
+                        if nag != chess.pgn.NAG_NULL:
+                            node.nags.add(nag)
+                        # Keep the symbol in the comment as well as the NAG so
+                        # the raw PGN remains readable without a PGN viewer.
+                        node.comment = PicoTutor.nag_to_symbol(nag) if nag != chess.pgn.NAG_NULL else ""
+                        eval_score = self._get_picotutor_eval_score(value, turn)
+                        if eval_score is not None:
+                            # python-chess writes the commonly supported PGN
+                            # form: pawn decimals for centipawn evaluations and
+                            # #N for mate, always from White's perspective.
+                            node.set_eval(eval_score)
+                        extra_comments = self._get_picotutor_eval_comments(value)
+                        if extra_comments:
+                            node.comment = " ".join(filter(None, (node.comment, extra_comments)))
+                        add_picotutor_variations_to_node(node, value)
+                    else:
+                        logger.debug("skipped move %s-%s picotutor eval mismatch", pgn_move.uci(), user_move.uci())
+
+    @staticmethod
+    def _get_picotutor_eval_score(value: dict, turn: chess.Color) -> chess.engine.PovScore | None:
+        """Build a White-perspective score from a stored mover-perspective evaluation."""
+        perspective = -1 if turn == chess.WHITE else 1
+        if "mate" in value:
+            score: chess.engine.Score = chess.engine.Mate(int(value["mate"]) * perspective)
+        elif "score" in value:
+            score = chess.engine.Cp(int(value["score"]) * perspective)
+        else:
+            return None
+        return chess.engine.PovScore(score, chess.WHITE)
+
+    @staticmethod
+    def _get_picotutor_eval_comments(value: dict) -> str:
+        """Return structured supplemental commands for a Tutor evaluation."""
+        commands = []
+        if "best_move" in value:
+            commands.append("[%bestmove " + str(value["best_move"]) + "]")
+        if "CPL" in value:
+            commands.append("[%cpl " + str(int(value["CPL"])) + "]")
+        if "deep_low_diff" in value:
+            # This is PicoTutor's Cambridge delta-S value, not a common PGN
+            # command, so keep it explicitly namespaced.
+            commands.append("[%pico_ds " + str(int(value["deep_low_diff"])) + "]")
+        return " ".join(commands)
+
     def _save_and_email_pgn(self, message):
+        """when game ends the pgn file is saved and emailed"""
         logger.debug("Saving game to [%s]", self.file_name)
-        pgn_game = self._generate_pgn_from_message(message)
+        # If an engine move was announced but not yet confirmed on the board
+        # (e.g. user resigned before executing it), include it in the saved PGN.
+        # Only do this at game-end (here), NOT in mid-game saves (_save_pgn).
+        if self.shared:
+            pending = self.shared.get("pending_computer_move")
+            if pending and "move" in pending:
+                augmented = game_with_legal_pending_move(
+                    message.game,
+                    pending["move"],
+                    self.shared.get("variant", "chess"),
+                )
+                if augmented is not message.game:
+                    message.game = augmented
+        pgn_game = self._pgn_game_from_message(message)
         pgn_game_last = pgn_game
 
-        # If we already saved the exact same game, do not
-        # save it again, and do not send an email
+        # add picotutor stored evaluations before saving game
+        self.add_picotutor_evaluation(pgn_game)
+        preserve_loaded_pgn_variations(pgn_game, self.shared.get("loaded_pgn_game"))
+
+        # preserve headers, but exclude "Variant" so the value set by
+        # _generate_pgn_from_message (or deliberately omitted for normal chess)
+        # is never overwritten by a stale entry in shared["headers"]
+        shared_headers_without_variant = {k: v for k, v in self.shared["headers"].items() if k != "Variant"}
+        pgn_game.headers.update(shared_headers_without_variant)
+        preserve_loaded_pgn_result(pgn_game, self.shared.get("loaded_pgn_game"))
+        ensure_important_headers(pgn_game.headers)
+
+        # In antichess, stalemate is a win for the stalemated side
+        if self.shared and self.shared.get("variant") == "antichess":
+            if not any(message.game.legal_moves):
+                if message.game.turn == chess.WHITE:
+                    pgn_game.headers["Result"] = "1-0"
+                else:
+                    pgn_game.headers["Result"] = "0-1"
+
+        # Compare the final PGN payload, including comments and side variations.
+        save_signature = pgn_game.accept(chess.pgn.StringExporter(headers=True, comments=True, variations=True))
         logger.debug(
-            "Comparing current game to last save game:\nCurrent Game: %s\nLast Saved Game: %s",
+            "Comparing current save signature to last save signature:\nCurrent Game: %s\nLast Saved Game: %s",
             pgn_game,
             self.last_saved_game,
         )
-        if str(pgn_game) == str(self.last_saved_game):
-            logger.debug("Current game is the same as last saved gamed, skipping")
+        if save_signature == self.last_saved_game_signature:
+            logger.debug("Current game is the same as last saved game, skipping")
             return
+        self.last_saved_game_signature = save_signature
         self.last_saved_game = pgn_game
 
         # Save to last game file
-        with open(self.last_file_name, "w") as last_file:
+        with open(self.last_file_name, "w", encoding="utf-8") as last_file:
             last_exporter = chess.pgn.FileExporter(last_file)
             pgn_game_last.accept(last_exporter)
 
         # Append to all games file
-        with open(self.file_name, "a") as file:
+        with open(self.file_name, "a", encoding="utf-8") as file:
             exporter = chess.pgn.FileExporter(file)
             pgn_game.accept(exporter)
 
@@ -493,37 +877,47 @@ class PgnDisplay(DisplayMsg, threading.Thread):
     def _save_pgn(self, message):
         l_file_name = "games" + os.sep + message.pgn_filename
         logger.debug("Saving PGN game to [%s]", l_file_name)
+        pgn_game = self._pgn_game_from_message(message)
 
-        pgn_game = self._generate_pgn_from_message(message)
+        # add picotutor stored evaluations before saving game
+        self.add_picotutor_evaluation(pgn_game)
+        preserve_loaded_pgn_variations(pgn_game, self.shared.get("loaded_pgn_game"))
 
-        with open(l_file_name, "w") as file:
+        # preserve headers, but exclude "Variant" so the value set by
+        # _generate_pgn_from_message (or deliberately omitted for normal chess)
+        # is never overwritten by a stale entry in shared["headers"]
+        shared_headers_without_variant = {k: v for k, v in self.shared["headers"].items() if k != "Variant"}
+        pgn_game.headers.update(shared_headers_without_variant)
+        preserve_loaded_pgn_result(pgn_game, self.shared.get("loaded_pgn_game"))
+        ensure_important_headers(pgn_game.headers)
+
+        # In antichess, stalemate is a win for the stalemated side
+        if self.shared and self.shared.get("variant") == "antichess":
+            if not any(message.game.legal_moves):
+                if message.game.turn == chess.WHITE:
+                    pgn_game.headers["Result"] = "1-0"
+                else:
+                    pgn_game.headers["Result"] = "0-1"
+
+        with open(l_file_name, "w", encoding="utf-8") as file:
             exporter = chess.pgn.FileExporter(file)
             pgn_game.accept(exporter)
-        
+
         logger.debug("molli: save pgn finished")
 
-    def _process_message(self, message):
+    async def _process_message(self, message):
+        await asyncio.sleep(0.1)  # reduce priority for PGN
         if False:  # switch-case
             pass
 
         elif isinstance(message, Message.SYSTEM_INFO):
             if "engine_name" in message.info:
                 self.engine_name = message.info["engine_name"]
-
-                ModeInfo.retro_engine_features = " /"
-                if "(pos+info)" in self.engine_name:
-                    ModeInfo.retro_engine_features = " pos + info"
-                    self.engine_name = self.engine_name.replace("(pos+info)", "")
-                if "(pos)" in self.engine_name:
-                    ModeInfo.retro_engine_features = " position"
-                    self.engine_name = self.engine_name.replace("(pos)", "")
-                if "(info)" in self.engine_name:
-                    ModeInfo.retro_engine_features = " information"
-                    self.engine_name = self.engine_name.replace("(info)", "")
+                if message.info.get("retro_info_only", False):
                     self.old_level_name = self.level_name
                     self.old_level_text = self.level_text
                     self.old_engine_elo = self.engine_elo
-                    self.old_user_elo   = self.user_elo
+                    self.old_user_elo = self.user_elo
             if "user_name" in message.info:
                 self.user_name = message.info["user_name"]
                 self.old_user_name = message.info["user_name"]
@@ -533,6 +927,12 @@ class PgnDisplay(DisplayMsg, threading.Thread):
                 self.engine_elo = message.info["engine_elo"]
             if "rspeed" in message.info:
                 self.rspeed = message.info["rspeed"]
+            if "engine_match_remote_engine_name" in message.info:
+                self.engine_match_remote_engine_name = (
+                    str(message.info["engine_match_remote_engine_name"] or "Remote")
+                )
+            if "engine_match_remote_engine_elo" in message.info:
+                self.engine_match_remote_engine_elo = message.info["engine_match_remote_engine_elo"] or "-"
 
         elif isinstance(message, Message.IP_INFO):
             self.location = message.info["location"]
@@ -544,14 +944,14 @@ class PgnDisplay(DisplayMsg, threading.Thread):
                 self.engine_name = message.info["engine_name"]
             self.old_level_name = self.level_name
             self.old_level_text = self.level_text
-            
+
             if "engine_elo" in message.info:
                 self.engine_elo = message.info["engine_elo"]
                 self.old_engine_elo = self.engine_elo
-                
+
             if "user_elo" in message.info:
                 self.user_elo = message.info["user_elo"]
-                self.old_user_elo   = self.user_elo
+                self.old_user_elo = self.user_elo
 
         elif isinstance(message, Message.LEVEL):
             self.level_text = message.level_text
@@ -559,10 +959,9 @@ class PgnDisplay(DisplayMsg, threading.Thread):
             self.old_level_name = self.level_name
             self.old_level_text = self.level_text
             self.old_engine_elo = self.engine_elo
-            self.old_user_elo   = self.user_elo
+            self.old_user_elo = self.user_elo
 
         elif isinstance(message, Message.INTERACTION_MODE):
-            self.mode = message.mode
             if message.mode == Mode.REMOTE:
                 if self.old_engine == "":
                     self.old_engine = self.engine_name
@@ -574,7 +973,7 @@ class PgnDisplay(DisplayMsg, threading.Thread):
                 if self.old_engine == "":
                     self.old_engine = self.engine_name
                 self.engine_name = "Player B"
-                
+
                 if self.old_user_name == "":
                     self.old_user_name = self.user_name
                 self.user_name = "Player A"
@@ -583,14 +982,14 @@ class PgnDisplay(DisplayMsg, threading.Thread):
             else:
                 if self.old_engine != "":
                     self.engine_name = self.old_engine
-                    
+
                 if self.old_user_name != "":
                     self.user_name = self.old_user_name
-                    
+
                 self.level_name = self.old_level_name
                 self.level_text = self.old_level_text
                 self.engine_elo = self.old_engine_elo
-                self.user_elo   = self.old_user_elo
+                self.user_elo = self.old_user_elo
 
         elif isinstance(message, Message.ENGINE_STARTUP):
             for index in range(0, len(message.installed_engines)):
@@ -601,16 +1000,6 @@ class PgnDisplay(DisplayMsg, threading.Thread):
 
         elif isinstance(message, Message.ENGINE_READY):
             self.engine_name = message.engine_name
-            ModeInfo.retro_engine_features = " /"
-            if "(pos+info)" in self.engine_name:
-                ModeInfo.retro_engine_features = " pos + info"
-                self.engine_name = self.engine_name.replace("(pos+info)", "")
-            if "(pos)" in self.engine_name:
-                ModeInfo.retro_engine_features = " position"
-                self.engine_name = self.engine_name.replace("(pos)", "")
-            if "(info)" in self.engine_name:
-                ModeInfo.retro_engine_features = " information"
-                self.engine_name = self.engine_name.replace("(info)", "")
 
             self.engine_elo = message.eng["elo"]
             if not message.has_levels:
@@ -620,40 +1009,62 @@ class PgnDisplay(DisplayMsg, threading.Thread):
             self.old_level_name = self.level_name
             self.old_level_text = self.level_text
             self.old_engine_elo = self.engine_elo
-            self.old_user_elo   = self.user_elo
+            self.old_user_elo = self.user_elo
 
         elif isinstance(message, Message.GAME_ENDS):
             if (
                 message.game.move_stack
                 and not ModeInfo.get_pgn_mode()
-                and self.mode != Mode.PONDER
+                and message.mode not in (Mode.PONDER, Mode.PGNREPLAY)
             ):
-                self._save_and_email_pgn(message)
+                # note that neither PGNREPLAY nor PONDER (ANALYSIS) modes overwrite last_game.pgn
+                # we do not have pgn_filename in GAME_ENDS as we have in SAVE_GAME message
+                if message.result == dgt.util.GameResult.ABORT and ModeInfo.get_game_ending() != "*":
+                    logger.debug(
+                        "Skipping abort PGN autosave because game already ended with result %s",
+                        ModeInfo.get_game_ending(),
+                    )
+                else:
+                    self._save_and_email_pgn(message)
+            elif message.mode == Mode.PGNREPLAY:
+                message.pgn_filename = "last_replay.pgn"
+                self._save_pgn(message)
 
         elif isinstance(message, Message.START_NEW_GAME):
-            if "(pos+info)" in self.engine_name:
-                ModeInfo.retro_engine_features = " pos + info"
-                self.engine_name = self.engine_name.replace("(pos+info)", "")
-            if "(pos)" in self.engine_name:
-                ModeInfo.retro_engine_features = " position"
-                self.engine_name = self.engine_name.replace("(pos)", "")
-            if "(info)" in self.engine_name:
-                ModeInfo.retro_engine_features = " information"
-                self.engine_name = self.engine_name.replace("(info)", "")
             self.startime = datetime.datetime.now().strftime("%H:%M:%S")
 
         elif isinstance(message, Message.SAVE_GAME):
             logger.debug("molli: save game message pgn dispatch")
-            if message.game.move_stack:
-                self._save_pgn(message)
+            self._save_pgn(message)  # needs pgn_filename from SAVE_GAME message
+            # if we _save_and_email_pgn() here the side effect is that
+            # it stores unfinished games in games.pgn
 
-    def run(self):
-        """Call by threading.Thread start() function."""
-        logger.info("msg_queue ready")
-        while True:
-            # Check if we have something to display
-            try:
-                message = self.msg_queue.get()
-                self._process_message(message)
-            except queue.Empty:
-                pass
+    async def message_consumer(self):
+        """PGN message consumer"""
+        logger.debug("PGN msg_queue ready")
+        try:
+            while True:
+                # Check if we have something to display
+                message = await self.msg_queue.get()
+                if (
+                    not isinstance(message, Message.DGT_SERIAL_NR)
+                    and not isinstance(message, Message.DGT_CLOCK_TIME)
+                    and not isinstance(message, Message.CLOCK_TIME)
+                    and not isinstance(message, Message.NEW_DEPTH)
+                    and not isinstance(message, Message.NEW_SCORE)
+                    and not isinstance(message, Message.NEW_PV)
+                    and not isinstance(message, Message.WEB_ANALYSIS)
+                ):
+                    logger.debug("received message from msg_queue: %s", message)
+                # issue #45 just process one message at a time - dont spawn task
+                # asyncio.create_task(self._process_message(message))
+                try:
+                    await self._process_message(message)
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    logger.exception("PGN: unhandled exception processing %s", message)
+                self.msg_queue.task_done()
+                await asyncio.sleep(0.05)  # balancing message queues
+        except asyncio.CancelledError:
+            logger.debug("PGN msg_queue cancelled")

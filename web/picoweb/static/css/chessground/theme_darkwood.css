@@ -1,0 +1,6 @@
+/*
+ * Board: Dark Wood
+ */
+.darkwood .cg-board-wrap {
+  background-image: url('images/board/chess_com.svg');
+}

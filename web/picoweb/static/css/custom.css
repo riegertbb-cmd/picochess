@@ -22,7 +22,7 @@ body {
 }
 
 .gameVariation {
-    font-size: 1.4vw;
+    font-size: 1.2vw;
     display: block;
     margin-left: 5vw;
     margin-top: 0.6vw;
@@ -34,7 +34,7 @@ body {
 }
 
 .comment {
-    font-size: 1.4vw;
+    font-size: 1.2vw;
     display: block;
     margin-top: 0.6vw;
     margin-bottom: 0.6vw;
@@ -43,12 +43,12 @@ body {
 }
 
 .bookMoves {
-    font-size: 1.8vw;
+    font-size: 1.4vw;
     font-family: Roboto, FreeSerif, sans-serif;
 }
 
 .gameMoves {
-    font-size: 1.8vw;
+    font-size: 1.4vw;
     font-weight: bolder;
     line-height: 150%;
     font-family: Roboto, FreeSerif, sans-serif;
@@ -56,7 +56,7 @@ body {
 
 .gameMoves .highlight {
     color: darkgreen;
-    font-size: 1.8vw;
+    font-size: 1.4vw;
 }
 
 .gameMoves a {
@@ -64,22 +64,22 @@ body {
 }
 
 .gameResult {
-    font-size: 1.8vw;
+    font-size: 1.4vw;
 }
 
 #pgn h4 {
-    font-size: 1.8vw;
+    font-size: 1.4vw;
 }
 
 #pgn h5 {
-    font-size: 1.6vw;
+    font-size: 1.2vw;
 }
 
 .panel-heading {
     overflow: hidden;
 }
 
-.panel-heading > .nav-tabs {
+.panel-heading>.nav-tabs {
     border-bottom: none;
     margin-bottom: -10px;
     overflow: visible;
@@ -159,11 +159,11 @@ div.dataTables_wrapper div.dataTables_length select {
 }
 
 .boardinfo {
-    padding-top: 21px;
+    padding-bottom: 30px;
 }
 
 #boardControlButtons {
-    padding-top: 10px;
+    padding-bottom: 35px;
 }
 
 #BoardStatus {
@@ -173,26 +173,29 @@ div.dataTables_wrapper div.dataTables_length select {
 }
 
 .scroll_movelist {
-    height: 160px;
+    height: 30vh;
     overflow: auto;
     margin-bottom: 1vh;
-} 
+}
 
 .scroll_obooklist {
-    height: 168px;
-} 
+    height: 30vh;
+    overflow-x: hidden;
+}
 
 #GameTable_wrapper {
- min-height: 168px;
+    min-height: 30vh;
+    max-height: 30vh;
+    overflow-x: hidden;
 }
 
 .scroll_engine {
-    height: 168px;
+    height: 30vh;
     overflow: auto;
     padding-right: 12px;
     margin-left: 0px;
     overflow-y: scroll;
-} 
+}
 
 .card-header {
     padding: 5px;
@@ -208,13 +211,78 @@ div.dataTables_wrapper div.dataTables_length select {
     margin-top: 10px;
 }
 
+/* Igualar altura de columnas - Sistema responsive universal */
+@media (min-width: 769px) {
+
+    /* Solo en desktop, hacer que las columnas tengan igual altura */
+    .container-fluid>.row {
+        display: flex;
+        align-items: stretch;
+    }
+
+    .container-fluid>.row>.col {
+        display: flex;
+        flex-direction: column;
+    }
+
+    /* La columna derecha debe distribuir su espacio */
+    .container-fluid>.row>.col:last-child>.container {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+    }
+
+    /* Cada row dentro de la columna derecha debe tomar su espacio proporcional */
+    .container-fluid>.row>.col:last-child>.container>.row:nth-child(1) {
+        flex: 0 0 auto;
+        /* Reloj - tamaño fijo */
+    }
+
+    .container-fluid>.row>.col:last-child>.container>.row:nth-child(2) {
+        flex: 0 0 auto;
+        /* Botones reloj - tamaño fijo */
+    }
+
+    .container-fluid>.row>.col:last-child>.container>.row:nth-child(3) {
+        flex: 1 1 40%;
+        /* Lista movimientos - 40% del espacio flexible */
+        min-height: 0;
+    }
+
+    .container-fluid>.row>.col:last-child>.container>.row:nth-child(4) {
+        flex: 1 1 60%;
+        /* Pestañas - 60% del espacio flexible */
+        min-height: 0;
+    }
+
+    /* Los contenedores scrollables deben llenar su espacio */
+    .scroll_movelist,
+    .scroll_obooklist,
+    .scroll_engine,
+
+    /* Las cards deben llenar el espacio de su row */
+    .container-fluid>.row>.col:last-child>.container>.row>.card {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+    }
+
+    .container-fluid>.row>.col:last-child>.container>.row>.card>.card-body,
+    .container-fluid>.row>.col:last-child>.container>.row>#data>.card-body {
+        flex: 1;
+        min-height: 0;
+    }
+}
+
 canvas {
     width: 20vw;
     height: 2vh;
     vertical-align: middle;
 }
 
-table.compact.dataTable tbody th, table.compact.dataTable tbody td {
+table.compact.dataTable tbody th,
+table.compact.dataTable tbody td {
     vertical-align: middle;
     padding-top: 0px;
     padding-bottom: 0px;
@@ -223,10 +291,10 @@ table.compact.dataTable tbody th, table.compact.dataTable tbody td {
 }
 
 table.dataTable {
- margin-top:0px !important;
+    margin-top: 0px !important;
 }
 
-.dataTables_wrapper table thead{
+.dataTables_wrapper table thead {
     display: none;
 }
 
@@ -245,8 +313,9 @@ td.result {
     white-space: nowrap;
 }
 
+/* Corrected size of icons in buttons */
 .fa-lg {
-    font-size:1.8em;
+    font-size: 1.4em;
 }
 
 #engineMultiPVStatus {
@@ -273,10 +342,17 @@ td.result {
     box-shadow: inset 0 0 0 9999px white;
 }
 
+/* Correction for the Download-Button size */
+#uploadBtn,
+#downloadBtn {
+    font-size: 1rem;
+    padding: 0.25rem 0.5rem;
+}
+
 /* start promotion */
 .promotion-overlay {
     z-index: 4;
-    background: rgba(22,21,18,.7);
+    background: rgba(22, 21, 18, .7);
     width: 100%;
     height: 100%;
     position: absolute;
@@ -302,7 +378,8 @@ td.result {
     top: 10%;
     left: 10%;
     width: 80%;
-    height: 80%;;
+    height: 80%;
+    ;
     background-size: cover;
     z-index: 5;
     pointer-events: none;
@@ -314,12 +391,12 @@ td.result {
 }
 
 .promotion-overlay square:hover {
-    box-shadow:inset 0 0 48px 8px #d64f00;
-    border-radius:0%;
+    box-shadow: inset 0 0 48px 8px #d64f00;
+    border-radius: 0%;
 }
 
 #promotoion-choice {
-    background: rgba(22,21,18,.7);
+    background: rgba(22, 21, 18, .7);
     z-index: 205;
     position: absolute;
     width: var(--cg-width, 100%);
@@ -332,12 +409,591 @@ td.result {
     opacity: 1;
 }
 
-.knight.white {background-image: url('chessground/images/pieces/merida/wN.svg')}
-.bishop.white {background-image: url('chessground/images/pieces/merida/wB.svg')}
-.rook.white {background-image: url('chessground/images/pieces/merida/wR.svg')}
-.queen.white {background-image: url('chessground/images/pieces/merida/wQ.svg')}
-.knight.black {background-image: url('chessground/images/pieces/merida/bN.svg')}
-.bishop.black {background-image: url('chessground/images/pieces/merida/bB.svg')}
-.rook.black {background-image: url('chessground/images/pieces/merida/bR.svg')}
-.queen.black {background-image: url('chessground/images/pieces/merida/bQ.svg')}
+/* Merida pieces */
+.merida .pawn.white { background-image: url('chessground/images/pieces/merida/wP.svg') }
+.merida .knight.white { background-image: url('chessground/images/pieces/merida/wN.svg') }
+.merida .bishop.white { background-image: url('chessground/images/pieces/merida/wB.svg') }
+.merida .rook.white { background-image: url('chessground/images/pieces/merida/wR.svg') }
+.merida .queen.white { background-image: url('chessground/images/pieces/merida/wQ.svg') }
+.merida .king.white { background-image: url('chessground/images/pieces/merida/wK.svg') }
+.merida .pawn.black { background-image: url('chessground/images/pieces/merida/bP.svg') }
+.merida .knight.black { background-image: url('chessground/images/pieces/merida/bN.svg') }
+.merida .bishop.black { background-image: url('chessground/images/pieces/merida/bB.svg') }
+.merida .rook.black { background-image: url('chessground/images/pieces/merida/bR.svg') }
+.merida .queen.black { background-image: url('chessground/images/pieces/merida/bQ.svg') }
+.merida .king.black { background-image: url('chessground/images/pieces/merida/bK.svg') }
+
+/* Alpha pieces */
+.alpha .pawn.white { background-image: url('chessground/images/pieces/alpha/wP.svg') }
+.alpha .knight.white { background-image: url('chessground/images/pieces/alpha/wN.svg') }
+.alpha .bishop.white { background-image: url('chessground/images/pieces/alpha/wB.svg') }
+.alpha .rook.white { background-image: url('chessground/images/pieces/alpha/wR.svg') }
+.alpha .queen.white { background-image: url('chessground/images/pieces/alpha/wQ.svg') }
+.alpha .king.white { background-image: url('chessground/images/pieces/alpha/wK.svg') }
+.alpha .pawn.black { background-image: url('chessground/images/pieces/alpha/bP.svg') }
+.alpha .knight.black { background-image: url('chessground/images/pieces/alpha/bN.svg') }
+.alpha .bishop.black { background-image: url('chessground/images/pieces/alpha/bB.svg') }
+.alpha .rook.black { background-image: url('chessground/images/pieces/alpha/bR.svg') }
+.alpha .queen.black { background-image: url('chessground/images/pieces/alpha/bQ.svg') }
+.alpha .king.black { background-image: url('chessground/images/pieces/alpha/bK.svg') }
+
+/* Leipzig pieces */
+.leipzig .pawn.white { background-image: url('chessground/images/pieces/leipzig/wP.svg') }
+.leipzig .knight.white { background-image: url('chessground/images/pieces/leipzig/wN.svg') }
+.leipzig .bishop.white { background-image: url('chessground/images/pieces/leipzig/wB.svg') }
+.leipzig .rook.white { background-image: url('chessground/images/pieces/leipzig/wR.svg') }
+.leipzig .queen.white { background-image: url('chessground/images/pieces/leipzig/wQ.svg') }
+.leipzig .king.white { background-image: url('chessground/images/pieces/leipzig/wK.svg') }
+.leipzig .pawn.black { background-image: url('chessground/images/pieces/leipzig/bP.svg') }
+.leipzig .knight.black { background-image: url('chessground/images/pieces/leipzig/bN.svg') }
+.leipzig .bishop.black { background-image: url('chessground/images/pieces/leipzig/bB.svg') }
+.leipzig .rook.black { background-image: url('chessground/images/pieces/leipzig/bR.svg') }
+.leipzig .queen.black { background-image: url('chessground/images/pieces/leipzig/bQ.svg') }
+.leipzig .king.black { background-image: url('chessground/images/pieces/leipzig/bK.svg') }
+/* Neo pieces */
+.neo .pawn.white { background-image: url('chessground/images/pieces/neo/wP.svg') }
+.neo .knight.white { background-image: url('chessground/images/pieces/neo/wN.svg') }
+.neo .bishop.white { background-image: url('chessground/images/pieces/neo/wB.svg') }
+.neo .rook.white { background-image: url('chessground/images/pieces/neo/wR.svg') }
+.neo .queen.white { background-image: url('chessground/images/pieces/neo/wQ.svg') }
+.neo .king.white { background-image: url('chessground/images/pieces/neo/wK.svg') }
+.neo .pawn.black { background-image: url('chessground/images/pieces/neo/bP.svg') }
+.neo .knight.black { background-image: url('chessground/images/pieces/neo/bN.svg') }
+.neo .bishop.black { background-image: url('chessground/images/pieces/neo/bB.svg') }
+.neo .rook.black { background-image: url('chessground/images/pieces/neo/bR.svg') }
+.neo .queen.black { background-image: url('chessground/images/pieces/neo/bQ.svg') }
+.neo .king.black { background-image: url('chessground/images/pieces/neo/bK.svg') }
+
 /* end promotion */
+/* --- ESTILOS DEL BOTÓN MUTE (GLOBAL) --- */
+
+/* Estilo base del botón */
+#btn-mute {
+    position: relative;
+    /* ¡MUY IMPORTANTE! Esto hace que la raya sepa dónde dibujarse */
+    font-size: 24px;
+    /* Hacemos el icono un poco más grande */
+    cursor: pointer;
+    border: 1px solid #ccc;
+    border-radius: 8px;
+    background-color: #f0f0f0;
+    width: 60px;
+    height: 50px;
+    transition: all 0.2s;
+    display: inline-flex;
+    /* Centra el contenido perfectamente */
+    align-items: center;
+    justify-content: center;
+    vertical-align: middle;
+}
+
+/* El icono dentro del botón */
+#btn-mute span {
+    z-index: 1;
+    /* El icono se queda abajo */
+    pointer-events: none;
+}
+
+/* ESTADO MUTEADO (Rojo claro) */
+#btn-mute.is-muted {
+    background-color: #ffb3b3;
+    border-color: #ff0000;
+    box-shadow: inset 0px 2px 5px rgba(0, 0, 0, 0.15);
+}
+
+/* LA RAYA BLANCA */
+#btn-mute.is-muted::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 60%;
+    height: 4px;
+    /* Grosor de la raya */
+    background-color: white;
+    border: 1px solid #cc0000;
+    /* Borde rojo para contraste */
+    border-radius: 2px;
+    transform: translate(-50%, -50%) rotate(-45deg);
+    z-index: 10;
+    /* ¡IMPORTANTE! Fuerza la raya a estar ENCIMA del icono */
+    pointer-events: none;
+}
+
+/* --- FIN BOTÓN MUTE --- */
+/* Responsive styles for portrait mode */
+@media (max-width: 768px) and (orientation: portrait) {
+
+    /* INCREASED: Font size for the actual chess clock display */
+    #DGTClockText {
+        font-size: 1.5rem !important;
+        /* Increased from 1.1rem */
+        font-weight: bold !important;
+        /* Make it more visible */
+    }
+
+    /* Also slightly increase the clock status text */
+    #DGTClockStatus {
+        font-size: 0.9rem !important;
+        /* Increased from 0.7rem */
+    }
+
+    .card-header {
+        font-size: 0.7rem !important;
+    }
+
+    h4,
+    h5 {
+        font-size: 0.7rem !important;
+    }
+
+    #pgn,
+    .gameMoves,
+    .bookMoves {
+        font-size: 0.65rem !important;
+    }
+
+    /* FIXED SIZING FOR BOARD STATUS SQUARE - KEEP THIS */
+    #BoardStatus {
+        /* Force fixed size for the board square regardless of window width */
+        font-size: 16px !important;
+        /* Absolute pixel size instead of relative rem */
+        line-height: 1 !important;
+        /* Consistent line height */
+        max-height: 16px !important;
+        /* Constrain maximum height */
+        max-width: 16px !important;
+        /* Constrain maximum width */
+        display: inline-block !important;
+        /* Ensure it's a block element for sizing */
+        transform: none !important;
+        /* Remove any scaling transforms */
+        vertical-align: middle !important;
+        /* Align with text */
+    }
+
+    /* FIXED Player indicator text - prevent stacking/crushing */
+    #sidetomove {
+        font-size: 1.2rem !important;
+        /* Slightly smaller than before */
+        font-weight: bold !important;
+        display: inline !important;
+        /* Change from inline-flex to inline */
+        white-space: nowrap !important;
+        /* Prevent text wrapping */
+        width: auto !important;
+        /* Remove any fixed width constraints */
+        vertical-align: middle !important;
+        margin-right: 5px !important;
+        /* Add space between text and indicator */
+    }
+
+    /* Ensure the boardinfo container has enough width */
+    .boardinfo {
+        white-space: nowrap !important;
+        min-width: 100px !important;
+        /* Ensure minimum width */
+        overflow: visible !important;
+        position: absolute !important;
+        left: 10px !important;
+        top: 100% !important;
+        transform: translateY(-50%) !important;
+        z-index: 2 !important;
+    }
+
+    .nav-pills .nav-link {
+        padding: 5px 8px !important;
+        font-size: 0.65rem !important;
+    }
+
+    /* Hide button text on small screens - EXCEPT for download button */
+    .btn-text {
+        display: none;
+    }
+
+    /* Show button text specifically for download button */
+    #downloadBtn .btn-text {
+        display: inline !important;
+    }
+
+
+    /* Ensure buttons have appropriate size */
+    .btn-group .btn {
+        padding: 0.2rem 0.3rem;
+    }
+
+    /* Smaller icons in buttons for portrait mode */
+    .fa-lg {
+        font-size: 1.2em !important;
+    }
+
+    /* Move list height */
+    .scroll_movelist {
+        height: 120px !important;
+        overflow: auto;
+        margin-bottom: 1vh;
+    }
+
+    /* Chessboard container fixes */
+    .svg-container {
+        overflow: hidden !important;
+        position: relative !important;
+        width: 100% !important;
+        padding-bottom: 100% !important;
+    }
+
+    /* Chessboard positioning fixes */
+    .svg-content {
+        position: absolute !important;
+        top: 0 !important;
+        left: 0 !important;
+        width: 100% !important;
+        height: 100% !important;
+    }
+
+    /* Fix for promotion overlay */
+    .promotion-overlay {
+        width: 100% !important;
+        height: 100% !important;
+    }
+
+    /* Ensure buttons don't appear in chessboard */
+    .board-container .btn,
+    #board .btn {
+        display: none !important;
+        /* Hide buttons in chessboard */
+    }
+
+    /* Ensure tabs have consistent layout */
+    .tab-pane {
+        display: none !important;
+    }
+
+    .tab-pane.active,
+    .tab-pane.show.active {
+        display: block !important;
+    }
+
+    /* Container layout for portrait mode */
+    .container-fluid {
+        padding-left: 5px !important;
+        padding-right: 5px !important;
+    }
+
+    /* Main rows for portrait adjustment */
+    .container-fluid>.row {
+        display: flex;
+        flex-direction: column;
+    }
+
+    /* Correct column sizes for portrait */
+    .container-fluid>.row>.col {
+        width: 100% !important;
+        max-width: 100% !important;
+        flex: 0 0 100% !important;
+    }
+
+    /* Fix for chessboard in any tab context */
+    #board_panel {
+        margin-bottom: 10px !important;
+    }
+
+    /* Agregar espacio entre primera columna (tablero) y segunda columna (reloj) */
+    .container-fluid>.row>.col:last-child>.container>.row:first-child {
+        margin-top: 20px !important;
+    }
+
+    /* Consistent layout for all tabs */
+    .tab-content,
+    .tab-pane,
+    #book,
+    #engine,
+    #games {
+        width: 100% !important;
+    }
+
+    /* Prevent layout shift when switching tabs */
+    #board {
+        transform: translateZ(0);
+        backface-visibility: hidden;
+        perspective: 1000;
+        -webkit-transform: translateZ(0);
+        -webkit-backface-visibility: hidden;
+        -webkit-perspective: 1000;
+    }
+
+    /* Improved tab display in portrait mode */
+    #data {
+        margin-top: 5px !important;
+    }
+
+    /* CRITICAL FIX: Make controls row compact */
+    #boardcontrol .row:nth-child(2) {
+        position: relative !important;
+        /* For absolute positioning reference */
+        min-height: 30px !important;
+        /* Kept original height */
+        max-height: 30px !important;
+        /* Kept original height */
+        width: 100% !important;
+        padding-right: 0 !important;
+        /* Remove padding that could affect alignment */
+        padding-left: 0 !important;
+        margin: 0 !important;
+        overflow: visible !important;
+        /* Ensure overflow is visible for absolute positioning */
+    }
+
+    /* Position the download button container to match top buttons */
+    #boardControlButtons {
+        position: absolute !important;
+        right: 10px !important;
+        /* Fixed distance from right edge - matches top buttons */
+        top: 75% !important;
+        /* ADJUSTED: moved further down for better alignment with "White" text */
+        transform: translateY(-50%) !important;
+        /* Center vertically */
+        width: auto !important;
+        height: auto !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        z-index: 2 !important;
+        /* Ensure it stays on top */
+    }
+
+    /* Style the download button */
+    #uploadBtn,
+    #downloadBtn {
+        background-color: #17a2b8 !important;
+        /* Ensure button is blue */
+        font-size: 0.8rem !important;
+        padding: 0.2rem 0.4rem !important;
+        margin: 0 !important;
+        white-space: nowrap !important;
+    }
+
+    /* Reset any other positioning that might interfere */
+    .pull-right {
+        float: none !important;
+        width: auto !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+    /* Reduce space below chessboard */
+    #board_panel .card-body {
+        padding-bottom: 5px !important;
+    }
+
+    /* Fix checkbox alignment */
+    input[type="checkbox"] {
+        transform: scale(1) !important;
+        margin-right: 4px !important;
+        vertical-align: middle !important;
+    }
+
+    /* Make label text properly sized */
+    label {
+        font-size: 0.8rem !important;
+        vertical-align: middle !important;
+        margin: 0 !important;
+    }
+
+    /* Ensure proper height of control area */
+    #boardcontrol .col {
+        padding: 0 !important;
+        min-height: 30px !important;
+        max-height: 30px !important;
+        display: flex !important;
+        align-items: center !important;
+    }
+
+    #boardControlButtons {
+        display: flex !important;
+        flex-direction: row !important;
+        justify-content: space-between;
+        align-items: center;
+        gap: 4px;
+        flex-wrap: nowrap;
+        margin-top: 5px !important;
+    }
+
+    #boardControlButtons button {
+        font-size: 0.7rem !important;
+        padding: 0.2rem 0.35rem !important;
+        min-width: unset !important;
+        flex: 1 1 auto;
+        white-space: nowrap;
+    }
+
+    #btn-mute {
+        width: auto !important;
+        height: 38px !important;
+        font-size: 16px !important;
+        padding: 0 6px !important;
+        flex: 0 0 auto;
+    }
+
+    #btn-mute span {
+        font-size: 14px !important;
+    }
+
+    .btn-text {
+        display: none !important;
+    }
+
+    #downloadBtn .btn-text {
+        display: inline !important;
+    }
+}
+
+/* =====================================================================
+   TOUCH / COARSE-POINTER IMPROVEMENTS
+   Applies to any device without a precise pointer (touch screens,
+   styluses).  Works independently of screen size so it covers both
+   phones and tablets in landscape mode.
+   ===================================================================== */
+@media (pointer: coarse) {
+
+    /* ------------------------------------------------------------------
+       Wider, finger-friendly scrollbars (WebKit/Blink engines)
+    ------------------------------------------------------------------ */
+    ::-webkit-scrollbar {
+        width: 10px;
+        height: 10px;
+    }
+
+    ::-webkit-scrollbar-track {
+        background: rgba(0, 0, 0, 0.08);
+        border-radius: 5px;
+    }
+
+    ::-webkit-scrollbar-thumb {
+        background: rgba(0, 0, 0, 0.35);
+        border-radius: 5px;
+        border: 2px solid transparent;
+        background-clip: content-box;
+    }
+
+    ::-webkit-scrollbar-thumb:active {
+        background: rgba(0, 0, 0, 0.55);
+        background-clip: content-box;
+    }
+
+    /* Standard (Firefox 64+) */
+    * {
+        scrollbar-width: thin;          /* 'thin' gives ~8 px in Firefox */
+        scrollbar-color: rgba(0,0,0,.35) rgba(0,0,0,.08);
+    }
+
+    /* ------------------------------------------------------------------
+       DataTables rows — engine list, time-control list, game list.
+       Min 44 px height satisfies Apple HIG; 48 dp is the Material target.
+    ------------------------------------------------------------------ */
+    table.dataTable tbody td {
+        padding-top:    0.55rem !important;
+        padding-bottom: 0.55rem !important;
+        font-size: 1rem !important;
+        line-height: 1.4 !important;
+    }
+
+    /* Larger "show N entries" select */
+    div.dataTables_wrapper div.dataTables_length select {
+        min-height: 44px;
+        font-size: 1rem;
+    }
+
+    /* ------------------------------------------------------------------
+       Nav-pills (Moves / Book / Engine / Games tab buttons)
+    ------------------------------------------------------------------ */
+    .nav-pills .nav-link {
+        padding: 0.7rem 1rem !important;
+        font-size: 0.95rem !important;
+        min-height: 44px !important;
+    }
+
+    /* ------------------------------------------------------------------
+       List-group items (settings panel lists)
+    ------------------------------------------------------------------ */
+    .list-group-item {
+        padding-top:    0.65rem !important;
+        padding-bottom: 0.65rem !important;
+        font-size: 1rem !important;
+        min-height: 44px !important;
+        display: flex !important;
+        align-items: center !important;
+    }
+
+    /* ------------------------------------------------------------------
+       Buttons — all board-control and toolbar buttons
+    ------------------------------------------------------------------ */
+    .btn {
+        min-height: 44px !important;
+        padding-left:  0.7rem !important;
+        padding-right: 0.7rem !important;
+    }
+
+    /* Keep the tiny upload/download buttons reasonable on touch */
+    #uploadBtn,
+    #downloadBtn {
+        min-height: 44px !important;
+        font-size: 0.9rem !important;
+        padding: 0.4rem 0.6rem !important;
+    }
+
+    /* ------------------------------------------------------------------
+       Select elements and text inputs in settings
+    ------------------------------------------------------------------ */
+    select,
+    input[type="text"],
+    input[type="number"],
+    input[type="search"] {
+        min-height: 44px !important;
+        font-size: 1rem !important;
+        padding: 0.4rem 0.5rem !important;
+    }
+
+    /* DataTables search box */
+    div.dataTables_wrapper div.dataTables_filter input {
+        min-height: 44px !important;
+        font-size: 1rem !important;
+    }
+
+    /* ------------------------------------------------------------------
+       Checkboxes and their labels — bigger tap area
+    ------------------------------------------------------------------ */
+    input[type="checkbox"] {
+        width:  20px !important;
+        height: 20px !important;
+        margin-right: 6px !important;
+        cursor: pointer;
+    }
+
+    label {
+        min-height: 44px !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        cursor: pointer;
+    }
+
+    /* ------------------------------------------------------------------
+       Card headers (collapsible settings sections)
+    ------------------------------------------------------------------ */
+    .card-header {
+        padding: 0.6rem 0.75rem !important;
+        font-size: 1rem !important;
+        min-height: 44px !important;
+        display: flex !important;
+        align-items: center !important;
+        cursor: pointer;
+    }
+
+    /* ------------------------------------------------------------------
+       Mute button — already 60 × 50 px on desktop, keep it generous
+    ------------------------------------------------------------------ */
+    #btn-mute {
+        width:  56px !important;
+        height: 56px !important;
+        font-size: 26px !important;
+    }
+}

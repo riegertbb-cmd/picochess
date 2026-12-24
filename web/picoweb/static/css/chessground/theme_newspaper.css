@@ -1,0 +1,6 @@
+/*
+ * Board: Newspaper
+ */
+.newspaper .cg-board-wrap {
+  background-image: url(images/board/newspaper.svg);
+}

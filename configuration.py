@@ -1,7 +1,21 @@
 import configargparse  # type: ignore
 import os
 
+from uci.architecture import local_default_engine_path
 from utilities import version
+
+
+def str_to_bool(value: str) -> bool:
+    if isinstance(value, bool):
+        return value
+    if value is None:
+        return False
+    normalized = value.strip().lower()
+    if normalized in ("1", "true", "yes", "on"):
+        return True
+    if normalized in ("0", "false", "no", "off"):
+        return False
+    raise configargparse.ArgumentTypeError("Boolean value expected.")
 
 
 class Configuration:
@@ -16,15 +30,21 @@ class Configuration:
             "-e",
             "--engine",
             type=str,
-            help="UCI engine filename/path such as 'engines/aarch64/a-stockf'",
+            help="UCI engine filename/path such as 'engines/<platform>/stockfish'",
             default=None,
         )
         self.parser.add_argument("-el", "--engine-level", type=str, help="UCI engine level", default=None)
         self.parser.add_argument(
+            "--engine-menu-sort",
+            choices=["file", "engine", "manufacturer"],
+            default="file",
+            help="Retro engine menu order: file, engine name, or manufacturer",
+        )
+        self.parser.add_argument(
             "-er",
             "--engine-remote",
             type=str,
-            help="UCI engine filename/path such as 'engines/aarch64/a-stockf'",
+            help="UCI engine filename/path such as 'engines/<platform>/stockfish'",
             default=None,
         )
         self.parser.add_argument(
@@ -34,14 +54,13 @@ class Configuration:
             help="address of the remote engine server",
             default=None,
         )
+        self.parser.add_argument("-eru", "--engine-remote-user", type=str, help="username for the remote engine server")
+        self.parser.add_argument("-erp", "--engine-remote-pass", type=str, help="password for the remote engine server")
+        self.parser.add_argument("-erk", "--engine-remote-key", type=str, help="key file for the remote engine server")
         self.parser.add_argument(
-            "-eru", "--engine-remote-user", type=str, help="username for the remote engine server"
-        )
-        self.parser.add_argument(
-            "-erp", "--engine-remote-pass", type=str, help="password for the remote engine server"
-        )
-        self.parser.add_argument(
-            "-erk", "--engine-remote-key", type=str, help="key file for the remote engine server"
+            "--tutor-remote-engine",
+            type=str,
+            help="optional remote tutor engine (relative to engine-remote-home); falls back to local tutor-engine on failure",
         )
         self.parser.add_argument(
             "-erh",
@@ -49,6 +68,14 @@ class Configuration:
             type=str,
             help="engine home path for the remote engine server",
             default="",
+        )
+        self.parser.add_argument(
+            "--remote-picochess-url",
+            "--engine-match-url",
+            dest="remote_picochess_url",
+            type=str,
+            default="",
+            help="NOEBOARD Picochess URL used by the experimental Remote engine match",
         )
         self.parser.add_argument(
             "-d",
@@ -84,7 +111,7 @@ class Configuration:
             "--node",
             type=int,
             default=0,
-            choices=range(0, 1000),
+            choices=range(0, 99),
             help="search nodes per move for the engine",
         )
         self.parser.add_argument(
@@ -99,11 +126,15 @@ class Configuration:
         )
         self.parser.add_argument("-lf", "--log-file", type=str, help="log to the given file")
         self.parser.add_argument(
-            "-pf", "--pgn-file", type=str, help="pgn file used to store the games", default="games.pgn"
+            "--event-loop-diagnostics",
+            type=str_to_bool,
+            default=False,
+            help="log timers delayed by 0.5 seconds and asyncio callbacks taking over 0.5 seconds",
         )
         self.parser.add_argument(
-            "-pu", "--pgn-user", type=str, help="user name for the pgn file", default=None
+            "-pf", "--pgn-file", type=str, help="pgn file used to store the games", default="games.pgn"
         )
+        self.parser.add_argument("-pu", "--pgn-user", type=str, help="user name for the pgn file", default=None)
         self.parser.add_argument(
             "-pe",
             "--pgn-elo",
@@ -122,17 +153,27 @@ class Configuration:
             help="launch web server",
         )
         self.parser.add_argument(
-            "-m", "--email", type=str, help="email used to send pgn/log files", default=None
+            "--web-speech-local",
+            type=str_to_bool,
+            default=False,
+            help="enable speech in web client when accessed via localhost",
         )
         self.parser.add_argument(
-            "-ms", "--smtp-server", type=str, help="address of email server", default=None
+            "--web-speech-remote",
+            type=str_to_bool,
+            default=True,
+            help="enable speech in web client when accessed remotely",
         )
         self.parser.add_argument(
-            "-mu", "--smtp-user", type=str, help="username for email server", default=None
+            "--web-audio-backend-remote",
+            type=str_to_bool,
+            default=False,
+            help="stream backend picotalker audio to remote web client",
         )
-        self.parser.add_argument(
-            "-mp", "--smtp-pass", type=str, help="password for email server", default=None
-        )
+        self.parser.add_argument("-m", "--email", type=str, help="email used to send pgn/log files", default=None)
+        self.parser.add_argument("-ms", "--smtp-server", type=str, help="address of email server", default=None)
+        self.parser.add_argument("-mu", "--smtp-user", type=str, help="username for email server", default=None)
+        self.parser.add_argument("-mp", "--smtp-pass", type=str, help="password for email server", default=None)
         self.parser.add_argument(
             "-me",
             "--smtp-encryption",
@@ -140,8 +181,13 @@ class Configuration:
             help="use ssl encryption connection to email server",
         )
         self.parser.add_argument(
-            "-mf", "--smtp-from", type=str, help="From email", default="no-reply@picochess.org"
+            "-mt",
+            "--smtp-starttls",
+            action="store_true",
+            help="use starttls encryption connection to email server",
         )
+        self.parser.add_argument("-mr", "--smtp-port", type=int, help="port for email server", default=21)
+        self.parser.add_argument("-mf", "--smtp-from", type=str, help="From email", default="no-reply@picochess.org")
         self.parser.add_argument(
             "-mk",
             "--mailgun-key",
@@ -164,9 +210,7 @@ class Configuration:
             help="sets (some-)beep level from 0(=no beeps) to 15(=all beeps)",
         )
         self.parser.add_argument("-uv", "--user-voice", type=str, help="voice for user", default=None)
-        self.parser.add_argument(
-            "-cv", "--computer-voice", type=str, help="voice for computer", default=None
-        )
+        self.parser.add_argument("-cv", "--computer-voice", type=str, help="voice for computer", default=None)
         self.parser.add_argument(
             "-sv",
             "--speed-voice",
@@ -174,6 +218,13 @@ class Configuration:
             help="voice speech factor from 0(=90%%) to 9(=135%%)",
             default=2,
             choices=range(0, 10),
+        )
+        self.parser.add_argument(
+            "-ab",
+            "--audio-backend",
+            choices=["sox", "native"],
+            help="audio backend for voice playback",
+            default="sox",
         )
         self.parser.add_argument(
             "-vv",
@@ -189,9 +240,7 @@ class Configuration:
             action="store_true",
             help="speak last computer move again when 'set pieces' displayed",
         )
-        self.parser.add_argument(
-            "-u", "--enable-update", action="store_true", help="enable picochess updates"
-        )
+        self.parser.add_argument("-u", "--enable-update", action="store_true", help="enable picochess updates")
         self.parser.add_argument(
             "-ur", "--enable-update-reboot", action="store_true", help="reboot system after update"
         )
@@ -232,9 +281,7 @@ class Configuration:
             default="en",
             help="picochess language",
         )
-        self.parser.add_argument(
-            "-c", "--enable-console", action="store_true", help="use console interface"
-        )
+        self.parser.add_argument("-c", "--enable-console", action="store_true", help="use console interface")
         self.parser.add_argument(
             "-cl",
             "--enable-capital-letters",
@@ -284,9 +331,7 @@ class Configuration:
             action="store_false",
             help="switch off flexible analysis mode",
         )
-        self.parser.add_argument(
-            "-prem", "--premove", action="store_false", help="switch off premove detection"
-        )
+        self.parser.add_argument("-prem", "--premove", action="store_false", help="switch off premove detection")
         self.parser.add_argument(
             "-ctga",
             "--continue-game",
@@ -303,7 +348,7 @@ class Configuration:
             "-teng",
             "--tutor-engine",
             type=str,
-            default="/opt/picochess/engines/aarch64/a-stockf",
+            default=str(local_default_engine_path()),
             help="engine used for PicoTutor analysis",
         )
         self.parser.add_argument(
@@ -315,9 +360,15 @@ class Configuration:
         self.parser.add_argument(
             "-coch",
             "--tutor-coach",
-            choices=["on", "off", "lift"],
+            choices=["on", "off", "lift", "brain", "hand"],
             default="off",
-            help="Pico Coach: move and position evaluation, move suggestion etc. on demand, default is off, when selecting lift you can trigger the coach by lifting and putting back a piece",
+            help="Pico Coach: move and position evaluation, move suggestion etc. on demand, default is off; lift triggers coach by lifting and replacing a piece; brain/hand are experimental Brain and hand coach options",
+        )
+        self.parser.add_argument(
+            "-coan",
+            "--coach-analyser",
+            action="store_true",
+            help="deprecated compatibility option (no-op): kept so legacy configs continue to parse",
         )
         self.parser.add_argument(
             "-open",
@@ -331,6 +382,36 @@ class Configuration:
             type=str,
             default="off",
             help="show game comments based on specific engines (=single) or in general (=all). Default value is off",
+        )
+        self.parser.add_argument(
+            "-tbh",
+            "--tutor-brain-hint-display",
+            type=int,
+            default=0,
+            choices=range(0, 9),
+            help="experimental Brain and hand coach: seconds to keep the piece-type hint on the DGT display (0=until user plays, 1-8 seconds)",
+        )
+        self.parser.add_argument(
+            "-tbrt",
+            "--tutor-brain-reveal-text",
+            choices=["on", "off"],
+            default="on",
+            help="experimental Brain and hand coach: show the tutor's revealed move as text on the DGT clock after the user plays",
+        )
+        self.parser.add_argument(
+            "-tbrd",
+            "--tutor-brain-reveal-display",
+            type=int,
+            default=3,
+            choices=range(0, 9),
+            help="Brain and hand coach: minimum seconds to keep the tutor's revealed move circles on the web diagram before the opponent arrow appears (0=instant, 1-8 seconds, default=3)",
+        )
+        self.parser.add_argument(
+            "-cdbd",
+            "--countdown-during-brain-display",
+            action="store_true",
+            default=False,
+            help="Brain and hand coach: if set, the clock counts down while the piece-type hint ('Play a Rook move') is shown; default is False (clock paused during hint)",
         )
         self.parser.add_argument(
             "-loc",
@@ -364,7 +445,7 @@ class Configuration:
             "--board-type",
             type=str,
             default="dgt",
-            help='Type of e-board: "dgt", "certabo", "chesslink", "chessnut", "ichessone" or "noeboard" (for basic web-play only), default is "dgt"',
+            help='Type of e-board: "dgt", "certabo", "chesslink", "chessnut", "ichessone", "citrine", "osa" or "noeboard" (for basic web-play only), default is "dgt"',
         )
         self.parser.add_argument(
             "-theme",
@@ -372,6 +453,19 @@ class Configuration:
             type=str,
             default="dark",
             help='Web theme, "light", "dark" , "time", "auto" or blank, default is "dark", leave blank for another light theme, "time" for a change according to a fixed time or "auto" for a sunrise/sunset dependent theme setting',
+        )
+        self.parser.add_argument(
+            "-pieces",
+            "--pieces",
+            type=str,
+            default="merida",
+            help='Web chess piece set: "alpha", "berlin", "leipzig", "merida", "neo" or "uscf", default is "merida"',
+        )
+        self.parser.add_argument(
+            "--web-board-theme",
+            type=str,
+            default="natural_wood",
+            help='Web board theme: "blue", "green", "metal", "natural_wood", "newspaper", "soft" or "wood", default is "natural_wood"',
         )
         self.parser.add_argument(
             "-rspeed",
@@ -404,6 +498,12 @@ class Configuration:
             "--rdisplay",
             action="store_true",
             help="en/disable retro engine artwork display (default is false)",
+        )
+        self.parser.add_argument(
+            "--window-control-backend",
+            choices=["auto", "xdotool", "ydotool", "swaymsg", "none"],
+            default="auto",
+            help="runtime window control backend: auto, xdotool, ydotool, swaymsg or none",
         )
 
         self._args, self.unknown = self.parser.parse_known_args()

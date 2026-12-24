@@ -17,21 +17,20 @@
 #
 #
 # Change Log
-# ----------
+# -----------
 # August 20, 2024: Updated translations for Italian language (Andrea Gatti)
 #
 #
 
 import logging
-from dgt.util import Beep, BeepLevel  # type: ignore
-from dgt.api import Dgt  # type: ignore
+from dgt.util import Beep, BeepLevel
+from dgt.api import Dgt
 
 
 logger = logging.getLogger(__name__)
 
 
 class DgtTranslate(object):
-
     """Handle translations for clock texts or moves."""
 
     def __init__(self, beep_config: str, beep_level: int, language: str, picochess_version: str):
@@ -49,6 +48,18 @@ class DgtTranslate(object):
         self.version_large = self.version_large.replace(".", "")
         self.capital = False  # Set from dgt.menu lateron
         self.notation = False  # Set from dgt.menu lateron
+        self.update_status = "no info"
+        self.git_status = "no info"
+
+    def set_last_updated_info(self, update_status: str):
+        """Set last update status info string."""
+        if update_status:
+            self.update_status = update_status
+
+    def set_git_info(self, git_status: str):
+        """Set last update status info string."""
+        if git_status:
+            self.git_status = git_status
 
     def beep_to_config(self, beep: Beep):
         """Transfer beep to dict."""
@@ -76,12 +87,16 @@ class DgtTranslate(object):
         """Set capital letters."""
         self.capital = capital
 
-    def capital_text(self, text: Dgt.DISPLAY_TEXT) -> Dgt.DISPLAY_TEXT:  # type: ignore
-        """Transfer text to capital text or not."""
+    def capital_text(self, text: Dgt.DISPLAY_TEXT) -> Dgt.DISPLAY_TEXT:
+        """Apply capitalization and the display-specific length limits."""
         if self.capital:
             text.web_text = text.web_text.upper()
             text.medium_text = text.medium_text.upper()
             text.large_text = text.large_text.upper()
+        text.web_text = text.web_text[:38]
+        text.large_text = text.large_text[:11]
+        text.medium_text = text.medium_text[:8]
+        text.small_text = text.small_text[:6]
         return text
 
     def set_notation(self, notation: bool):
@@ -153,8 +168,8 @@ class DgtTranslate(object):
                 small_text="P.Ende",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Partij Eind",
-                large_text="Part. Eind",
+                web_text="Partij afgelopen",
+                large_text="Party Einde",
                 medium_text="Par.Eind",
                 small_text="P.Eind",
             )
@@ -164,26 +179,31 @@ class DgtTranslate(object):
                 medium_text="Fine par",
                 small_text="F.part",
             )
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Fin de la partida",
+                large_text="Fin partida",
+                medium_text="Fin part",
+                small_text="fin   ",
+            )
             frtxt = entxt
-            estxt = entxt
         if text_id == "timecontrol_check":
             if "TC" == msg:
                 entxt = Dgt.DISPLAY_TEXT(
                     web_text="Time Control",
                     large_text="TimeControl",
-                    medium_text="T.Control",
+                    medium_text="TimeCtrl",
                     small_text="timeco",
                 )
                 detxt = Dgt.DISPLAY_TEXT(
                     web_text="Zeitkontrolle",
                     large_text="Zeitkontrl.",
-                    medium_text="Zeitkont.",
+                    medium_text="Zeitkon.",
                     small_text="Z.Kont",
                 )
                 nltxt = Dgt.DISPLAY_TEXT(
                     web_text="Tijdcontrole",
-                    large_text="Tijdcontr.",
-                    medium_text="Tijdcontr",
+                    large_text="Tydcontrole",
+                    medium_text="Tydcontr",
                     small_text="T.Cont",
                 )
                 ittxt = Dgt.DISPLAY_TEXT(
@@ -193,7 +213,13 @@ class DgtTranslate(object):
                     small_text="C.Temp",
                 )
                 frtxt = entxt
-                estxt = entxt
+                move = msg[4:]
+                estxt = Dgt.DISPLAY_TEXT(
+                    web_text="Sugerencia: " + move,
+                    large_text="Sug " + move,
+                    medium_text="Sug " + move,
+                    small_text="sg " + move[:2],
+                )
             elif "M" == msg[0]:
                 l_msg = msg[1:] + "min"
                 l_msg = l_msg.ljust(11, " ")
@@ -255,7 +281,12 @@ class DgtTranslate(object):
                 small_text="Com ok",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Comentario ok",
+                large_text="Coment ok ",
+                medium_text="Com ok ",
+                small_text="c ok ",
+            )
         if text_id == "picowatcher":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Pico Watcher",
@@ -266,13 +297,18 @@ class DgtTranslate(object):
             detxt = entxt
             nltxt = entxt
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Pico Vigilante",
+                large_text="PicoVigila",
+                medium_text="Vigila ",
+                small_text="vigila",
+            )
             ittxt = entxt
         if text_id == "okpicowatcher":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Watcher ok",
                 large_text="Watcher ok ",
-                medium_text="Watcherok",
+                medium_text="Watch ok",
                 small_text="w: ok",
             )
             ittxt = Dgt.DISPLAY_TEXT(
@@ -284,7 +320,12 @@ class DgtTranslate(object):
             detxt = entxt
             nltxt = entxt
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Vigilante ok",
+                large_text="Vigi ok  ",
+                medium_text="Vig ok ",
+                small_text="v ok ",
+            )
         if text_id == "picowatcher_on":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Watcher on",
@@ -311,7 +352,12 @@ class DgtTranslate(object):
                 small_text="W: si ",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Vigilante: sí",
+                large_text="Vigi sí  ",
+                medium_text="Vig si ",
+                small_text="v si ",
+            )
         if text_id == "picowatcher_off":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Watcher off",
@@ -338,7 +384,12 @@ class DgtTranslate(object):
                 small_text="W:no  ",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Vigilante: no",
+                large_text="Vigi no  ",
+                medium_text="Vig no ",
+                small_text="v no ",
+            )
         if text_id == "picocoach":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Pico Coach",
@@ -349,7 +400,12 @@ class DgtTranslate(object):
             detxt = entxt
             nltxt = entxt
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Pico Entrenador",
+                large_text="PicoCoach ",
+                medium_text="Entrenad",
+                small_text="coach",
+            )
             ittxt = entxt
         if text_id == "okpicocoach":
             entxt = Dgt.DISPLAY_TEXT(
@@ -372,34 +428,44 @@ class DgtTranslate(object):
             )
             nltxt = entxt
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Entrenador ok",
+                large_text="Coach ok  ",
+                medium_text="Entr ok",
+                small_text="c ok ",
+            )
         if text_id == "picocoach_on":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
                 large_text="Coach on  ",
-                medium_text="Coach on ",
+                medium_text="Coach on",
                 small_text="c on  ",
             )
             detxt = Dgt.DISPLAY_TEXT(
                 web_text="",
                 large_text="Coach ein ",
-                medium_text="Coach ein",
+                medium_text="Coach an",
                 small_text="c ein ",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="",
+                web_text="Coach aan",
                 large_text="Coach aan ",
-                medium_text="Coach aan",
+                medium_text="C. aan",
                 small_text="c aan ",
             )
             ittxt = Dgt.DISPLAY_TEXT(
                 web_text="Pico Coach: Attiva",
                 large_text="Coach si  ",
-                medium_text="Coach si ",
+                medium_text="Coach si",
                 small_text="C si  ",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Entrenador: sí",
+                large_text="Coach sí ",
+                medium_text="Entr si",
+                small_text="c si ",
+            )
         if text_id == "picocoach_lift":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Coach on (lift piece)",
@@ -410,13 +476,13 @@ class DgtTranslate(object):
             detxt = Dgt.DISPLAY_TEXT(
                 web_text="Coach an (Figur heben)",
                 large_text="Coach heben",
-                medium_text="Coach ein",
+                medium_text="Coach an",
                 small_text="c ein ",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Coach aan",
+                web_text="Coach aan (stuk optillen)",
                 large_text="Coach aan ",
-                medium_text="Coach aan",
+                medium_text="C. aan",
                 small_text="c aan ",
             )
             ittxt = Dgt.DISPLAY_TEXT(
@@ -426,7 +492,56 @@ class DgtTranslate(object):
                 small_text="CPz si",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Entrenador (levanta pieza)",
+                large_text="Levanta pz",
+                medium_text="Lev pz ",
+                small_text="levpz",
+            )
+        if text_id == "picocoach_brain":
+            entxt = Dgt.DISPLAY_TEXT(
+                web_text="Coach Brain (auto-hint)",
+                large_text="Coach Brain",
+                medium_text="CoachBrn",
+                small_text="c brn ",
+            )
+            detxt = Dgt.DISPLAY_TEXT(
+                web_text="Coach Brain (Auto-Hinweis)",
+                large_text="Coach Brain",
+                medium_text="CoachBrn",
+                small_text="c brn ",
+            )
+            nltxt = entxt
+            ittxt = entxt
+            frtxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Entrenador Brain (pista auto)",
+                large_text="Coach Brain",
+                medium_text="CoachBrn",
+                small_text="c brn ",
+            )
+        if text_id == "picocoach_hand":
+            entxt = Dgt.DISPLAY_TEXT(
+                web_text="Coach Hand (lift any piece)",
+                large_text="Coach Hand ",
+                medium_text="CoachHnd",
+                small_text="c hnd ",
+            )
+            detxt = Dgt.DISPLAY_TEXT(
+                web_text="Coach Hand (Figur heben)",
+                large_text="Coach Hand ",
+                medium_text="CoachHnd",
+                small_text="c hnd ",
+            )
+            nltxt = entxt
+            ittxt = entxt
+            frtxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Entrenador Hand (levanta pieza)",
+                large_text="Coach Hand ",
+                medium_text="CoachHnd",
+                small_text="c hnd ",
+            )
         if text_id == "picocoach_off":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -448,12 +563,17 @@ class DgtTranslate(object):
             )
             ittxt = Dgt.DISPLAY_TEXT(
                 web_text="Pico Coach: Disattiva",
-                large_text="Pico Coach no",
+                large_text="Coach no",
                 medium_text="Coach no",
                 small_text="Coc no",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Entrenador: no",
+                large_text="Coach no  ",
+                medium_text="Entr no",
+                small_text="c no ",
+            )
         if text_id == "okpicotutor":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="PicoTutor",
@@ -470,7 +590,12 @@ class DgtTranslate(object):
             detxt = entxt
             nltxt = entxt
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Pico Tutor ok",
+                large_text="Tutor ok ",
+                medium_text="Tutor ok",
+                small_text="tutok",
+            )
         if text_id == "picoexplorer":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Pico Explorer",
@@ -481,7 +606,12 @@ class DgtTranslate(object):
             detxt = entxt
             nltxt = entxt
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Explorador ok",
+                large_text="Explor ok",
+                medium_text="Expl ok",
+                small_text="exok ",
+            )
             ittxt = entxt
         if text_id == "picoexplorer_on":
             entxt = Dgt.DISPLAY_TEXT(
@@ -509,7 +639,12 @@ class DgtTranslate(object):
                 small_text="Exp si",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Explorador: sí",
+                large_text="Explor sí",
+                medium_text="Expl si",
+                small_text="ex si",
+            )
         if text_id == "picoexplorer_off":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Explorer off",
@@ -525,7 +660,7 @@ class DgtTranslate(object):
             )
             nltxt = Dgt.DISPLAY_TEXT(
                 web_text="",
-                large_text="Explorer uit",
+                large_text="Expl uit",
                 medium_text="Expl uit",
                 small_text="ex uit",
             )
@@ -536,7 +671,12 @@ class DgtTranslate(object):
                 small_text="Exp no",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Explorador: no",
+                large_text="Explor no",
+                medium_text="Expl no",
+                small_text="ex no",
+            )
         if text_id == "okpicoexplorer":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -546,7 +686,7 @@ class DgtTranslate(object):
             )
             ittxt = Dgt.DISPLAY_TEXT(
                 web_text="Pico Explorer ok",
-                large_text="Pico Explorer ok",
+                large_text="Explorer ok",
                 medium_text="Expl ok ",
                 small_text="Exp ok",
             )
@@ -561,7 +701,7 @@ class DgtTranslate(object):
                     web_text=msg,
                     large_text=msg,
                     medium_text=msg,
-                    small_text=msg,
+                    small_text="clr " + msg[-2:],
                 )
                 text_de_w = "Entferne die Figur von " + msg[-2:]
                 text_de = "Leere " + msg[-2:]
@@ -569,7 +709,7 @@ class DgtTranslate(object):
                     web_text=text_de_w,
                     large_text=text_de,
                     medium_text=text_de,
-                    small_text=text_de,
+                    small_text="leer" + msg[-2:],
                 )
                 text_nl_w = "Verwijder het stuk van " + msg[-2:]
                 text_nl = "verwi " + msg[-2:]
@@ -577,18 +717,25 @@ class DgtTranslate(object):
                     web_text=text_nl_w,
                     large_text=text_nl,
                     medium_text=text_nl,
-                    small_text=text_nl,
+                    small_text="vrw " + msg[-2:],
                 )
                 text_it_w = "Rimuovi il pezzo da " + msg[-2:]
                 text_it = "Svuota " + msg[-2:]
                 ittxt = Dgt.DISPLAY_TEXT(
                     web_text=text_it_w,
                     large_text=text_it,
-                    medium_text=text_it,
-                    small_text=text_it,
+                    medium_text="Svuot " + msg[-2:],
+                    small_text="svu " + msg[-2:],
                 )
                 frtxt = entxt
-                estxt = entxt
+                casilla = msg[-2:]
+                texto = "Quita la pieza de " + casilla
+                estxt = Dgt.DISPLAY_TEXT(
+                    web_text=texto,
+                    large_text=("Quita " + casilla).ljust(11)[:11],
+                    medium_text=("Quita " + casilla).ljust(8)[:8],
+                    small_text=casilla,
+                )
             elif "put" in msg:
                 piece = msg[4]
                 if piece.islower():
@@ -611,7 +758,7 @@ class DgtTranslate(object):
                         piece_it = "n C"
                     elif piece == "p":
                         piece_de = "s B"
-                        piece_nl = "z B"
+                        piece_nl = "z p"
                         piece_it = "n P"
                     elif piece == "k":
                         piece_de = "s K"
@@ -641,7 +788,7 @@ class DgtTranslate(object):
                         piece_it = "b C"
                     elif piece == "P":
                         piece_de = "w B"
-                        piece_nl = "w B"
+                        piece_nl = "w p"
                         piece_it = "b P"
                     elif piece == "K":
                         piece_de = "w K"
@@ -658,7 +805,7 @@ class DgtTranslate(object):
                 text_it_m = piece_it + msg[-2:]
                 text_it = "Metti " + text_it_m
                 text_nl_m = piece_nl + msg[-2:]
-                text_nl = "plaats " + text_nl_m
+                text_nl = "zet " + text_nl_m
                 entxt = Dgt.DISPLAY_TEXT(
                     web_text=text_en,
                     large_text=text_en,
@@ -684,7 +831,15 @@ class DgtTranslate(object):
                     small_text=text_nl_m,
                 )
                 frtxt = entxt
-                estxt = entxt
+                casilla = msg[-2:]
+                pieza = msg[4].upper()
+                texto = "Pon " + pieza + " en " + casilla
+                estxt = Dgt.DISPLAY_TEXT(
+                    web_text=texto,
+                    large_text=("Pon " + pieza + " " + casilla).ljust(11)[:11],
+                    medium_text=("Pon " + pieza + " " + casilla).ljust(8)[:8],
+                    small_text=pieza + casilla,
+                )
         if text_id == "picotutor_msg":
             if msg == "POSOK":
                 entxt = Dgt.DISPLAY_TEXT(
@@ -702,7 +857,12 @@ class DgtTranslate(object):
                 detxt = entxt
                 nltxt = entxt
                 frtxt = entxt
-                estxt = entxt
+                estxt = Dgt.DISPLAY_TEXT(
+                    web_text="Posición correcta",
+                    large_text="Posic ok ",
+                    medium_text="Pos ok ",
+                    small_text="posok",
+                )
             elif msg == "ACTIVE":
                 entxt = Dgt.DISPLAY_TEXT(
                     web_text="Pico Tutor on",
@@ -717,7 +877,7 @@ class DgtTranslate(object):
                     small_text="tut.an",
                 )
                 nltxt = Dgt.DISPLAY_TEXT(
-                    web_text="PicTutor aan",
+                    web_text="PicoTutor aan",
                     large_text="PicTut. aan",
                     medium_text="Tut. aan",
                     small_text="tut.an",
@@ -729,7 +889,12 @@ class DgtTranslate(object):
                     small_text="Tut.si",
                 )
                 frtxt = entxt
-                estxt = entxt
+                estxt = Dgt.DISPLAY_TEXT(
+                    web_text="Pico Tutor activado",
+                    large_text="Tutor on ",
+                    medium_text="Tut on ",
+                    small_text="tuton",
+                )
             elif "PICMATE" in msg:
                 msg_list = msg.split("_")
                 l_msg = "Mate in " + msg_list[1]
@@ -820,8 +985,509 @@ class DgtTranslate(object):
                 detxt = entxt
                 nltxt = entxt
                 frtxt = entxt
-                estxt = entxt
+                estxt = Dgt.DISPLAY_TEXT(
+                    web_text="Pico Tutor (análisis)",
+                    large_text="Tutor anal",
+                    medium_text="Analisis",
+                    small_text="anal ",
+                )
                 ittxt = entxt
+            elif "BRAIN_WRONG" in msg:
+                entxt = Dgt.DISPLAY_TEXT(
+                    web_text="Brain: wrong piece!",
+                    large_text="WrongPiece!",
+                    medium_text="WrongPc!",
+                    small_text="wrng! ",
+                )
+                detxt = Dgt.DISPLAY_TEXT(
+                    web_text="Brain: falsche Figur!",
+                    large_text="Falsch Fgr!",
+                    medium_text="FalschFg",
+                    small_text="falsch",
+                )
+                nltxt = entxt
+                ittxt = entxt
+                frtxt = entxt
+                estxt = Dgt.DISPLAY_TEXT(
+                    web_text="Brain: ¡pieza incorrecta!",
+                    large_text="PiezaWrong!",
+                    medium_text="PzWrong!",
+                    small_text="pzwrng",
+                )
+            elif "BRAIN_NOPIECE" in msg:
+                entxt = Dgt.DISPLAY_TEXT(
+                    web_text="Brain: no piece available",
+                    large_text="No piece   ",
+                    medium_text="NoPiece ",
+                    small_text="nopce ",
+                )
+                detxt = entxt
+                nltxt = entxt
+                ittxt = entxt
+                frtxt = entxt
+                estxt = entxt
+            elif "BRAIN_PAWN" in msg:
+                beep = False
+                entxt = Dgt.DISPLAY_TEXT(
+                    web_text="Play a pawn move",
+                    large_text="Play Pawn  ",
+                    medium_text="Pawn    ",
+                    small_text="pawn  ",
+                )
+                detxt = Dgt.DISPLAY_TEXT(
+                    web_text="Spiele Bauernzug",
+                    large_text="Bauernzug  ",
+                    medium_text="Bauer   ",
+                    small_text="bauer ",
+                )
+                nltxt = Dgt.DISPLAY_TEXT(
+                    web_text="Speel een pionzet",
+                    large_text="Zet pion   ",
+                    medium_text="Pion    ",
+                    small_text="pion  ",
+                )
+                frtxt = Dgt.DISPLAY_TEXT(
+                    web_text="Jouez un pion",
+                    large_text="Jouez Pion ",
+                    medium_text="Pion    ",
+                    small_text="pion  ",
+                )
+                ittxt = Dgt.DISPLAY_TEXT(
+                    web_text="Muovi un pedone",
+                    large_text="Muovi Ped. ",
+                    medium_text="Pedone  ",
+                    small_text="pedone",
+                )
+                estxt = Dgt.DISPLAY_TEXT(
+                    web_text="Juega un peón",
+                    large_text="Juega Peon ",
+                    medium_text="Peon    ",
+                    small_text="peon  ",
+                )
+            elif "BRAIN_KNIGHT" in msg:
+                beep = False
+                entxt = Dgt.DISPLAY_TEXT(
+                    web_text="Play a knight move",
+                    large_text="Play Knight",
+                    medium_text="Knight  ",
+                    small_text="knight",
+                )
+                detxt = Dgt.DISPLAY_TEXT(
+                    web_text="Spiele Springerzug",
+                    large_text="Springerzug",
+                    medium_text="Springer",
+                    small_text="sprng ",
+                )
+                nltxt = Dgt.DISPLAY_TEXT(
+                    web_text="Speel een paardzet",
+                    large_text="Zet paard  ",
+                    medium_text="Paard   ",
+                    small_text="paard ",
+                )
+                frtxt = Dgt.DISPLAY_TEXT(
+                    web_text="Jouez un cavalier",
+                    large_text="Jouez Cav. ",
+                    medium_text="Cavalier",
+                    small_text="caval ",
+                )
+                ittxt = Dgt.DISPLAY_TEXT(
+                    web_text="Muovi un cavallo",
+                    large_text="Muovi Cav. ",
+                    medium_text="Cavallo ",
+                    small_text="cavall",
+                )
+                estxt = Dgt.DISPLAY_TEXT(
+                    web_text="Juega un caballo",
+                    large_text="Juega Cab. ",
+                    medium_text="Caballo ",
+                    small_text="caball",
+                )
+            elif "BRAIN_BISHOP" in msg:
+                beep = False
+                entxt = Dgt.DISPLAY_TEXT(
+                    web_text="Play a bishop move",
+                    large_text="Play Bishop",
+                    medium_text="Bishop  ",
+                    small_text="bishop",
+                )
+                detxt = Dgt.DISPLAY_TEXT(
+                    web_text="Spiele Läuferzug",
+                    large_text="Lauferzug  ",
+                    medium_text="Laufer  ",
+                    small_text="laufer",
+                )
+                nltxt = Dgt.DISPLAY_TEXT(
+                    web_text="Speel een loperzet",
+                    large_text="Zet loper  ",
+                    medium_text="Loper   ",
+                    small_text="loper ",
+                )
+                frtxt = Dgt.DISPLAY_TEXT(
+                    web_text="Jouez un fou",
+                    large_text="Jouez Fou  ",
+                    medium_text="Fou     ",
+                    small_text="fou   ",
+                )
+                ittxt = Dgt.DISPLAY_TEXT(
+                    web_text="Muovi un alfiere",
+                    large_text="Muovi Alf. ",
+                    medium_text="Alfiere ",
+                    small_text="alfier",
+                )
+                estxt = Dgt.DISPLAY_TEXT(
+                    web_text="Juega un alfil",
+                    large_text="Juega Alfil",
+                    medium_text="Alfil   ",
+                    small_text="alfil ",
+                )
+            elif "BRAIN_ROOK" in msg:
+                beep = False
+                entxt = Dgt.DISPLAY_TEXT(
+                    web_text="Play a rook move",
+                    large_text="Play Rook  ",
+                    medium_text="Rook    ",
+                    small_text="rook  ",
+                )
+                detxt = Dgt.DISPLAY_TEXT(
+                    web_text="Spiele Turmzug",
+                    large_text="Turmzug    ",
+                    medium_text="Turm    ",
+                    small_text="turm  ",
+                )
+                nltxt = Dgt.DISPLAY_TEXT(
+                    web_text="Speel een torenzet",
+                    large_text="Zet toren  ",
+                    medium_text="Toren   ",
+                    small_text="toren ",
+                )
+                frtxt = Dgt.DISPLAY_TEXT(
+                    web_text="Jouez une tour",
+                    large_text="Jouez Tour ",
+                    medium_text="Tour    ",
+                    small_text="tour  ",
+                )
+                ittxt = Dgt.DISPLAY_TEXT(
+                    web_text="Muovi una torre",
+                    large_text="Muovi Torre",
+                    medium_text="Torre   ",
+                    small_text="torre ",
+                )
+                estxt = Dgt.DISPLAY_TEXT(
+                    web_text="Juega una torre",
+                    large_text="Juega Torre",
+                    medium_text="Torre   ",
+                    small_text="torre ",
+                )
+            elif "BRAIN_QUEEN" in msg:
+                beep = False
+                entxt = Dgt.DISPLAY_TEXT(
+                    web_text="Play a queen move",
+                    large_text="Play Queen ",
+                    medium_text="Queen   ",
+                    small_text="queen ",
+                )
+                detxt = Dgt.DISPLAY_TEXT(
+                    web_text="Spiele Damenzug",
+                    large_text="Damenzug   ",
+                    medium_text="Dame    ",
+                    small_text="dame  ",
+                )
+                nltxt = Dgt.DISPLAY_TEXT(
+                    web_text="Speel een damezet",
+                    large_text="Zet dame   ",
+                    medium_text="Dame    ",
+                    small_text="dame  ",
+                )
+                frtxt = Dgt.DISPLAY_TEXT(
+                    web_text="Jouez la dame",
+                    large_text="Jouez Dame ",
+                    medium_text="Dame    ",
+                    small_text="dame  ",
+                )
+                ittxt = Dgt.DISPLAY_TEXT(
+                    web_text="Muovi la regina",
+                    large_text="Muovi Reg. ",
+                    medium_text="Regina  ",
+                    small_text="regina",
+                )
+                estxt = Dgt.DISPLAY_TEXT(
+                    web_text="Juega la dama",
+                    large_text="Juega Dama ",
+                    medium_text="Dama    ",
+                    small_text="dama  ",
+                )
+            elif "BRAIN_KING" in msg:
+                beep = False
+                entxt = Dgt.DISPLAY_TEXT(
+                    web_text="Play a king move",
+                    large_text="Play King  ",
+                    medium_text="King    ",
+                    small_text="king  ",
+                )
+                detxt = Dgt.DISPLAY_TEXT(
+                    web_text="Spiele Königszug",
+                    large_text="Koenigszug ",
+                    medium_text="Koenig  ",
+                    small_text="koenig",
+                )
+                nltxt = Dgt.DISPLAY_TEXT(
+                    web_text="Speel een koningszet",
+                    large_text="Zet koning ",
+                    medium_text="Koning  ",
+                    small_text="koning",
+                )
+                frtxt = Dgt.DISPLAY_TEXT(
+                    web_text="Jouez le roi",
+                    large_text="Jouez Roi  ",
+                    medium_text="Roi     ",
+                    small_text="roi   ",
+                )
+                ittxt = Dgt.DISPLAY_TEXT(
+                    web_text="Muovi il re",
+                    large_text="Muovi Re   ",
+                    medium_text="Re      ",
+                    small_text="re    ",
+                )
+                estxt = Dgt.DISPLAY_TEXT(
+                    web_text="Juega el rey",
+                    large_text="Juega Rey  ",
+                    medium_text="Rey     ",
+                    small_text="rey   ",
+                )
+            elif "HAND_PAWN" in msg:
+                entxt = Dgt.DISPLAY_TEXT(
+                    web_text="Play a pawn move",
+                    large_text="Pawn       ",
+                    medium_text="Pawn    ",
+                    small_text="pawn  ",
+                )
+                detxt = Dgt.DISPLAY_TEXT(
+                    web_text="Spiele Bauernzug",
+                    large_text="Bauer      ",
+                    medium_text="Bauer   ",
+                    small_text="bauer ",
+                )
+                nltxt = Dgt.DISPLAY_TEXT(
+                    web_text="Speel een pionzet",
+                    large_text="Pion       ",
+                    medium_text="Pion    ",
+                    small_text="pion  ",
+                )
+                frtxt = Dgt.DISPLAY_TEXT(
+                    web_text="Jouez un pion",
+                    large_text="Pion       ",
+                    medium_text="Pion    ",
+                    small_text="pion  ",
+                )
+                ittxt = Dgt.DISPLAY_TEXT(
+                    web_text="Muovi un pedone",
+                    large_text="Pedone     ",
+                    medium_text="Pedone  ",
+                    small_text="pedone",
+                )
+                estxt = Dgt.DISPLAY_TEXT(
+                    web_text="Juega un peón",
+                    large_text="Peon       ",
+                    medium_text="Peon    ",
+                    small_text="peon  ",
+                )
+            elif "HAND_KNIGHT" in msg:
+                entxt = Dgt.DISPLAY_TEXT(
+                    web_text="Play a knight move",
+                    large_text="Knight     ",
+                    medium_text="Knight  ",
+                    small_text="knight",
+                )
+                detxt = Dgt.DISPLAY_TEXT(
+                    web_text="Spiele Springerzug",
+                    large_text="Springer   ",
+                    medium_text="Springer",
+                    small_text="sprng ",
+                )
+                nltxt = Dgt.DISPLAY_TEXT(
+                    web_text="Speel een paardzet",
+                    large_text="Paard      ",
+                    medium_text="Paard   ",
+                    small_text="paard ",
+                )
+                frtxt = Dgt.DISPLAY_TEXT(
+                    web_text="Jouez un cavalier",
+                    large_text="Cavalier   ",
+                    medium_text="Cavalier",
+                    small_text="caval ",
+                )
+                ittxt = Dgt.DISPLAY_TEXT(
+                    web_text="Muovi un cavallo",
+                    large_text="Cavallo    ",
+                    medium_text="Cavallo ",
+                    small_text="cavall",
+                )
+                estxt = Dgt.DISPLAY_TEXT(
+                    web_text="Juega un caballo",
+                    large_text="Caballo    ",
+                    medium_text="Caballo ",
+                    small_text="caball",
+                )
+            elif "HAND_BISHOP" in msg:
+                entxt = Dgt.DISPLAY_TEXT(
+                    web_text="Play a bishop move",
+                    large_text="Bishop     ",
+                    medium_text="Bishop  ",
+                    small_text="bishop",
+                )
+                detxt = Dgt.DISPLAY_TEXT(
+                    web_text="Spiele Läuferzug",
+                    large_text="Laufer     ",
+                    medium_text="Laufer  ",
+                    small_text="laufer",
+                )
+                nltxt = Dgt.DISPLAY_TEXT(
+                    web_text="Speel een loperzet",
+                    large_text="Loper      ",
+                    medium_text="Loper   ",
+                    small_text="loper ",
+                )
+                frtxt = Dgt.DISPLAY_TEXT(
+                    web_text="Jouez un fou",
+                    large_text="Fou        ",
+                    medium_text="Fou     ",
+                    small_text="fou   ",
+                )
+                ittxt = Dgt.DISPLAY_TEXT(
+                    web_text="Muovi un alfiere",
+                    large_text="Alfiere    ",
+                    medium_text="Alfiere ",
+                    small_text="alfier",
+                )
+                estxt = Dgt.DISPLAY_TEXT(
+                    web_text="Juega un alfil",
+                    large_text="Alfil      ",
+                    medium_text="Alfil   ",
+                    small_text="alfil ",
+                )
+            elif "HAND_ROOK" in msg:
+                entxt = Dgt.DISPLAY_TEXT(
+                    web_text="Play a rook move",
+                    large_text="Rook       ",
+                    medium_text="Rook    ",
+                    small_text="rook  ",
+                )
+                detxt = Dgt.DISPLAY_TEXT(
+                    web_text="Spiele Turmzug",
+                    large_text="Turm       ",
+                    medium_text="Turm    ",
+                    small_text="turm  ",
+                )
+                nltxt = Dgt.DISPLAY_TEXT(
+                    web_text="Speel een torenzet",
+                    large_text="Toren      ",
+                    medium_text="Toren   ",
+                    small_text="toren ",
+                )
+                frtxt = Dgt.DISPLAY_TEXT(
+                    web_text="Jouez une tour",
+                    large_text="Tour       ",
+                    medium_text="Tour    ",
+                    small_text="tour  ",
+                )
+                ittxt = Dgt.DISPLAY_TEXT(
+                    web_text="Muovi una torre",
+                    large_text="Torre      ",
+                    medium_text="Torre   ",
+                    small_text="torre ",
+                )
+                estxt = Dgt.DISPLAY_TEXT(
+                    web_text="Juega una torre",
+                    large_text="Torre      ",
+                    medium_text="Torre   ",
+                    small_text="torre ",
+                )
+            elif "HAND_QUEEN" in msg:
+                entxt = Dgt.DISPLAY_TEXT(
+                    web_text="Play a queen move",
+                    large_text="Queen      ",
+                    medium_text="Queen   ",
+                    small_text="queen ",
+                )
+                detxt = Dgt.DISPLAY_TEXT(
+                    web_text="Spiele Damenzug",
+                    large_text="Dame       ",
+                    medium_text="Dame    ",
+                    small_text="dame  ",
+                )
+                nltxt = Dgt.DISPLAY_TEXT(
+                    web_text="Speel een damezet",
+                    large_text="Dame       ",
+                    medium_text="Dame    ",
+                    small_text="dame  ",
+                )
+                frtxt = Dgt.DISPLAY_TEXT(
+                    web_text="Jouez la dame",
+                    large_text="Dame       ",
+                    medium_text="Dame    ",
+                    small_text="dame  ",
+                )
+                ittxt = Dgt.DISPLAY_TEXT(
+                    web_text="Muovi la regina",
+                    large_text="Regina     ",
+                    medium_text="Regina  ",
+                    small_text="regina",
+                )
+                estxt = Dgt.DISPLAY_TEXT(
+                    web_text="Juega la dama",
+                    large_text="Dama       ",
+                    medium_text="Dama    ",
+                    small_text="dama  ",
+                )
+            elif "HAND_KING" in msg:
+                entxt = Dgt.DISPLAY_TEXT(
+                    web_text="Play a king move",
+                    large_text="King       ",
+                    medium_text="King    ",
+                    small_text="king  ",
+                )
+                detxt = Dgt.DISPLAY_TEXT(
+                    web_text="Spiele Königszug",
+                    large_text="Koenig     ",
+                    medium_text="Koenig  ",
+                    small_text="koenig",
+                )
+                nltxt = Dgt.DISPLAY_TEXT(
+                    web_text="Speel een koningszet",
+                    large_text="Koning     ",
+                    medium_text="Koning  ",
+                    small_text="koning",
+                )
+                frtxt = Dgt.DISPLAY_TEXT(
+                    web_text="Jouez le roi",
+                    large_text="Roi        ",
+                    medium_text="Roi     ",
+                    small_text="roi   ",
+                )
+                ittxt = Dgt.DISPLAY_TEXT(
+                    web_text="Muovi il re",
+                    large_text="Re         ",
+                    medium_text="Re      ",
+                    small_text="re    ",
+                )
+                estxt = Dgt.DISPLAY_TEXT(
+                    web_text="Juega el rey",
+                    large_text="Rey        ",
+                    medium_text="Rey     ",
+                    small_text="rey   ",
+                )
+            elif "HAND_NOPIECE" in msg:
+                entxt = Dgt.DISPLAY_TEXT(
+                    web_text="Hand: no move for this piece type",
+                    large_text="No move    ",
+                    medium_text="No move ",
+                    small_text="nomove",
+                )
+                detxt = entxt
+                nltxt = entxt
+                ittxt = entxt
+                frtxt = entxt
+                estxt = entxt
             elif "HINT" in msg:
                 beep = False
                 w_msg = "hint move: " + msg[4:]
@@ -839,6 +1505,7 @@ class DgtTranslate(object):
                 l_move_i = l_move_i.replace("Q", "D")
                 l_move_i = l_move_i.replace("R", "T")
                 l_move_i = l_move_i.replace("B", "A")
+                l_move_i = l_move_i.replace("K", "R")
                 l_move_i = l_move_i.replace("P", "P")
                 l_msg_g = "Tipp: " + l_move_g
                 l_msg_g = l_msg_g.ljust(11, " ")
@@ -855,19 +1522,17 @@ class DgtTranslate(object):
                 m_move_i = l_move_i.replace("Q", "D")
                 m_move_i = l_move_i.replace("R", "T")
                 m_move_i = l_move_i.replace("B", "A")
+                m_move_i = l_move_i.replace("K", "R")
                 m_move_i = l_move_i.replace("P", "P")
                 l_move_nl = msg[4:]
                 l_move_nl = l_move_nl.replace("N", "P")
                 l_move_nl = l_move_nl.replace("Q", "D")
                 l_move_nl = l_move_nl.replace("R", "T")
                 l_move_nl = l_move_nl.replace("B", "L")
+                w_msg_nl = "hint: " + l_move_nl
                 l_msg_nl = "hnt: " + l_move_nl
                 l_msg_nl = l_msg_nl.ljust(11, " ")
-                m_move_nl = msg[4:]
-                m_move_nl = l_move_g.replace("N", "S")
-                m_move_nl = l_move_g.replace("Q", "D")
-                m_move_nl = l_move_g.replace("R", "T")
-                m_move_nl = l_move_g.replace("B", "L")
+                m_move_nl = l_move_nl
                 if len(msg[4:]) > 4:
                     m_msg = "hnt" + msg[4:]
                     m_msg_g = "Tip" + m_move_g
@@ -900,7 +1565,7 @@ class DgtTranslate(object):
                     small_text=m_msg_g[:6],
                 )
                 nltxt = Dgt.DISPLAY_TEXT(
-                    web_text=l_msg_nl[:38],
+                    web_text=w_msg_nl[:38],
                     large_text=l_msg_nl[:11],
                     medium_text=m_msg_nl[:8],
                     small_text=m_msg_nl[:6],
@@ -938,6 +1603,7 @@ class DgtTranslate(object):
                 l_move_i = l_move_i.replace("Q", "D")
                 l_move_i = l_move_i.replace("R", "T")
                 l_move_i = l_move_i.replace("B", "A")
+                l_move_i = l_move_i.replace("K", "R")
                 l_move_i = l_move_i.replace("P", "P")
                 m_move_g = msg[6:]
                 m_move_i = msg[6:]
@@ -950,6 +1616,7 @@ class DgtTranslate(object):
                 m_move_i = m_move_i.replace("Q", "D")
                 m_move_i = m_move_i.replace("R", "T")
                 m_move_i = m_move_i.replace("B", "A")
+                m_move_i = m_move_i.replace("K", "R")
                 m_move_i = m_move_i.replace("P", "P")
                 l_move_nl = msg[6:]
                 l_move_nl = l_move_nl.replace("N", "P")
@@ -1006,7 +1673,13 @@ class DgtTranslate(object):
                     small_text=m_msg_nl[:6],
                 )
                 frtxt = entxt
-                estxt = entxt
+                move = msg[6:]
+                estxt = Dgt.DISPLAY_TEXT(
+                    web_text="Amenaza: " + move,
+                    large_text="Amen " + move,
+                    medium_text="A" + move,
+                    small_text="amn " + move[:2],
+                )
             elif "BEST" in msg:
                 beep = False
                 w_msg = "hint move: " + msg[4:]
@@ -1023,6 +1696,7 @@ class DgtTranslate(object):
                 l_move_i = l_move_i.replace("Q", "D")
                 l_move_i = l_move_i.replace("R", "T")
                 l_move_i = l_move_i.replace("B", "A")
+                l_move_i = l_move_i.replace("K", "R")
                 l_move_i = l_move_i.replace("P", "P")
                 w_msg_g = "Tipp: " + l_move_g
                 l_msg_g = "Tipp " + l_move_g
@@ -1041,6 +1715,7 @@ class DgtTranslate(object):
                 m_move_i = m_move_i.replace("Q", "D")
                 m_move_i = m_move_i.replace("R", "T")
                 m_move_i = m_move_i.replace("B", "A")
+                m_move_i = m_move_i.replace("K", "R")
                 m_move_i = m_move_i.replace("P", "P")
                 l_move_nl = msg[4:]
                 l_move_nl = l_move_nl.replace("N", "P")
@@ -1099,7 +1774,13 @@ class DgtTranslate(object):
                     small_text=m_msg_nl[:6],
                 )
                 frtxt = entxt
-                estxt = entxt
+                move = msg[4:]
+                estxt = Dgt.DISPLAY_TEXT(
+                    web_text="Mejor jugada: " + move,
+                    large_text="Mejor " + move,
+                    medium_text="M" + move,
+                    small_text="mej " + move[:2],
+                )
             elif "POS" in msg:
                 beep = False
                 l_msg = "eval " + msg[3:]
@@ -1147,7 +1828,12 @@ class DgtTranslate(object):
                     small_text=m_msg_nl[:6],
                 )
                 frtxt = entxt
-                estxt = entxt
+                estxt = Dgt.DISPLAY_TEXT(
+                    web_text="Evaluación posición: " + msg[3:],
+                    large_text="Eval " + msg[3:],
+                    medium_text="Eval " + msg[3:],
+                    small_text=msg[3:][:6],
+                )
             else:
                 w_msg = "Pico Tutor: " + msg[:2]
                 l_msg = "PicTutor " + msg[:2]
@@ -1188,7 +1874,12 @@ class DgtTranslate(object):
             )
             nltxt = entxt
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Puntuación de análisis",
+                large_text="Puntuación",
+                medium_text="Punt.  ",
+                small_text="punt ",
+            )
         if text_id == "analysis_depth":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -1209,13 +1900,18 @@ class DgtTranslate(object):
                 small_text="Prof. ",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="",
-                large_text="Diepte     ",
+                web_text="Plydiepte",
+                large_text="Plydiepte  ",
                 medium_text="Ply     ",
                 small_text="Ply ",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Profundidad de análisis",
+                large_text="Profundid",
+                medium_text="Profund",
+                small_text="prof ",
+            )
         if text_id == "login":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -1237,7 +1933,12 @@ class DgtTranslate(object):
             )
             nltxt = entxt
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Iniciando sesión",
+                large_text="login...   ",
+                medium_text="login...",
+                small_text="login ",
+            )
         if text_id == "serverfailed":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Server Error",
@@ -1264,7 +1965,12 @@ class DgtTranslate(object):
                 small_text="s Fout",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Error de servidor",
+                large_text="Err serv.",
+                medium_text="ErrServ",
+                small_text="serr ",
+            )
         if text_id == "userfailed":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -1291,7 +1997,12 @@ class DgtTranslate(object):
                 small_text="L fout",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Error de login",
+                large_text="login error",
+                medium_text="loginerr",
+                small_text="lgerr ",
+            )
         if text_id == "noopponent":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -1306,7 +2017,7 @@ class DgtTranslate(object):
                 small_text="k.Gegn",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="",
+                web_text="Geen tegenstander",
                 large_text="Geen tegens",
                 medium_text="geen teg",
                 small_text="g.tege",
@@ -1318,7 +2029,12 @@ class DgtTranslate(object):
                 small_text="No Avv",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Sin oponente",
+                large_text="Sin rival",
+                medium_text="Sin op ",
+                small_text="sope ",
+            )
         if text_id == "newposition":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="new Position",
@@ -1345,7 +2061,12 @@ class DgtTranslate(object):
                 small_text="NuoPos",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Nueva posición",
+                large_text="Nva Pos   ",
+                medium_text="NvaPos ",
+                small_text="npos ",
+            )
         if text_id == "enginename":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text=msg.web_text,
@@ -1372,8 +2093,8 @@ class DgtTranslate(object):
                 small_text="lSpiel",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="",
-                large_text="Laatste partij",
+                web_text="Laatste partij",
+                large_text="Laatste par",
                 medium_text="laaParty",
                 small_text="lParty",
             )
@@ -1384,7 +2105,12 @@ class DgtTranslate(object):
                 small_text="u.part",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Reanudar última partida",
+                large_text="Ult partida",
+                medium_text="UltPart",
+                small_text="u.par",
+            )
         if text_id == "seeking":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -1399,9 +2125,19 @@ class DgtTranslate(object):
                 small_text="Cerco ",
             )
             detxt = entxt
-            nltxt = entxt
+            nltxt = Dgt.DISPLAY_TEXT(
+                web_text="",
+                large_text="Zoeken...  ",
+                medium_text="Zoeken  ",
+                small_text="Zoek..",
+            )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Buscando oponente...",
+                large_text="Buscando  ",
+                medium_text="Busca  ",
+                small_text="busc ",
+            )
         if text_id == "enginesetup":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Engine Setup",
@@ -1423,7 +2159,12 @@ class DgtTranslate(object):
             )
             nltxt = entxt
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Configuración del motor",
+                large_text="Conf motor",
+                medium_text="ConfMot",
+                small_text="cmot",
+            )
         if text_id == "moveretry":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -1439,18 +2180,23 @@ class DgtTranslate(object):
             )
             nltxt = Dgt.DISPLAY_TEXT(
                 web_text="",
-                large_text="foute zet",
-                medium_text="zet fout",
-                small_text="fout",
+                large_text="herhaal zet",
+                medium_text="herh.zet",
+                small_text="herh.",
             )
             ittxt = Dgt.DISPLAY_TEXT(
-                web_text="Ripetere Mosssa ",
+                web_text="Ripetere Mossa ",
                 large_text="Rifai Mossa",
                 medium_text="RifaiMos",
                 small_text="RipMos",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Repite jugada",
+                large_text="jugada mal",
+                medium_text="j.mal ",
+                small_text="mal  ",
+            )
         if text_id == "movewrong":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -1465,7 +2211,7 @@ class DgtTranslate(object):
                 small_text="falsch",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Onjuiste zet",
+                web_text="",
                 large_text="foute zet",
                 medium_text="zet fout",
                 small_text="fout",
@@ -1477,7 +2223,12 @@ class DgtTranslate(object):
                 small_text="MosErr",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Jugada incorrecta",
+                large_text="jugada mal",
+                medium_text="j.mal ",
+                small_text="mal  ",
+            )
         if text_id == "goodbye":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -1492,7 +2243,7 @@ class DgtTranslate(object):
                 small_text="tschau",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Tot ziens",
+                web_text="",
                 large_text="tot ziens  ",
                 medium_text="totziens",
                 small_text="dag   ",
@@ -1551,6 +2302,43 @@ class DgtTranslate(object):
                 large_text="Riavvio..  ",
                 medium_text="Riavvio ",
                 small_text="Attesa",
+            )
+        if text_id == "positionwait":
+            entxt = Dgt.DISPLAY_TEXT(
+                web_text="Please wait",
+                large_text="please wait",
+                medium_text="pls wait",
+                small_text="wait  ",
+            )
+            detxt = Dgt.DISPLAY_TEXT(
+                web_text="Bitte warten",
+                large_text="bittewarten",
+                medium_text="warten  ",
+                small_text="warten",
+            )
+            nltxt = Dgt.DISPLAY_TEXT(
+                web_text="Even wachten",
+                large_text="wacht even ",
+                medium_text="wachten ",
+                small_text="wacht ",
+            )
+            frtxt = Dgt.DISPLAY_TEXT(
+                web_text="Patientez",
+                large_text="patientez  ",
+                medium_text="patience",
+                small_text="patien",
+            )
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Espere",
+                large_text="espere     ",
+                medium_text="espere  ",
+                small_text="espere",
+            )
+            ittxt = Dgt.DISPLAY_TEXT(
+                web_text="Attendere",
+                large_text="attendere  ",
+                medium_text="attendi ",
+                small_text="attesa",
             )
         if text_id == "nomove":
             entxt = Dgt.DISPLAY_TEXT(
@@ -1741,15 +2529,38 @@ class DgtTranslate(object):
             wait = True
             entxt = Dgt.DISPLAY_TEXT(
                 web_text=f"PicoChess {self.version}",
-                large_text="PicoChess" + self.version_large,
-                medium_text=f"pico {self.version}",
-                small_text=f"pic{self.version}",
+                large_text=f"Pico {self.version}",
+                medium_text=f"Pico{self.version}",
+                small_text=f"v{self.version}",
             )
             detxt = entxt
             nltxt = entxt
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text=f"PicoChess {self.version}",
+                large_text=f"Pico {self.version}",
+                medium_text=f"Pico{self.version}",
+                small_text=f"v{self.version}",
+            )
             ittxt = entxt
+        if text_id == "pico_updated_status":
+            wait = True
+            entxt = Dgt.DISPLAY_TEXT(
+                web_text=f"{self.update_status}",
+                large_text=f"{self.update_status}",
+                medium_text=f"{self.update_status}",
+                small_text=f"{self.update_status}",
+            )
+            detxt = nltxt = frtxt = estxt = ittxt = entxt
+        if text_id == "pico_git_status":
+            wait = True
+            entxt = Dgt.DISPLAY_TEXT(
+                web_text=f"{self.git_status}",
+                large_text=f"{self.git_status}",
+                medium_text=f"{self.git_status}",
+                small_text=f"{self.git_status}",
+            )
+            detxt = nltxt = frtxt = estxt = ittxt = entxt
         if text_id == "nofunction":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -1764,7 +2575,7 @@ class DgtTranslate(object):
                 small_text="kn fkt",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="",
+                web_text="Geen functie",
                 large_text="Geen funct.",
                 medium_text="Geen fnc",
                 small_text="gn fnc",
@@ -1801,7 +2612,7 @@ class DgtTranslate(object):
                 small_text="erreng",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Enginefout",
+                web_text="",
                 large_text="fout engine",
                 medium_text="fout eng",
                 small_text="e fout",
@@ -1949,8 +2760,8 @@ class DgtTranslate(object):
                 small_text="kn ip ",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Geen IP adres",
-                large_text="Geen IPadr",
+                web_text="Geen IP-adres",
+                large_text="Geen IP-adr",
                 medium_text="Geen IP",
                 small_text="gn ip ",
             )
@@ -1982,7 +2793,12 @@ class DgtTranslate(object):
             detxt = entxt
             nltxt = entxt
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="PicoChess ok",
+                large_text="ok pico   ",
+                medium_text="ok pico",
+                small_text="okpc ",
+            )
             ittxt = entxt
         if text_id == "errormenu":
             entxt = Dgt.DISPLAY_TEXT(
@@ -2035,10 +2851,10 @@ class DgtTranslate(object):
                 small_text=" w zug",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Wit aan zet",
-                large_text="Wit aan zet",
-                medium_text="Wit zet ",
-                small_text=" W zet",
+                web_text="",
+                large_text="wit aan zet",
+                medium_text="wit zet ",
+                small_text=" w zet",
             )
             frtxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -2072,7 +2888,7 @@ class DgtTranslate(object):
                 small_text=" s zug",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Zwart aan zet",
+                web_text="zwart aan zet",
                 large_text="zw aan zet ",
                 medium_text="zw zet  ",
                 small_text=" z zet",
@@ -2146,7 +2962,7 @@ class DgtTranslate(object):
                 small_text="errpos",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Ongeldige stelling",
+                web_text="ongeldige stelling",
                 large_text="ongeldig   ",
                 medium_text="ongeldig",
                 small_text="ongeld",
@@ -2220,10 +3036,10 @@ class DgtTranslate(object):
                 small_text="okzeit",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="",
-                large_text="ok tijd    ",
-                medium_text="ok tijd ",
-                small_text="oktijd",
+                web_text="ok tijd",
+                large_text="ok tyd    ",
+                medium_text="ok tyd ",
+                small_text="ok tyd",
             )
             frtxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -2283,9 +3099,9 @@ class DgtTranslate(object):
         if text_id == "okpico":
             wait = True
             entxt = Dgt.DISPLAY_TEXT(
-                web_text="Ok Pico",
-                large_text="ok Pico    ",
-                medium_text="ok Pico ",
+                web_text="",
+                large_text="ok pico    ",
+                medium_text="ok pico ",
                 small_text="okpico",
             )
             detxt = entxt
@@ -2377,7 +3193,7 @@ class DgtTranslate(object):
                 small_text="altmov",
             )
             detxt = Dgt.DISPLAY_TEXT(
-                web_text="altnativer Zug",
+                web_text="alternativer Zug",
                 large_text="altn. Zug",
                 medium_text="alt Zug ",
                 small_text="altzug",
@@ -2421,8 +3237,8 @@ class DgtTranslate(object):
                 small_text="neuspl",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Nieuwe partij",
-                large_text="Nwe partij ",
+                web_text="nieuwe partij",
+                large_text="nieuw party",
                 medium_text="nw party",
                 small_text="nwpart",
             )
@@ -2460,7 +3276,7 @@ class DgtTranslate(object):
                 small_text="spl" + msg,
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Nieuwe partij" + msg,
+                web_text="nieuwe partij" + msg,
                 large_text="nw party" + msg,
                 medium_text="party" + msg,
                 small_text="par" + msg,
@@ -2479,7 +3295,7 @@ class DgtTranslate(object):
             )
             ittxt = Dgt.DISPLAY_TEXT(
                 web_text="",
-                large_text="Nuova Part." + msg,
+                large_text="NuovPart" + msg,
                 medium_text="Part " + msg,
                 small_text="Par" + msg,
             )
@@ -2732,11 +3548,20 @@ class DgtTranslate(object):
                     small_text="Liv " + msg,
                 )
             else:
+                large_msg = msg
+                medium_msg = msg[:8]
+                small_msg = msg[:6]
+                if msg.startswith("Level ") and " - " in msg:
+                    level_number, description = msg[6:].split(" - ", 1)
+                    compact_level = f"L{level_number} {description}"
+                    large_msg = compact_level
+                    medium_msg = compact_level[:8]
+                    small_msg = f"L{level_number}{description}"[:6]
                 entxt = Dgt.DISPLAY_TEXT(
                     web_text="",
-                    large_text=msg,
-                    medium_text=msg[:8],
-                    small_text=msg[:6],
+                    large_text=large_msg,
+                    medium_text=medium_msg,
+                    small_text=small_msg,
                 )
                 detxt = entxt
                 nltxt = entxt
@@ -2776,7 +3601,7 @@ class DgtTranslate(object):
             )
             ittxt = Dgt.DISPLAY_TEXT(
                 web_text="Matto in " + msg,
-                large_text="matto in " + msg,
+                large_text="matto " + msg,
                 medium_text="Matto" + msg,
                 small_text="Mat" + msg,
             )
@@ -2808,7 +3633,15 @@ class DgtTranslate(object):
                 medium_text=text_m,
                 small_text=text_s,
             )
-            nltxt = entxt
+            text_s = "no scr" if msg is None else str(msg).rjust(6)
+            text_m = "geen scr" if msg is None else str(msg).rjust(8)
+            text_l = "geen score" if msg is None else str(msg).rjust(11)
+            nltxt = Dgt.DISPLAY_TEXT(
+                web_text="",
+                large_text=text_l,
+                medium_text=text_m,
+                small_text=text_s,
+            )
             frtxt = entxt
             estxt = entxt
         if text_id == "top_mode_menu":
@@ -2899,10 +3732,10 @@ class DgtTranslate(object):
                 small_text="zeit  ",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="",
-                large_text="Tijd       ",
-                medium_text="Tijd    ",
-                small_text="tijd  ",
+                web_text="Tijd",
+                large_text="Tyd        ",
+                medium_text="Tyd     ",
+                small_text="tyd   ",
             )
             frtxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -2918,7 +3751,7 @@ class DgtTranslate(object):
             )
             ittxt = Dgt.DISPLAY_TEXT(
                 web_text="",
-                large_text="Menu Tempo      ",
+                large_text="Menu Tempo",
                 medium_text="Tempo   ",
                 small_text="tempo ",
             )
@@ -2992,7 +3825,7 @@ class DgtTranslate(object):
             )
             ittxt = Dgt.DISPLAY_TEXT(
                 web_text="",
-                large_text="Menu Motori di gioco",
+                large_text="Menu Motori",
                 medium_text="Motore  ",
                 small_text="motore",
             )
@@ -3016,13 +3849,18 @@ class DgtTranslate(object):
                 small_text="Modern",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Moderne Engines",
+                web_text="Moderne engines",
                 large_text="Moderne Eng",
                 medium_text="Modern  ",
                 small_text="modern",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Motores modernos",
+                large_text="Modernos  ",
+                medium_text="Modernos",
+                small_text="mod   ",
+            )
         if text_id == "engine_menu_retro":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Retro-Engines",
@@ -3039,34 +3877,44 @@ class DgtTranslate(object):
             detxt = entxt
             nltxt = entxt
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Motores clásicos",
+                large_text="Clásicos  ",
+                medium_text="Clásicos",
+                small_text="retro ",
+            )
         if text_id == "engine_menu_favorites":
             entxt = Dgt.DISPLAY_TEXT(
-                web_text='Special & Historical Engines',
-                large_text='Special Eng',
-                medium_text='Special',
-                small_text='specl'
+                web_text="Special & Historical Engines",
+                large_text="Special Eng",
+                medium_text="Special",
+                small_text="specl",
             )
             detxt = Dgt.DISPLAY_TEXT(
-                web_text='Spezial & historische Engines',
-                large_text='Spezial Eng',
-                medium_text='Special',
-                small_text='Spezl.'
+                web_text="Spezial & historische Engines",
+                large_text="Spezial Eng",
+                medium_text="Special",
+                small_text="Spezl.",
             )
             ittxt = Dgt.DISPLAY_TEXT(
-                web_text='Scelta motori preferiti e speciali',
-                large_text='M.Pref/Spec',
-                medium_text='Speciali',
-                small_text='Spec. '
+                web_text="Scelta motori preferiti e speciali",
+                large_text="M.Pref/Spec",
+                medium_text="Speciali",
+                small_text="Spec. ",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Speciale & historische engines",
-                large_text="Spec/Hist",
-                medium_text="Spec.",
-                small_text="Spec.",
+                web_text="Speciale en historische engines",
+                large_text="Favorieten",
+                medium_text="Favor.",
+                small_text="Favor.",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Motores especiales e históricos",
+                large_text="Motores fav",
+                medium_text="Favorit",
+                small_text="favor",
+            )
         if text_id == "engine_menu_retrosettings":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Retro-Engine Settings",
@@ -3080,15 +3928,42 @@ class DgtTranslate(object):
                 medium_text="Imp.stor",
                 small_text="ImpSto",
             )
-            nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Retro-Engine Instellingen",
-                large_text="Retro-Instel",
-                medium_text="Ret-Inst",
-                small_text="rinst",
+            detxt = entxt
+            nltxt = entxt
+            frtxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Ajustes de motores clásicos",
+                large_text="Ajus Retro",
+                medium_text="Ajustes",
+                small_text="ajust ",
+            )
+        if text_id == "engine_menu_sort":
+            entxt = Dgt.DISPLAY_TEXT(
+                web_text="Sort Order",
+                large_text="Sort Order",
+                medium_text="Sort",
+                small_text="sort",
             )
             detxt = entxt
+            ittxt = Dgt.DISPLAY_TEXT(
+                web_text="Ordine",
+                large_text="Ordine",
+                medium_text="Ordine",
+                small_text="ordin",
+            )
+            nltxt = Dgt.DISPLAY_TEXT(
+                web_text="Sorteervolgorde",
+                large_text="Sorteerord",
+                medium_text="Sorteer",
+                small_text="sort",
+            )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Orden",
+                large_text="Orden",
+                medium_text="Orden",
+                small_text="orden",
+            )
         if text_id == "engine_menu_retrowindow":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Toggle Fullscreen/Window",
@@ -3108,19 +3983,19 @@ class DgtTranslate(object):
                 medium_text="VollFnst",
                 small_text="volfen",
             )
-            nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Retro-Layout: Volledig/Window",
-                large_text="Voll/Window",
-                medium_text="VollWind",
-                small_text="VolWin",
-            )
+            nltxt = entxt
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Pantalla completa / ventana",
+                large_text="Pantalla  ",
+                medium_text="Pantall",
+                small_text="pant ",
+            )
         if text_id == "engine_menu_retrodisplay":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Retro-Artwork Display",
                 large_text="Retro-Artwk",
-                medium_text="RetArtwork",
+                medium_text="RetArtwk",
                 small_text="rartwk",
             )
             ittxt = Dgt.DISPLAY_TEXT(
@@ -3129,15 +4004,15 @@ class DgtTranslate(object):
                 medium_text="GrafStor",
                 small_text="GrafSt",
             )
-            nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Retro-Layout Tonen",
-                large_text="RetroLayout",
-                medium_text="RetLayout",
-                small_text="rlay",
-            )
             detxt = entxt
+            nltxt = entxt
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Aspecto gráfico retro",
+                large_text="Graf retro",
+                medium_text="Retro gr",
+                small_text="retro ",
+            )
         if text_id == "engine_retrodisplay_on":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Retro-Artwork on",
@@ -3158,10 +4033,10 @@ class DgtTranslate(object):
                 small_text="rArtan",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Retro-Layout aan",
-                large_text="RetrLay aan",
-                medium_text="RLay aan",
-                small_text="rlay",
+                web_text="Retro Artwork aan",
+                large_text="RetrArt aan",
+                medium_text="RArt aan",
+                small_text="ratan",
             )
             frtxt = entxt
             estxt = entxt
@@ -3185,10 +4060,10 @@ class DgtTranslate(object):
                 small_text="Artaus",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Retro-Layout uit",
-                large_text="RetroLayuit",
-                medium_text="RLay uit",
-                small_text="rlayn",
+                web_text="Retro Artwork uit",
+                large_text="RetrArt uit",
+                medium_text="RArt uit",
+                small_text="ratuit",
             )
             frtxt = entxt
             estxt = entxt
@@ -3211,12 +4086,7 @@ class DgtTranslate(object):
                 medium_text="ArtFile?",
                 small_text="art?",
             )
-            nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Geen engine layout file",
-                large_text="GeenLayFile",
-                medium_text="GeenLay?",
-                small_text="lay?",
-            )
+            nltxt = entxt
             frtxt = entxt
             estxt = entxt
         if text_id == "nodesktop":
@@ -3238,12 +4108,7 @@ class DgtTranslate(object):
                 medium_text="desktop?",
                 small_text="dsktp?",
             )
-            nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Geen Desktop geïnstalleerd",
-                large_text="GeenDesktop",
-                medium_text="desktop?",
-                small_text="dsktp?",
-            )
+            nltxt = entxt
             frtxt = entxt
             estxt = entxt
         if text_id == "engine_menu_retrosound":
@@ -3259,15 +4124,15 @@ class DgtTranslate(object):
                 medium_text="StoSuono",
                 small_text="StSuon",
             )
-            nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Retro-Geluid Instelling",
-                large_text="Retro-Sound",
-                medium_text="RetSound",
-                small_text="rsound",
-            )
             detxt = entxt
+            nltxt = entxt
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Sonido retro",
+                large_text="SonidoRet",
+                medium_text="Sonido ",
+                small_text="sonid",
+            )
         if text_id == "engine_menu_retroinfo":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Retro-Engine Information",
@@ -3281,15 +4146,15 @@ class DgtTranslate(object):
                 medium_text="Info-Sto",
                 small_text="InfoSt",
             )
-            nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Retro-Engine Informatie",
-                large_text="Retro-Info",
-                medium_text="RetInfo",
-                small_text="rinfo",
-            )
             detxt = entxt
+            nltxt = entxt
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Información motores retro",
+                large_text="InfoRetro",
+                medium_text="Info   ",
+                small_text="info ",
+            )
         if text_id == "engine_retroinfo":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Engine-Features:" + msg,
@@ -3303,13 +4168,8 @@ class DgtTranslate(object):
                 medium_text=msg,
                 small_text=msg,
             )
-            nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Engine-Functies:" + msg,
-                large_text=msg,
-                medium_text=msg,
-                small_text=msg,
-            )
             detxt = entxt
+            nltxt = entxt
             frtxt = entxt
             estxt = entxt
         if text_id == "engine_retrosound_on":
@@ -3332,10 +4192,10 @@ class DgtTranslate(object):
                 small_text="rsndan",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Retro-Geluid aan",
-                large_text="RetroGd aan",
-                medium_text="RGd aan",
-                small_text="rgaan",
+                web_text="Retro Sound aan",
+                large_text="RetroSd aan",
+                medium_text="RSnd aan",
+                small_text="rsaan",
             )
             frtxt = entxt
             estxt = entxt
@@ -3359,10 +4219,10 @@ class DgtTranslate(object):
                 small_text="rsaus",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Retro-Geluid uit",
-                large_text="RetrGld uit",
-                medium_text="RGld uit",
-                small_text="rguit",
+                web_text="Retro-Sound uit",
+                large_text="RetrSnd uit",
+                medium_text="RSnd uit",
+                small_text="rsuit",
             )
             frtxt = entxt
             estxt = entxt
@@ -3379,35 +4239,30 @@ class DgtTranslate(object):
                 medium_text="Vel.Stor",
                 small_text="VelSto",
             )
-            nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Retro-Snelheid",
-                large_text="Retro-Snelh",
-                medium_text="R.-Speed",
-                small_text="rspeed",
-            )
             detxt = entxt
+            nltxt = entxt
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Velocidad retro",
+                large_text="VelocRet ",
+                medium_text="Veloc  ",
+                small_text="veloc",
+            )
         if text_id == "retrospeed":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Retro-Speed " + msg,
                 large_text="Speed " + msg,
-                medium_text="speed   " + msg,
-                small_text="speed" + msg,
+                medium_text="spd" + msg,
+                small_text="s" + msg,
             )
             ittxt = Dgt.DISPLAY_TEXT(
                 web_text="Veloc. Stor. " + msg,
                 large_text="Veloc " + msg,
-                medium_text="Veloc   " + msg,
-                small_text="Veloc" + msg,
-            )
-            nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Retro-Snelheid " + msg,
-                large_text="Snelh " + msg,
-                medium_text="snelh   " + msg,
-                small_text="snelh" + msg,
+                medium_text="vel" + msg,
+                small_text="v" + msg,
             )
             detxt = entxt
+            nltxt = entxt
             frtxt = entxt
             estxt = entxt
         if text_id == "okrdisplay":
@@ -3423,20 +4278,15 @@ class DgtTranslate(object):
                 medium_text="ok displ",
                 small_text="ok",
             )
-            nltxt = Dgt.DISPLAY_TEXT(
-                web_text="ok Retro-Layout",
-                large_text="ok R-Lay",
-                medium_text="ok lay",
-                small_text="ok",
-            )
             detxt = entxt
+            nltxt = entxt
             frtxt = entxt
             estxt = entxt
         if text_id == "okrspeed":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="ok Retro-Speed",
                 large_text="ok R-Speed",
-                medium_text="ok speed  ",
+                medium_text="ok speed",
                 small_text="ok",
             )
             ittxt = Dgt.DISPLAY_TEXT(
@@ -3445,13 +4295,8 @@ class DgtTranslate(object):
                 medium_text="ok VStor",
                 small_text="okVsto",
             )
-            nltxt = Dgt.DISPLAY_TEXT(
-                web_text="ok Retro-Snelheid",
-                large_text="ok R-Snelh",
-                medium_text="ok snelh  ",
-                small_text="ok",
-            )
             detxt = entxt
+            nltxt = entxt
             frtxt = entxt
             estxt = entxt
         if text_id == "okrinfo":
@@ -3465,7 +4310,7 @@ class DgtTranslate(object):
                 web_text="ok Informazioni motori storici",
                 large_text="ok S-Info",
                 medium_text="ok Sinfo",
-                small_text="okSInfo",
+                small_text="okInfo",
             )
             detxt = entxt
             nltxt = entxt
@@ -3484,13 +4329,8 @@ class DgtTranslate(object):
                 medium_text="okSSuoni",
                 small_text="okStSu",
             )
-            nltxt = Dgt.DISPLAY_TEXT(
-                web_text="ok Retro-Geluid",
-                large_text="ok R-Sound",
-                medium_text="okrsound",
-                small_text="ok",
-            )
             detxt = entxt
+            nltxt = entxt
             frtxt = entxt
             estxt = entxt
         if text_id == "oktakeback":
@@ -3573,7 +4413,12 @@ class DgtTranslate(object):
                 small_text="power ",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Opciones de encendido",
+                large_text="Alimentac ",
+                medium_text="Aliment",
+                small_text="energ.",
+            )
         if text_id == "power_shut_down_menu":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -3600,7 +4445,12 @@ class DgtTranslate(object):
                 small_text="uit   ",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Apagar Raspberry Pi",
+                large_text="Apagar    ",
+                medium_text="Apagar ",
+                small_text="apaga ",
+            )
         if text_id == "power_restart_menu":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -3612,7 +4462,7 @@ class DgtTranslate(object):
                 web_text="Riavvia Rpi",
                 large_text="Riavvia Rpi",
                 medium_text="Riavvia",
-                small_text="riavvia",
+                small_text="riavv.",
             )
             detxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -3621,13 +4471,18 @@ class DgtTranslate(object):
                 small_text="restrt",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="",
+                web_text="Opnieuw opstarten",
                 large_text="Reboot",
                 medium_text="Reboot",
                 small_text="reboot",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Reiniciar Raspberry Pi",
+                large_text="Reiniciar ",
+                medium_text="Reinicia",
+                small_text="reini ",
+            )
         if text_id == "power_exit_menu":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Exit PicoChess",
@@ -3647,14 +4502,14 @@ class DgtTranslate(object):
                 medium_text="beenden",
                 small_text="ende",
             )
-            nltxt = Dgt.DISPLAY_TEXT(
-                web_text="PicoChess uit",
-                large_text="Pico uit",
-                medium_text="Uit ",
-                small_text="Uit",
-            )
+            nltxt = entxt
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Salir de PicoChess",
+                large_text="Salir Pico",
+                medium_text="Salir  ",
+                small_text="salir",
+            )
         if text_id == "top_game_menu":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -3669,13 +4524,18 @@ class DgtTranslate(object):
                 small_text="partie",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="",
-                large_text="Partij     ",
-                medium_text="Partij  ",
-                small_text="partij",
+                web_text="Partij",
+                large_text="Party ",
+                medium_text="Party   ",
+                small_text="party ",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Opciones de partida",
+                large_text="Partida    ",
+                medium_text="Partida ",
+                small_text="partid",
+            )
             ittxt = Dgt.DISPLAY_TEXT(
                 web_text="Menu Partita",
                 large_text="Partita    ",
@@ -3702,13 +4562,18 @@ class DgtTranslate(object):
                 small_text="ende",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Einde partij",
-                large_text="Partijeind",
+                web_text="Partij afgelopen",
+                large_text="Partyeinde",
                 medium_text="ParEind",
                 small_text="eind",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Declarar fin de la partida",
+                large_text="Fin partida",
+                medium_text="Fin part",
+                small_text="fin   ",
+            )
         if text_id == "game_end_white_wins":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -3735,7 +4600,12 @@ class DgtTranslate(object):
                 small_text="W wint",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Ganan las blancas",
+                large_text="Blanco gana",
+                medium_text="B. gana",
+                small_text="B gana",
+            )
         if text_id == "game_end_black_wins":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -3762,7 +4632,12 @@ class DgtTranslate(object):
                 small_text="Z wint",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Ganan las negras",
+                large_text="Negro gana",
+                medium_text="N. gana",
+                small_text="N gana",
+            )
         if text_id == "game_end_draw":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -3772,7 +4647,7 @@ class DgtTranslate(object):
             )
             detxt = Dgt.DISPLAY_TEXT(
                 web_text="",
-                large_text="Unentschieden",
+                large_text="Remis",
                 medium_text="unents",
                 small_text="unent",
             )
@@ -3789,7 +4664,12 @@ class DgtTranslate(object):
                 small_text="patta",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Tablas",
+                large_text="Tablas",
+                medium_text="tablas",
+                small_text="tabl ",
+            )
         if text_id == "okgameend":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -3804,7 +4684,7 @@ class DgtTranslate(object):
                 small_text="okend",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="ok Partijeind",
+                web_text="ok einde partij",
                 large_text="ok einde",
                 medium_text="ok eind",
                 small_text="okein",
@@ -3816,7 +4696,12 @@ class DgtTranslate(object):
                 small_text="okFine",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Fin de partida ok",
+                large_text="ok fin    ",
+                medium_text="ok fin ",
+                small_text="okfin",
+            )
         if text_id == "game_save_menu":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -3837,13 +4722,18 @@ class DgtTranslate(object):
                 small_text="sicher",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Partij opslaan ",
-                large_text="Save partij",
-                medium_text="SaveGame",
-                small_text="save",
+                web_text="Partij opslaan",
+                large_text="Party opsln",
+                medium_text="Opslaan",
+                small_text="sla op",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Guardar partida actual",
+                large_text="Guardar   ",
+                medium_text="Guardar ",
+                small_text="guard ",
+            )
         if text_id == "game_save_game1":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -3858,9 +4748,9 @@ class DgtTranslate(object):
                 small_text="spiel1",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="",
-                large_text="Partij 1   ",
-                medium_text="Partij 1",
+                web_text="Partij 1",
+                large_text="Party 1    ",
+                medium_text="Party 1 ",
                 small_text="party1",
             )
             ittxt = Dgt.DISPLAY_TEXT(
@@ -3870,7 +4760,12 @@ class DgtTranslate(object):
                 small_text="part 1",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Guardar como 'Partida 1'",
+                large_text="Partida 1  ",
+                medium_text="Partida1",
+                small_text="par 1",
+            )
         if text_id == "game_save_game2":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -3885,19 +4780,24 @@ class DgtTranslate(object):
                 small_text="spiel2",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="",
-                large_text="Partij 2   ",
-                medium_text="Partij 2",
+                web_text="Partij 2",
+                large_text="Party 2    ",
+                medium_text="Party 2 ",
                 small_text="party2",
             )
             ittxt = Dgt.DISPLAY_TEXT(
                 web_text="",
-                large_text="Salva come 'Partita 2'",
+                large_text="Partita 2",
                 medium_text="Partita2",
                 small_text="part 2",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Guardar como 'Partida 2'",
+                large_text="Partida 2  ",
+                medium_text="Partida2",
+                small_text="par 2",
+            )
         if text_id == "game_save_game3":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -3912,19 +4812,24 @@ class DgtTranslate(object):
                 small_text="spiel3",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="",
-                large_text="Partij 3   ",
-                medium_text="Partij 3",
+                web_text="Partij 3",
+                large_text="Party 3    ",
+                medium_text="Party 3 ",
                 small_text="party3",
             )
             ittxt = Dgt.DISPLAY_TEXT(
                 web_text="",
-                large_text="Salva come 'Partita 3'",
-                medium_text="Partita2",
-                small_text="part 2",
+                large_text="Partita 3",
+                medium_text="Partita3",
+                small_text="part 3",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Guardar como 'Partida 3'",
+                large_text="Partida 3  ",
+                medium_text="Partida3",
+                small_text="par 3",
+            )
         if text_id == "oksavegame":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -3944,9 +4849,19 @@ class DgtTranslate(object):
                 medium_text="ok salva",
                 small_text="oksalv",
             )
-            nltxt = entxt
+            nltxt = Dgt.DISPLAY_TEXT(
+                web_text="ok opslaan",
+                large_text="ok opslaan ",
+                medium_text="ok opsln",
+                small_text="oksave",
+            )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Partida guardada",
+                large_text="ok guarda  ",
+                medium_text="ok guard",
+                small_text="okgrd",
+            )
         if text_id == "game_read_menu":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -3961,8 +4876,8 @@ class DgtTranslate(object):
                 small_text="lesen ",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="",
-                large_text="Laad partij",
+                web_text="Laad partij",
+                large_text="Laad party ",
                 medium_text="LaadPart",
                 small_text="laden ",
             )
@@ -3973,34 +4888,76 @@ class DgtTranslate(object):
                 small_text="leggip",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Cargar partida guardada",
+                large_text="Cargar    ",
+                medium_text="Cargar ",
+                small_text="carga ",
+            )
         if text_id == "game_read_gamelast":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
                 large_text="last Game  ",
-                medium_text="last Game",
+                medium_text="LastGame",
                 small_text="Lgame",
             )
             ittxt = Dgt.DISPLAY_TEXT(
                 web_text="Carica l'ultima partita giocata",
                 large_text="Ult Partita",
-                medium_text="ult Parti",
+                medium_text="UltPart.",
                 small_text="Upart",
             )
             detxt = Dgt.DISPLAY_TEXT(
                 web_text="",
                 large_text="Letzte Part",
-                medium_text="letztPart",
+                medium_text="LetztSp.",
                 small_text="letzt",
             )
             nltxt = Dgt.DISPLAY_TEXT(
                 web_text="Laatste partij",
                 large_text="LaatstePart",
-                medium_text="laatsPart",
+                medium_text="LstPart.",
                 small_text="laats",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Cargar última partida",
+                large_text="Ult partida",
+                medium_text="UltPart",
+                small_text="u.par",
+            )
+        if text_id == "game_read_gamereplay":
+            entxt = Dgt.DISPLAY_TEXT(
+                web_text="",
+                large_text="last Replay",
+                medium_text="lastRepl",
+                small_text="replay",
+            )
+            ittxt = Dgt.DISPLAY_TEXT(
+                web_text="Carica l'ultimo replay",
+                large_text="Ult Replay",
+                medium_text="ultRepl",
+                small_text="replay",
+            )
+            detxt = Dgt.DISPLAY_TEXT(
+                web_text="",
+                large_text="letztRepla",
+                medium_text="letztRep",
+                small_text="replay",
+            )
+            nltxt = Dgt.DISPLAY_TEXT(
+                web_text="Laatste replay",
+                large_text="LaatsteRep",
+                medium_text="laatsRep",
+                small_text="replay",
+            )
+            frtxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Cargar último replay",
+                large_text="Ult replay",
+                medium_text="UltRepl",
+                small_text="replay",
+            )
         if text_id == "game_read_game1":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -4015,9 +4972,9 @@ class DgtTranslate(object):
                 small_text="spiel1",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="",
-                large_text="Partij 1   ",
-                medium_text="Partij 1",
+                web_text="Partij 1",
+                large_text="Party 1    ",
+                medium_text="Party 1 ",
                 small_text="party1",
             )
             ittxt = Dgt.DISPLAY_TEXT(
@@ -4027,7 +4984,12 @@ class DgtTranslate(object):
                 small_text="part 1",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Cargar 'Partida 1'",
+                large_text="Partida 1  ",
+                medium_text="Partida1",
+                small_text="par 1",
+            )
         if text_id == "game_read_game2":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -4042,9 +5004,9 @@ class DgtTranslate(object):
                 small_text="spiel2",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="",
-                large_text="Partij 2   ",
-                medium_text="Partij 2",
+                web_text="Partij 2",
+                large_text="Party 2    ",
+                medium_text="Party 2 ",
                 small_text="party2",
             )
             ittxt = Dgt.DISPLAY_TEXT(
@@ -4054,7 +5016,12 @@ class DgtTranslate(object):
                 small_text="part 1",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Cargar 'Partida 2'",
+                large_text="Partida 2  ",
+                medium_text="Partida2",
+                small_text="par 2",
+            )
         if text_id == "game_read_game3":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -4069,9 +5036,9 @@ class DgtTranslate(object):
                 small_text="spiel3",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="",
-                large_text="Partij 3   ",
-                medium_text="Partij 3",
+                web_text="Partij 3",
+                large_text="Party 3    ",
+                medium_text="Party 3 ",
                 small_text="party3",
             )
             ittxt = Dgt.DISPLAY_TEXT(
@@ -4081,7 +5048,12 @@ class DgtTranslate(object):
                 small_text="part 3",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Cargar 'Partida 3'",
+                large_text="Partida 3  ",
+                medium_text="Partida3",
+                small_text="par 3",
+            )
         if text_id == "okreadgame":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -4108,7 +5080,12 @@ class DgtTranslate(object):
                 small_text="okCari",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Partida cargada",
+                large_text="ok carga   ",
+                medium_text="ok carga",
+                small_text="okcar",
+            )
         if text_id == "game_takeback_menu":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Takeback last move",
@@ -4135,7 +5112,12 @@ class DgtTranslate(object):
                 small_text="terug",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Retirar última jugada",
+                large_text="Deshacer  ",
+                medium_text="Deshacer",
+                small_text="deshac",
+            )
         if text_id == "game_new_menu":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Start New Game",
@@ -4151,7 +5133,7 @@ class DgtTranslate(object):
             )
             nltxt = Dgt.DISPLAY_TEXT(
                 web_text="Start nieuwe partij",
-                large_text="Nw partij",
+                large_text="Nwe party",
                 medium_text="nweparty",
                 small_text="npart",
             )
@@ -4162,7 +5144,12 @@ class DgtTranslate(object):
                 small_text="nuova",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Empezar nueva partida",
+                large_text="Nueva part",
+                medium_text="Nueva  ",
+                small_text="nueva ",
+            )
         if text_id == "game_new_yes":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Start New Game: yes",
@@ -4189,7 +5176,12 @@ class DgtTranslate(object):
                 small_text="np ja",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Nueva partida: sí",
+                large_text="Nueva SÍ ",
+                medium_text="NuevaSí",
+                small_text="sí   ",
+            )
         if text_id == "game_new_no":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Start New Game: no",
@@ -4212,11 +5204,16 @@ class DgtTranslate(object):
             nltxt = Dgt.DISPLAY_TEXT(
                 web_text="Start nieuwe partij: nee",
                 large_text="NwePart nee",
-                medium_text="Nwe P nee",
+                medium_text="NwP nee",
                 small_text="npnee",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Nueva partida: no",
+                large_text="Nueva NO ",
+                medium_text="NuevaNo",
+                small_text="no   ",
+            )
         if text_id == "okgamenew":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -4227,7 +5224,12 @@ class DgtTranslate(object):
             detxt = entxt
             nltxt = entxt
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Nueva partida ok",
+                large_text="ok nueva   ",
+                medium_text="ok nueva",
+                small_text="oknue",
+            )
             ittxt = entxt
         if text_id == "game_altmove_menu":
             entxt = Dgt.DISPLAY_TEXT(
@@ -4250,12 +5252,17 @@ class DgtTranslate(object):
             )
             nltxt = Dgt.DISPLAY_TEXT(
                 web_text="Alternatieve zet",
-                large_text="Altern zet ",
-                medium_text="Alt. zet",
+                large_text="Altern Zet ",
+                medium_text="Alt. Zet",
                 small_text="altzet",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Movimiento alternativo",
+                large_text="Mov altern",
+                medium_text="MovAlt ",
+                small_text="m.alt",
+            )
         if text_id == "game_altmove_on":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Alternative Move on",
@@ -4277,12 +5284,17 @@ class DgtTranslate(object):
             )
             nltxt = Dgt.DISPLAY_TEXT(
                 web_text="Alternatieve zet ja",
-                large_text="Alt zet ja",
-                medium_text="a.zet ja",
+                large_text="Alt Zet ja",
+                medium_text="a.Zet ja",
                 small_text="azetja",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Mov. alternativo: sí",
+                large_text="AltMov sí ",
+                medium_text="AltMovSi",
+                small_text="amsi ",
+            )
         if text_id == "game_altmove_off":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Alternative Move off",
@@ -4304,12 +5316,17 @@ class DgtTranslate(object):
             )
             nltxt = Dgt.DISPLAY_TEXT(
                 web_text="Alternatieve zet nee",
-                large_text="Alt zet nee",
-                medium_text="a.zetnee",
+                large_text="Alt Zet nee",
+                medium_text="a.Zetnee",
                 small_text="aztnee",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Mov. alternativo: no",
+                large_text="AltMov no ",
+                medium_text="AltMovNo",
+                small_text="amno ",
+            )
         if text_id == "okaltmove":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -4330,13 +5347,18 @@ class DgtTranslate(object):
                 small_text="azg ok",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="",
+                web_text="ok Alternatieve zet",
                 large_text="Alt.zet  ok",
                 medium_text="a.Zet ok",
                 small_text="azt ok",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Mov. alternativo ok",
+                large_text="AltMov ok ",
+                medium_text="AltMovok",
+                small_text="am ok",
+            )
         if text_id == "game_contlast_menu":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Continue Game",
@@ -4363,7 +5385,12 @@ class DgtTranslate(object):
                 small_text="verder",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Continuar última partida",
+                large_text="Continuar ",
+                medium_text="Continu",
+                small_text="cont ",
+            )
         if text_id == "game_contlast_on":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Continue Game on",
@@ -4390,7 +5417,12 @@ class DgtTranslate(object):
                 small_text="vdr ja",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Continuar última: sí",
+                large_text="Cont sí   ",
+                medium_text="ContSi ",
+                small_text="csi ",
+            )
         if text_id == "game_contlast_off":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Continue Game off",
@@ -4417,7 +5449,12 @@ class DgtTranslate(object):
                 small_text="vdrnee",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Continuar última: no",
+                large_text="Cont no   ",
+                medium_text="ContNo ",
+                small_text="cno ",
+            )
         if text_id == "okcontlast":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Continue Game ok",
@@ -4444,7 +5481,12 @@ class DgtTranslate(object):
                 small_text="doorja",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Continuar partida ok",
+                large_text="ok cont    ",
+                medium_text="okcont ",
+                small_text="okct",
+            )
         if text_id == "top_picotutor_menu":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -4461,7 +5503,12 @@ class DgtTranslate(object):
             detxt = entxt
             nltxt = entxt
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Opciones Pico Tutor",
+                large_text="Pico Tutor ",
+                medium_text="PicTutor",
+                small_text="tutor ",
+            )
         if text_id == "picotutor_picowatcher_menu":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Pico Watcher",
@@ -4472,7 +5519,12 @@ class DgtTranslate(object):
             detxt = entxt
             nltxt = entxt
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Pico Vigilante",
+                large_text="PicoWatch ",
+                medium_text="Vigilant",
+                small_text="watch ",
+            )
             ittxt = entxt
         if text_id == "picotutor_picocoach_menu":
             entxt = Dgt.DISPLAY_TEXT(
@@ -4484,7 +5536,12 @@ class DgtTranslate(object):
             detxt = entxt
             nltxt = entxt
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Pico Entrenador",
+                large_text="PicoCoach ",
+                medium_text="Entrenad",
+                small_text="coach ",
+            )
             ittxt = entxt
         if text_id == "picotutor_picoexplorer_menu":
             entxt = Dgt.DISPLAY_TEXT(
@@ -4496,7 +5553,12 @@ class DgtTranslate(object):
             detxt = entxt
             nltxt = entxt
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Pico Explorador",
+                large_text="PicoExplor",
+                medium_text="Explorad",
+                small_text="explor",
+            )
             ittxt = entxt
         if text_id == "picotutor_picoprob_menu":
             entxt = Dgt.DISPLAY_TEXT(
@@ -4518,13 +5580,18 @@ class DgtTranslate(object):
                 small_text="wahrsl",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Commentaarpercentage",
+                web_text="Commentaar percentage",
                 large_text="Comm Perc",
                 medium_text="CPerc",
                 small_text="CPerc",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Frecuencia de comentarios",
+                large_text="Frec.coment",
+                medium_text="FrecCom",
+                small_text="fcom ",
+            )
         if text_id == "picocom_prob_list":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Comment probability = " + msg,
@@ -4540,18 +5607,23 @@ class DgtTranslate(object):
             )
             detxt = Dgt.DISPLAY_TEXT(
                 web_text="Wahrscheinlichkeit = " + msg,
-                large_text="KWahrsch " + msg,
+                large_text="KWahr " + msg,
                 medium_text="KWahr" + msg,
                 small_text=msg,
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Commentaarpercentage = " + msg,
-                large_text="Comm Perc. " + msg,
+                web_text="Commentaar percentage = " + msg,
+                large_text="ComPerc " + msg,
                 medium_text="CPerc" + msg,
                 small_text=msg,
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Prob. comentario = " + msg,
+                large_text="Prob " + msg,
+                medium_text="cprob" + msg,
+                small_text=msg,
+            )
         if text_id == "picotutor_picocomment_menu":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Pico Comments",
@@ -4578,7 +5650,12 @@ class DgtTranslate(object):
                 small_text="Commnt",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Comentarios Pico",
+                large_text="PicComent ",
+                medium_text="Coment  ",
+                small_text="comen",
+            )
         if text_id == "picocomment":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Pico Comments",
@@ -4605,7 +5682,12 @@ class DgtTranslate(object):
                 small_text="Commnt",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Comentarios Pico",
+                large_text="PicComent ",
+                medium_text="Coment  ",
+                small_text="comen",
+            )
         if text_id == "picocomment_off":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -4627,12 +5709,17 @@ class DgtTranslate(object):
             )
             nltxt = Dgt.DISPLAY_TEXT(
                 web_text="",
-                large_text="alles uit  ",
-                medium_text="al uit",
+                large_text="alle uit   ",
+                medium_text="alle uit",
                 small_text="uit   ",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Comentarios: apagados",
+                large_text="Coment off",
+                medium_text="Com off",
+                small_text="cooff",
+            )
         if text_id == "picocomment_on_eng":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -4659,7 +5746,12 @@ class DgtTranslate(object):
                 small_text="enkaan",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Comentarios: uno",
+                large_text="Coment uno",
+                medium_text="C uno ",
+                small_text="c1  ",
+            )
         if text_id == "picocomment_on_all":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -4681,12 +5773,17 @@ class DgtTranslate(object):
             )
             nltxt = Dgt.DISPLAY_TEXT(
                 web_text="",
-                large_text="alles aan  ",
-                medium_text="al aan  ",
+                large_text="alle aan   ",
+                medium_text="alle aan",
                 small_text="alle:j",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Comentarios: todos",
+                large_text="Coment all",
+                medium_text="C todos",
+                small_text="call ",
+            )
         if text_id == "mode_normal_menu":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -4745,7 +5842,12 @@ class DgtTranslate(object):
             )
             nltxt = entxt
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Modo entrenamiento",
+                large_text="Entrenam. ",
+                medium_text="Entrena",
+                small_text="entren",
+            )
         if text_id == "mode_brain_menu":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -4755,7 +5857,7 @@ class DgtTranslate(object):
             )
             ittxt = Dgt.DISPLAY_TEXT(
                 web_text="Modalità: Ponder",
-                large_text="MotoreAttivo",
+                large_text="Mot.Attivo",
                 medium_text="MotAttiv",
                 small_text="Attivo",
             )
@@ -4766,13 +5868,60 @@ class DgtTranslate(object):
                 small_text="ponder",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Ponder aan",
+                web_text="",
                 large_text="Ponder aan ",
                 medium_text="PonderJa",
                 small_text="ponder",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Motor pensando siempre",
+                large_text="Ponder on ",
+                medium_text="PonderOn",
+                small_text="ponder",
+            )
+        if text_id == "mode_pgnreplay_menu":
+            entxt = Dgt.DISPLAY_TEXT(
+                web_text="",
+                large_text="PGN Replay ",
+                medium_text="PGN Play",
+                small_text="PGN  ",
+            )
+            ittxt = detxt = nltxt = frtxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Repetir partida PGN",
+                large_text="RepetirPGN",
+                medium_text="PGNRep ",
+                small_text="PGN  ",
+            )
+        if text_id == "mode_pgnreplay_fast":
+            entxt = Dgt.DISPLAY_TEXT(
+                web_text="",
+                large_text="Replay    ",
+                medium_text="Replay ",
+                small_text="replay",
+            )
+            ittxt = detxt = nltxt = frtxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Repetir PGN sin tutor",
+                large_text="Replay    ",
+                medium_text="Replay ",
+                small_text="replay",
+            )
+        if text_id == "mode_pgnreplay_tutor":
+            entxt = Dgt.DISPLAY_TEXT(
+                web_text="",
+                large_text="TutorLines",
+                medium_text="TutorLin",
+                small_text="tutlin",
+            )
+            ittxt = detxt = nltxt = frtxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Repetir PGN con líneas tutor",
+                large_text="TutorLin",
+                medium_text="TutorLin",
+                small_text="tutlin",
+            )
         if text_id == "mode_analysis_menu":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -4799,7 +5948,12 @@ class DgtTranslate(object):
                 small_text="sugger",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Sugerir jugadas",
+                large_text="Sugerir   ",
+                medium_text="Sugiere",
+                small_text="suger ",
+            )
         if text_id == "mode_kibitz_menu":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -4820,7 +5974,12 @@ class DgtTranslate(object):
                 medium_text="Evaluer ",
                 small_text="evalue",
             )
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Mostrar evaluación",
+                large_text="Eval. punt",
+                medium_text="Evalua ",
+                small_text="eval ",
+            )
             ittxt = Dgt.DISPLAY_TEXT(
                 web_text="Modalità: Valutazione",
                 large_text="Valutazione",
@@ -4853,9 +6012,9 @@ class DgtTranslate(object):
                 small_text="observ",
             )
             estxt = Dgt.DISPLAY_TEXT(
-                web_text="",
-                large_text="Observa    ",
-                medium_text="Observa ",
+                web_text="Observar partida",
+                large_text="Observar  ",
+                medium_text="Observa",
                 small_text="observ",
             )
             ittxt = Dgt.DISPLAY_TEXT(
@@ -4864,7 +6023,7 @@ class DgtTranslate(object):
                 medium_text="Osserva ",
                 small_text="osserv",
             )
-        if text_id == "mode_remote_menu":
+        if text_id in ("mode_remote_menu", "mode_engine_match_menu"):
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
                 large_text="Remote     ",
@@ -4952,10 +6111,10 @@ class DgtTranslate(object):
                 small_text="zug z ",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Zettijd in seconden",
-                large_text="Zettijd    ",
-                medium_text="Zet tijd",
-                small_text="zet t ",
+                web_text="Tijd per zet",
+                large_text="Zet tyd    ",
+                medium_text="Zet tyd ",
+                small_text="zet   ",
             )
             frtxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -4989,10 +6148,10 @@ class DgtTranslate(object):
                 small_text="spielz",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Speltijd in minuten",
-                large_text="Speltijd ",
-                medium_text="Speltijd",
-                small_text="spel t",
+                web_text="Tijd voor de partij",
+                large_text="Party tyd  ",
+                medium_text="PartyTyd",
+                small_text="spel  ",
             )
             frtxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -5028,24 +6187,29 @@ class DgtTranslate(object):
             detxt = entxt
             nltxt = entxt
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Tiempo Fischer",
+                large_text="Fischer   ",
+                medium_text="Fischer ",
+                small_text="fischr",
+            )
         if text_id == "timemode_tourn_menu":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Tournament Levels",
                 large_text="Tournament",
-                medium_text="Tournamnt",
+                medium_text="Tourney",
                 small_text="tourn ",
             )
             detxt = Dgt.DISPLAY_TEXT(
                 web_text="Turnierstufen",
                 large_text="TurnierLevl",
-                medium_text="Turnier  ",
+                medium_text="Turnier",
                 small_text="turnr ",
             )
             nltxt = Dgt.DISPLAY_TEXT(
                 web_text="Toernooiniveaus",
                 large_text="ToernooiNiv",
-                medium_text="Toernooi ",
+                medium_text="Toernooi",
                 small_text="toern ",
             )
             ittxt = Dgt.DISPLAY_TEXT(
@@ -5055,7 +6219,12 @@ class DgtTranslate(object):
                 small_text="torneo",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Niveles de torneo",
+                large_text="Torneo    ",
+                medium_text="Torneo  ",
+                small_text="torneo",
+            )
         if text_id == "timemode_node_menu":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Search Nodes",
@@ -5070,10 +6239,10 @@ class DgtTranslate(object):
                 small_text="Knoten",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Zoekposities",
-                large_text="Nodes",
-                medium_text="Nodes   ",
-                small_text="Nodes ",
+                web_text="Zoekdiepte",
+                large_text="Zoekdiepte",
+                medium_text="Ply     ",
+                small_text="Ply",
             )
             ittxt = Dgt.DISPLAY_TEXT(
                 web_text="Ricerca (nodi) prefissata",
@@ -5082,7 +6251,12 @@ class DgtTranslate(object):
                 small_text="profon",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Nodos de búsqueda",
+                large_text="Nodos     ",
+                medium_text="Nodos   ",
+                small_text="nodos",
+            )
         if text_id == "timemode_depth_menu":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Search Depth",
@@ -5097,10 +6271,10 @@ class DgtTranslate(object):
                 small_text="tiefe ",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Zoekdiepte in ply",
-                large_text="Zoekdiepte ",
-                medium_text="Diepte ",
-                small_text="Diep ",
+                web_text="Zoekdiepte",
+                large_text="Zoekdiepte",
+                medium_text="Ply ",
+                small_text="Ply ",
             )
             ittxt = Dgt.DISPLAY_TEXT(
                 web_text="Ricerca (semimosse) prefissata",
@@ -5109,7 +6283,12 @@ class DgtTranslate(object):
                 small_text="profon",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Profundidad búsqueda",
+                large_text="Profundid ",
+                medium_text="Profund",
+                small_text="prof ",
+            )
         if text_id == "info_version_menu":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -5147,6 +6326,22 @@ class DgtTranslate(object):
                 medium_text="Versione",
                 small_text="versio",
             )
+        if text_id == "info_updated_menu":
+            entxt = Dgt.DISPLAY_TEXT(
+                web_text="Update info",
+                large_text="Update info",
+                medium_text="Upd info",
+                small_text="Upd",
+            )
+            detxt = nltxt = frtxt = estxt = ittxt = entxt
+        if text_id == "info_git_menu":
+            entxt = Dgt.DISPLAY_TEXT(
+                web_text="git info",
+                large_text="git info",
+                medium_text="git info",
+                small_text="git",
+            )
+            detxt = nltxt = frtxt = estxt = ittxt = entxt
         if text_id == "info_ipadr_menu":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -5162,7 +6357,7 @@ class DgtTranslate(object):
             )
             nltxt = Dgt.DISPLAY_TEXT(
                 web_text="",
-                large_text="IP adres   ",
+                large_text="IP-adres   ",
                 medium_text="IP adr  ",
                 small_text="ip adr",
             )
@@ -5321,7 +6516,12 @@ class DgtTranslate(object):
                 small_text="logfil",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Enviar log por correo",
+                large_text="Enviar log",
+                medium_text="Log mail",
+                small_text="logml",
+            )
         if text_id == "system_info_menu":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -5348,10 +6548,10 @@ class DgtTranslate(object):
                 small_text="inform",
             )
             estxt = Dgt.DISPLAY_TEXT(
-                web_text="",
-                large_text="Informacion",
-                medium_text="Informac",
-                small_text="inform",
+                web_text="Información del sistema",
+                large_text="Info sist ",
+                medium_text="Info   ",
+                small_text="info ",
             )
             ittxt = Dgt.DISPLAY_TEXT(
                 web_text="Informazioni",
@@ -5412,7 +6612,12 @@ class DgtTranslate(object):
             detxt = entxt
             nltxt = entxt
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Ajustes de pantalla",
+                large_text="Pantalla  ",
+                medium_text="Display ",
+                small_text="disp ",
+            )
         if text_id == "system_eboard_menu":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -5429,6 +6634,85 @@ class DgtTranslate(object):
             detxt = entxt
             nltxt = entxt
             frtxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Tablero electrónico",
+                large_text="E-Tablero ",
+                medium_text="E-Board ",
+                small_text="ebrd ",
+            )
+        if text_id == "system_wifi_menu":
+            entxt = Dgt.DISPLAY_TEXT(
+                web_text="",
+                large_text="Wi-Fi      ",
+                medium_text="Wi-Fi   ",
+                small_text="wifi",
+            )
+            ittxt = entxt
+            detxt = entxt
+            nltxt = entxt
+            frtxt = entxt
+            estxt = entxt
+        if text_id == "system_bluetooth_menu":
+            # Menu checklist: add translation IDs for new System menu items here
+            # so label lookups don't break menu rotation display.
+            entxt = Dgt.DISPLAY_TEXT(
+                web_text="",
+                large_text="Bluetooth  ",
+                medium_text="BT",
+                small_text="bt",
+            )
+            ittxt = entxt
+            detxt = entxt
+            nltxt = entxt
+            frtxt = entxt
+            estxt = entxt
+        if text_id == "wifi_hotspot_menu":
+            entxt = Dgt.DISPLAY_TEXT(
+                web_text="",
+                large_text="Hotspot   ",
+                medium_text="Hotspot",
+                small_text="hot",
+            )
+            ittxt = entxt
+            detxt = entxt
+            nltxt = entxt
+            frtxt = entxt
+            estxt = entxt
+        if text_id == "bluetooth_pair_menu":
+            entxt = Dgt.DISPLAY_TEXT(
+                web_text="",
+                large_text="Pair phone ",
+                medium_text="Pair ph",
+                small_text="pair",
+            )
+            ittxt = entxt
+            detxt = entxt
+            nltxt = entxt
+            frtxt = entxt
+            estxt = entxt
+        if text_id == "bluetooth_fix_menu":
+            entxt = Dgt.DISPLAY_TEXT(
+                web_text="",
+                large_text="Fix BT     ",
+                medium_text="Fix BT",
+                small_text="fixbt",
+            )
+            ittxt = entxt
+            detxt = entxt
+            nltxt = entxt
+            frtxt = entxt
+            estxt = entxt
+        if text_id == "bluetooth_reconnect_menu":
+            entxt = Dgt.DISPLAY_TEXT(
+                web_text="",
+                large_text="Reconn DGT ",
+                medium_text="ReconDGT",
+                small_text="recon",
+            )
+            ittxt = entxt
+            detxt = entxt
+            nltxt = entxt
+            frtxt = entxt
             estxt = entxt
         if text_id == "eboard_dgt_menu":
             entxt = Dgt.DISPLAY_TEXT(
@@ -5440,7 +6724,12 @@ class DgtTranslate(object):
             detxt = entxt
             nltxt = entxt
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Tablero DGT",
+                large_text="DGT        ",
+                medium_text="DGT     ",
+                small_text="dgt   ",
+            )
             ittxt = entxt
         if text_id == "eboard_certabo_menu":
             entxt = Dgt.DISPLAY_TEXT(
@@ -5452,7 +6741,12 @@ class DgtTranslate(object):
             detxt = entxt
             nltxt = entxt
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Tablero Certabo",
+                large_text="Certabo    ",
+                medium_text="Certabo ",
+                small_text="certab",
+            )
             ittxt = entxt
         if text_id == "eboard_chesslink_menu":
             entxt = Dgt.DISPLAY_TEXT(
@@ -5464,7 +6758,12 @@ class DgtTranslate(object):
             detxt = entxt
             nltxt = entxt
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Tablero ChessLink",
+                large_text="ChessLink  ",
+                medium_text="ChessLnk",
+                small_text="cheslk",
+            )
             ittxt = entxt
         if text_id == "eboard_chessnut_menu":
             entxt = Dgt.DISPLAY_TEXT(
@@ -5476,7 +6775,29 @@ class DgtTranslate(object):
             detxt = entxt
             nltxt = entxt
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Tablero Chessnut",
+                large_text="Chessnut   ",
+                medium_text="Chessnut",
+                small_text="chesnt",
+            )
+            ittxt = entxt
+        if text_id == "eboard_citrine_menu":
+            entxt = Dgt.DISPLAY_TEXT(
+                web_text="",
+                large_text="Citrine    ",
+                medium_text="Citrine ",
+                small_text="citrin",
+            )
+            detxt = entxt
+            nltxt = entxt
+            frtxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Tablero Citrine",
+                large_text="Citrine    ",
+                medium_text="Citrine ",
+                small_text="citrin",
+            )
             ittxt = entxt
         if text_id == "eboard_ichessone_menu":
             entxt = Dgt.DISPLAY_TEXT(
@@ -5488,7 +6809,29 @@ class DgtTranslate(object):
             detxt = entxt
             nltxt = entxt
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Tablero iChessOne",
+                large_text="iChessOne  ",
+                medium_text="iChess1 ",
+                small_text="ichess",
+            )
+            ittxt = entxt
+        if text_id == "eboard_osa_menu":
+            entxt = Dgt.DISPLAY_TEXT(
+                web_text="",
+                large_text="Saitek OSA ",
+                medium_text="OSA     ",
+                small_text="osa   ",
+            )
+            detxt = entxt
+            nltxt = entxt
+            frtxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Tablero Saitek OSA",
+                large_text="Saitek OSA ",
+                medium_text="OSA     ",
+                small_text="osa   ",
+            )
             ittxt = entxt
         if text_id == "eboard_noeboard_menu":
             entxt = Dgt.DISPLAY_TEXT(
@@ -5504,13 +6847,18 @@ class DgtTranslate(object):
                 small_text="ohne",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Geen E-Board (Web-Play)",
+                web_text="geen E-Board (Web-Play)",
                 large_text="geen EBoard",
                 medium_text="geenEB",
                 small_text="geen",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Sin tablero (sólo Web)",
+                large_text="sin E-Board",
+                medium_text="sin tabl",
+                small_text="ning ",
+            )
         if text_id == "system_theme_menu":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Web-Theme",
@@ -5532,7 +6880,12 @@ class DgtTranslate(object):
                 small_text="thema ",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Tema Web",
+                large_text="Tema Web  ",
+                medium_text="Tema   ",
+                small_text="tema ",
+            )
         if text_id == "theme_light_menu":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Web-Theme: light",
@@ -5559,7 +6912,12 @@ class DgtTranslate(object):
                 small_text="licht",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Tema Web: claro",
+                large_text="tema claro",
+                medium_text="claro",
+                small_text="claro",
+            )
         if text_id == "theme_dark_menu":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Web-Theme: dark",
@@ -5586,7 +6944,12 @@ class DgtTranslate(object):
                 small_text="donker",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Tema Web: oscuro",
+                large_text="tema oscur",
+                medium_text="oscuro",
+                small_text="oscuro",
+            )
         if text_id == "theme_time_menu":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Web-Theme: time",
@@ -5613,7 +6976,12 @@ class DgtTranslate(object):
                 small_text="tijd",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Tema Web: por hora",
+                large_text="tema hora ",
+                medium_text="hora  ",
+                small_text="hora ",
+            )
         if text_id == "theme_auto_menu":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Web-Theme: auto",
@@ -5635,7 +7003,12 @@ class DgtTranslate(object):
                 small_text="auto",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Tema Web: auto",
+                large_text="tema auto ",
+                medium_text="auto",
+                small_text="auto",
+            )
         if text_id == "gameresult_mate":
             wait = True
             entxt = Dgt.DISPLAY_TEXT(
@@ -5689,8 +7062,8 @@ class DgtTranslate(object):
                 small_text="patt  ",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Pat",
-                large_text="patstelling",
+                web_text="",
+                large_text="pat        ",
                 medium_text="pat     ",
                 small_text="pat   ",
             )
@@ -5727,10 +7100,10 @@ class DgtTranslate(object):
                 small_text="zeit  ",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Tijd",
-                large_text="tijd       ",
-                medium_text="tijd    ",
-                small_text="tijd  ",
+                web_text="tijd is om",
+                large_text="tyd        ",
+                medium_text="tyd     ",
+                small_text="tyd   ",
             )
             frtxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -5765,7 +7138,7 @@ class DgtTranslate(object):
                 small_text="materi",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Onvoldoende materiaal",
+                web_text="",
                 large_text="materiaal  ",
                 medium_text="material",
                 small_text="materi",
@@ -5803,7 +7176,7 @@ class DgtTranslate(object):
                 small_text="75 zug",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="75 zettenregel",
+                web_text="",
                 large_text="75 zetten  ",
                 medium_text="75zetten",
                 small_text="75 zet",
@@ -5829,40 +7202,40 @@ class DgtTranslate(object):
         if text_id == "gameresult_repetition":
             wait = True
             entxt = Dgt.DISPLAY_TEXT(
-                web_text="Threefold repetition ",
-                large_text="3Repetition",
+                web_text="Fivefold repetition ",
+                large_text="5Repetition",
                 medium_text="rep pos ",
                 small_text="reppos",
             )
             detxt = Dgt.DISPLAY_TEXT(
-                web_text="3fache Stellungswiederholung",
-                large_text="3fach Wdhg",
+                web_text="5fache Stellungswiederholung",
+                large_text="5fach Wdhg",
                 medium_text="Wiederhg",
                 small_text="wdrhlg",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Drievoudige zetherhaling",
-                large_text="zetherhalin",
-                medium_text="herhalin",
-                small_text="herhal",
+                web_text="Vijfvoudige zetherhaling",
+                large_text="5xherhaling",
+                medium_text="5x herh",
+                small_text="5xherh",
             )
             frtxt = Dgt.DISPLAY_TEXT(
-                web_text="",
-                large_text="3ieme rep  ",
-                medium_text="3iem rep",
-                small_text=" 3 rep",
+                web_text="Répétition quintuple",
+                large_text="5eme repet",
+                medium_text="5e repet",
+                small_text="5 rep",
             )
             estxt = Dgt.DISPLAY_TEXT(
-                web_text="",
+                web_text="Quíntuple repetición",
                 large_text="repeticion ",
-                medium_text="repite 3",
-                small_text="rep 3 ",
+                medium_text="repite 5",
+                small_text="rep 5 ",
             )
             ittxt = Dgt.DISPLAY_TEXT(
-                web_text="Patta per tripla ripetizione",
-                large_text="3 ripetiz  ",
-                medium_text="3 ripeti",
-                small_text="3 ripe",
+                web_text="Patta per quintupla ripetizione",
+                large_text="5 ripetiz  ",
+                medium_text="5 ripeti",
+                small_text="5 ripe",
             )
         if text_id == "gameresult_abort":
             wait = True
@@ -5879,7 +7252,7 @@ class DgtTranslate(object):
                 small_text="abbrch",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Afbreken",
+                web_text="",
                 large_text="afbreken   ",
                 medium_text="afbreken",
                 small_text="afbrek",
@@ -5918,9 +7291,9 @@ class DgtTranslate(object):
             )
             nltxt = Dgt.DISPLAY_TEXT(
                 web_text="",
-                large_text="Wit wint   ",
-                medium_text="Wit wint",
-                small_text="W wint",
+                large_text="wit wint   ",
+                medium_text="wit wint",
+                small_text="w wint",
             )
             frtxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -5956,9 +7329,9 @@ class DgtTranslate(object):
             )
             nltxt = Dgt.DISPLAY_TEXT(
                 web_text="",
-                large_text="Zwart wint ",
-                medium_text="Zw wint ",
-                small_text="Z wint",
+                large_text="zwart wint ",
+                medium_text="zw wint ",
+                small_text="z wint",
             )
             frtxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -5993,7 +7366,7 @@ class DgtTranslate(object):
                 small_text="remis ",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Remise",
+                web_text="",
                 large_text="remise     ",
                 medium_text="remise  ",
                 small_text="remise",
@@ -6031,7 +7404,7 @@ class DgtTranslate(object):
                 small_text="kein E",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Geen resultaat",
+                web_text="geen uitslag",
                 large_text="geen result",
                 medium_text="geen res",
                 small_text="geen r",
@@ -6043,7 +7416,392 @@ class DgtTranslate(object):
                 small_text="no ris",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Resultado desconocido",
+                large_text="sin result",
+                medium_text="sinres",
+                small_text="sres ",
+            )
+        if text_id == "gameresult_3check_white":
+            wait = True
+            entxt = Dgt.DISPLAY_TEXT(
+                web_text="3x check. 1-0",
+                large_text="3 check 1-0",
+                medium_text="3chk 1-0",
+                small_text="3x 1-0"
+            )
+            detxt = Dgt.DISPLAY_TEXT(
+                web_text="3x Schach. 1-0",
+                large_text="3 Schach1-0",
+                medium_text="3Sch 1-0",
+                small_text="3x 1-0"
+            )
+            nltxt = Dgt.DISPLAY_TEXT(
+                web_text="3x schaak. 1-0",
+                large_text="3schaak 1-0",
+                medium_text="3sch 1-0",
+                small_text="3x 1-0"
+            )
+            frtxt = Dgt.DISPLAY_TEXT(
+                web_text="3x echec. 1-0",
+                large_text="3-echec 1-0",
+                medium_text="3ech 1-0",
+                small_text="3x 1-0"
+            )
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="3x jaque. 1-0",
+                large_text="3-jaque 1-0",
+                medium_text="3jaq 1-0",
+                small_text="3j 1-0"
+            )
+            ittxt = Dgt.DISPLAY_TEXT(
+                web_text="3 scacchi. 1-0",
+                large_text="3scacch 1-0",
+                medium_text="3sca 1-0",
+                small_text="3s 1-0"
+            )
+        if text_id == "gameresult_3check_black":
+            wait = True
+            entxt = Dgt.DISPLAY_TEXT(
+                web_text="3x check. 0-1",
+                large_text="3 check 0-1",
+                medium_text="3chk 0-1",
+                small_text="3x 0-1"
+            )
+            detxt = Dgt.DISPLAY_TEXT(
+                web_text="3x Schach. 0-1",
+                large_text="3 Schach0-1",
+                medium_text="3Sch 0-1",
+                small_text="3x 0-1"
+            )
+            nltxt = Dgt.DISPLAY_TEXT(
+                web_text="3x schaak. 0-1",
+                large_text="3schaak 0-1",
+                medium_text="3sch 0-1",
+                small_text="3x 0-1"
+            )
+            frtxt = Dgt.DISPLAY_TEXT(
+                web_text="3x echec. 0-1",
+                large_text="3-echec 0-1",
+                medium_text="3ech 0-1",
+                small_text="3x 0-1"
+            )
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="3x jaque. 0-1",
+                large_text="3-jaque 0-1",
+                medium_text="3jaq 0-1",
+                small_text="3j 0-1"
+            )
+            ittxt = Dgt.DISPLAY_TEXT(
+                web_text="3 scacchi. 0-1",
+                large_text="3scacch 0-1",
+                medium_text="3sca 0-1",
+                small_text="3s 0-1"
+            )
+        if text_id == "gameresult_koth_white":
+            wait = True
+            entxt = Dgt.DISPLAY_TEXT(
+                web_text="King in center. 1-0",
+                large_text="K center1-0",
+                medium_text="KotH 1-0",
+                small_text="KH 1-0"
+            )
+            detxt = Dgt.DISPLAY_TEXT(
+                web_text="König im Zentrum. 1-0",
+                large_text="K.Zentr 1-0",
+                medium_text="KotH 1-0",
+                small_text="KH 1-0"
+            )
+            nltxt = Dgt.DISPLAY_TEXT(
+                web_text="Koning in centrum. 1-0",
+                large_text="K.centr 1-0",
+                medium_text="KotH 1-0",
+                small_text="KH 1-0"
+            )
+            frtxt = Dgt.DISPLAY_TEXT(
+                web_text="Roi au centre. 1-0",
+                large_text="R centre1-0",
+                medium_text="KotH 1-0",
+                small_text="KH 1-0"
+            )
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Rey en centro. 1-0",
+                large_text="R centro1-0",
+                medium_text="KotH 1-0",
+                small_text="KH 1-0"
+            )
+            ittxt = Dgt.DISPLAY_TEXT(
+                web_text="Re al centro. 1-0",
+                large_text="R centro1-0",
+                medium_text="KotH 1-0",
+                small_text="KH 1-0"
+            )
+        if text_id == "gameresult_koth_black":
+            wait = True
+            entxt = Dgt.DISPLAY_TEXT(
+                web_text="King in center. 0-1",
+                large_text="K center0-1",
+                medium_text="KotH 0-1",
+                small_text="KH 0-1"
+            )
+            detxt = Dgt.DISPLAY_TEXT(
+                web_text="König im Zentrum. 0-1",
+                large_text="K.Zentr 0-1",
+                medium_text="KotH 0-1",
+                small_text="KH 0-1"
+            )
+            nltxt = Dgt.DISPLAY_TEXT(
+                web_text="Koning in centrum. 0-1",
+                large_text="K.centr 0-1",
+                medium_text="KotH 0-1",
+                small_text="KH 0-1"
+            )
+            frtxt = Dgt.DISPLAY_TEXT(
+                web_text="Roi au centre. 0-1",
+                large_text="R centre0-1",
+                medium_text="KotH 0-1",
+                small_text="KH 0-1"
+            )
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Rey en centro. 0-1",
+                large_text="R centro0-1",
+                medium_text="KotH 0-1",
+                small_text="KH 0-1"
+            )
+            ittxt = Dgt.DISPLAY_TEXT(
+                web_text="Re al centro. 0-1",
+                large_text="R centro0-1",
+                medium_text="KotH 0-1",
+                small_text="KH 0-1"
+            )
+        if text_id == "gameresult_atomic_white":
+            wait = True
+            entxt = Dgt.DISPLAY_TEXT(
+                web_text="King exploded. 1-0",
+                large_text="Explode 1-0",
+                medium_text="Atom 1-0",
+                small_text="At 1-0"
+            )
+            detxt = Dgt.DISPLAY_TEXT(
+                web_text="König explodiert. 1-0",
+                large_text="Explod. 1-0",
+                medium_text="Atom 1-0",
+                small_text="At 1-0"
+            )
+            nltxt = Dgt.DISPLAY_TEXT(
+                web_text="Koning ontploft. 1-0",
+                large_text="Ontplof 1-0",
+                medium_text="Atom 1-0",
+                small_text="At 1-0"
+            )
+            frtxt = Dgt.DISPLAY_TEXT(
+                web_text="Roi explose. 1-0",
+                large_text="Explose 1-0",
+                medium_text="Atom 1-0",
+                small_text="At 1-0"
+            )
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Rey explota. 1-0",
+                large_text="Explota 1-0",
+                medium_text="Atom 1-0",
+                small_text="At 1-0"
+            )
+            ittxt = Dgt.DISPLAY_TEXT(
+                web_text="Re esplode. 1-0",
+                large_text="Esplode 1-0",
+                medium_text="Atom 1-0",
+                small_text="At 1-0"
+            )
+        if text_id == "gameresult_atomic_black":
+            wait = True
+            entxt = Dgt.DISPLAY_TEXT(
+                web_text="King exploded. 0-1",
+                large_text="Explode 0-1",
+                medium_text="Atom 0-1",
+                small_text="At 0-1"
+            )
+            detxt = Dgt.DISPLAY_TEXT(
+                web_text="König explodiert. 0-1",
+                large_text="Explod. 0-1",
+                medium_text="Atom 0-1",
+                small_text="At 0-1"
+            )
+            nltxt = Dgt.DISPLAY_TEXT(
+                web_text="Koning ontploft. 0-1",
+                large_text="Ontplof 0-1",
+                medium_text="Atom 0-1",
+                small_text="At 0-1"
+            )
+            frtxt = Dgt.DISPLAY_TEXT(
+                web_text="Roi explose. 0-1",
+                large_text="Explose 0-1",
+                medium_text="Atom 0-1",
+                small_text="At 0-1"
+            )
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Rey explota. 0-1",
+                large_text="Explota 0-1",
+                medium_text="Atom 0-1",
+                small_text="At 0-1"
+            )
+            ittxt = Dgt.DISPLAY_TEXT(
+                web_text="Re esplode. 0-1",
+                large_text="Esplode 0-1",
+                medium_text="Atom 0-1",
+                small_text="At 0-1"
+            )
+        if text_id == "gameresult_rk_white":
+            wait = True
+            entxt = Dgt.DISPLAY_TEXT(
+                web_text="King on rank 8. 1-0",
+                large_text="K Rank8 1-0",
+                medium_text="Rnk8 1-0",
+                small_text="R8 1-0"
+            )
+            detxt = Dgt.DISPLAY_TEXT(
+                web_text="Konig auf 8. Reihe. 1-0",
+                large_text="K Reih8 1-0",
+                medium_text="Rei8 1-0",
+                small_text="R8 1-0"
+            )
+            nltxt = Dgt.DISPLAY_TEXT(
+                web_text="Koning op rij 8. 1-0",
+                large_text="K rij8. 1-0",
+                medium_text="Rij8 1-0",
+                small_text="R8 1-0"
+            )
+            frtxt = Dgt.DISPLAY_TEXT(
+                web_text="Roi sur 8e rangee. 1-0",
+                large_text="R rang8 1-0",
+                medium_text="Ran8 1-0",
+                small_text="8R 1-0"
+            )
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Rey en la 8a fila. 1-0",
+                large_text="R fila8 1-0",
+                medium_text="Fil8 1-0",
+                small_text="8F 1-0"
+            )
+            ittxt = Dgt.DISPLAY_TEXT(
+                web_text="Re sull 8 traversa. 1-0",
+                large_text="R 8trav 1-0",
+                medium_text="Trv8 1-0",
+                small_text="T8 1-0"
+            )
+        if text_id == "gameresult_rk_black":
+            wait = True
+            entxt = Dgt.DISPLAY_TEXT(
+                web_text="King on rank 8. 0-1",
+                large_text="K Rank8 0-1",
+                medium_text="Rnk8 0-1",
+                small_text="R8 0-1"
+            )
+            detxt = Dgt.DISPLAY_TEXT(
+                web_text="Konig auf 8. Reihe. 0-1",
+                large_text="K Reih8 0-1",
+                medium_text="Rei8 0-1",
+                small_text="R8 0-1"
+            )
+            nltxt = Dgt.DISPLAY_TEXT(
+                web_text="Koning op 8e rij. 0-1",
+                large_text="K rij8. 0-1",
+                medium_text="Rij8 0-1",
+                small_text="R8 0-1"
+            )
+            frtxt = Dgt.DISPLAY_TEXT(
+                web_text="Roi sur 8e rangee. 0-1",
+                large_text="R rang8 0-1",
+                medium_text="Ran8 0-1",
+                small_text="8R 0-1"
+            )
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Rey en la 8a fila. 0-1",
+                large_text="R fila8 0-1",
+                medium_text="Fil8 0-1",
+                small_text="8F 0-1"
+            )
+            ittxt = Dgt.DISPLAY_TEXT(
+                web_text="Re sull 8 traversa. 0-1",
+                large_text="R 8trav 0-1",
+                medium_text="Trv8 0-1",
+                small_text="T8 0-1"
+            )
+        if text_id == "gameresult_antichess_white":
+            wait = True
+            entxt = Dgt.DISPLAY_TEXT(
+                web_text="Antichess. 1-0",
+                large_text="Anti   1-0",
+                medium_text="Anti 1-0",
+                small_text="An 1-0"
+            )
+            detxt = Dgt.DISPLAY_TEXT(
+                web_text="Antischach. 1-0",
+                large_text="Anti   1-0",
+                medium_text="Anti 1-0",
+                small_text="An 1-0"
+            )
+            nltxt = Dgt.DISPLAY_TEXT(
+                web_text="Antischaak. 1-0",
+                large_text="Anti   1-0",
+                medium_text="Anti 1-0",
+                small_text="An 1-0"
+            )
+            frtxt = Dgt.DISPLAY_TEXT(
+                web_text="Anti-echecs. 1-0",
+                large_text="Anti   1-0",
+                medium_text="Anti 1-0",
+                small_text="An 1-0"
+            )
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Antiajedrez. 1-0",
+                large_text="Anti   1-0",
+                medium_text="Anti 1-0",
+                small_text="An 1-0"
+            )
+            ittxt = Dgt.DISPLAY_TEXT(
+                web_text="Antiscacchi. 1-0",
+                large_text="Anti   1-0",
+                medium_text="Anti 1-0",
+                small_text="An 1-0"
+            )
+        if text_id == "gameresult_antichess_black":
+            wait = True
+            entxt = Dgt.DISPLAY_TEXT(
+                web_text="Antichess. 0-1",
+                large_text="Anti   0-1",
+                medium_text="Anti 0-1",
+                small_text="An 0-1"
+            )
+            detxt = Dgt.DISPLAY_TEXT(
+                web_text="Antischach. 0-1",
+                large_text="Anti   0-1",
+                medium_text="Anti 0-1",
+                small_text="An 0-1"
+            )
+            nltxt = Dgt.DISPLAY_TEXT(
+                web_text="Antischaak. 0-1",
+                large_text="Anti   0-1",
+                medium_text="Anti 0-1",
+                small_text="An 0-1"
+            )
+            frtxt = Dgt.DISPLAY_TEXT(
+                web_text="Anti-echecs. 0-1",
+                large_text="Anti   0-1",
+                medium_text="Anti 0-1",
+                small_text="An 0-1"
+            )
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Antiajedrez. 0-1",
+                large_text="Anti   0-1",
+                medium_text="Anti 0-1",
+                small_text="An 0-1"
+            )
+            ittxt = Dgt.DISPLAY_TEXT(
+                web_text="Antiscacchi. 0-1",
+                large_text="Anti   0-1",
+                medium_text="Anti 0-1",
+                small_text="An 0-1"
+            )
         if text_id == "playmode_white_user":
             wait = True
             entxt = Dgt.DISPLAY_TEXT(
@@ -6059,8 +7817,8 @@ class DgtTranslate(object):
                 small_text="splr w",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="",
-                large_text="Speler Wit ",
+                web_text="Speler wit",
+                large_text="speler wit ",
                 medium_text="speler W",
                 small_text="splr w",
             )
@@ -6098,8 +7856,8 @@ class DgtTranslate(object):
             )
             nltxt = Dgt.DISPLAY_TEXT(
                 web_text="Speler zwart",
-                large_text="Speler zw  ",
-                medium_text="Speler z",
+                large_text="speler zw  ",
+                medium_text="speler z",
                 small_text="splr z",
             )
             frtxt = Dgt.DISPLAY_TEXT(
@@ -6377,7 +8135,7 @@ class DgtTranslate(object):
                 web_text="Effetti sonori: Nessuno",
                 large_text="Nessuno",
                 medium_text="nessuno",
-                small_text="nessuno",
+                small_text="nessun",
             )
         if text_id == "beep_some_menu":
             entxt = Dgt.DISPLAY_TEXT(
@@ -6430,10 +8188,10 @@ class DgtTranslate(object):
                 small_text="immer ",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="",
-                large_text="Altijd     ",
-                medium_text="Altijd  ",
-                small_text="altijd",
+                web_text="Altijd",
+                large_text="Altyd      ",
+                medium_text="Altyd   ",
+                small_text="altyd ",
             )
             frtxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -6469,7 +8227,12 @@ class DgtTranslate(object):
             detxt = entxt
             nltxt = entxt
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Probar sonido",
+                large_text="Ejemplo   ",
+                medium_text="Ejemplo",
+                small_text="sonid",
+            )
         if text_id == "oklang":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -6517,7 +8280,12 @@ class DgtTranslate(object):
             detxt = entxt
             nltxt = entxt
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Tablero ok",
+                large_text="ok tablero",
+                medium_text="ok ebrd",
+                small_text="okbrd",
+            )
             ittxt = entxt
         if text_id == "oktheme":
             entxt = Dgt.DISPLAY_TEXT(
@@ -6540,7 +8308,12 @@ class DgtTranslate(object):
                 small_text="ok thm",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Tema ok",
+                large_text="ok tema   ",
+                medium_text="ok tema",
+                small_text="oktm ",
+            )
         if text_id == "oklogfile":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -6557,7 +8330,12 @@ class DgtTranslate(object):
             detxt = entxt
             nltxt = entxt
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Log enviado",
+                large_text="ok log    ",
+                medium_text="ok log ",
+                small_text="oklog",
+            )
         if text_id == "voice_speed_menu":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Voice speed",
@@ -6584,7 +8362,12 @@ class DgtTranslate(object):
                 small_text="vevoce",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Velocidad de voz",
+                large_text="Veloc voz ",
+                medium_text="Vel voz",
+                small_text="vloc ",
+            )
         if text_id == "voice_speed":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="VoiceSpeed " + msg,
@@ -6601,7 +8384,7 @@ class DgtTranslate(object):
             nltxt = Dgt.DISPLAY_TEXT(
                 web_text="Stemsnelheid " + msg,
                 large_text="Snelheid" + msg,
-                medium_text="StmSnelh" + msg,
+                medium_text="StmSnl" + msg,
                 small_text="stm s" + msg,
             )
             ittxt = Dgt.DISPLAY_TEXT(
@@ -6611,7 +8394,12 @@ class DgtTranslate(object):
                 small_text="v voc" + msg,
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Velocidad voz " + msg,
+                large_text="VeloVoz " + msg,
+                medium_text="Vvoz " + msg,
+                small_text="v " + msg,
+            )
         if text_id == "okspeed":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -6638,11 +8426,16 @@ class DgtTranslate(object):
                 small_text="ok vel",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Velocidad voz ok",
+                large_text="ok vel voz",
+                medium_text="ok veloc",
+                small_text="okvel",
+            )
         if text_id == "voice_volume_menu":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
-                large_text="Voice Volume",
+                large_text="Voice Vol",
                 medium_text="Vc vol  ",
                 small_text="vs vol",
             )
@@ -6665,7 +8458,12 @@ class DgtTranslate(object):
                 small_text="vovoce",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Volumen de voz",
+                large_text="Vol voz   ",
+                medium_text="Vol voz",
+                small_text="vvol ",
+            )
         if text_id == "voice_volume":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Voice Volume " + msg,
@@ -6692,7 +8490,12 @@ class DgtTranslate(object):
                 small_text="vol " + msg,
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Volumen voz " + msg,
+                large_text="VolVoz " + msg,
+                medium_text="Vol " + msg,
+                small_text="v " + msg,
+            )
         if text_id == "okvolume":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -6708,7 +8511,12 @@ class DgtTranslate(object):
             )
             nltxt = entxt
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Volumen ok",
+                large_text="ok volumen",
+                medium_text="ok vol ",
+                small_text="okvol",
+            )
             ittxt = entxt
         if text_id == "voice_user_menu":
             entxt = Dgt.DISPLAY_TEXT(
@@ -6725,7 +8533,7 @@ class DgtTranslate(object):
             )
             nltxt = Dgt.DISPLAY_TEXT(
                 web_text="",
-                large_text="Speler stem",
+                large_text="Speler Stem",
                 medium_text="SplrStem",
                 small_text="splr s",
             )
@@ -6761,7 +8569,7 @@ class DgtTranslate(object):
                 small_text="pico v",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Picochess stem",
+                web_text="",
                 large_text="PicoChsStem",
                 medium_text="PicoStem",
                 small_text="pico s",
@@ -6956,7 +8764,12 @@ class DgtTranslate(object):
             detxt = entxt
             nltxt = entxt
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Intervalo de ponder",
+                large_text="Int ponder",
+                medium_text="PondInt",
+                small_text="ponint",
+            )
         if text_id == "okponder":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="ok Ponder Interval",
@@ -6973,24 +8786,34 @@ class DgtTranslate(object):
             detxt = entxt
             nltxt = entxt
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Intervalo ok",
+                large_text="ok int   ",
+                medium_text="okInt  ",
+                small_text="okint",
+            )
         if text_id == "ponder_interval":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Ponder interval" + msg,
                 large_text="PondIntv" + msg,
-                medium_text="PondrIv" + msg,
-                small_text="p int" + msg,
+                medium_text="PInt" + msg,
+                small_text="p" + msg,
             )
             ittxt = Dgt.DISPLAY_TEXT(
                 web_text="Intervallo: " + msg,
                 large_text="Interv:" + msg,
                 medium_text="Int:" + msg,
-                small_text="Int:" + msg,
+                small_text="I" + msg,
             )
             detxt = entxt
             nltxt = entxt
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Intervalo ponder " + msg,
+                large_text="Int " + msg,
+                medium_text="Int " + msg,
+                small_text="I " + msg,
+            )
         if text_id == "display_clockside_menu":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Clock side",
@@ -7011,13 +8834,18 @@ class DgtTranslate(object):
                 small_text="uhrpos",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Klokpositie",
+                web_text="Positie van de klok",
                 large_text="Klok kant",
                 medium_text="Klokkant",
                 small_text="klkknt",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Lado del reloj",
+                large_text="Lado reloj",
+                medium_text="Reloj  ",
+                small_text="lado ",
+            )
         if text_id == "clockside_left":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Clock position: left",
@@ -7044,7 +8872,12 @@ class DgtTranslate(object):
                 small_text="links",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Reloj a la izquierda",
+                large_text="Reloj izq ",
+                medium_text="izq    ",
+                small_text="izq ",
+            )
         if text_id == "clockside_right":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Clock position: right",
@@ -7061,17 +8894,22 @@ class DgtTranslate(object):
             detxt = Dgt.DISPLAY_TEXT(
                 web_text="Uhrenposition: rechts",
                 large_text="Uhr rechts",
-                medium_text="Uhrrechts",
+                medium_text="Uhr re.",
                 small_text="rechts",
             )
             nltxt = Dgt.DISPLAY_TEXT(
                 web_text="Klokpositie: rechts",
                 large_text="Klk rechts",
-                medium_text="Klkrechts",
+                medium_text="Klk re.",
                 small_text="rechts",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Reloj a la derecha",
+                large_text="Reloj der ",
+                medium_text="der    ",
+                small_text="der ",
+            )
         if text_id == "okclockside":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="ok clock side",
@@ -7098,7 +8936,12 @@ class DgtTranslate(object):
                 small_text="okklok",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Lado reloj ok",
+                large_text="ok lado   ",
+                medium_text="ok reloj",
+                small_text="okld",
+            )
         if text_id == "display_confirm_menu":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -7125,7 +8968,12 @@ class DgtTranslate(object):
                 small_text="confrm",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Confirmar jugadas",
+                large_text="Confirmar ",
+                medium_text="Confirm",
+                small_text="conf ",
+            )
         if text_id == "display_capital_menu":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Capital letters",
@@ -7152,7 +9000,12 @@ class DgtTranslate(object):
                 small_text="maiusc",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Letras mayúsculas",
+                large_text="Mayúsculas",
+                medium_text="Mayusc ",
+                small_text="mayus",
+            )
         if text_id == "display_notation_menu":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Move notation",
@@ -7179,7 +9032,12 @@ class DgtTranslate(object):
                 small_text="notazi",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Notación de jugadas",
+                large_text="Notación  ",
+                medium_text="Notac  ",
+                small_text="nota ",
+            )
         if text_id == "okconfirm":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -7194,7 +9052,7 @@ class DgtTranslate(object):
                 small_text="ok bes",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="",
+                web_text="ok zetbevestiging",
                 large_text="ok bevest.",
                 medium_text="okBevest",
                 small_text="ok bev",
@@ -7206,7 +9064,12 @@ class DgtTranslate(object):
                 small_text="okconf",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Confirmación ok",
+                large_text="ok confirm",
+                medium_text="okConf ",
+                small_text="okcnf",
+            )
         if text_id == "confirm_on":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Confirmation on",
@@ -7233,7 +9096,12 @@ class DgtTranslate(object):
                 small_text="cnf si",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Confirmación: sí",
+                large_text="Conf sí  ",
+                medium_text="Conf si",
+                small_text="csi ",
+            )
         if text_id == "confirm_off":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Confirmation ff",
@@ -7260,7 +9128,12 @@ class DgtTranslate(object):
                 small_text="cnf no",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Confirmación: no",
+                large_text="Conf no  ",
+                medium_text="Conf no",
+                small_text="cno ",
+            )
         # molli show engine name
         if text_id == "display_enginename_menu":
             entxt = Dgt.DISPLAY_TEXT(
@@ -7288,10 +9161,15 @@ class DgtTranslate(object):
                 small_text="nommot",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Mostrar nombre del motor",
+                large_text="Nom motor ",
+                medium_text="NomMot ",
+                small_text="nmot",
+            )
         if text_id == "okenginename":
             entxt = Dgt.DISPLAY_TEXT(
-                web_text="ok enginge name",
+                web_text="ok engine name",
                 large_text="ok eng name",
                 medium_text="okEngnam",
                 small_text="okengn",
@@ -7315,7 +9193,12 @@ class DgtTranslate(object):
                 small_text="oknomo",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Nombre de motor ok",
+                large_text="ok nom mot",
+                medium_text="okNom ",
+                small_text="oknm",
+            )
         if text_id == "enginename_on":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Engine Name on",
@@ -7326,7 +9209,7 @@ class DgtTranslate(object):
             detxt = Dgt.DISPLAY_TEXT(
                 web_text="Engine-Name an",
                 large_text="Eng-Name an",
-                medium_text="EngNam an",
+                medium_text="EngN an",
                 small_text="eng an",
             )
             nltxt = Dgt.DISPLAY_TEXT(
@@ -7338,11 +9221,16 @@ class DgtTranslate(object):
             ittxt = Dgt.DISPLAY_TEXT(
                 web_text="Mostra nome motore: Attiva",
                 large_text="Nom.Moto si",
-                medium_text="NomMot si",
+                medium_text="NomM si",
                 small_text="mot si",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Nombre motor: sí",
+                large_text="NomMot sí ",
+                medium_text="Mot si ",
+                small_text="msi ",
+            )
         if text_id == "enginename_off":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Engine name off",
@@ -7369,7 +9257,12 @@ class DgtTranslate(object):
                 small_text="mot no",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Nombre motor: no",
+                large_text="NomMot no ",
+                medium_text="Mot no ",
+                small_text="mno ",
+            )
         if text_id == "okcapital":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="ok Capital Letters ",
@@ -7396,7 +9289,12 @@ class DgtTranslate(object):
                 small_text="ok mai",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Mayúsculas ok",
+                large_text="ok mayusc ",
+                medium_text="okMayus",
+                small_text="okmy",
+            )
         if text_id == "capital_on":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Capital letters on",
@@ -7423,7 +9321,12 @@ class DgtTranslate(object):
                 small_text="mai si",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Mayúsculas: sí",
+                large_text="Mayus sí  ",
+                medium_text="MayusSi",
+                small_text="mysi",
+            )
         if text_id == "capital_off":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Capital letters off",
@@ -7450,7 +9353,12 @@ class DgtTranslate(object):
                 small_text="mai no",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Mayúsculas: no",
+                large_text="Mayus no  ",
+                medium_text="MayusNo",
+                small_text="myno",
+            )
         if text_id == "oknotation":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -7477,7 +9385,12 @@ class DgtTranslate(object):
                 small_text="ok  nt",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Notación ok",
+                large_text="ok Notac.",
+                medium_text="okNota",
+                small_text="oknt",
+            )
         if text_id == "notation_short":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Notation short",
@@ -7492,7 +9405,7 @@ class DgtTranslate(object):
                 small_text="ntkurz",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Notatie kort",
+                web_text="Korte notatie",
                 large_text="Nota kort",
                 medium_text="Not kort",
                 small_text="ntkort",
@@ -7504,7 +9417,12 @@ class DgtTranslate(object):
                 small_text="corta ",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Notación corta",
+                large_text="Nota corta",
+                medium_text="Nt corta",
+                small_text="corta",
+            )
         if text_id == "notation_long":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Notation long",
@@ -7519,7 +9437,7 @@ class DgtTranslate(object):
                 small_text="ntlang",
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Notatie lang",
+                web_text="Lange notatie",
                 large_text="Notat lang",
                 medium_text="Not lang",
                 small_text="ntlang",
@@ -7531,7 +9449,12 @@ class DgtTranslate(object):
                 small_text=" lunga",
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Notación larga",
+                large_text="Nota larga",
+                medium_text="Nt larga",
+                small_text="larga",
+            )
         if text_id == "tc_fixed":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -7546,8 +9469,8 @@ class DgtTranslate(object):
                 small_text="zug " + msg,
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="",
-                large_text="Zettijd " + msg,
+                web_text="Tijd per zet " + msg,
+                large_text="Zet tyd  " + msg,
                 medium_text="Zet t " + msg,
                 small_text="zet " + msg,
             )
@@ -7583,8 +9506,8 @@ class DgtTranslate(object):
                 small_text="spl " + msg,
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="",
-                large_text="Speltijd " + msg,
+                web_text="Tijd voor de partij " + msg,
+                large_text="Tyd party" + msg,
                 medium_text="Spel t" + msg,
                 small_text="spel" + msg,
             )
@@ -7622,16 +9545,15 @@ class DgtTranslate(object):
             detxt = entxt
             nltxt = entxt
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Fischer " + msg,
+                large_text="Fischr" + msg,
+                medium_text="Fsh" + msg,
+                small_text="f" + msg,
+            )
         if text_id == "tc_tourn":  # molli tournament time control
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Tournament " + msg,
-                large_text=msg[:11],
-                medium_text=msg[:8],
-                small_text=msg[:6],
-            )
-            nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Toernooi: " + msg,
                 large_text=msg[:11],
                 medium_text=msg[:8],
                 small_text=msg[:6],
@@ -7643,8 +9565,14 @@ class DgtTranslate(object):
                 small_text=msg[:6],
             )
             detxt = entxt
+            nltxt = entxt
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Torneo " + msg,
+                large_text=msg[:11],
+                medium_text=msg[:8],
+                small_text=msg[:6],
+            )
         if text_id == "tc_depth":  # support of depth per move search
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
@@ -7659,10 +9587,10 @@ class DgtTranslate(object):
                 small_text="tief" + msg,
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="",
-                large_text="Diepte " + msg,
-                medium_text="Diep " + msg,
-                small_text="Diep " + msg,
+                web_text="Plydiepte ",
+                large_text="ply " + msg,
+                medium_text="ply " + msg,
+                small_text="ply " + msg,
             )
             ittxt = Dgt.DISPLAY_TEXT(
                 web_text="Ricerca (semimosse): " + msg,
@@ -7671,34 +9599,44 @@ class DgtTranslate(object):
                 small_text="pro " + msg,
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Profundidad " + msg,
+                large_text="Prof " + msg,
+                medium_text="Prof " + msg,
+                small_text="pro " + msg,
+            )
         if text_id == "tc_node":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="Nodes " + msg,
                 large_text="Nodes " + msg,
                 medium_text="Nodes" + msg,
-                small_text="node" + msg,
+                small_text="n" + msg,
             )
             detxt = Dgt.DISPLAY_TEXT(
                 web_text="Such-Knoten " + msg,
                 large_text="Knoten " + msg,
-                medium_text="Knoten" + msg,
-                small_text="knot" + msg,
+                medium_text="Knot" + msg,
+                small_text="k" + msg,
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="Diepte " + msg,
-                large_text="Diepte " + msg,
-                medium_text="Diep " + msg,
-                small_text="Diep" + msg,
+                web_text="Plydiepte " + msg,
+                large_text="Ply " + msg,
+                medium_text="Ply" + msg,
+                small_text="ply" + msg,
             )
             ittxt = Dgt.DISPLAY_TEXT(
                 web_text="Ricerca (nodi): " + msg,
                 large_text="Profo " + msg,
-                medium_text="Profo " + msg,
-                small_text="pro " + msg,
+                medium_text="Nodi" + msg,
+                small_text="n" + msg,
             )
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Nodos " + msg,
+                large_text="Nodos " + msg,
+                medium_text="Nodos" + msg,
+                small_text="nod" + msg,
+            )
         if text_id == "noboard":
             wait = True
             entxt = Dgt.DISPLAY_TEXT(
@@ -7716,11 +9654,16 @@ class DgtTranslate(object):
             detxt = entxt
             nltxt = entxt
             frtxt = entxt
-            estxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Sin tablero conectado",
+                large_text="sin tablero",
+                medium_text="sin tab",
+                small_text="stab",
+            )
         if text_id == "update":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
-                large_text="updating pc",
+                large_text="updating...",
                 medium_text="updating",
                 small_text="update",
             )
@@ -7748,76 +9691,123 @@ class DgtTranslate(object):
             wait = True
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
-                large_text="Version " + msg,
-                medium_text="Vers " + msg,
-                small_text="ver" + msg,
+                large_text="Ver " + msg,
+                medium_text=msg,
+                small_text=msg,
             )
             detxt = Dgt.DISPLAY_TEXT(
                 web_text="",
-                large_text="Version " + msg,
-                medium_text="Vers " + msg,
-                small_text="ver" + msg,
+                large_text="Ver " + msg,
+                medium_text=msg,
+                small_text=msg,
             )
             nltxt = Dgt.DISPLAY_TEXT(
                 web_text="",
-                large_text="Versie  " + msg,
-                medium_text="Vers " + msg,
-                small_text="ver" + msg,
+                large_text="Vers " + msg,
+                medium_text=msg,
+                small_text=msg,
             )
             frtxt = Dgt.DISPLAY_TEXT(
                 web_text="",
-                large_text="Version " + msg,
-                medium_text="Vers " + msg,
-                small_text="ver" + msg,
+                large_text="Ver " + msg,
+                medium_text=msg,
+                small_text=msg,
             )
             estxt = Dgt.DISPLAY_TEXT(
                 web_text="",
-                large_text="Version " + msg,
-                medium_text="Vers " + msg,
-                small_text="ver" + msg,
+                large_text="Ver " + msg,
+                medium_text=msg,
+                small_text=msg,
             )
             ittxt = Dgt.DISPLAY_TEXT(
                 web_text="Versione: " + msg,
-                large_text="Versione" + msg,
-                medium_text="Vers " + msg,
-                small_text="ver" + msg,
+                large_text="Vers " + msg,
+                medium_text=msg,
+                small_text=msg,
+            )
+        if text_id == "updt_picochess":
+            entxt = Dgt.DISPLAY_TEXT(
+                web_text="Restart and update Picochess",  # 30
+                large_text="Update Pico",  # 11
+                medium_text="Upd Pico",  # 8
+                small_text="Update",  # 6
+            )
+            ittxt = Dgt.DISPLAY_TEXT(
+                web_text="Riavvia e aggiorna Picochess",  # 31
+                large_text="Aggiorna",  # 8
+                medium_text="Aggiorna",  # 8
+                small_text="Agg",  # 3
+            )
+            detxt = entxt
+            nltxt = Dgt.DISPLAY_TEXT(
+                web_text="Opnieuw opstarten en bijwerken",  # 32
+                large_text="Bijwerken",  # 9
+                medium_text="Update",  # 6
+                small_text="Upd",  # 3
+            )
+            frtxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Reiniciar y actualizar PicoChess",
+                large_text="Act Pico  ",
+                medium_text="Act Pico",
+                small_text="Actual",
+            )
+        if text_id == "power_updt_engines":
+            entxt = Dgt.DISPLAY_TEXT(
+                web_text="Replace engines with latest",  # 30
+                large_text="Upd engines",  # 11
+                medium_text="Updt Eng",  # 8
+                small_text="UpdEng",  # 6
+            )
+            ittxt = Dgt.DISPLAY_TEXT(
+                web_text="Sostituisci con ultimi motori",  # 32
+                large_text="Sostitui",  # 8
+                medium_text="Sostitui",  # 8
+                small_text="Sos",  # 3
+            )
+            detxt = nltxt = frtxt = entxt
+            estxt = Dgt.DISPLAY_TEXT(
+                web_text="Actualizar motores a última versión",
+                large_text="Act motores",
+                medium_text="ActMot ",
+                small_text="ActMt",
             )
         if text_id == "bat_percent":
             entxt = Dgt.DISPLAY_TEXT(
                 web_text="",
-                large_text="battery " + msg,
-                medium_text="battr" + msg,
-                small_text="bat" + msg,
+                large_text="Batt " + msg,
+                medium_text="batt" + msg,
+                small_text="b" + msg,
             )
             detxt = Dgt.DISPLAY_TEXT(
                 web_text="Ladezustand" + msg,
-                large_text="Batterie" + msg,
-                medium_text="Battr" + msg,
-                small_text="bat" + msg,
+                large_text="Batt " + msg,
+                medium_text="batt" + msg,
+                small_text="b" + msg,
             )
             nltxt = Dgt.DISPLAY_TEXT(
-                web_text="",
+                web_text="Batterijpercentage " + msg,
                 large_text="accu" + msg,
                 medium_text="accu" + msg,
-                small_text="accu" + msg,
+                small_text="b" + msg,
             )
             frtxt = Dgt.DISPLAY_TEXT(
                 web_text="",
-                large_text="batterie" + msg,
-                medium_text="battr" + msg,
-                small_text="bat" + msg,
+                large_text="Batt " + msg,
+                medium_text="batt" + msg,
+                small_text="b" + msg,
             )
             estxt = Dgt.DISPLAY_TEXT(
                 web_text="",
-                large_text="bateria " + msg,
-                medium_text="battr" + msg,
-                small_text="bat" + msg,
+                large_text="Bat " + msg,
+                medium_text="bat" + msg,
+                small_text="b" + msg,
             )
             ittxt = Dgt.DISPLAY_TEXT(
                 web_text="Stato della batteria: " + msg,
-                large_text="batteria" + msg,
-                medium_text="battr" + msg,
-                small_text="bat" + msg,
+                large_text="Batt " + msg,
+                medium_text="batt" + msg,
+                small_text="b" + msg,
             )
         for txt in [entxt, detxt, nltxt, frtxt, estxt, ittxt]:
             if txt:
@@ -7838,6 +9828,7 @@ class DgtTranslate(object):
                 devs=devs,
             )
             logger.warning("unknown text_id %s", text_id)
+
         if self.language == "de" and detxt is not None:
             return self.capital_text(detxt)
         if self.language == "nl" and nltxt is not None:

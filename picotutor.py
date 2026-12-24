@@ -5,6 +5,7 @@
 #                         Jürgen Précour (LocutusOfPenguin@posteo.de)
 #                         Molli (and thanks to Martin  for his opening
 #                         identification code)
+#                         Johan Sjöblom
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
 # the Free Software Foundation, either version 3 of the License, or
@@ -18,102 +19,402 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
+from __future__ import annotations
+
 import csv
-import chess  # type: ignore
-import chess.uci  # type: ignore
-import chess.engine  # type: ignore
+import logging
 from random import randint
+from typing import Any, Tuple
+import platform
+import asyncio
+import chess  # type: ignore
+from chess.engine import InfoDict, Limit, PlayResult
+import chess.engine
+import chess.pgn
+from uci.architecture import local_default_engine_path, local_engine_directory
+from uci.engine import UciShell, UciEngine
 from dgt.util import PicoComment, PicoCoach
-from typing import Tuple
 
 # PicoTutor Constants
 import picotutor_constants as c
+
+logger = logging.getLogger(__name__)
 
 
 class PicoTutor:
     def __init__(
         self,
-        i_engine_path="/opt/picochess/engines/aarch64/a-stockf",
+        i_ucishell: UciShell,
+        i_engine_path=str(local_default_engine_path()),
         i_player_color=chess.WHITE,
         i_fen="",
         i_comment_file="",
         i_lang="en",
+        loop=None,
+        remote_binary_override: str | None = None,
     ):
-        self.user_color = i_player_color
-        self.max_valid_moves = 200
-        self.engine_path = i_engine_path
+        self.user_color: chess.Color = i_player_color
+        self.engine_path: str = i_engine_path
+        self.remote_binary_override = remote_binary_override
+        raspberry_pi_arch = platform.machine().lower() in ("aarch64", "armv7l")
+        allow_high_thread_choices = remote_binary_override is not None or not raspberry_pi_arch
+        self.deep_thread_choices = (
+            c.DESKTOP_DEEP_THREAD_CHOICES if allow_high_thread_choices else c.DEEP_THREAD_CHOICES
+        )
 
-        self.engine = None
-        self.engine2 = None
-
-        self.info_handler = None
-        self.info_handler2 = None
-
-        self.history = []
-        self.history2 = []
-        self.history.append((0, chess.Move.null(), 0.00, 0))
-        self.history2.append((0, chess.Move.null(), 0.00, 0))
-        self.pv_best_move = []
-        self.pv_user_move = []
-        self.pv_best_move2 = []
-        self.pv_user_move2 = []
-        self.hint_move = chess.Move.null()
-        self.mate = 0
-        self.legal_moves = []
-        self.legal_moves2 = []
-        self.op = []
+        self.best_engine: UciEngine | None = None  # best - max
+        self.obvious_engine: UciEngine | None = None  # obvious - min
+        # snapshot list of best = deep/max-ply, and obvious = shallow/low-ply
+        # lists of InfoDict per color - filled in eval_legal_moves()
+        self.best_info: dict[chess.Color, list[InfoDict]] = {
+            color: [] for color in [chess.WHITE, chess.BLACK]
+        }
+        self.obvious_info: dict[chess.Color, list[InfoDict]] = {
+            color: [] for color in [chess.WHITE, chess.BLACK]
+        }
+        # snapshot of best_moves and obvious_moves are filled in _eval_pv_list()
+        # information comes from InfoDict snapshot lists above: best_info and obvious_info
+        # "almost" complete 5-50 list of tuple(pv_key, move, score, mate)
+        self.best_moves: dict[chess.Color, list[tuple]] = {
+            color: [] for color in [chess.WHITE, chess.BLACK]
+        }
+        self.obvious_moves: dict[chess.Color, list[tuple]] = {
+            color: [] for color in [chess.WHITE, chess.BLACK]
+        }
+        # history list of user move selected from best_moves and obvious_moves above
+        # best_history tuple(pv_key, move, score, mate, effective_depth)
+        # obvious_history tuple(pv_key, move, score, mate)
+        # pv_key is the index to the snapshot best_info and obvious_info
+        # index = None indicates was not found in InfoDict results
+        # index not None has no value in history as its an index to a snapshot above
+        self.best_history: dict[chess.Color, list[tuple]] = {
+            color: [] for color in [chess.WHITE, chess.BLACK]
+        }
+        self.obvious_history: dict[chess.Color, list[tuple]] = {
+            color: [] for color in [chess.WHITE, chess.BLACK]
+        }
+        # pv_user_move and pv_best_move are the pv array from InfoDict analysis
+        self.pv_user_move: dict[chess.Color, list[chess.Move]] = {
+            color: [] for color in [chess.WHITE, chess.BLACK]
+        }
+        self.pv_best_move: dict[chess.Color, list[chess.Move]] = {
+            color: [] for color in [chess.WHITE, chess.BLACK]
+        }
+        self.hint_move = {color: chess.Move.null() for color in [chess.WHITE, chess.BLACK]}
+        self.op: list[str] = []  # used for opening book
         self.last_inside_book_moveno = 0
-        self.alt_best_moves = []
-        self.comments = []
+        # alt_best_moves are filled in eval_legal_moves()
+        self.alt_best_moves: dict[chess.Color, list[chess.Move]] = {
+            color: [] for color in [chess.WHITE, chess.BLACK]
+        }
+        self.comments: list[str] = []
         self.comment_no = 0
-        self.comments_all = []
+        self.comments_all: list[str] = []
         self.comment_all_no = 0
         self.lang = i_lang
         self.expl_start_position = True
-        self.pos = False
-        self.watcher_on = True
+        self.watcher_on = False
         self.coach_on = False
+        self.analysis_enabled = True
         self.explorer_on = False
         self.comments_on = False
+        self.mame_par = ""  # @todo create this info?
+        # one of the challenges is to keep this board in sync
+        # with the state.game board in picochess.py main
+        self.board = chess.Board()
+        self.ucishell = i_ucishell
+        self.loop = loop  # main loop everywhere
+        self.deep_limit_depth: int | None = None  # override picotutor value in set_mode
+        # Session-only deep Tutor settings. Requested changes are applied before
+        # a later analysis start, never by interrupting a running search.
+        self.deep_threads_requested = c.NUM_THREADS
+        self.deep_threads_applied = c.NUM_THREADS
+        self.deep_multipv_requested = c.VALID_ROOT_MOVES
+        self.deep_multipv_applied = c.VALID_ROOT_MOVES
+        self.deep_depth_requested = c.DEEP_DEPTH
+        self.deep_depth_applied = c.DEEP_DEPTH
+        # evaluated moves keeps a memory of all non zero evaluation strings
+        # it can then be used to print comments in the PGN file
+        self.evaluated_moves: dict[tuple[int, chess.Move, chess.Color], dict[str, Any]] = {}
+        # the following setting can be True if engine is not playing
+        # or if you want to analyse also engine moves (like pgn_engine)
+        self.analyse_both_sides = False  # analyse only user side as default
+        # new feature to be able to step through a PGN game
+        self.pgn_game: chess.pgn.Game | None = None
 
         try:
             with open("chess-eco_pos.txt") as fp:
-                self.book_data = list(
-                    csv.DictReader(
-                        filter(lambda row: row[0] != "#", fp.readlines()), delimiter="|"
-                    )
-                )
+                self.book_data = list(csv.DictReader(filter(lambda row: row[0] != "#", fp.readlines()), delimiter="|"))
         except EnvironmentError:
             self.book_data = []
 
         try:
             with open("opening_name_fen.txt") as fp:
                 self.book_fen_data = fp.readlines()
-        except Exception:
+        except FileNotFoundError:
             self.book_fen_data = []
 
         self._setup_comments(i_lang, i_comment_file)
 
         self._setup_board(i_fen)
 
+    def set_pgn_game_to_step(self, pgn_game: chess.pgn.Game | None):
+        """store a loaded PGN game here so that it can be stepped through"""
+        self.pgn_game = pgn_game  # read by picochess.py read_pgn_file()
+
+    def get_pgn_halfmove_clock(self) -> int:
+        """return the number of half-moves in the loaded PGN game"""
+        if self.pgn_game:
+            board = self.pgn_game.board()
+            for move in self.pgn_game.mainline_moves():
+                board.push(move)
+            return len(board.move_stack)  # half-move count dont work in library
+        return 0
+
+    def get_pgn_game_to_step(self) -> chess.pgn.Game | None:
+        """get a stored PGN game - example: check if it exists before calling get_next_pgn_move"""
+        return self.pgn_game
+
+    def get_next_pgn_move(self, current_board: chess.Board) -> chess.Move | None:
+        """whats the next move to step through in a loaded PGN game
+        send current game board to see if a match is found in the loaded PGN game
+        return None if no PGN file loaded or PGN move not found"""
+        if self.pgn_game:
+            node: chess.pgn.GameNode = self.pgn_game
+            # special case - starting position
+            if current_board.fen() == chess.Board.starting_fen:
+                if node.variations:
+                    return node.variations[0].move  # Return the first move
+                else:
+                    return None  # special case, PGN game had no moves at all
+            while node.variations:
+                next_node = node.variations[0]
+                # Apply the current move to a temporary board
+                temp_board = node.board()
+                temp_board.push(next_node.move)
+
+                if temp_board.fen() == current_board.fen():
+                    # This board is the current one; return the next move from here
+                    if next_node.variations:
+                        return next_node.variations[0].move  # Return the next move
+                    else:
+                        return None  # No move after this
+                node = next_node
+        else:
+            logger.debug("asking for next PGN game without checking first")
+        return None  # Reached end of game without matching board
+
+    async def open_engine(self):
+        """open the tutor engine"""
+        # @todo we have to start the engine always as the set_status has
+        # not yet been changed to async --> causes changes in main
+        # set_status might later be changed that require this engine
+        if not self.best_engine:
+            options = {"Contempt": 0, "Threads": self.deep_threads_requested}
+            self.best_engine = await self._load_engine(options, "best picotutor")
+            if self.best_engine is None:
+                logger.debug("best engine loading failed in Picotutor")
+            else:
+                self.deep_threads_applied = self.deep_threads_requested
+        if not self.obvious_engine:
+            options = {"Contempt": 0, "Threads": c.LOW_NUM_THREADS}
+            self.obvious_engine = await self._load_engine(options, "obvious picotutor")
+            if self.obvious_engine is None:
+                logger.debug("obvious engine loading failed in Picotutor")
+
+    async def _load_engine(self, options: dict, debug_whoami: str) -> UciEngine | None:
+        """internal function to load each tutor engine"""
+        engine = UciEngine(
+            self.engine_path,
+            self.ucishell,
+            self.mame_par,
+            self.loop,
+            debug_whoami,
+            suppress_info=False,
+            remote_binary_override=self.remote_binary_override,
+        )
+        await engine.open_engine()
+        if engine.loaded_ok() is True:
+            await engine.startup(options=options)
+            engine.set_mode()  # not needed as we dont ponder?
+            return engine
+        return None
+
+    def get_engine_name(self):
+        """return the full engine name as used by picotutor"""
+        return self.best_engine.get_name() if self.best_engine else "no engine"
+
+    def get_board(self):
+        """return the internal chess.Board of picotutor"""
+        return self.board
+
+    async def set_mode(self, analyse_both_sides: bool, deep_limit_depth: int | None = None):
+        """normally analyse_both_sides is False but if True both sides will be analysed
+        deep_limit_depth defaults to the configured DEEP_DEPTH if not set"""
+        self.deep_limit_depth = deep_limit_depth  # None also ok = back to default
+        if self.analyse_both_sides != analyse_both_sides:
+            self.analyse_both_sides = analyse_both_sides
+        await self._start_or_stop_as_needed()
+
+    async def set_analysis_enabled(self, enabled: bool):
+        """Temporarily enable or suspend tutor engine analysis without changing menu state."""
+        if self.analysis_enabled != enabled:
+            self.analysis_enabled = enabled
+            await self._start_or_stop_as_needed()
+
+    async def get_latest_seen_depth(self) -> int:
+        """return the latest depth seen in analysis info"""
+        result = 0
+        if self.best_engine:
+            if self.best_engine.loaded_ok():
+                result = await self.best_engine.get_latest_seen_depth()
+        return result
+
+    def request_deep_threads(self, threads: int) -> bool:
+        """Request 1 or 2 deep Tutor threads for a later analysis start.
+
+        This is deliberately session-only and does not disturb a search that is
+        already running. The requested value is applied when the deep analyser
+        is next idle and about to start.
+        """
+        if isinstance(threads, bool) or threads not in self.deep_thread_choices:
+            logger.warning("invalid PicoTutor deep thread request: %s", threads)
+            return False
+        if threads != self.deep_threads_requested:
+            logger.info(
+                "PicoTutor deep threads requested %d->%d; applies to next analysis",
+                self.deep_threads_requested,
+                threads,
+            )
+            self.deep_threads_requested = threads
+        return True
+
+    def get_requested_deep_threads(self) -> int:
+        """Return the session-only deep Tutor thread request."""
+        return self.deep_threads_requested
+
+    def get_deep_thread_choices(self) -> tuple[int, ...]:
+        """Return the allowed session choices for this Tutor instance."""
+        return self.deep_thread_choices
+
+    def request_deep_multipv(self, multipv: int) -> bool:
+        """Request an experimental MultiPV width for a later deep analysis."""
+        if isinstance(multipv, bool) or multipv not in c.DEEP_MULTIPV_CHOICES:
+            logger.warning("invalid PicoTutor deep MultiPV request: %s", multipv)
+            return False
+        if multipv != self.deep_multipv_requested:
+            logger.info(
+                "PicoTutor deep MultiPV requested %d->%d; applies to next analysis",
+                self.deep_multipv_requested,
+                multipv,
+            )
+            self.deep_multipv_requested = multipv
+        return True
+
+    def get_requested_deep_multipv(self) -> int:
+        """Return the session-only deep Tutor MultiPV request."""
+        return self.deep_multipv_requested
+
+    def request_deep_depth(self, depth: int) -> bool:
+        """Request an experimental target depth for a later deep analysis."""
+        if isinstance(depth, bool) or depth not in c.DEEP_DEPTH_CHOICES:
+            logger.warning("invalid PicoTutor deep depth request: %s", depth)
+            return False
+        if depth != self.deep_depth_requested:
+            logger.info(
+                "PicoTutor deep depth requested %d->%d; applies to next analysis",
+                self.deep_depth_requested,
+                depth,
+            )
+            self.deep_depth_requested = depth
+        return True
+
+    def get_requested_deep_depth(self) -> int:
+        """Return the session-only deep Tutor target-depth request."""
+        return self.deep_depth_requested
+
+    def get_applied_deep_depth(self) -> int:
+        """Return the target depth used for the current or next deep analysis."""
+        return self.deep_depth_applied
+
+    async def _apply_requested_deep_settings(self) -> None:
+        """Apply pending deep settings while the analyser is idle."""
+        settings_unchanged = (
+            self.deep_threads_requested == self.deep_threads_applied
+            and self.deep_multipv_requested == self.deep_multipv_applied
+            and self.deep_depth_requested == self.deep_depth_applied
+        )
+        if settings_unchanged:
+            return
+        if not self.best_engine or not self.best_engine.loaded_ok():
+            return
+        if self.best_engine.is_analyser_running():
+            if self.best_engine.is_analyser_running_for(self.board):
+                logger.debug("PicoTutor deep setting change deferred until next position")
+                return
+            logger.debug("PicoTutor applying pending deep settings at new-position boundary")
+            if not await self.best_engine.stop_analysis():
+                logger.error("PicoTutor deep setting change aborted because analysis did not stop cleanly")
+                return
+
+        if self.deep_threads_requested != self.deep_threads_applied:
+            if "Threads" not in self.best_engine.get_options():
+                logger.warning("PicoTutor engine has no Threads option; keeping %d", self.deep_threads_applied)
+                self.deep_threads_requested = self.deep_threads_applied
+            else:
+                requested_threads = self.deep_threads_requested
+                self.best_engine.option("Threads", requested_threads)
+                await self.best_engine.send()
+                logger.info(
+                    "PicoTutor deep engine threads changed %d->%d",
+                    self.deep_threads_applied,
+                    requested_threads,
+                )
+                self.deep_threads_applied = requested_threads
+
+        if self.deep_multipv_requested != self.deep_multipv_applied:
+            logger.info(
+                "PicoTutor deep MultiPV changed %d->%d",
+                self.deep_multipv_applied,
+                self.deep_multipv_requested,
+            )
+            self.deep_multipv_applied = self.deep_multipv_requested
+        if self.deep_depth_requested != self.deep_depth_applied:
+            logger.info(
+                "PicoTutor deep depth changed %d->%d",
+                self.deep_depth_applied,
+                self.deep_depth_requested,
+            )
+            self.deep_depth_applied = self.deep_depth_requested
+
+    def can_use_coach_analyser(self) -> bool:
+        """is the tutor active and analysing with either coach or watcher on
+        - if yes InfoDicts can be used"""
+        result = False
+        if not self.analysis_enabled:
+            return False
+        # most analysing functions are skipped if neither coach nor watcher is on
+        if self.best_engine:
+            if self.best_engine.loaded_ok() and (self.coach_on or self.watcher_on):
+                result = True
+        return result
+
     def _setup_comments(self, i_lang, i_comment_file):
         if i_comment_file:
             try:
                 with open(i_comment_file) as fp:
                     self.comments = fp.readlines()
-            except Exception:
+            except OSError:
                 self.comments = []
 
             if self.comments:
                 self.comment_no = len(self.comments)
 
         try:
-            general_comment_file = (
-                "/opt/picochess/engines/aarch64/general_game_comments_" + i_lang + ".txt"
-            )
+            general_comment_file = local_engine_directory() / ("general_game_comments_" + i_lang + ".txt")
             with open(general_comment_file) as fp:
                 self.comments_all = fp.readlines()
-        except Exception:
+        except (OSError, IOError):
             self.comments_all = []
 
         if self.comments_all:
@@ -125,7 +426,7 @@ class PicoTutor:
         else:
             self.board = chess.Board()  # starting position if no other set_position command comes
 
-    def set_status(self, watcher=False, coach=PicoCoach.COACH_OFF, explorer=False, comments=False):
+    async def set_status(self, watcher=False, coach=PicoCoach.COACH_OFF, explorer=False, comments=False):
         if coach == PicoCoach.COACH_OFF:
             b_coach = False
         else:
@@ -135,11 +436,8 @@ class PicoTutor:
         self.coach_on = b_coach
         self.explorer_on = explorer
         self.comments_on = comments
-
-        self.stop()
-
-        if watcher or b_coach:
-            self._reset_int()
+        # @ todo - check if something changed before calling
+        await self._start_or_stop_as_needed()
 
     def get_game_comment(self, pico_comment=PicoComment.COM_OFF, com_factor=0):
         max_range = 0
@@ -183,7 +481,7 @@ class PicoTutor:
         if i_comment_file:
             try:
                 self.comments = open(i_comment_file).readlines()
-            except Exception:
+            except OSError:
                 self.comments = []
 
             if self.comments:
@@ -195,12 +493,13 @@ class PicoTutor:
     def _find_longest_matching_opening(self, played: str) -> Tuple[str, str, str]:
         opening_name = moves = eco = ""
         for opening in self.book_data:
-            # if len(opening.get('moves')) > 5:
-            if played[: len(opening.get("moves"))] == opening.get("moves"):
-                if len(opening.get("moves")) > len(moves):
-                    opening_name = opening.get("opening_name")
-                    moves = opening.get("moves")
-                    eco = opening.get("eco")
+            opening_moves = str(opening.get("moves") or "")
+            # if len(opening_moves) > 5:
+            if played[: len(opening_moves)] == opening_moves:
+                if len(opening_moves) > len(moves):
+                    opening_name = str(opening.get("opening_name") or "")
+                    moves = opening_moves
+                    eco = str(opening.get("eco") or "")
         return opening_name, moves, eco
 
     def get_opening(self) -> Tuple[str, str, str, bool]:
@@ -264,216 +563,243 @@ class PicoTutor:
         else:
             return "", False
 
-    def reset(self):
-        self.pos = False
-        self.legal_moves = []
-        self.legal_moves2 = []
+    def is_same_board(self, game: chess.Board) -> bool:
+        """main program can check if tutor game is still in sync with same move stacks"""
+        return self.board.fen() == game.fen()
+
+    async def newgame(self):
+        """reset everything - game board becomes starting position
+        analyser is stopped"""
+        await self._reset_to_new_position(chess.Board(), new_game=True)
+        self.expl_start_position = True  # make sure opening moves are explored
+
+    async def _reset_to_new_position(self, game: chess.Board, new_game: bool = False):
+        """update position and delete history - re-sync position
+        the engine analyser will be stopped, start it again if needed
+        you can indicate that this is a new game
+        eval comments to PGN will reset if new_game is True"""
+        await self.stop()
+        if new_game:
+            self.evaluated_moves = {}  # forget evals from last game
+            self.pgn_game = None  # forget loaded PGN game
+            logger.debug("picotutor reset to new position and newgame")
+        else:
+            logger.debug("picotutor reset to new position")
+        self._reset_color_coded_vars()
+        self.board = game.copy()
+        # opening move explorer vars
         self.op = []
-        self.user_color = chess.WHITE
-        self.board = chess.Board()
+        if self.board.board_fen() == chess.STARTING_BOARD_FEN:
+            if not new_game:
+                logger.debug("strange - tutor position set to starting without newgame")
+            self.expl_start_position = True
+        else:
+            self.expl_start_position = False
 
-        self.stop()
+    async def _reset_history_vars(self, game: chess.Board):
+        """reset and forget history only - needed when history is out of sync
+        this is a lighter version of _reset_to_new_position
+        it leaves analyser running - caller must check board sync
+        if you send a different game board analyser is stopped and board copied"""
+        if game.fen() != self.board.fen():
+            await self.stop()  # only stop analysing if its wrong game
+            self.board = game.copy()
+        self._reset_color_coded_vars()  # all has to go? analysis starts over?
+        self.op = []  # unfortunatly pop is out of sync so we lose this
 
-        if self.watcher_on or self.coach_on:
-            self.engine = chess.uci.popen_engine(self.engine_path)
-            self.engine2 = chess.uci.popen_engine(self.engine_path)
-            self.engine.uci()
-            self.engine2.uci()
-            self.engine.setoption({"MultiPV": self.max_valid_moves})
-            self.engine.setoption({"Contempt": 0})
-            self.engine.setoption({"Threads": c.NUM_THREADS})
-            self.engine2.setoption({"MultiPV": self.max_valid_moves})
-            self.engine2.setoption({"Contempt": 0})
-            self.engine2.setoption({"Threads": c.NUM_THREADS})
-            self.engine.isready()
-            self.engine2.isready()
-            self.info_handler = chess.uci.InfoHandler()
-            self.info_handler2 = chess.uci.InfoHandler()
-            self.engine.info_handlers.append(self.info_handler)
-            self.engine2.info_handlers.append(self.info_handler2)
-            self.engine.position(self.board)
-            self.engine2.position(self.board)
+    def _reset_color_coded_vars(self):
+        """reset and forget all color coded variables - needs to be done on new position"""
+        # snapshot list of best = deep/max-ply, and obvious = shallow/low-ply
+        # lists of InfoDict per color - filled in eval_legal_moves()
+        self.best_info = {color: [] for color in [chess.WHITE, chess.BLACK]}
+        self.obvious_info = {color: [] for color in [chess.WHITE, chess.BLACK]}
+        # snapshot of best_moves and obvious_moves are filled in _eval_pv_list()
+        # information comes from InfoDict snapshot lists above: best_info and obvious_info
+        # "almost" complete 5-50 list of tuple(pv_key, move, score, mate)
+        self.best_moves = {color: [] for color in [chess.WHITE, chess.BLACK]}
+        self.obvious_moves = {color: [] for color in [chess.WHITE, chess.BLACK]}
+        # history list of user move selected from best_moves and obvious_moves above
+        # best_history tuple(pv_key, move, score, mate, effective_depth)
+        # obvious_history tuple(pv_key, move, score, mate)
+        # pv_key is the index to the snapshot best_info and obvious_info
+        # index = None indicates was not found in InfoDict results
+        # index not None has no value in history as its an index to a snapshot above
+        self.best_history = {color: [] for color in [chess.WHITE, chess.BLACK]}
+        self.obvious_history = {color: [] for color in [chess.WHITE, chess.BLACK]}
+        # pv_user_move and pv_best_move are the pv array from InfoDict analysis
+        # these could be changed to local variables in eval_user_moves
+        self.pv_user_move = {color: [] for color in [chess.WHITE, chess.BLACK]}
+        self.pv_best_move = {color: [] for color in [chess.WHITE, chess.BLACK]}
+        self.hint_move = {color: chess.Move.null() for color in [chess.WHITE, chess.BLACK]}
+        # alt_best_moves are filled in eval_legal_moves()
+        self.alt_best_moves = {color: [] for color in [chess.WHITE, chess.BLACK]}
 
-        self.history = []
-        self.history2 = []
-        self.history.append((0, chess.Move.null(), 0.00, 0))
-        self.history2.append((0, chess.Move.null(), 0.00, 0))
-
-        self.alt_best_moves = []
-        self.pv_best_move = []
-        self.pv_user_move = []
-        self.hint_move = chess.Move.null()
-        self.mate = 0
-        self.expl_start_position = True
-
-    def _reset_int(self):
-        self.pos = False
-        self.legal_moves = []
-        self.legal_moves2 = []
-        self.op = []
-        self.user_color = chess.WHITE
-        self.board = chess.Board()
-
-        self.stop()
-
-        self.engine = chess.uci.popen_engine(self.engine_path)
-        self.engine2 = chess.uci.popen_engine(self.engine_path)
-        self.engine.uci()
-        self.engine2.uci()
-        self.engine.setoption({"MultiPV": self.max_valid_moves})
-        self.engine.setoption({"Contempt": 0})
-        self.engine.setoption({"Threads": c.NUM_THREADS})
-        self.engine2.setoption({"MultiPV": self.max_valid_moves})
-        self.engine2.setoption({"Contempt": 0})
-        self.engine2.setoption({"Threads": c.NUM_THREADS})
-        self.engine.isready()
-        self.engine2.isready()
-        self.info_handler = chess.uci.InfoHandler()
-        self.info_handler2 = chess.uci.InfoHandler()
-        self.engine.info_handlers.append(self.info_handler)
-        self.engine2.info_handlers.append(self.info_handler2)
-        self.engine.position(self.board)
-        self.engine2.position(self.board)
-
-        self.history = []
-        self.history2 = []
-        self.history.append((0, chess.Move.null(), 0.00, 0))
-        self.history2.append((0, chess.Move.null(), 0.00, 0))
-
-        self.alt_best_moves = []
-        self.pv_best_move = []
-        self.pv_user_move = []
-        self.hint_move = chess.Move.null()
-        self.mate = 0
-        self.expl_start_position = True
-
-    def set_user_color(self, i_user_color):
-
-        self.pause()
-        self.history = []
-        self.history2 = []
-        self.history.append((0, chess.Move.null(), 0.00, 0))
-        self.history2.append((0, chess.Move.null(), 0.00, 0))
-        self.legal_moves = []
-        self.legal_moves2 = []
-        self.hint_move = chess.Move.null()
-        self.mate = 0
-        self.pv_best_move = []
-        self.pv_user_move = []
-        self.hint_move = chess.Move.null()
-        self.mate = 0
-
-        self.user_color = i_user_color
-        if self.user_color == self.board.turn and self.board.fullmove_number > 1:
-            self.start()
+    async def set_user_color(self, i_user_color, analyse_both_sides: bool):
+        """set the user color to analyse moves for, normally engine is playing the other side
+        if you send analyse_both_sides True it means both sides will be analysed"""
+        logger.debug("picotutor set user color %s", i_user_color)
+        if self.user_color != i_user_color or self.analyse_both_sides != analyse_both_sides:
+            # if new user colour and we are not going to analyse both sides
+            # one history colour is going to become old and obsolete
+            # but pop_user_move will detect it and delete history
+            self.user_color = i_user_color
+            self.analyse_both_sides = analyse_both_sides
+            # no need to reset_color_coded_vars
+        await self._start_or_stop_as_needed()
 
     def get_user_color(self):
         return self.user_color
 
-    def set_position(self, i_fen, i_turn=chess.WHITE, i_ignore_expl=False):
-        self.reset()
-        self.board = chess.Board(i_fen)
-        chess.Board.turn = i_turn
-
-        if i_ignore_expl:
-            fen = self.board.board_fen()
-            if fen == chess.STARTING_BOARD_FEN:
-                self.expl_start_position = True
-            else:
-                self.expl_start_position = False
+    async def set_position(self, game: chess.Board, new_game: bool = False):
+        """main calls this to re-set position to same as main
+        this re-synchronizes the main chess board with tutors own
+        it is not a newgame - for newgame call reset or send new_game True"""
+        logger.debug("set_position called")
+        await self._reset_to_new_position(game, new_game)
 
         if not (self.coach_on or self.watcher_on):
             return
+        # at the moment pico main always calls set_user_color after this
+        # therefore no self._start_or_stop_as_needed()
+        # @ todo: combine set_colour into this call
+        # that is why we leave the if not() above for now
 
-        self.engine.position(self.board)
-        self.engine2.position(self.board)
-        self.pos = True
-
-        if self.board.turn == self.user_color:
-            # if it is user player's turn then start analyse engine
-            # otherwise it is computer opponents turn and anaylze negine
-            # should be paused
-            self.start()
-        else:
-            self.pause()
-
-    def push_move(self, i_uci_move):
-        if i_uci_move not in self.board.legal_moves:
+    async def push_move(self, i_uci_move: chess.Move, game: chess.Board) -> bool:
+        """inform picotutor that a board move was made
+        returns False if tutor board is out of sync
+        and caller must set_position again"""
+        try:
+            self.op.append(self.board.san(i_uci_move))  # for opening matching
+        except AssertionError as e:
+            logger.debug("picotutor board not in sync - move %s not legal on tutor board", e)
             return False
-
-        self.op.append(self.board.san(i_uci_move))
-        self.board.push(i_uci_move)
+        self.board.push(i_uci_move)  # now boards should be in sync, check!
+        if game.fen() != self.board.fen():
+            logger.debug("picotutor board not in sync when pushing move %s", i_uci_move.uci())
+            return False
+        c_filler_str = PicoTutor.printable_move_filler(self.board.ply(), self.board.turn)
+        logger.debug("picotutor push move %s%s", c_filler_str, i_uci_move.uci())
 
         if not (self.coach_on or self.watcher_on):
             return True
 
-        self.pause()
-        self.engine.position(self.board)
-        self.engine.isready()
-        self.engine2.position(self.board)
-        self.engine2.isready()
-
-        if self.board.turn == self.user_color:
-            # if it is user player's turn then start analyse engine
-            # otherwise it is computer opponents turn and analysis engine
-            # should be paused
-            self.start()
+        if self.analyse_both_sides or self.board.turn != self.user_color:
+            # we are analysing both sides or user just made a move, evaluate move
+            try:
+                await self.eval_legal_moves(self.board.turn)  # take snapshot of current evaluation
+                self.eval_user_move(i_uci_move)  # determine & save evaluation of user move
+            except IndexError:
+                logger.debug("program internal error - no move pushed before evaluation attempt")
         else:
-            self.eval_legal_moves()  # take snapshot of current evaluation
-            self.eval_legal_moves2()
-            self.eval_user_move(i_uci_move)  # determine & save evaluation of user move
-            self.eval_user_move2(i_uci_move)  # determine & save evaluation of user move
-
+            # we are not analysing both sides or engine just made a move
+            try:
+                self._eval_engine_move(i_uci_move)  # add "dummy" engine move to history
+            except IndexError:
+                logger.debug("program internal error - no move pushed before storing engine move")
+        await self._start_or_stop_as_needed()  # new common code to start or stop analysers
+        # self.log_sync_info()  # normally commented out
         return True
 
-    def _update_internal_history_after_pop(self, poped_move: chess.Move) -> None:
+    def _update_internal_history_after_pop(self, poped_move: chess.Move) -> bool:
+        """return True if history sync with board is ok after pop"""
+        result = True
+        # we have already poped move - turn coding need to be reversed
+        if self.board.turn == chess.WHITE:
+            turn = chess.BLACK
+        else:
+            turn = chess.WHITE
         try:
-            if self.history[-1] == poped_move:
-                self.history.pop()
+            pv_key, move, score, mate, depth = self.best_history[turn][-1]
+            if move == poped_move:
+                self.best_history[turn].pop()
+            else:
+                result = False
+                logger.debug("picotutor pop best move not in sync - probably due to user color change")
+            pv_key, move, score, mate = self.obvious_history[turn][-1]
+            if move == poped_move:
+                self.obvious_history[turn].pop()
+            else:
+                result = False
+                logger.debug("picotutor pop obvious move not in sync - probably due to user color change")
         except IndexError:
-            self.history.append((0, chess.Move.null(), 0.00, 0))
+            result = False
+            logger.debug("picotutor no move history to pop from, color=%s", self.board.turn)
+        return result
 
-        try:
-            if self.board.turn != self.user_color:
-                if self.history2[-1] == poped_move:
-                    self.history2.pop()
-        except IndexError:
-            self.history2.append((0, chess.Move.null(), 0.00, 0))
-
-    def _update_internal_state_after_pop(self, poped_move: chess.Move) -> None:
+    def _update_internal_state_after_pop(self, poped_move: chess.Move) -> bool:
+        """return True if history sync with board is ok after pop"""
         try:
             self.op.pop()
         except IndexError:
             pass
 
         if not (self.coach_on or self.watcher_on):
-            return chess.Move.null()
+            return False
 
-        self.pause()
-        self.engine.position(self.board)
-        self.engine.isready()
-        self.engine2.position(self.board)
-        self.engine2.isready()
+        result = self._update_internal_history_after_pop(poped_move=poped_move)
+        return result
 
-        if self.board.turn == self.user_color:
-            # if it is user player's turn then start analyse engine
-            # otherwise it is computer opponents turn and analyze negine
-            # should be paused
-            self.start()
-        else:
-            self.eval_legal_moves()
-            self.eval_legal_moves2()
+    async def pop_posted_engine_move(self, game: chess.Board) -> bool:
+        """Remove an announced engine move before a separate game-move takeback.
 
-    def pop_last_move(self):
-        poped_move = chess.Move.null()
-        self.legal_moves = []
-        self.legal_moves2 = []
+        The live game may already be one move behind the tutor before its
+        announced engine move is removed. Check the shared history rather than
+        requiring the boards to match after this intermediate pop.
+        """
+        extra_moves = len(self.board.move_stack) - len(game.move_stack)
+        if extra_moves not in (1, 2):
+            logger.warning("cannot pop posted engine move: tutor is %s plies ahead", extra_moves)
+            return False
+        if self.board.move_stack[: len(game.move_stack)] != game.move_stack:
+            logger.warning("cannot pop posted engine move: tutor move history differs")
+            return False
+        common_position = self.board.copy()
+        for _ in range(extra_moves):
+            common_position.pop()
+        if common_position.fen() != game.fen():
+            logger.warning("cannot pop posted engine move: tutor and game have different history")
+            return False
 
+        poped_move = self.board.pop()
+        logger.debug("picotutor pop posted engine move %s", poped_move.uci())
+        if not self._update_internal_state_after_pop(poped_move):
+            logger.warning("picotutor history out of sync after posted engine move")
+            await self._reset_history_vars(game)
+            return False
+        return True
+
+    async def pop_last_move(self, game: chess.Board) -> bool:
+        """inform picotutor that move takeback has been done
+        returns False if tutor board is out of sync
+        and caller must set_position again"""
+        result = True
         if self.board.move_stack:
-            poped_move = self.board.pop()
-            self._update_internal_state_after_pop(poped_move)
-
-        return poped_move
+            if game.fen() != self.board.fen():  # not same before pop = ok
+                poped_move = self.board.pop()  # now they should be same
+                if self.board.fen() == game.fen():
+                    logger.debug("picotutor pop move %s colour=%s", poped_move.uci(), self.board.turn)
+                    history_ok = self._update_internal_state_after_pop(poped_move)
+                    if not history_ok:
+                        # result is still True, boards are in sync, history is not
+                        logger.warning("picotutor eval for next move must be done without history")
+                        await self._reset_history_vars(game)  # same game - no re-sync
+                else:
+                    result = False
+                    logger.debug("picotutor board not in sync after takeback")
+                    await self._reset_history_vars(game)  # re-sync new game board
+            else:
+                # result is still True, boards have same fen already before pop
+                logger.debug("strange - picotutor board already poped - boards are in sync")
+        else:
+            logger.debug("picotutor board has no move stack in takeback - doing nothing")
+            if game.fen() != self.board.fen():
+                result = False  # why ask for pop if move stack is empty in main?
+        if result:
+            await self._start_or_stop_as_needed()  # boards in sync, keep analysing
+        else:
+            logger.warning("picotutor board out of sync after takeback move")
+        self.log_sync_info()  # debug only
+        return result
 
     def get_stack(self):
         return self.board.move_stack
@@ -481,217 +807,544 @@ class PicoTutor:
     def get_move_counter(self):
         return self.board.fullmove_number
 
-    def start(self):
-        # after newgame event
-        if self.engine2:
-            self.engine2.position(self.board)
-            self.engine2.go(depth=c.LOW_DEPTH, async_callback=True)
+    async def start(self):
+        """start the engine analyser - or update depth if already running
+        start_also_obvious_analyser is used to start the obvious engine
+        you can override with False to prevent obvious analysis"""
+        # after newgame, setposition, pushmove etc events
+        if self.best_engine:
+            if self.best_engine.loaded_ok():
+                if self.coach_on or self.watcher_on:
+                    await self._apply_requested_deep_settings()
+                    if self.deep_limit_depth:
+                        # override for main program when using coach as analyser
+                        # used for analysis when tutor engine is same as playing engine
+                        limit = Limit(depth=self.deep_limit_depth)
+                    else:
+                        limit = Limit(depth=self.deep_depth_applied)
+                    multipv = self.deep_multipv_applied
+                    await self.best_engine.start_analysis(self.board, limit=limit, multipv=multipv)
+            else:
+                logger.error("best engine has terminated in picotutor?")
+        await asyncio.sleep(0.05)  # give deep engine analysis head start
+        if self.obvious_engine:
+            if self.obvious_engine.loaded_ok():
+                if self.coach_on or self.watcher_on:
+                    limit = Limit(depth=c.LOW_DEPTH)
+                    multipv = c.LOW_ROOT_MOVES
+                    await self.obvious_engine.start_analysis(self.board, limit=limit, multipv=multipv)
+            else:
+                logger.error("obvious engine has terminated in picotutor?")
 
-        if self.engine:
-            self.engine.position(self.board)
-            self.engine.go(depth=c.DEEP_DEPTH, async_callback=True)
-
-    def pause(self):
+    async def stop(self):
+        """stop the engine analyser"""
         # during thinking time of opponent tutor should be paused
         # after the user move has been pushed
-        if self.engine:
-            self.engine.stop()
-        if self.engine2:
-            self.engine2.stop()
+        if self.best_engine:
+            await self.best_engine.stop()
+        if self.obvious_engine:
+            await self.obvious_engine.stop()
 
-    def stop(self):
-        if self.engine:
-            self.engine.stop()
-            self.engine.quit()
-            self.engine = None
-            self.info_handler = None
-        if self.engine2:
-            self.engine2.stop()
-            self.engine2.quit()
-            self.engine2 = None
-            self.info_handler2 = None
+    async def exit_or_reboot_cleanups(self):
+        """close the tutor engines and cleanup"""
+        await self.stop()  # stop engines if running
+        if self.best_engine:
+            if self.best_engine.loaded_ok():
+                await self.best_engine.quit()
+            self.best_engine = None
+        if self.obvious_engine:
+            if self.obvious_engine.loaded_ok():
+                await self.obvious_engine.quit()
+            self.obvious_engine = None
 
-    def print_score(self):
-        if self.board.turn:
-            print("White to move...")
+    async def _start_or_stop_as_needed(self):
+        """start or stop analyser as needed"""
+        # common logic for all of tutors functions to start or stop
+        # determine if tutor should run and start if it should, pause if not
+        if self._should_run_tutor():
+            await self.start()  # normal both deep and obvious analysis
         else:
-            print("Black to move...")
-            print(self.info_handler.info["pv"])
-            print(self.info_handler.info["score"])
+            await self.stop()
 
-    def eval_user_move(self, user_move):
+    def _should_run_tutor(self) -> bool:
+        """return True if tutor should run"""
+        if not self.analysis_enabled:
+            return False
+        if not (self.coach_on or self.watcher_on):
+            return False  # user has turned tutor off
+        # run tutor if we are analysing both sides, or if it is user turn
+        return self.analyse_both_sides or self.board.turn == self.user_color
+
+    def log_sync_info(self):
+        """logging help to check if picotutor and main picochess are in sync"""
+        logger.debug("picotutor op moves %s", self.op)
+        moves = self.board.move_stack
+        uci_moves = []
+        for move in moves:
+            uci_moves.append(move.uci())
+        logger.debug("picotutor board moves %s", uci_moves)
+        for turn in (chess.BLACK, chess.WHITE):
+            hist_moves = []
+            if self.best_history[turn]:
+                for pv_key, move, score, mate, depth in self.best_history[turn]:
+                    hist_moves.append(move.uci())
+            logger.debug("picotutor history moves %s", hist_moves)
+        self.log_eval_moves()
+
+    def log_pv_lists(self, long_version: bool = False):
+        """logging help for picotutor developers"""
+        if self.board.turn == chess.WHITE:
+            logger.debug("PicoTutor White to move")
+        else:
+            logger.debug("PicoTutor Black to move")
+        if self.best_info[self.board.turn]:
+            logger.debug("%d best:", len(self.best_info[self.board.turn]))
+            for info in self.best_info[self.board.turn]:
+                if "pv" in info and "score" in info and "depth" in info:
+                    # score_turn must be as BEFORE the move - so opposite
+                    score_turn = chess.WHITE if self.board.turn == chess.BLACK else chess.BLACK
+                    move, score, mate = PicoTutor.get_score(info, score_turn)
+                    logger.debug("%s score %d mate in %d depth %d", move.uci(), score, mate, info["depth"])
+                if not long_version:
+                    break
+        if self.obvious_info[self.board.turn]:
+            logger.debug("%d obvious:", len(self.obvious_info[self.board.turn]))
+            for info in self.obvious_info[self.board.turn]:
+                if "pv" in info and "score" in info and "depth" in info:
+                    # score_turn must be as BEFORE the move - so opposite
+                    score_turn = chess.WHITE if self.board.turn == chess.BLACK else chess.BLACK
+                    move, score, mate = PicoTutor.get_score(info, score_turn)
+                    logger.debug("%s score %d mate in %d depth %d", move.uci(), score, mate, info["depth"])
+                if not long_version:
+                    break
+
+    def _eval_engine_move(self, eng_move: chess.Move):
+        """add engine played move to history"""
+        # @todo we could take in engine score here and set pv_key = 0
+        # same as when user move not found in best move list in eval_user_move
+        pv_key = None  # so that we know its not found and score is wrong
+        score = mate = 0
+        # Engine moves have no Tutor user-line analysis depth.
+        self.best_history[self.board.turn].append((pv_key, eng_move, score, mate, 0))
+        self.obvious_history[self.board.turn].append((pv_key, eng_move, score, mate))
+        # not sure following is needed but follow same logic as eval_user_move
+        self.pv_user_move = {color: [] for color in [chess.WHITE, chess.BLACK]}
+        self.pv_best_move = {color: [] for color in [chess.WHITE, chess.BLACK]}
+
+    def eval_user_move(self, user_move: chess.Move):
+        """add user move to self.best_history and self.obvious_history
+        update self.pv_user_move and self.pv_best_move
+        throws IndexError if self.best_info and self.obvious_info is not prepared"""
         if not (self.coach_on or self.watcher_on):
             return
-        pv_no = 0
-        eval = 0
-        mate = 0
-        loop_move = chess.Move.null()
-        j = 0
-        while loop_move != user_move and j < len(self.legal_moves):
-            (pv_no, loop_move, eval, mate) = self.legal_moves[j]
-            j = j + 1
-
+        # t tuple(pv_key, move, score, mate)
+        t = self.in_best_moves(user_move)
         # add score to history list
-        if loop_move == chess.Move.null() or loop_move != user_move:
-            self.history.append((pv_no, user_move, eval, mate))
+        if t:
+            pv_key = t[0]
+            effective_depth = self._effective_deep_depth(self.board.turn, pv_key)
+            self.best_history[self.board.turn].append((*t, effective_depth))
+            self.pv_best_move[self.board.turn] = self.best_info[self.board.turn][0]["pv"]
+            self.pv_user_move[self.board.turn] = self.best_info[self.board.turn][pv_key]["pv"]
         else:
-            self.history.append((pv_no, loop_move, eval, mate))
-        if j > 0 and pv_no > 0:
-            self.pv_best_move = self.info_handler.info["pv"][1]
-            self.pv_user_move = self.info_handler.info["pv"][pv_no]
-        else:
-            self.pv_best_move = []
-            self.pv_user_move = []
-
-    def eval_user_move2(self, user_move):
-        if not (self.coach_on or self.watcher_on):
-            return
-        pv_no = 0
-        eval = 0
-        mate = 0
-        loop_move = chess.Move.null()
-        j = 0
-        while loop_move != user_move and j < len(self.legal_moves2):
-            (pv_no, loop_move, eval, mate) = self.legal_moves2[j]
-            j = j + 1
-
+            logger.debug("did not find user move %s in best moves", user_move.uci())
+            pv_key = None  # so that we know its not found
+            score = mate = 0
+            self.best_history[self.board.turn].append((pv_key, user_move, score, mate, 0))
+            self.pv_user_move = {color: [] for color in [chess.WHITE, chess.BLACK]}
+            self.pv_best_move = {color: [] for color in [chess.WHITE, chess.BLACK]}
+        t = self.in_obvious_moves(user_move)
         # add score to history list
-        if loop_move == chess.Move.null() or loop_move != user_move:
-            self.history2.append((pv_no, user_move, eval, mate))
+        if t:
+            # pv_key = t[0]
+            self.obvious_history[self.board.turn].append(t)
         else:
-            self.history2.append((pv_no, loop_move, eval, mate))
-
-        if j > 0 and pv_no > 0:
-            self.pv_best_move2 = self.info_handler2.info["pv"][1]
-            self.pv_user_move2 = self.info_handler2.info["pv"][pv_no]
-        else:
-            self.pv_best_move2 = []
-            self.pv_user_move2 = []
-
-    def sort_score(self, tupel):
-        return tupel[2]
+            logger.debug("did not find user move %s in obvious moves", user_move.uci())
+            pv_key = None  # so that we know its not found
+            score = mate = 0
+            self.obvious_history[self.board.turn].append((pv_key, user_move, score, mate))
 
     @staticmethod
-    def _eval_pv_list(pv_list, info_handler, legal_moves):
-        best_score = -999
+    def _pv_depth(info_list: list[InfoDict], pv_key) -> int:
+        try:
+            return int(info_list[pv_key].get("depth", 0))
+        except (IndexError, KeyError, AttributeError, TypeError, ValueError):
+            return 0
 
-        for pv_key, pv_list in pv_list.items():
-            if info_handler.info["score"][pv_key]:
-                score_val = info_handler.info["score"][pv_key]
-                move = chess.Move.null()
+    def _effective_deep_depth(self, turn: chess.Color, user_pv) -> int:
+        """Return the lower depth of the best and selected-user MultiPV lines."""
+        if user_pv is None or not self.best_moves[turn]:
+            return 0
+        best_pv = self.best_moves[turn][0][0]
+        info_list = self.best_info[turn] or []
+        return min(self._pv_depth(info_list, best_pv), self._pv_depth(info_list, user_pv))
 
-                score = 0
-                mate = 0
-                if score_val.cp:
-                    score = score_val.cp / 100
-                if pv_list[0]:
-                    move = pv_list[0]
-                if score_val.mate:
-                    mate = int(score_val.mate)
-                    if mate < 0:
-                        score = -999
-                    elif mate > 0:
-                        score = 999
-                legal_moves.append((pv_key, move, score, mate))
-                if score >= best_score:
-                    best_score = score
+    def in_best_moves(self, user_move: chess.Move) -> tuple | None:
+        """find move in obvious moves
+        return None or tuple(pv_key, move, score, mate)"""
+        for t in self.best_moves[self.board.turn]:
+            # tuple index 1 is move
+            if t[1] == user_move:
+                return t
+        return None
 
+    def in_obvious_moves(self, user_move: chess.Move) -> tuple | None:
+        """find move in obvious moves
+        return None or tuple(pv_key, move, score)"""
+        for t in self.obvious_moves[self.board.turn]:
+            # tuple index 1 is move
+            if t[1] == user_move:
+                return t
+        return None
+
+    def _get_better_pv_variations(self, turn: chess.Color, user_move: chess.Move, limit: int = 3) -> list[dict]:
+        """Return tutor PVs ranked ahead of user_move as compact PGN variation data."""
+        variations: list[dict] = []
+        best_moves = self.best_moves.get(turn, [])
+        selected_index = None
+        for index, (_pv_key, move, _score, _mate) in enumerate(best_moves):
+            if move == user_move:
+                selected_index = index
+                break
+
+        candidate_moves = best_moves[:selected_index] if selected_index is not None else best_moves
+        for pv_key, move, score, mate in candidate_moves:
+            if len(variations) >= limit:
+                break
+            if move == user_move or move == chess.Move.null() or pv_key is None:
+                continue
+            try:
+                info = self.best_info[turn][pv_key]
+            except (IndexError, KeyError, TypeError):
+                continue
+            pv = info.get("pv") if info else None
+            if not pv:
+                continue
+            pv_moves = [pv_move.uci() for pv_move in pv if pv_move != chess.Move.null()]
+            if not pv_moves:
+                continue
+            variations.append({"moves": pv_moves, "score": score, "mate": mate})
+        return variations
+
+    def sort_score(self, tupel):
+        """define score:int as sort key"""
+        return tupel[2]
+
+    def _find_user_move_index(self, info_list: list[InfoDict], user_move: chess.Move) -> int | None:
+        """find the index of user_move in the list of InfoDict
+        return None if not found"""
+        index = 0  # look for the list item where pv[0] == user_move
+        for info in info_list:
+            if "pv" in info:
+                if info["pv"]:
+                    if info["pv"][0] == user_move:
+                        return index
+            index = index + 1
+        return None
+
+    async def get_analysis_chosen_move(self, move: chess.Move) -> PlayResult:
+        """returns ponder and Info that matches the chosen input move
+        The returned PlayResult.move is always the input move"""
+        result = PlayResult(move=move, ponder=None, info=None)
+        if move and self.can_use_coach_analyser():
+            analysis_result = await self.get_analysis()
+            setattr(result, "analysed_fen", analysis_result.get("fen", ""))
+            info_list: list[InfoDict] = analysis_result.get("info") or []
+            if info_list:
+                user_move_index = self._find_user_move_index(info_list, move)
+                if user_move_index is not None:
+                    result.info = info_list[user_move_index]  # pv line matching user move
+                    if "pv" in result.info and len(result.info["pv"]) > 1:
+                        result.ponder = result.info["pv"][1]  # 0 is user move, 1 is ponder
+        return result
+
+    async def get_analysis_best_move(self) -> PlayResult:
+        """returns best move, Info, and ponder move"""
+        result = PlayResult(move=None, ponder=None, info=None)
+        if self.can_use_coach_analyser():
+            analysis_result = await self.get_analysis()
+            info_list: list[InfoDict] = analysis_result.get("info") or []
+            if info_list:
+                result.info = info_list[0]  # best line
+                if "pv" in result.info and len(result.info["pv"]) > 0:
+                    result.move = result.info["pv"][0]  # best move
+                    if len(result.info["pv"]) > 1:
+                        result.ponder = result.info["pv"][1]  # 1 is ponder
+        return result
+
+    @staticmethod
+    def get_score(info: InfoDict, turn: chess.Color = chess.WHITE) -> tuple:
+        """return tuple (move, score, mate) extracted from info
+        if no turn is given, it defaults to white
+        if no score is found, score is None"""
+        if "pv" in info:
+            move = info["pv"][0] if info["pv"] else chess.Move.null()
+        else:
+            move = chess.Move.null()
+        score = None
+        mate = 0
+        if "score" in info:
+            score_val = info["score"]
+            m = score_val.pov(turn).mate()
+            mate = 0 if m is None else m
+            if score_val.is_mate():
+                score = score_val.pov(turn).score(mate_score=99999)
+            else:
+                score = score_val.pov(turn).score()
+        return (move, score, mate)
+
+    # @todo re-design this method?
+    @staticmethod
+    def _eval_pv_list(turn: chess.Color, info_list: list[InfoDict], moves) -> int | None:
+        """fill in best_moves or obvious_moves (param moves) from InfoDict list
+        it assumes best_moves is emptied before called
+        :return the best score"""
+        best_score = -99999
+        pv_key = 0  # index in InfoDict list
+        while pv_key < len(info_list):
+            info: InfoDict = info_list[pv_key]
+            # score_turn must be as BEFORE the move - so opposite
+            # because turn is after the move being scored
+            score_turn = chess.WHITE if turn == chess.BLACK else chess.BLACK
+            move, score, mate = PicoTutor.get_score(info, score_turn)
+            if move != chess.Move.null():
+                moves.append((pv_key, move, score, mate))
+                # put an score: int here for sorting best moves
+                if score is not None:
+                    best_score = max(best_score, score)
+            pv_key = pv_key + 1
         return best_score
 
-    def eval_legal_moves(self):
+    async def eval_legal_moves(self, turn: chess.Color, analysed_move_already_done: bool = True):
+        """Update analysis information from engine analysis snapshot
+        parameter analysed_move_already_done is True if self.board already has a move
+        for the side to be analysed"""
+        # @todo check if this can throw exceptions
         if not (self.coach_on or self.watcher_on):
             return
-        self.legal_moves = []
-        self.alt_best_moves = []
-
-        pv_list = self.info_handler.info["pv"]
-
-        if pv_list:
-            best_score = PicoTutor._eval_pv_list(pv_list, self.info_handler, self.legal_moves)
-
-            # collect possible good alternative moves
-            self.legal_moves.sort(key=self.sort_score, reverse=True)
-            for (pv_key, move, score, mate) in self.legal_moves:
-                if move:
-                    diff = abs(best_score - score)
-                    if diff <= 0.2:
-                        self.alt_best_moves.append(move)
-
-    def eval_legal_moves2(self):
-        if not (self.coach_on or self.watcher_on):
+        self.best_moves = {color: [] for color in [chess.WHITE, chess.BLACK]}
+        self.obvious_moves = {color: [] for color in [chess.WHITE, chess.BLACK]}
+        self.alt_best_moves = {color: [] for color in [chess.WHITE, chess.BLACK]}
+        # eval_pv_list below will build new lists
+        board_before_usermove: chess.Board = self.board.copy()
+        if analysed_move_already_done:
+            # this is the normal situation, the move to be analysed done on board
+            # board fen will not match analysis board unless we pop it
+            try:
+                #  for some strange reason the following line shows E1101
+                board_before_usermove.pop()  # we ask for analysis done before user move
+            except IndexError:
+                logger.debug("can not evaluate empty board 1st move")
+                return
+        # else situation is for get_pos_analysis() where no move is done yet
+        obvious_engine = self.obvious_engine
+        best_engine = self.best_engine
+        if obvious_engine is None or best_engine is None:
+            logger.debug("tutor analysis unavailable because an engine is not loaded")
             return
-        self.legal_moves2 = []
+        obvious_result = await obvious_engine.get_analysis(board_before_usermove)
+        self.obvious_info[turn] = obvious_result.get("info") or []
+        best_result = await best_engine.get_analysis(board_before_usermove)
+        self.best_info[turn] = best_result.get("info") or []
+        if self.best_info[turn]:
+            best_score = PicoTutor._eval_pv_list(turn, self.best_info[turn], self.best_moves[turn])
+            if self.best_moves[turn]:
+                self.best_moves[turn].sort(key=self.sort_score, reverse=True)
+                # collect possible good alternative moves
+                for pv_key, move, score, mate in self.best_moves[turn]:
+                    if move:
+                        diff = abs(best_score - score)
+                        if diff <= c.ALTERNATIVE_TH:
+                            self.alt_best_moves[turn].append(move)
+        if self.obvious_info[turn]:
+            PicoTutor._eval_pv_list(turn, self.obvious_info[turn], self.obvious_moves[turn])
+            if self.obvious_moves[turn]:
+                self.obvious_moves[turn].sort(key=self.sort_score, reverse=True)
+        self.log_pv_lists()  # debug only - for long debugging use True
 
-        pv_list = self.info_handler2.info["pv"]
+    async def get_analysis(self) -> dict:
+        """get analysis info from engine - returns dict with info and fen
+        the info element is a list of InfoDict
+        the fen element is board position that was analysed"""
+        # failed answer is empty lists
+        result = {"info": [], "fen": ""}
+        if not self.analysis_enabled:
+            return result
+        if self.best_engine:
+            if self.best_engine.is_analyser_running():
+                result = await self.best_engine.get_analysis(self.board)
+        return result
 
-        if pv_list:
-            PicoTutor._eval_pv_list(pv_list, self.info_handler2, self.legal_moves2)
+    def get_user_move_eval(self, allow_low_depth_blunder: bool = False) -> tuple:
+        """Return the previous move evaluation and moves to mate.
 
-        self.legal_moves2.sort(key=self.sort_score, reverse=True)
-
-    def get_user_move_eval(self):
-        if not (self.coach_on or self.watcher_on):
-            return
+        ``allow_low_depth_blunder`` preserves the pre-send retro-engine safety
+        path: an exact deep-line ``??`` may be returned below the WATCHER depth
+        gate, while remaining non-authoritative for WATCHER and PGN output.
+        """
         eval_string = ""
         best_mate = 0
         best_score = 0
         best_move = chess.Move.null()
-        best_pv = []
+        if not (self.coach_on or self.watcher_on):
+            logger.debug("tutor move evaluation skipped reason=tutor_inactive")
+            return eval_string, 0
 
-        # user move score and previoues score
-        if len(self.history) > 1:
+        deep_info = self.best_info.get(self.board.turn, []) or []
+        deep_depths = []
+        for info in deep_info:
             try:
-                # last evaluation = for current user move
-                current_pv, current_move, current_score, current_mate = self.history[-1]
-            except IndexError:
-                current_score = 0.0
-                current_mate = ""
-                eval_string = ""
-                return eval_string, self.mate, self.hint_move
+                deep_depths.append(int(info.get("depth", 0)))
+            except (AttributeError, TypeError, ValueError):
+                deep_depths.append(0)
+        if not deep_info:
+            self._store_unrated_move("missing_deep_analysis", 0)
+            logger.debug(
+                "tutor move evaluation skipped move=%s reason=missing_deep_analysis required_depth=%d fen=%s",
+                self.board.peek().uci() if self.board.move_stack else "none",
+                c.MIN_WATCHER_EVAL_DEPTH,
+                self.board.fen(),
+            )
+            return eval_string, 0
 
-            try:
-                before_pv, before_move, before_score, before_mate = self.history[-2]
-            except IndexError:
-                before_score = 0.0
-                eval_string = ""
-                return eval_string, self.mate, self.hint_move
+        # best history entries have tuples: (pv, move, score, mate, effective_depth)
+        # obvious history entries have tuples: (pv, move, score, mate)
+        # where pv can be None if score and mate are not available
+        # move is always valid, even for fake history tuples
 
+        # best and obvious history tuples needed, and min 2 moves analysed
+        if (
+            len(self.best_history[self.board.turn]) < 1
+            or len(self.obvious_history[self.board.turn]) < 1
+            or len(self.best_moves[self.board.turn]) < 2
+        ):
+            observed_depth = max(deep_depths, default=0)
+            self._store_unrated_move("incomplete_history", observed_depth)
+            logger.debug(
+                "tutor move evaluation skipped reason=incomplete_history best_history=%d obvious_history=%d "
+                "best_moves=%d observed_depth=%d multipv_depths=%s",
+                len(self.best_history[self.board.turn]),
+                len(self.obvious_history[self.board.turn]),
+                len(self.best_moves[self.board.turn]),
+                observed_depth,
+                deep_depths,
+            )
+            return eval_string, 0
+
+        #  best score/move is the first in the list - needed to proceed
+        best_pv, best_move, best_score, best_mate = self.best_moves[self.board.turn][0]
+        if best_pv is None:
+            self._store_unrated_move("missing_best_line", 0)
+            logger.debug(
+                "tutor move evaluation skipped reason=missing_best_line multipv_depths=%s", deep_depths
+            )
+            return eval_string, 0
+
+        # best/deep/max-ply engine analysis
+        current_pv, current_move, current_score, current_mate, effective_depth = self.best_history[
+            self.board.turn
+        ][-1]
+
+        best_line_depth = self._pv_depth(deep_info, best_pv)
+        user_line_depth = self._pv_depth(deep_info, current_pv) if current_pv is not None else 0
+        low_depth_blunder = (
+            allow_low_depth_blunder
+            and current_pv is not None
+            and effective_depth < c.MIN_WATCHER_EVAL_DEPTH
+            and best_score - current_score > c.VERY_BAD_MOVE_TH
+        )
+        if current_pv is None:
+            reason = "missing_user_line"
+        elif effective_depth < c.MIN_WATCHER_EVAL_DEPTH and not low_depth_blunder:
+            reason = "insufficient_depth"
         else:
-            current_score = 0.0
-            current_mate = ""
-            before_score = 0.0
-            eval_string = ""
-            return eval_string, self.mate, self.hint_move
+            reason = ""
+        if reason:
+            self._store_unrated_move(reason, effective_depth)
+            logger.debug(
+                "tutor move evaluation skipped move=%s reason=%s depth=%d required_depth=%d "
+                "best_line_depth=%d user_line_depth=%d best_pv=%s user_pv=%s multipv_depths=%s fen=%s",
+                current_move.uci(),
+                reason,
+                effective_depth,
+                c.MIN_WATCHER_EVAL_DEPTH,
+                best_line_depth,
+                user_line_depth,
+                best_pv,
+                current_pv,
+                deep_depths,
+                self.board.fen(),
+            )
+            return eval_string, 0
+        if low_depth_blunder:
+            logger.debug(
+                "tutor low-depth blunder allowed for retro takeback move=%s depth=%d required_depth=%d cpl=%d",
+                current_move.uci(),
+                effective_depth,
+                c.MIN_WATCHER_EVAL_DEPTH,
+                best_score - current_score,
+            )
 
-        # best deep engine score/move
-        if self.legal_moves:
-            best_pv, best_move, best_score, best_mate = self.legal_moves[
-                0
-            ]  # tupel (pv,move,score,mate)
+        # obvious/shallow/min-ply engine analysis
+        low_pv, low_move, low_score, low_mate = self.obvious_history[self.board.turn][-1]
 
-        # calculate diffs based on low depth search for obvious moves
-        if len(self.history2) > 0:
-            try:
-                low_pv, low_move, low_score, low_mate = self.history2[
-                    -1
-                ]  # last evaluation = for current user move
-            except IndexError:
-                low_score = 0.0
-                eval_string = ""
-                return eval_string, self.mate, self.hint_move
-        else:
-            low_score = 0.0
-            eval_string = ""
-            return eval_string, self.mate, self.hint_move
+        # dig into best/deep/max-ply history for before_score for previous user move
+        before_pv = None
+        before_score = None
+        before_depth = 0
+        if len(self.best_history[self.board.turn]) > 1:
+            before_pv, before_move, before_score, before_mate, before_depth = self.best_history[
+                self.board.turn
+            ][-2]
+        history_in_use = (
+            before_score is not None
+            and before_pv is not None
+            and before_depth >= c.MIN_WATCHER_EVAL_DEPTH
+        )
+        if before_score is not None and before_pv is not None and not history_in_use:
+            logger.debug(
+                "history before move rejected reason=insufficient_depth depth=%d required_depth=%d move=%s",
+                before_depth,
+                c.MIN_WATCHER_EVAL_DEPTH,
+                before_move.uci(),
+            )
 
+        # The deep user line is guaranteed by the quality gate above. The shallow
+        # MultiPV can still omit it; in that case only exact deep-CPL ?/??
+        # classifications are allowed.
+        logger.debug("Score: %d", current_score)
         best_deep_diff = best_score - current_score
         deep_low_diff = current_score - low_score
-        score_hist_diff = current_score - before_score
+        shallow_move_missing = low_pv is None
+        c_move_str = PicoTutor.printable_move_filler(self.board.ply(), self.board.turn)
+        c_move_str += current_move.uci()
+        if shallow_move_missing:
+            logger.debug("shallow user line missing - only evaluating ? and ??")
+            logger.debug("CPL: %d for move %s", best_deep_diff, c_move_str)
+        else:
+            logger.debug("CPL: %d for move %s", best_deep_diff, c_move_str)
+            logger.debug("deep_low_diff = %d", deep_low_diff)
+        if history_in_use:
+            score_hist_diff = current_score - before_score
+            logger.debug("score_hist_diff = %d", score_hist_diff)
+        else:
+            score_hist_diff = 0  # missing history before score
+            logger.debug("history before move not available - not evaluating !? and ?!")
 
         # count legal moves in current position (for this we have to undo the user move)
-        board_copy = self.board.copy()
-        board_copy.pop()
-        legal_no = len(list(board_copy.legal_moves))
+        try:
+            board_before_usermove: chess.Board = self.board.copy()
+            board_before_usermove.pop()
+            legal_no = board_before_usermove.legal_moves.count()
+            logger.debug("number of legal moves %d", legal_no)
+        except IndexError:
+            # board_before_usermove.pop() failed, legal_no = 0
+            legal_no = 0
+            logger.debug("program internal error - no move pushed before evaluation attempt")
+        if legal_no < 2:
+            # there is no point evaluating the only legal or no pop()?
+            eval_string = ""
+            return eval_string, 0
 
         ###############################################################
         # 1. bad moves
@@ -699,7 +1352,7 @@ class PicoTutor:
         eval_string = ""
 
         # Blunder ??
-        if best_deep_diff > c.VERY_BAD_MOVE_TH and legal_no:
+        if best_deep_diff > c.VERY_BAD_MOVE_TH:
             eval_string = "??"
 
         # Mistake ?
@@ -707,10 +1360,13 @@ class PicoTutor:
             eval_string = "?"
 
         # Dubious
+        # Do not use the shallow/deep comparison when the shallow move is missing.
         elif (
-            best_deep_diff > c.DUBIOUS_TH
-            and abs(deep_low_diff) > c.UNCLEAR_DIFF
-            and score_hist_diff > c.POS_INCREASE
+            not shallow_move_missing
+            and history_in_use
+            and best_deep_diff > c.DUBIOUS_TH
+            and (abs(deep_low_diff) > c.UNCLEAR_DIFF)
+            and (score_hist_diff > c.POS_INCREASE)
         ):
             eval_string = "?!"
 
@@ -719,78 +1375,378 @@ class PicoTutor:
         ##############################################################
         eval_string2 = ""
 
-        # very good moves
-        if best_deep_diff <= c.VERY_GOOD_MOVE_TH and deep_low_diff > c.VERY_GOOD_IMPROVE_TH:
-            if (best_score == 999 and (best_mate == current_mate)) and legal_no <= 2:
-                pass
-            else:
-                eval_string2 = "!!"
+        if not shallow_move_missing:
+            # very good moves
+            if best_deep_diff <= c.VERY_GOOD_MOVE_TH and (deep_low_diff > c.VERY_GOOD_IMPROVE_TH):
+                if (best_score == 99999 and (best_mate == current_mate)) and legal_no <= 2:
+                    pass
+                else:
+                    eval_string2 = "!!"
 
-        # good move
-        elif (
-            best_deep_diff <= c.GOOD_MOVE_TH and deep_low_diff > c.GOOD_IMPROVE_TH and legal_no > 1
-        ):
-            eval_string2 = "!"
+            # good move
+            elif best_deep_diff <= c.GOOD_MOVE_TH and (deep_low_diff > c.GOOD_IMPROVE_TH) and legal_no > 1:
+                eval_string2 = "!"
 
-        # interesting move
-        elif (
-            best_deep_diff < c.INTERESTING_TH
-            and abs(deep_low_diff) > c.UNCLEAR_DIFF
-            and score_hist_diff < c.POS_DECREASE
-        ):
-            eval_string2 = "!?"
+            # interesting move
+            elif (
+                history_in_use
+                and best_deep_diff < c.INTERESTING_TH
+                and (abs(deep_low_diff) > c.UNCLEAR_DIFF)
+                and (score_hist_diff < c.POS_DECREASE)
+            ):
+                eval_string2 = "!?"
 
         if eval_string2 != "":
             if eval_string == "":
                 eval_string = eval_string2
 
+        # remember this evaluation for later pgn generation in PgnDisplay
+        # key to find evaluation later =(ply halfmove number: int, move: chess.Move)
+        # not always unique if we have takeback sequence with other moves
+        # should work since we evaluate all moves and remove if no evaluation
+        e_key = (self.board.ply(), current_move, self.board.turn)  # ply, turn is AFTER current_move
+        e_value: dict[str, Any] = {}  # collect eval values for the move here
+        e_value["nag"] = PicoTutor.symbol_to_nag(eval_string)
+        e_value["depth"] = effective_depth
+        if low_depth_blunder:
+            e_value["quality"] = "insufficient_depth"
+            e_value["quality_reason"] = "retro_blunder_below_minimum_depth"
+            e_value["required_depth"] = c.MIN_WATCHER_EVAL_DEPTH
+        try:
+            # board_before_usermove is where we have popped the user move above
+            e_value["best_move"] = board_before_usermove.san(best_move)
+            e_value["user_move"] = board_before_usermove.san(current_move)
+            logger.debug("best move: %s, user move: %s", e_value["best_move"], e_value["user_move"])
+        except (KeyError, ValueError, AttributeError):
+            logger.warning("picotutor failed to convert to san for %s", current_move)
+        variations = self._get_better_pv_variations(self.board.turn, current_move)
+        if variations:
+            e_value["variations"] = variations
+        if e_value["nag"] == chess.pgn.NAG_NULL:
+            # no NAG to store, due to takeback make sure this e_key eval is empty
+            self.evaluated_moves.pop(e_key, None)  # None prevents KeyError
+            # Special case: store an inaccuracy even when it has no NAG.
+            if best_deep_diff > c.INACCURACY_TH:
+                e_value["CPL"] = best_deep_diff  # lost centipawns
+                e_value["score"] = current_score
+                self.evaluated_moves[e_key] = e_value
+        else:
+            e_value["CPL"] = best_deep_diff  # lost centipawns
+            if current_mate != 0:
+                e_value["mate"] = current_mate
+            e_value["score"] = current_score  # eval score
+            if not shallow_move_missing:
+                e_value["deep_low_diff"] = deep_low_diff  # Cambridge delta S
+            if history_in_use:
+                e_value["score_hist_diff"] = score_hist_diff
+            self.evaluated_moves[e_key] = e_value
+
+        self.log_sync_info()  # debug only
+
         # information return in addition:
         # threat move / bestmove/ pv line of user and best pv line so picochess can comment on that as well
         # or call a pico talker method with that information
-        self.mate = current_mate
-        self.hint_move = best_move
+        self.hint_move[self.board.turn] = best_move
 
-        return eval_string, self.mate, self.hint_move
+        logger.debug("evaluation %s", eval_string)
+        return eval_string, current_mate
 
-    def get_user_move_info(self):
-        if not (self.coach_on or self.watcher_on):
+    def _store_unrated_move(self, reason: str, depth: int) -> None:
+        """Remember a non-authoritative move attempt for the web WATCHER only."""
+        if not self.board.move_stack:
+            logger.debug("tutor unrated move not stored reason=no_move_on_board")
             return
-        return self.mate, self.hint_move, self.pv_best_move, self.pv_user_move
+        current_move = self.board.peek()
+        board_before_usermove = self.board.copy()
+        try:
+            board_before_usermove.pop()
+            user_move = board_before_usermove.san(current_move)
+        except (IndexError, ValueError, AssertionError):
+            logger.debug("tutor unrated move not stored reason=invalid_last_move move=%s", current_move)
+            return
+        e_key = (self.board.ply(), current_move, self.board.turn)
+        self.evaluated_moves[e_key] = {
+            "nag": chess.pgn.NAG_NULL,
+            "user_move": user_move,
+            "quality": "insufficient_depth",
+            "quality_reason": reason,
+            "depth": depth,
+            "required_depth": c.MIN_WATCHER_EVAL_DEPTH,
+        }
 
-    def get_pos_analysis(self):
+    @staticmethod
+    def symbol_to_nag(eval_string: str) -> int:
+        """convert an evaluation string like ! to NAG format like NAG_GOOD_MOVE"""
+        symbol_to_nag = {
+            "!": chess.pgn.NAG_GOOD_MOVE,  # $1
+            "?": chess.pgn.NAG_MISTAKE,  # $2
+            "!!": chess.pgn.NAG_BRILLIANT_MOVE,  # $3
+            "??": chess.pgn.NAG_BLUNDER,  # $4
+            "!?": chess.pgn.NAG_SPECULATIVE_MOVE,  # $5
+            "?!": chess.pgn.NAG_DUBIOUS_MOVE,  # $6
+        }
+        # empty or unrecognized str becomes NAG_NULL
+        return symbol_to_nag.get(eval_string, chess.pgn.NAG_NULL)
+
+    @staticmethod
+    def nag_to_symbol(nag: int) -> str:
+        """convert NAG format like NAG_GOOD_MOVE to an evaluation string like !"""
+        nag_to_symbol = {
+            chess.pgn.NAG_GOOD_MOVE: "!",
+            chess.pgn.NAG_MISTAKE: "?",
+            chess.pgn.NAG_BRILLIANT_MOVE: "!!",
+            chess.pgn.NAG_BLUNDER: "??",
+            chess.pgn.NAG_SPECULATIVE_MOVE: "!?",
+            chess.pgn.NAG_DUBIOUS_MOVE: "?!",
+            chess.pgn.NAG_NULL: "",
+        }
+        # NAG_NULL or unrecognized NAG becomes empty str
+        return nag_to_symbol.get(nag, "")
+
+    # Logic on halfmoves and fullmoves and move identification is
+    # that we consider things AFTER the move has been done
+    # fullmove, halfmove (ply), turn, all AFTER...
+    # Example: After Bb5 we have 5 halfs, and 2 full, Black turn
+    # Halfmove | Turn   | Fullmove | SAN
+    # -------- | ------ | -------- | -----
+    #    0     | White  |    0     | —
+    #    1     | Black  |    0     | e4
+    #    2     | White  |    1     | e5
+    #    3     | Black  |    1     | Nf3
+    #    4     | White  |    2     | Nc6
+    #    5     | Black  |    2     | Bb5
+    #    6     | White  |    3     | a6
+    #    7     | Black  |    3     | Ba4
+    #
+    # SPECIAL: Black starts from a position setup, for example
+    # assume 1.e4 was done but we dont know the move, just the position
+    # Halfmove | Turn   | Fullmove | SAN
+    # -------- | ------ | -------- | -----
+    #    0     | Black  |    0     | e5
+    #    1     | White  |    1     | Nf3
+    #    2     | Black  |    1     | Nc6
+    #    3     | White  |    2     | Bb5
+    #    4     | Black  |    2     | a6
+    #    5     | White  |    3     | Ba4
+    #    6     | Black  |    3     | Nf6
+    #    7     | White  |    4     | —
+
+    # Note that board.fullmove_number does NOT decrease after board.pop()
+    # but ply() is correct, so always take ply() first then convert to fullmove_number
+    @staticmethod
+    def halvmove_to_simple_fullmove(halfmove_nr: int, turn: chess.Color) -> int:
+        """simplified method when you know turn and
+        dont care if it was first_move_black"""
+        t = PicoTutor.halfmove_to_fullmove(halfmove_nr, turn)
+        return t[0]  # see tuple returned from method below
+
+    @staticmethod
+    def halfmove_to_fullmove(halfmove_nr: int, known_turn: chess.Color | None = None) -> Tuple:
+        """convert halfmove_nr after a move to a fullmove_nr and turn
+        1. e4 = halfmove 1 = fullmove 0, 1.-e5 = halfmove 2 = fullmove 1
+        To support setup position with a black first move we need known_turn
+        if known_turn not given its assumed that White made the first move
+        and in this case the first_move_black will always return False"""
+        assert halfmove_nr >= 0
+        ply = halfmove_nr
+        # BLACK has even halfnumbers = next turn is WHITE (see table above)
+        turn = chess.WHITE if halfmove_nr % 2 == 0 else chess.BLACK
+        if known_turn is not None and known_turn != turn:
+            ply = ply + 1  # add missing whites first move before converting
+            turn = known_turn  # return known turn as it differs
+            first_move_black = True  # inform caller that Black move first
+        else:
+            first_move_black = False  # normal situation with White move first
+        fullmove_nr = ply // 2  # simplest, see table above
+        return fullmove_nr, turn, first_move_black
+
+    @staticmethod
+    def printable_fullmove(halfmove_nr: int, turn: chess.Color) -> int:
+        """return fullmove to use when printing moves
+        1. e4 = = fullmove 0 --> 1, 1.-e5 = fullmove 1 --> 1"""
+        assert halfmove_nr >= 0
+        fullmove_nr = PicoTutor.halvmove_to_simple_fullmove(halfmove_nr, turn)
+        # for fullmove 0 and turn WHITE return value will be zero = unprintable
+        return fullmove_nr + 1 if turn == chess.BLACK else fullmove_nr
+
+    @staticmethod
+    def printable_move_filler(halfmove_nr: int, turn: chess.Color) -> str:
+        """return filler str to put in front of uci or san move str
+        notice that input is halfmove_nr you get using board.ply()"""
+        filler_str = str(PicoTutor.printable_fullmove(halfmove_nr, turn))
+        filler_str += ". - " if turn == chess.WHITE else ". "
+        return filler_str
+
+    @staticmethod
+    def fullmove_to_halfmove(
+        fullmove_nr: int, turn: chess.Color, first_move_black: bool | None = None
+    ) -> int:
+        """convert back from fullmove to halfmove after a move
+        1. e4 = halfmove 1 = fullmove 0, 1.-e5 = halfmove 2 = fullmove 1
+        Note that board.pop() does not reduce fullmove number
+        To support setup position with black first move we need to know first_move_black
+        By default its assumed that White made the first move unless first_move_black=True"""
+        assert fullmove_nr >= 0
+        # for fullmove 0 and turn WHITE return value will be 0 = no move done
+        # for fullmove 0 and turn BLACK White has moved once, or position setup
+        halfmove_nr = fullmove_nr * 2
+        if turn == chess.BLACK:
+            halfmove_nr = halfmove_nr + 1  # add one halfmove after WHITE move
+        if first_move_black is not None and first_move_black is True and halfmove_nr > 0:
+            halfmove_nr = halfmove_nr - 1  # reduce with missing first WHITE move
+        return halfmove_nr
+
+    def get_eval_moves(self) -> dict:
+        """Return authoritative evaluations for PGN generation and related consumers."""
+        return {
+            key: value
+            for key, value in self.evaluated_moves.items()
+            if value.get("quality") != "insufficient_depth"
+        }
+
+    def get_eval_mistakes(self) -> list[dict]:
+        """Return authoritative marked moves and inaccuracies for WATCHER."""
+        mistakes: list[dict] = []
+        for (halfmove_nr, _user_move, known_turn), value in self.evaluated_moves.items():
+            if value.get("quality") == "insufficient_depth":
+                continue
+            cpl = value.get("CPL")
+            if cpl is None:
+                continue
+            try:
+                cpl_value = float(cpl)
+            except (TypeError, ValueError):
+                continue
+            nag = value.get("nag", chess.pgn.NAG_NULL)
+            if not isinstance(nag, int):
+                nag = chess.pgn.NAG_NULL
+            nag_symbol = PicoTutor.nag_to_symbol(nag)
+            if cpl_value <= 0 and not nag_symbol:
+                continue
+            user_move = value.get("user_move")
+            best_move = value.get("best_move")
+            if not user_move or not best_move:
+                continue
+            rounded_cpl = int(round(cpl_value))
+            mistake = {
+                "halfmove": halfmove_nr,
+                "move_no": PicoTutor.printable_move_filler(halfmove_nr, known_turn).strip(),
+                "user_move": user_move,
+                "best_move": best_move,
+                "cpl": rounded_cpl,
+                "centipawn_loss": rounded_cpl,
+                "nag": nag_symbol,
+            }
+            if "depth" in value:
+                mistake["depth"] = value.get("depth")
+            if "score" in value:
+                mistake["score"] = value.get("score")
+            if "mate" in value:
+                mistake["mate"] = value.get("mate")
+            mistakes.append(mistake)
+        mistakes.sort(key=lambda item: item["halfmove"])
+        return mistakes
+
+    def log_eval_moves(self):
+        """debugging help to check list of evaluated moves"""
+        logger.debug("picotutor evaluated moves:")
+        for (halfmove_nr, user_move, known_turn), value in self.evaluated_moves.items():
+            try:
+                # example 2. d4! (fullmove 1) or 2. - exd4! (fullmove 2)
+                # example 2. d4! (halfmove 3) or 2. - exd4! (halfmove 4)
+                move_str = PicoTutor.printable_move_filler(halfmove_nr, known_turn)
+                move_str += value.get("user_move", "")  # pre-stored short san for user_move
+                best_move_str = value.get("best_move", "")
+                nag_str = PicoTutor.nag_to_symbol(value.get("nag"))
+                eval_score = " Score: " + str(value.get("score")) if "score" in value else ""
+                lcp_str = " CPL: " + str(value.get("CPL")) if "CPL" in value else ""
+                diff_str = " DS: " + str(value.get("deep_low_diff")) if "deep_low_diff" in value else ""
+                hist_str = " hist: " + str(value.get("score_hist_diff")) if "score_hist_diff" in value else ""
+                logger.debug(
+                    "%s%s {best was %s%s%s%s%s}",
+                    move_str,
+                    nag_str,
+                    best_move_str,
+                    eval_score,
+                    lcp_str,
+                    diff_str,
+                    hist_str,
+                )
+            except (KeyError, ValueError, AttributeError):
+                logger.debug("failed to log full list of evaluated moves in picotutor")
+                # dont care, just dont let this debug crash picotutor
+
+    def get_user_move_info(self) -> tuple:
+        """return a tuple of (hint move, pv) if tutor is on, where
+        - pv is the analysed InfoDict pv array of user chosen move
+        if tutor is deactivated by user it returns (chess.Move.null(), [])"""
         if not (self.coach_on or self.watcher_on):
+            return chess.Move.null(), []  # no move, no pv list
+        # not sending self.pv_best_move as its not used?
+        return self.hint_move[self.board.turn], self.pv_user_move[self.board.turn]
+
+    async def get_pos_analysis(self):
+        if not self.analysis_enabled or not (self.coach_on or self.watcher_on):
             return
         # calculate material / position / mobility / development / threats / best move / best score
         # call a picotalker method with these information
         mate = 0
         score = 0
+        # self.log_sync_info()  # normally commented out
 
-        self.eval_legal_moves()  # take snapshot of current evaluation
-        self.eval_legal_moves2()  # take snapshot of current evaluation
+        # in this get_pos_analysis there is no user move to pop, send opposite turn and False
+        turn: chess.Color = chess.WHITE if self.board.turn == chess.BLACK else chess.BLACK
+        await self.eval_legal_moves(turn, False)  # take snapshot of analysis before user move
+        info: InfoDict = self.best_info[turn][0] if self.best_info[turn] else None
+        if not info:
+            logger.debug("no best info in get_pos_analysis for turn %s", turn)
+            return
+        (best_move, score, mate) = PicoTutor.get_score(info)
+        # main pitotutor expects pawns, not centipawns
+        if score is not None:
+            score = score / 100.0
+        return best_move, score, mate, self.alt_best_moves[turn]
 
-        try:
-            best_move = self.info_handler.info["pv"][1][0]
-        except IndexError:
-            best_move = ""
+    async def get_best_move_for_piece_type(self, piece_type: chess.PieceType):
+        """Return the best available move for any piece of the requested type."""
+        result = await self.get_pos_analysis()
+        if result:
+            best_move, _score, _mate, alt_best_moves = result
+            for move in [best_move] + list(alt_best_moves):
+                if move != chess.Move.null() and self.board.piece_type_at(move.from_square) == piece_type:
+                    return move
 
-        try:
-            best_score = self.info_handler.info["score"][1]
-        except IndexError:
-            best_score = 0
+        candidates = [
+            move for move in self.board.legal_moves
+            if self.board.piece_type_at(move.from_square) == piece_type
+        ]
+        if not candidates:
+            return None
 
-        if best_score.cp:
-            score = best_score.cp / 100
-        if best_score.mate:
-            mate = best_score.mate
+        piece_values = {
+            chess.PAWN: 1,
+            chess.KNIGHT: 3,
+            chess.BISHOP: 3,
+            chess.ROOK: 5,
+            chess.QUEEN: 9,
+            chess.KING: 0,
+        }
+        center = {chess.D4, chess.D5, chess.E4, chess.E5}
 
-        try:
-            pv_best_move = self.info_handler.info["pv"][1]
-        except IndexError:
-            pv_best_move = []
+        def score_move(move: chess.Move) -> int:
+            score = 0
+            if self.board.is_capture(move):
+                victim = self.board.piece_type_at(move.to_square)
+                victim_value = piece_values.get(victim, 0) if victim is not None else 0
+                score += 10 * victim_value - piece_values.get(piece_type, 0)
+            board = self.board.copy()
+            board.push(move)
+            if board.is_check():
+                score += 5
+            if move.to_square in center:
+                score += 2
+            return score
 
-        if mate > 0:
-            score = 999
-        elif mate < 0:
-            score = -999
-
-        return best_move, score, mate, pv_best_move, self.alt_best_moves
+        candidates.sort(key=score_move, reverse=True)
+        logger.info("Brain and hand fallback for piece type %s: returning %s", piece_type, candidates[0])
+        return candidates[0]

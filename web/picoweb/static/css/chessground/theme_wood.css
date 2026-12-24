@@ -1,0 +1,6 @@
+/*
+ * Board: Wood
+ */
+.wood .cg-board-wrap {
+  background-image: url(images/board/wood.svg);
+}

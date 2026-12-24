@@ -1,0 +1,83 @@
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from uci.read import read_engine_ini
+
+
+ENGINE_SECTION = """\
+[{section}]
+name = {name}
+small = small
+medium = medium
+large = large
+elo = 1500
+"""
+
+
+class TestReadEngineIniManufacturer(unittest.TestCase):
+    def _read(self, filename, content):
+        with tempfile.TemporaryDirectory() as engine_path:
+            with open(os.path.join(engine_path, filename), "w", encoding="utf-8") as ini_file:
+                ini_file.write(content)
+            return read_engine_ini(engine_path=engine_path, filename=filename)
+
+    def test_strict_manufacturer_applies_until_next_directive(self):
+        engines = self._read(
+            "retro.ini",
+            "; Manufacturer: Mephisto\n"
+            + ENGINE_SECTION.format(section="mame/one", name="One")
+            + ENGINE_SECTION.format(section="mame/two", name="Two")
+            + "; Manufacturer: Novag\n"
+            + ENGINE_SECTION.format(section="mame/three", name="Three"),
+        )
+        self.assertEqual(["Mephisto", "Mephisto", "Novag"], [engine["manufacturer"] for engine in engines])
+
+    def test_ordinary_and_malformed_comments_are_ignored(self):
+        engines = self._read(
+            "retro.ini",
+            "; Manufacturer: Mephisto\n"
+            + ENGINE_SECTION.format(section="mame/one", name="One")
+            + "; ordinary comment\n;Manufacturer: Novag\n; manufacturer: Novag\n; Manufacturer:   \n"
+            + ENGINE_SECTION.format(section="mame/two", name="Two"),
+        )
+        self.assertEqual(["Mephisto", "Mephisto"], [engine["manufacturer"] for engine in engines])
+
+    def test_ungrouped_entries_have_empty_manufacturer(self):
+        engines = self._read(
+            "retro.ini",
+            ENGINE_SECTION.format(section="mame/one", name="One")
+            + "; Manufacturer: Novag\n"
+            + ENGINE_SECTION.format(section="mame/two", name="Two"),
+        )
+        self.assertEqual(["", "Novag"], [engine["manufacturer"] for engine in engines])
+
+    def test_manufacturer_directive_applies_to_every_engine_ini(self):
+        engines = self._read(
+            "engines.ini",
+            "; Manufacturer: Mephisto\n" + ENGINE_SECTION.format(section="one", name="One"),
+        )
+        self.assertEqual("Mephisto", engines[0]["manufacturer"])
+
+    def test_future_engine_ini_without_directives_keeps_empty_metadata(self):
+        engines = self._read(
+            "community.ini",
+            ENGINE_SECTION.format(section="one", name="One"),
+        )
+        self.assertEqual("", engines[0]["manufacturer"])
+
+    @patch("builtins.open", side_effect=PermissionError("catalog is not readable"))
+    def test_unreadable_engine_ini_keeps_previous_empty_catalog_fallback(self, _open):
+        self.assertEqual([], read_engine_ini(engine_path="/engines", filename="retro.ini"))
+
+    def test_default_catalog_uses_mapped_local_engine_directory(self):
+        with tempfile.TemporaryDirectory() as engine_path:
+            with open(os.path.join(engine_path, "engines.ini"), "w", encoding="utf-8") as ini_file:
+                ini_file.write(ENGINE_SECTION.format(section="stockfish", name="Stockfish"))
+            with patch("uci.read.local_engine_directory", return_value=Path(engine_path)):
+                engines = read_engine_ini(filename="engines.ini")
+
+        self.assertEqual("Stockfish", engines[0]["name"])
+        self.assertEqual(os.path.join(engine_path, "stockfish"), engines[0]["file"])

@@ -15,13 +15,13 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
+import asyncio
 import logging
 from threading import Lock
 from utilities import hms_time
 from dgt.iface import DgtIface
 from dgt.util import ClockIcons, ClockSide
 from eboard.eboard import EBoard
-from dgt.api import Dgt
 
 from pgn import ModeInfo
 
@@ -29,17 +29,16 @@ logger = logging.getLogger(__name__)
 
 
 class DgtHw(DgtIface):
-
     """Handle the DgtXL/3000 communication."""
 
-    def __init__(self, dgtboard: EBoard):
-        super(DgtHw, self).__init__(dgtboard)
+    offload_sync_io = True
+
+    def __init__(self, dgtboard: EBoard, loop: asyncio.AbstractEventLoop):
+        super(DgtHw, self).__init__(dgtboard, loop)
 
         self.lib_lock = Lock()
 
-    def _display_on_dgt_xl(
-        self, text: str, beep=False, left_icons=ClockIcons.NONE, right_icons=ClockIcons.NONE
-    ):
+    def _display_on_dgt_xl(self, text: str, beep=False, left_icons=ClockIcons.NONE, right_icons=ClockIcons.NONE):
         text = text.ljust(6)
         if len(text) > 6:
             logger.warning("(ser) clock message too long [%s]", text)
@@ -72,7 +71,7 @@ class DgtHw(DgtIface):
                 logger.warning("SetText() returned error %i", res)
             return res
 
-    def display_text_on_clock(self, message: Dgt.DISPLAY_TEXT):
+    def display_text_on_clock(self, message):
         """Display a text on the dgtxl/3k/rev2."""
         is_new_rev2 = self.dgtboard.is_revelation and self.dgtboard.enable_revelation_pi
         if is_new_rev2:
@@ -93,7 +92,7 @@ class DgtHw(DgtIface):
                 right_icons = message.rd if hasattr(message, "rd") else ClockIcons.NONE
                 return self._display_on_dgt_xl(text, message.beep, left_icons, right_icons)
 
-    def display_move_on_clock(self, message: Dgt.DISPLAY_MOVE):
+    def display_move_on_clock(self, message):
         """Display a move on the dgtxl/3k/rev2."""
         is_new_rev2 = self.dgtboard.is_revelation and self.dgtboard.enable_revelation_pi
         if self.enable_dgt3000 or is_new_rev2:
@@ -186,7 +185,7 @@ class DgtHw(DgtIface):
         self.dgtboard.clear_light_on_revelation()
         return True
 
-    def stop_clock(self, devs: set):
+    async def stop_clock(self, devs: set):
         """Stop the dgtxl/3k."""
         if self.get_name() not in devs:
             logger.debug("ignored stopClock - devs: %s", devs)
@@ -197,7 +196,7 @@ class DgtHw(DgtIface):
             hms_time(self.dgtboard.l_time),
             hms_time(self.dgtboard.r_time),
         )
-        return self._resume_clock(ClockSide.NONE)
+        return await asyncio.to_thread(self._resume_clock, ClockSide.NONE)
 
     def _resume_clock(self, side: ClockSide):
         if self.dgtboard.l_time >= 3600 * 10 or self.dgtboard.r_time >= 3600 * 10:
@@ -218,9 +217,7 @@ class DgtHw(DgtIface):
         with self.lib_lock:
             l_hms = hms_time(self.dgtboard.l_time)
             r_hms = hms_time(self.dgtboard.r_time)
-            res = self.dgtboard.set_and_run(
-                l_run, l_hms[0], l_hms[1], l_hms[2], r_run, r_hms[0], r_hms[1], r_hms[2]
-            )
+            res = self.dgtboard.set_and_run(l_run, l_hms[0], l_hms[1], l_hms[2], r_run, r_hms[0], r_hms[1], r_hms[2])
             if not res:
                 logger.warning("finally failed %i", res)
                 return False
@@ -231,7 +228,7 @@ class DgtHw(DgtIface):
             self.dgtboard.in_settime = False  # @todo should be set on ACK (see: DgtBoard) not here
             return res
 
-    def start_clock(self, side: ClockSide, devs: set):
+    async def start_clock(self, side: ClockSide, devs: set):
         """Start the dgtxl/3k."""
         if self.get_name() not in devs:
             logger.debug("ignored startClock - devs: %s", devs)
@@ -242,7 +239,7 @@ class DgtHw(DgtIface):
             hms_time(self.dgtboard.l_time),
             hms_time(self.dgtboard.r_time),
         )
-        return self._resume_clock(side)
+        return await asyncio.to_thread(self._resume_clock, side)
 
     def set_clock(self, time_left: int, time_right: int, devs: set):
         """Start the dgtxl/3k."""

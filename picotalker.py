@@ -15,37 +15,85 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
-# This version uses sox. It does not use pygame or ogg123 -RR
-# To install sox use:
-# sudo apt install sox
+# Native audio playback with optional SoX fallback.
 
-import threading
 import logging
-import subprocess
-import queue
+import base64
 from pathlib import Path
-from shutil import which
 from random import randint
 import os
+import asyncio
+from collections import OrderedDict
+import subprocess
+import signal
+import threading
+import re
 import time
+from types import SimpleNamespace
+from typing import Any, Callable, Optional
+
+try:
+    import numpy as np  # type: ignore
+    import sounddevice as sd  # type: ignore
+    import soundfile as sf  # type: ignore
+    from audiotsm import wsola  # type: ignore
+    from audiotsm.io.array import ArrayReader, ArrayWriter  # type: ignore
+
+    NATIVE_AUDIO_AVAILABLE = True
+    NATIVE_AUDIO_IMPORT_ERROR = None
+except Exception as exc:  # pragma: no cover - missing native deps
+    # Keep the optional sounddevice patch point available when another native-
+    # audio dependency fails first (for example on headless CI systems).
+    sd = SimpleNamespace(OutputStream=None)
+    NATIVE_AUDIO_AVAILABLE = False
+    NATIVE_AUDIO_IMPORT_ERROR = exc
 
 import chess  # type: ignore
 from utilities import DisplayMsg
+from audio_volume import set_system_volume
 from dgt.api import Message
 from dgt.util import GameResult, PlayMode, Voice, EBoard
 
 logger = logging.getLogger(__name__)
+SOUND_CACHE_LIMIT = 128
+NATIVE_STREAM_STARTUP_WAIT = 0.3
+SOX_PLAY_TIMEOUT = 12.0
+SOX_PLAY_KILL_TIMEOUT = 1.0
+REPLAYGAIN_TRACK_GAIN_RE = re.compile(rb"REPLAYGAIN_TRACK_GAIN=([+-]?\d+(?:\.\d+)?)\s*dB", re.IGNORECASE)
+WHITE_WIN_RESULTS = frozenset(
+    {
+        GameResult.WIN_WHITE,
+        GameResult.THREE_CHECK_WHITE,
+        GameResult.KOTH_WHITE,
+        GameResult.ATOMIC_WHITE,
+        GameResult.RK_WHITE,
+        GameResult.ANTICHESS_WHITE,
+    }
+)
+BLACK_WIN_RESULTS = frozenset(
+    {
+        GameResult.WIN_BLACK,
+        GameResult.THREE_CHECK_BLACK,
+        GameResult.KOTH_BLACK,
+        GameResult.ATOMIC_BLACK,
+        GameResult.RK_BLACK,
+        GameResult.ANTICHESS_BLACK,
+    }
+)
 
 
 class PicoTalker(object):
-
     """Handle the human speaking of events."""
 
-    def __init__(self, localisation_id_voice, speed_factor: float):
+    def __init__(
+        self,
+        localisation_id_voice,
+        speed_factor: float,
+        common_queue: asyncio.Queue[str | None],
+    ):
         self.voice_path = None
         self.speed_factor = 1.0
         self.set_speed_factor(speed_factor)
-        self.sound = None
         logger.debug("molli voice pfad calc.")
         try:
             (localisation_id, voice_name) = localisation_id_voice.split(":")
@@ -57,39 +105,31 @@ class PicoTalker(object):
         except ValueError:
             logger.warning("not valid voice parameter: %s", localisation_id_voice)
         logger.debug("voice pfad: [%s]", self.voice_path)
+        self.sound_queue = common_queue  # queue to play one sound at a time
 
     def set_speed_factor(self, speed_factor: float):
         """Set the speed voice factor."""
-        self.speed_factor = speed_factor if which("play") else 1.0  # check for "sox" package
+        self.speed_factor = speed_factor
 
-    def talk(self, sounds):
-        """Speak out the sound part by using sox play."""
+    async def talk(self, sounds) -> bool:
+        """Speak out the sound part - return True if at least one voice file found"""
         if not self.voice_path:
             logger.debug("picotalker turned off")
             return False
 
-        vpath = self.voice_path
         result = False
         for part in sounds:
-            voice_file = vpath + "/" + part
+            voice_file = self.voice_path + "/" + part
             if Path(voice_file).is_file():
-                command = ["play", voice_file, "tempo", str(self.speed_factor)]
-                try:  # use blocking call
-                    subprocess.call(
-                        command, shell=False, stdout=subprocess.PIPE, stderr=subprocess.PIPE
-                    )
-                    result = True
-                except OSError as os_exc:
-                    logger.warning("OSError: %s => turn voice OFF", os_exc)
-                    self.voice_path = None
-                    return False
+                # put in common queue in PicoTalkerDisplay to play one sound at a time
+                await self.sound_queue.put(voice_file)
+                result = True
             else:
                 logger.warning("voice file not found %s", voice_file)
         return result
 
 
-class PicoTalkerDisplay(DisplayMsg, threading.Thread):
-
+class PicoTalkerDisplay(DisplayMsg):
     """Listen on messages for talking."""
 
     USER = "user"
@@ -116,11 +156,17 @@ class PicoTalkerDisplay(DisplayMsg, threading.Thread):
         user_voice: str,
         computer_voice: str,
         speed_factor: int,
+        audio_backend: str,
+        volume_factor_getter: Callable[[], int],
+        web_audio_backend_remote: bool,
+        web_audio_emitter: Optional[Callable[[dict], None]],
+        web_audio_should_emit: Optional[Callable[[], bool]],
         setpieces_voice: bool,
         comment_factor: int,
         sample_beeper: bool,
         sample_beeper_level: int,
         eboard_type: EBoard,
+        loop: asyncio.AbstractEventLoop,
     ):
         """
         Initialize a PicoTalkerDisplay with voices for the user and/or computer players.
@@ -128,10 +174,16 @@ class PicoTalkerDisplay(DisplayMsg, threading.Thread):
         :param user_voice: The voice to use for the user (eg. en:al).
         :param computer_voice: The voice to use for the computer (eg. en:christina).
         """
-        super(PicoTalkerDisplay, self).__init__()
-        self.user_picotalker = None
-        self.computer_picotalker = None
-        self.beeper_picotalker = None
+        super(PicoTalkerDisplay, self).__init__(loop)
+        if not NATIVE_AUDIO_AVAILABLE:
+            logger.warning("native audio unavailable: %s", NATIVE_AUDIO_IMPORT_ERROR)
+        self.sound_cache: OrderedDict[tuple[str, float], tuple[Any, int]] = OrderedDict()
+        self.common_queue: asyncio.Queue[str | None] = asyncio.Queue()  # queue for sound_player
+        asyncio.create_task(self.sound_player())  # background sound player
+
+        self.user_picotalker: PicoTalker | None = None
+        self.computer_picotalker: PicoTalker | None = None
+        self.beeper_picotalker: PicoTalker | None = None
         self.eboard_type = eboard_type
         self.speed_factor = (90 + (speed_factor % 10) * 5) / 100
         self.play_mode = PlayMode.USER_WHITE
@@ -176,16 +228,362 @@ class PicoTalkerDisplay(DisplayMsg, threading.Thread):
         self.sample_beeper = sample_beeper
         self.sample_beeper_level = sample_beeper_level
 
+        self.audio_backend = (audio_backend or "sox").lower()
+        self.volume_factor_getter = volume_factor_getter
+        self.playback_volume_state: dict[str, tuple[int | None, bool, float, int]] = {}
+        self.web_audio_backend_remote = bool(web_audio_backend_remote)
+        self.web_audio_emitter = web_audio_emitter
+        self.web_audio_should_emit = web_audio_should_emit
+        if self.audio_backend == "native" and NATIVE_AUDIO_AVAILABLE:
+            self.use_native_audio = True
+        else:
+            if self.audio_backend == "native" and not NATIVE_AUDIO_AVAILABLE:
+                logger.warning("native audio requested but unavailable, falling back to SoX")
+            self.use_native_audio = False
+        self.native_stream: Any | None = None
+        self.native_stream_samplerate: int | None = None
+        self.native_stream_channels: int | None = None
+        self.native_stream_lock = threading.RLock()
+
         if user_voice:
             logger.debug("creating user voice: [%s]", str(user_voice))
-            self.set_user(PicoTalker(user_voice, self.speed_factor))
+            self.set_user(PicoTalker(user_voice, self.speed_factor, self.common_queue))
         if computer_voice:
             logger.debug("creating computer voice: [%s]", str(computer_voice))
-            self.set_computer(PicoTalker(computer_voice, self.speed_factor))
+            self.set_computer(PicoTalker(computer_voice, self.speed_factor, self.common_queue))
         if self.sample_beeper and self.sample_beeper_level > 0:
             beeper_sound = "en:beeper"
             logger.debug("creating beeper sound: [%s]", str(beeper_sound))
-            self.set_beeper(PicoTalker(beeper_sound, self.speed_factor))
+            self.set_beeper(PicoTalker(beeper_sound, self.speed_factor, self.common_queue))
+
+    async def exit_or_reboot_cleanups(self):
+        """Clean up before exit or reboot."""
+        logger.debug("picotalker cleaning up sound cache and queues")
+        # First drain remaining unplayed sounds
+        while not self.common_queue.empty():
+            try:
+                self.common_queue.get_nowait()
+                self.common_queue.task_done()
+            except asyncio.QueueEmpty:
+                break
+        await self.common_queue.put(None)  # signal stop sound player
+        # calling main picochess is waiting after this, but...
+        # cannot clear cache before it finds None in the sound queue
+        await asyncio.sleep(0.1)  # give sound player time to process None
+        self._close_native_stream()
+        self.sound_cache.clear()  # clear sound cache
+        self.sound_cache = OrderedDict()
+
+    async def sound_player(self):
+        """Common sound player to play one sound at a time from the sound queue
+        Both user, computer and beeper talker will use this queue to play sounds."""
+        try:
+            while True:
+                voice_file = await self.common_queue.get()
+                if voice_file is None:
+                    # stop sound player
+                    logger.debug("picotalker sound player stopping")
+                    break  # exit the loop
+                # Audio routing scenarios:
+                # 1) web-audio-backend-remote disabled: local native/sox playback only.
+                # 2) web-audio-backend-remote enabled, but no remote client connected:
+                #    local native/sox playback only.
+                # 3) web-audio-backend-remote enabled and remote client connected:
+                #    emit to web client only (skip local playback).
+                if self._should_emit_web_audio():
+                    # Scenario 3: when remote web audio is active, emit only to web client.
+                    # Keep this awaited to preserve clip order and avoid dual local+web playback.
+                    await self._emit_web_audio(voice_file)
+                    continue
+                played = False
+                if self.use_native_audio:
+                    played = await asyncio.to_thread(self.native_sound_player, voice_file)
+                if not played:
+                    await asyncio.to_thread(self.pico3_sound_player, voice_file)
+        except asyncio.CancelledError:
+            logger.debug("picotalker sound player cancelled")
+
+    def _should_emit_web_audio(self) -> bool:
+        if not self.web_audio_backend_remote:
+            return False
+        if not self.web_audio_emitter or not self.web_audio_should_emit:
+            return False
+        try:
+            return bool(self.web_audio_should_emit())
+        except Exception as exc:
+            logger.debug("web audio should_emit check failed: %s", exc)
+            return False
+
+    async def _emit_web_audio(self, voice_file: str):
+        try:
+            audio_data = await asyncio.to_thread(self._encode_voice_file_for_web, voice_file, self.speed_factor)
+            if audio_data and self.web_audio_emitter:
+                self.web_audio_emitter(audio_data)
+        except Exception as exc:
+            logger.debug("web audio emit failed: %s", exc)
+
+    @staticmethod
+    def _encode_voice_file_for_web(voice_file: str, speed_factor: float):
+        suffix = Path(voice_file).suffix.lower()
+        if suffix == ".ogg":
+            mime_type = "audio/ogg"
+        elif suffix == ".wav":
+            mime_type = "audio/wav"
+        elif suffix == ".mp3":
+            mime_type = "audio/mpeg"
+        else:
+            mime_type = "application/octet-stream"
+        try:
+            encoded = base64.b64encode(Path(voice_file).read_bytes()).decode("ascii")
+        except OSError as os_exc:
+            logger.debug("web audio encode failed for %s: %s", voice_file, os_exc)
+            return None
+        return {"mime_type": mime_type, "base64": encoded, "rate": speed_factor}
+
+    def _sound_cache_get(self, key):
+        entry = self.sound_cache.get(key)
+        if entry is not None:
+            self.sound_cache.move_to_end(key)
+        return entry
+
+    def _sound_cache_put(self, key, value):
+        self.sound_cache[key] = value
+        self.sound_cache.move_to_end(key)
+        if len(self.sound_cache) > SOUND_CACHE_LIMIT:
+            self.sound_cache.popitem(last=False)
+
+    def _close_native_stream(self):
+        with self.native_stream_lock:
+            if self.native_stream is not None:
+                try:
+                    if self.native_stream.active:
+                        self.native_stream.stop()
+                except Exception:
+                    pass
+                try:
+                    self.native_stream.close()
+                except Exception:
+                    pass
+            self.native_stream = None
+            self.native_stream_samplerate = None
+            self.native_stream_channels = None
+
+    def _apply_playback_volume(self, backend: str, force: bool = False):
+        """Retry failed volume setup on later clips, with at most 30s backoff.
+
+        Runs only in the existing playback worker, never on the asyncio loop.
+        A changed committed setting or a reopened stream gets an immediate try.
+        """
+        factor = self.volume_factor_getter()
+        previous_factor, applied, retry_at, delay = self.playback_volume_state.get(backend, (None, False, 0, 1))
+        now = time.monotonic()
+        if not force and previous_factor == factor and (applied or now < retry_at):
+            return
+        if force or previous_factor != factor:
+            delay = 1
+        applied = set_system_volume(factor, backend, self.volume_factor_getter)
+        self.playback_volume_state[backend] = (factor, applied, time.monotonic() + delay, min(delay * 2, 30))
+        if not applied:
+            logger.warning("could not apply %s voice volume; will retry on a later clip", backend)
+
+    def _ensure_native_stream(self, samplerate: int, channels: int) -> bool:
+        with self.native_stream_lock:
+            if self.native_stream is not None:
+                if (
+                    self.native_stream_samplerate == samplerate
+                    and self.native_stream_channels == channels
+                    and self.native_stream.active
+                ):
+                    self._apply_playback_volume("native")
+                    return True
+                self._close_native_stream()
+            try:
+                stream = sd.OutputStream(
+                    samplerate=samplerate,
+                    channels=channels,
+                    dtype="float32",
+                )
+                self.native_stream = stream
+                stream.start()
+                if NATIVE_STREAM_STARTUP_WAIT > 0:
+                    prime_samples = int(samplerate * NATIVE_STREAM_STARTUP_WAIT)
+                    if prime_samples > 0:
+                        prime = np.zeros((prime_samples, channels), dtype=np.float32)
+                        stream.write(prime)
+                self.native_stream_samplerate = samplerate
+                self.native_stream_channels = channels
+                # The system service can start before the user's PipeWire sink
+                # is ready. Reapply the configured volume after the native
+                # stream has made the active output available.
+                self._apply_playback_volume("native", force=True)
+                return True
+            except Exception as exc:
+                logger.warning("native audio stream init failed: %s", exc)
+                self._close_native_stream()
+                return False
+
+    def _audiotsm_process(self, samples):
+        channels = samples.shape[1]
+        if channels == 0:
+            return samples
+        data = np.ascontiguousarray(samples, dtype=np.float32).T
+        tsm = wsola(channels, speed=self.speed_factor)
+        reader = ArrayReader(data)
+        writer = ArrayWriter(channels)
+        tsm.run(reader, writer)
+        return writer.data.T
+
+    @staticmethod
+    def _read_replaygain_track_gain(voice_file: str) -> Optional[float]:
+        try:
+            data = Path(voice_file).read_bytes()
+        except OSError as exc:
+            logger.debug("ReplayGain read failed for %s: %s", voice_file, exc)
+            return None
+
+        match = REPLAYGAIN_TRACK_GAIN_RE.search(data)
+        if not match:
+            return None
+        try:
+            return float(match.group(1).decode("ascii"))
+        except ValueError:
+            return None
+
+    @staticmethod
+    def _apply_replaygain_track_gain(samples, gain_db: Optional[float]):
+        if gain_db is None or gain_db == 0:
+            return samples
+        if samples.size == 0:
+            return samples
+
+        gain = 10 ** (gain_db / 20)
+        peak = float(np.max(np.abs(samples)))
+        if peak > 0:
+            gain = min(gain, 1.0 / peak)
+        if gain == 1.0:
+            return samples
+        return samples * np.float32(gain)
+
+    def native_sound_player(self, voice_file) -> bool:
+        """Speak out the sound part using native Python audio stack."""
+        if not NATIVE_AUDIO_AVAILABLE:
+            return False
+        key = (voice_file, self.speed_factor)
+        try:
+            cached = self._sound_cache_get(key)
+            if cached is None:
+                samples, samplerate = sf.read(voice_file, dtype="float32", always_2d=True)
+                if self.speed_factor != 1.0:
+                    samples = self._audiotsm_process(samples)
+                samples = self._apply_replaygain_track_gain(samples, self._read_replaygain_track_gain(voice_file))
+                self._sound_cache_put(key, (samples, samplerate))
+            else:
+                samples, samplerate = cached
+            with self.native_stream_lock:
+                if not self._ensure_native_stream(samplerate, samples.shape[1]):
+                    return False
+                stream = self.native_stream
+                assert stream is not None
+                stream.write(samples)
+            return True
+        except Exception as exc:
+            logger.warning("native audio failed for %s: %s", voice_file, exc)
+            self._close_native_stream()
+            return False
+
+    def pico3_sound_player(self, voice_file) -> bool:
+        """Speak out the sound part by using sox play.
+        return True if sound was played, False if not."""
+        self._apply_playback_volume("sox")
+        command = ["play", voice_file, "tempo", str(self.speed_factor)]
+        process = None
+        try:
+            process = subprocess.Popen(
+                command,
+                shell=False,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            return_code = process.wait(timeout=SOX_PLAY_TIMEOUT)
+            if return_code != 0:
+                logger.warning("SoX play failed for %s with return code %s", voice_file, return_code)
+                return False
+            return True
+        except subprocess.TimeoutExpired:
+            logger.warning("SoX play timed out after %.1fs for %s", SOX_PLAY_TIMEOUT, voice_file)
+            self._terminate_sox_process(process)
+        except OSError as os_exc:
+            logger.warning("OSError: %s => turn voice OFF", os_exc)
+        return False
+
+    @staticmethod
+    def _terminate_sox_process(process) -> None:
+        if process is None or process.poll() is not None:
+            return
+        try:
+            if hasattr(os, "killpg"):
+                os.killpg(process.pid, signal.SIGTERM)
+            else:
+                process.terminate()
+            process.wait(timeout=SOX_PLAY_KILL_TIMEOUT)
+            return
+        except ProcessLookupError:
+            return
+        except subprocess.TimeoutExpired:
+            logger.debug("SoX play did not exit after SIGTERM; sending SIGKILL")
+        except OSError as exc:
+            logger.debug("SoX play terminate failed: %s", exc)
+
+        try:
+            if process.poll() is None:
+                if hasattr(os, "killpg"):
+                    os.killpg(process.pid, signal.SIGKILL)
+                else:
+                    process.kill()
+                process.wait(timeout=SOX_PLAY_KILL_TIMEOUT)
+        except ProcessLookupError:
+            pass
+        except subprocess.TimeoutExpired:
+            logger.error("SoX play process did not exit after SIGKILL")
+        except OSError as exc:
+            logger.debug("SoX play kill failed: %s", exc)
+
+    # async def get_or_load_sound(self, path):
+    #     """Async function to load or get sound from cache"""
+    #     key = (path, self.speed_factor)
+    #     if key not in self.sound_cache:
+    #         # loading sounds blocks, playing them does not, use thread here
+    #         sound = await asyncio.to_thread(self.load_and_transform, path)
+    #         self.sound_cache[key] = sound
+    #     return self.sound_cache[key]
+
+    # def load_and_transform(self, path: str):
+    #     """Load a sound file and change its playback speed if necessary."""
+    #     if self.speed_factor == 1.0:
+    #         # no speed change needed, load directly, dont use pydub, ffmpeg, io
+    #         return pygame.mixer.Sound(path)  # only AudioSegment needs BASE_DIR
+    #     # use pydub and ffmpeg to load the sound file and change playback speed
+    #     seg = AudioSegment.from_file(BASE_DIR + path)
+    #     seg = self.change_playback_speed(seg)
+    #     return self.audiosegment_to_pygame_sound(seg)
+
+    # # the following two member functions are used to change the playback speed of a sound
+    # # it requires pydub and ffmpeg to be installed - only used if speed_factor != 1.0
+    # # they are called from load_and_transform above
+    # def change_playback_speed(self, sound: AudioSegment):
+    #     """use pydub to change the playback speed of a sound"""
+    #     new_frame_rate = int(sound.frame_rate * self.speed_factor)
+    #     return sound._spawn(sound.raw_data, overrides={"frame_rate": new_frame_rate}).set_frame_rate(sound.frame_rate)
+
+    # def audiosegment_to_pygame_sound(self, seg: AudioSegment):
+    #     """Convert an AudioSegment to a pygame Sound object.
+    #     used to play pydub sounds in pygame, pydub is used to change playback speed."""
+    #     raw = io.BytesIO()
+    #     seg.export(raw, format="wav")
+    #     raw.seek(0)
+    #     return pygame.mixer.Sound(file=raw)
 
     def set_comment_factor(self, comment_factor: int):
         self.c_comment_factor = comment_factor
@@ -204,10 +602,10 @@ class PicoTalkerDisplay(DisplayMsg, threading.Thread):
 
         return c_group_no
 
-    def set_computer(self, picotalker):
-        """Set the computer talker."""
+    def set_computer(self, picotalker: PicoTalker):
+        """Set the computer talker.
+        molli: set correct number and assign it to voice group comment variables"""
         self.computer_picotalker = picotalker
-        """molli: set correct number and assign it to voice group comment variables"""
         self.c_no_beforecmove = self.calc_no_group_comments("f_beforecmove")
         self.c_no_beforeumove = self.calc_no_group_comments("f_beforeumove")
         self.c_no_cmove = self.calc_no_group_comments("f_cmove")
@@ -237,11 +635,11 @@ class PicoTalkerDisplay(DisplayMsg, threading.Thread):
         self.c_no_knight = self.calc_no_group_comments("f_knight")
         self.c_no_pawn = self.calc_no_group_comments("f_pawn")
 
-    def set_user(self, picotalker):
+    def set_user(self, picotalker: PicoTalker):
         """Set the user talker."""
         self.user_picotalker = picotalker
 
-    def set_beeper(self, picotalker):
+    def set_beeper(self, picotalker: PicoTalker):
         """Set the beeper talker."""
         self.beeper_picotalker = picotalker
 
@@ -254,26 +652,24 @@ class PicoTalkerDisplay(DisplayMsg, threading.Thread):
         if self.beeper_picotalker:
             self.beeper_picotalker.set_speed_factor(speed_factor)
 
-    def talk(self, sounds, dev=SYSTEM):
+    async def talk(self, sounds, dev=SYSTEM):
         if self.low_time:
             return
-        if False:  # switch-case
-            pass
-        elif dev == self.USER:
+        if dev == self.USER:  # switch-case
             if self.user_picotalker:
-                self.user_picotalker.talk(sounds)
+                await self.user_picotalker.talk(sounds)
         elif dev == self.COMPUTER:
             if self.computer_picotalker:
-                self.computer_picotalker.talk(sounds)
+                await self.computer_picotalker.talk(sounds)
         elif dev == self.BEEPER:
             if self.beeper_picotalker:
-                self.beeper_picotalker.talk(sounds)
+                await self.beeper_picotalker.talk(sounds)
         elif dev == self.SYSTEM:
             if self.computer_picotalker:
-                self.computer_picotalker.talk(sounds)
+                await self.computer_picotalker.talk(sounds)
                 return
             if self.user_picotalker:
-                self.user_picotalker.talk(sounds)
+                await self.user_picotalker.talk(sounds)
 
     def get_total_cgroup(self, c_group: str):
         # molli: define number of possible comments in differrent event groups
@@ -404,7 +800,7 @@ class PicoTalkerDisplay(DisplayMsg, threading.Thread):
             )
         ):
             # don't use factor for these events
-            c_prob = c_prob
+            pass
         else:
             c_prob = round(c_prob * (self.c_comment_factor / 100))
 
@@ -426,7 +822,7 @@ class PicoTalkerDisplay(DisplayMsg, threading.Thread):
 
         return talkfile
 
-    def comment(self, c_group):
+    async def comment(self, c_group):
         # molli: define number of possible comments in differrent event groups
         #        together with a probability factor one can control how
         #        often a group comment will be spoke
@@ -438,9 +834,9 @@ class PicoTalkerDisplay(DisplayMsg, threading.Thread):
         talkfile = self.calc_comment(c_group)
 
         if talkfile != "":
-            self.talk([talkfile])
+            await self.talk([talkfile])
 
-    def move_comment(self):
+    async def move_comment(self):
         talkfile = ""
 
         if PicoTalkerDisplay.c_taken:
@@ -465,7 +861,7 @@ class PicoTalkerDisplay(DisplayMsg, threading.Thread):
             talkfile = self.calc_comment("pawn")
 
         if talkfile != "":
-            self.talk([talkfile])
+            await self.talk([talkfile])
 
         if PicoTalkerDisplay.c_mate:
             talkfile = ""
@@ -479,7 +875,7 @@ class PicoTalkerDisplay(DisplayMsg, threading.Thread):
             talkfile = ""
 
         if talkfile != "":
-            self.talk([talkfile])
+            await self.talk([talkfile])
 
     def say_squarepiece(self, fen_result):
         logger.debug("molli: talker fen_result = %s", fen_result)
@@ -559,485 +955,495 @@ class PicoTalkerDisplay(DisplayMsg, threading.Thread):
         logger.debug("molli: talker voice_parts = %s", voice_parts)
         return voice_parts
 
-    def run(self):
-        """Start listening for Messages on our queue and generate speech as appropriate."""
+    async def message_consumer(self):
+        """consume Picotalker messages"""
+        logger.debug("picotalker msg_queue ready")
+        try:
+            while True:
+                # Check if we have something to say
+                message = await self.msg_queue.get()
+                if (
+                    not isinstance(message, Message.DGT_SERIAL_NR)
+                    and not isinstance(message, Message.DGT_CLOCK_TIME)
+                    and not isinstance(message, Message.CLOCK_TIME)
+                    and not isinstance(message, Message.NEW_DEPTH)
+                    and not isinstance(message, Message.NEW_SCORE)
+                    and not isinstance(message, Message.NEW_PV)
+                    and not isinstance(message, Message.WEB_ANALYSIS)
+                ):
+                    logger.debug("received message from msg_queue: %s", message)
+                # issue #45 just process one message at a time - dont spawn task
+                # asyncio.create_task(self.process_picotalker_messages(message))
+                try:
+                    await self.process_picotalker_messages(message)
+                except asyncio.CancelledError:
+                    raise
+                except Exception:
+                    logger.exception("picotalker: unhandled exception processing %s", message)
+                self.msg_queue.task_done()
+                await asyncio.sleep(0.05)  # balancing message queues
+        except asyncio.CancelledError:
+            logger.debug("picotalker msg_queue cancelled")
 
+    async def process_picotalker_messages(self, message):
+        """process Picotalker messages"""
         previous_move = chess.Move.null()  # Ignore repeated broadcasts of a move
         last_pos_dir = ""
-        logger.info("msg_queue ready")
-        while True:
-            try:
-                # Check if we have something to say
-                message = self.msg_queue.get()
+        if isinstance(message, Message.ENGINE_FAIL):
+            logger.debug("announcing ENGINE_FAIL")
+            await self.talk(["error.ogg"])
 
-                if False:  # switch-case
+        elif isinstance(message, Message.START_NEW_GAME):
+            last_pos_dir = ""
+            if message.newgame:
+                logger.debug("announcing START_NEW_GAME")
+                await self.talk(["new_game.ogg"], self.BEEPER)
+                await self.talk(["newgame.ogg"])
+                self.play_game = None
+                await self.comment("newgame")
+                await self.comment("uwhite")
+                previous_move = chess.Move.null()
+
+        elif isinstance(message, Message.COMPUTER_MOVE):
+            logger.debug("molli: before announcing COMPUTER_MOVE [%s]", message.move)
+            if message.move and message.game:
+                game_copy = message.game.copy()
+                if game_copy.board_fen() == chess.STARTING_BOARD_FEN:
+                    previous_move = chess.Move.null()
+                if message.move != previous_move:
+                    logger.debug("announcing COMPUTER_MOVE [%s]", message.move)
+                    game_copy.push(message.move)
+                    await self.talk(["computer_move.ogg"], self.BEEPER)
+                    if self.eboard_type == EBoard.NOEBOARD:
+                        await self.talk(["player_move.ogg"], self.BEEPER)
+                    await self.comment("beforecmove")
+                    await self.talk(self.say_last_move(game_copy), self.COMPUTER)
+                    await self.move_comment()
+                    await self.comment("cmove")
+                    previous_move = message.move
+                    self.play_game = game_copy
+
+        elif isinstance(message, Message.COMPUTER_MOVE_DONE):
+            self.play_game = None
+            if self.eboard_type != EBoard.NOEBOARD:
+                await self.talk(["player_move.ogg"], self.BEEPER)
+            await self.comment("chat")
+
+        elif isinstance(message, Message.USER_MOVE_DONE):
+            if message.move and message.game and message.move != previous_move:
+                logger.debug("announcing USER_MOVE_DONE [%s]", message.move)
+                await self.talk(["player_move.ogg"], self.BEEPER)
+                await self.comment("beforeumove")
+                await self.talk(self.say_last_move(message.game), self.USER)
+                previous_move = message.move
+                self.play_game = None
+                await self.comment("umove")
+                await self.comment("poem")
+
+        elif isinstance(message, Message.REVIEW_MOVE_DONE):
+            if message.move and message.game and message.move != previous_move:
+                logger.debug("announcing REVIEW_MOVE_DONE [%s]", message.move)
+                await self.talk(["player_move.ogg"], self.BEEPER)
+                await self.talk(self.say_last_move(message.game), self.USER)
+                previous_move = message.move
+                self.play_game = None  # @todo why thats not set in dgtdisplay?
+
+        elif isinstance(message, Message.GAME_ENDS):
+            previous_move = chess.Move.null()
+            last_pos_dir = ""
+            if message.result == GameResult.OUT_OF_TIME:
+                logger.debug("announcing GAME_ENDS/TIME_CONTROL")
+                wins = "whitewins.ogg" if message.game.turn == chess.BLACK else "blackwins.ogg"
+                await self.talk(["timelost.ogg", wins])
+                if wins == "whitewins.ogg":
+                    if self.play_mode == PlayMode.USER_WHITE:
+                        await self.comment("uwin")
+                    else:
+                        await self.comment("uloose")
+                else:
+                    if self.play_mode == PlayMode.USER_BLACK:
+                        await self.comment("uwin")
+                    else:
+                        await self.comment("uloose")
+            elif message.result == GameResult.INSUFFICIENT_MATERIAL:
+                logger.debug("announcing GAME_ENDS/INSUFFICIENT_MATERIAL")
+                await self.talk(["material.ogg", "draw.ogg"])
+                await self.comment("draw")
+            elif message.result == GameResult.MATE:
+                logger.debug("announcing GAME_ENDS/MATE")
+                await self.comment("mate")
+                if message.game.turn == chess.BLACK:
+                    # white wins
+                    if self.play_mode == PlayMode.USER_WHITE:
+                        await self.talk(["checkmate.ogg"])
+                        await self.talk(["whitewins.ogg"])
+                        await self.comment("uwin")
+                    else:
+                        await self.comment("uloose")
+                else:
+                    # black wins
+                    if self.play_mode == PlayMode.USER_BLACK:
+                        await self.talk(["checkmate.ogg"])
+                        await self.talk(["blackwins.ogg"])
+                        await self.comment("uwin")
+                    else:
+                        await self.comment("uloose")
+            elif message.result == GameResult.STALEMATE:
+                logger.debug("announcing GAME_ENDS/STALEMATE")
+                await self.talk(["stalemate.ogg"])
+                await self.comment("stalemate")
+            elif message.result == GameResult.ABORT:
+                logger.debug("announcing GAME_ENDS/ABORT")
+                await self.talk(["abort.ogg"])
+            elif message.result == GameResult.DRAW:
+                logger.debug("announcing GAME_ENDS/DRAW")
+                await self.talk(["draw.ogg"])
+                await self.comment("draw")
+            elif message.result in WHITE_WIN_RESULTS:
+                logger.debug("announcing GAME_ENDS/WHITE_WIN")
+                await self.talk(["whitewins.ogg"])
+                if self.play_mode == PlayMode.USER_WHITE:
+                    await self.comment("uwin")
+                else:
+                    await self.comment("uloose")
+            elif message.result in BLACK_WIN_RESULTS:
+                logger.debug("announcing GAME_ENDS/BLACK_WIN")
+                await self.talk(["blackwins.ogg"])
+                if self.play_mode == PlayMode.USER_BLACK:
+                    await self.comment("uwin")
+                else:
+                    await self.comment("uloose")
+            elif message.result == GameResult.FIVEFOLD_REPETITION:
+                logger.debug("announcing GAME_ENDS/FIVEFOLD_REPETITION")
+                await self.talk(["repetition.ogg", "draw.ogg"])
+                await self.comment("draw")
+
+        elif isinstance(message, Message.TAKE_BACK):
+            logger.debug("announcing TAKE_BACK")
+            await self.talk(["takeback.ogg"])
+            self.play_game = None
+            previous_move = chess.Move.null()
+            await self.comment("takeback")
+
+        elif isinstance(message, Message.TIME_CONTROL):
+            logger.debug("announcing TIME_CONTROL")
+            await self.talk(["confirm.ogg"], self.BEEPER)
+            await self.talk(["oktime.ogg"])
+
+        elif isinstance(message, Message.INTERACTION_MODE):
+            logger.debug("announcing INTERACTION_MODE")
+            await self.talk(["okmode.ogg"])
+
+        elif isinstance(message, Message.LEVEL):
+            if message.do_speak:
+                logger.debug("announcing LEVEL")
+                await self.talk(["oklevel.ogg"])
+            else:
+                logger.debug("dont announce LEVEL cause its also an engine message")
+
+        elif isinstance(message, Message.OPENING_BOOK):
+            logger.debug("announcing OPENING_BOOK")
+            await self.talk(["okbook.ogg"])
+
+        elif isinstance(message, Message.ENGINE_READY):
+            logger.debug("announcing ENGINE_READY")
+            await self.talk(["confirm.ogg"], self.BEEPER)
+            await self.talk(["okengine.ogg"])
+
+        elif isinstance(message, Message.PLAY_MODE):
+            logger.debug("announcing PLAY_MODE")
+            self.play_mode = message.play_mode
+            userplay = "userblack.ogg" if message.play_mode == PlayMode.USER_BLACK else "userwhite.ogg"
+            await self.talk([userplay])
+            if message.play_mode == PlayMode.USER_BLACK:
+                await self.comment("ublack")
+            else:
+                await self.comment("uwhite")
+
+        elif isinstance(message, Message.STARTUP_INFO):
+            self.play_mode = message.info["play_mode"]
+            logger.debug("announcing PICOCHESS")
+            await self.talk(["picoChess.ogg"], self.BEEPER)
+            await self.talk(["picoChess.ogg"])
+            previous_move = chess.Move.null()
+            last_pos_dir = ""
+            await self.comment("start")
+            await self.comment("name")
+
+        elif isinstance(message, Message.CLOCK_TIME):
+            self.low_time = message.low_time
+            if self.low_time:
+                logger.debug(
+                    "time too low, disable voice - w: %i, b: %i",
+                    message.time_white,
+                    message.time_black,
+                )
+
+        elif isinstance(message, Message.ALTERNATIVE_MOVE):
+            self.play_mode = message.play_mode
+            self.play_game = None
+            await self.talk(["alternative_move.ogg"])
+
+        elif isinstance(message, Message.SYSTEM_SHUTDOWN):
+            logger.debug("announcing SHUTDOWN")
+            await self.talk(["goodbye.ogg"])
+            await self.comment("shutdown")
+
+        elif isinstance(message, Message.SYSTEM_REBOOT):
+            logger.debug("announcing REBOOT")
+            await self.talk(["pleasewait.ogg"])
+            await self.comment("shutdown")
+
+        elif isinstance(message, Message.MOVE_RETRY):
+            logger.debug("announcing MOVE_RETRY")
+            await self.talk(["retry_move.ogg"])
+
+        elif isinstance(message, Message.MOVE_WRONG):
+            logger.debug("announcing MOVE_WRONG")
+            await self.talk(["wrong_move.ogg"])
+
+        elif isinstance(message, Message.ONLINE_LOGIN):
+            logger.debug("announcing ONLINE_LOGIN")
+            await self.talk(["online_login.ogg"])
+
+        elif isinstance(message, Message.SEEKING):
+            logger.debug("announcing SEEKING")
+            await self.talk(["seeking.ogg"])
+
+        elif isinstance(message, Message.ONLINE_NAMES):
+            logger.debug("announcing ONLINE_NAMES")
+            await self.talk(["opponent_found.ogg"])
+
+        elif isinstance(message, Message.RESTORE_GAME):
+            logger.debug("announcing RESTORE_GAME")
+            await self.talk(["last_game_restored.ogg"])
+
+        elif isinstance(message, Message.ENGINE_SETUP):
+            logger.debug("announcing ENGINE_SETUP")
+            await self.talk(["engine_setup.ogg"])
+
+        elif isinstance(message, Message.ONLINE_FAILED):
+            await self.talk(["server_error.ogg"])
+
+        elif isinstance(message, Message.ONLINE_USER_FAILED):
+            await self.talk(["login_error.ogg"])
+
+        elif isinstance(message, Message.ONLINE_NO_OPPONENT):
+            await self.talk(["no_opponent.ogg"])
+
+        elif isinstance(message, Message.LOST_ON_TIME):
+            await self.talk(["timelost.ogg"])
+
+        elif isinstance(message, Message.POSITION_FAIL):
+            logger.debug("molli: talker orig. fen_result = %s", message.fen_result)
+            if last_pos_dir == message.fen_result:
+                self.same_cnt = self.same_cnt + 1
+            else:
+                self.same_cnt = 0
+            last_pos_dir = message.fen_result
+            if self.same_cnt % 3 == 0:
+                if "clear" in message.fen_result:
+                    fen_str = message.fen_result[-2:]
+                    await self.talk(["remove.ogg"])
+                    await self.talk(self.say_squarepiece(fen_str))
+                elif "put" in message.fen_result:
+                    fen_str = message.fen_result[-4:]
+                    await self.talk(["put.ogg"])
+                    await self.talk(self.say_squarepiece(fen_str))
+                else:
                     pass
-                elif isinstance(message, Message.ENGINE_FAIL):
-                    logger.debug("announcing ENGINE_FAIL")
-                    self.talk(["error.ogg"])
 
-                elif isinstance(message, Message.START_NEW_GAME):
-                    last_pos_dir = ""
-                    if message.newgame:
-                        logger.debug("announcing START_NEW_GAME")
-                        self.talk(["new_game.ogg"], self.BEEPER)
-                        self.talk(["newgame.ogg"])
-                        self.play_game = None
-                        self.comment("newgame")
-                        self.comment("uwhite")
-                        previous_move = chess.Move.null()
+        elif isinstance(message, Message.PICOTUTOR_MSG):
+            if "??" == message.eval_str:
+                if not self.pico_voice_active:
+                    await self.talk(["picotutor.ogg"], self.BEEPER)
+                await self.talk(["picotutor_notify.ogg"])
+                await self.talk(["verybadmove.ogg"])
+            elif "?" == message.eval_str:
+                await self.talk(["picotutor_notify.ogg"])
+                await self.talk(["badmove.ogg"])
+            elif "!?" == message.eval_str:
+                await self.talk(["picotutor_notify.ogg"])
+                await self.talk(["interestingmove.ogg"])
+            elif "!!" == message.eval_str:
+                await self.talk(["picotutor_notify.ogg"])
+                await self.talk(["verygoodmove.ogg"])
+            elif "!" == message.eval_str:
+                await self.talk(["picotutor_notify.ogg"])
+                await self.talk(["goodmove.ogg"])
+            elif "?!" == message.eval_str:
+                await self.talk(["picotutor_notify.ogg"])
+                await self.talk(["dubiousmove.ogg"])
+            elif "ER" == message.eval_str:
+                await self.talk(["picotutor_notify.ogg"])
+                await self.talk(["error.ogg"])
+            elif "ACTIVE" in message.eval_str:
+                await self.talk(["picotutor_notify.ogg"])
+                await self.talk(["picotutor_enabled.ogg"])
+            elif "ANALYSIS" in message.eval_str:
+                await self.talk(["picotutor_notify.ogg"])
+                await self.talk(["picotutor_analysis.ogg"])
+            elif "HINT" in message.eval_str:
+                await self.talk(["picotutor_hintmove.ogg"])
+                await self.talk(self.say_tutor_move(message.game))
+            elif "THREAT" in message.eval_str:
+                await self.talk(["picotutor_threatmove.ogg"])
+                await self.talk(self.say_tutor_move(message.game))
+            elif "POSOK" in message.eval_str:
+                last_pos_dir = ""
+                await self.talk(["confirm.ogg"], self.BEEPER)
+                await self.talk(["ok.ogg"])
+            elif "POS" in message.eval_str:
+                score = message.score
+                if abs(score) <= 1:
+                    await self.talk(["picotutor_equal_position.ogg"])
+                elif score > 3:
+                    await self.talk(["picotutor_verygood_position.ogg"])
+                elif score > 1 and score < 3:
+                    await self.talk(["picotutor_good_position.ogg"])
+                elif score < -3:
+                    await self.talk(["picotutor_verybad_position.ogg"])
+                elif score > -3 and score < -1:
+                    await self.talk(["picotutor_bad_position.ogg"])
+            elif "BEST" in message.eval_str:
+                await self.talk(["picotutor_best_move.ogg"])
+                await self.talk(self.say_tutor_move(message.game))
+            elif "PICMATE" in message.eval_str:
+                logger.debug("molli in picotutortalker: %s", message.eval_str)
+                await self.talk(["picotutor_pico_mate.ogg"])
+                list_str = message.eval_str
+                list_mate = list_str.split("_")
+                logger.debug("molli in picotutortalker: %s", list_mate[0])
+                logger.debug("molli in picotutortalker: %s", list_mate[1])
 
-                elif isinstance(message, Message.COMPUTER_MOVE):
-                    logger.debug("molli: before announcing COMPUTER_MOVE [%s]", message.move)
-                    if message.move and message.game:
-                        game_copy = message.game.copy()
-                        if game_copy.board_fen() == chess.STARTING_BOARD_FEN:
-                            previous_move = chess.Move.null()
-                        if message.move != previous_move:
-                            logger.debug("announcing COMPUTER_MOVE [%s]", message.move)
-                            game_copy.push(message.move)
-                            self.talk(["computer_move.ogg"], self.BEEPER)
-                            if self.eboard_type == EBoard.NOEBOARD:
-                                self.talk(["player_move.ogg"], self.BEEPER)
-                            self.comment("beforecmove")
-                            self.talk(self.say_last_move(game_copy), self.COMPUTER)
-                            self.move_comment()
-                            self.comment("cmove")
-                            previous_move = message.move
-                            self.play_game = game_copy
+                talk_mate = "t_" + list_mate[1] + ".ogg"
+                logger.debug("talk_mate = %s", talk_mate)
+                await self.talk([talk_mate])
+            elif "USRMATE" in message.eval_str:
+                logger.debug("molli in picotutortalker: %s", message.eval_str)
+                await self.talk(["picotutor_player_mate.ogg"])
+                list_str = message.eval_str
+                list_mate = list_str.split("_")
+                logger.debug("molli in picotutortalker: %s", list_mate[0])
+                logger.debug("molli in picotutortalker: %s", list_mate[1])
 
-                elif isinstance(message, Message.COMPUTER_MOVE_DONE):
-                    self.play_game = None
-                    if self.eboard_type != EBoard.NOEBOARD:
-                        self.talk(["player_move.ogg"], self.BEEPER)
-                    self.comment("chat")
+                talk_mate = "t_" + list_mate[1] + ".ogg"
+                logger.debug("talk_mate = %s", talk_mate)
+                await self.talk([talk_mate])
 
-                elif isinstance(message, Message.USER_MOVE_DONE):
-                    if message.move and message.game and message.move != previous_move:
-                        logger.debug("announcing USER_MOVE_DONE [%s]", message.move)
-                        self.talk(["player_move.ogg"], self.BEEPER)
-                        self.comment("beforeumove")
-                        self.talk(self.say_last_move(message.game), self.USER)
-                        previous_move = message.move
-                        self.play_game = None
-                        self.comment("umove")
-                        self.comment("poem")
+        elif isinstance(message, Message.PGN_GAME_END):  # for pgn replay
+            logger.debug("announcing PGN GAME END")
+            previous_move = chess.Move.null()
+            await self.talk(["pgn_game_end.ogg"])
+            if "1-0" in message.result:
+                await self.talk(["whitewins.ogg"])
+            elif "0-1" in message.result:
+                await self.talk(["blackwins.ogg"])
+            elif "0.5-0.5" in message.result or "1/2-1/2" in message.result:
+                await self.talk(["draw.ogg"])
+            elif "*" in message.result:
+                await self.talk(["game_result_unknown.ogg"])
+            else:
+                # default
+                await self.talk(["game_result_unknown.ogg"])
 
-                elif isinstance(message, Message.REVIEW_MOVE_DONE):
-                    if message.move and message.game and message.move != previous_move:
-                        logger.debug("announcing REVIEW_MOVE_DONE [%s]", message.move)
-                        self.talk(["player_move.ogg"], self.BEEPER)
-                        self.talk(self.say_last_move(message.game), self.USER)
-                        previous_move = message.move
-                        self.play_game = None  # @todo why thats not set in dgtdisplay?
+        elif isinstance(message, Message.TIMECONTROL_CHECK):
+            logger.debug("timecontrol check")
+            await self.talk(["picotutor_notify.ogg"])
+            if message.player:
+                await self.talk(["timecontrol_check_player.ogg"])
+            else:
+                await self.talk(["timecontrol_check_opp.ogg"])
 
-                elif isinstance(message, Message.GAME_ENDS):
-                    previous_move = chess.Move.null()
-                    last_pos_dir = ""
-                    if message.result == GameResult.OUT_OF_TIME:
-                        logger.debug("announcing GAME_ENDS/TIME_CONTROL")
-                        wins = (
-                            "whitewins.ogg"
-                            if message.game.turn == chess.BLACK
-                            else "blackwins.ogg"
-                        )
-                        self.talk(["timelost.ogg", wins])
-                        if wins == "whitewins.ogg":
-                            if self.play_mode == PlayMode.USER_WHITE:
-                                self.comment("uwin")
-                            else:
-                                self.comment("uloose")
-                        else:
-                            if self.play_mode == PlayMode.USER_BLACK:
-                                self.comment("uwin")
-                            else:
-                                self.comment("uloose")
-                    elif message.result == GameResult.INSUFFICIENT_MATERIAL:
-                        logger.debug("announcing GAME_ENDS/INSUFFICIENT_MATERIAL")
-                        self.talk(["material.ogg", "draw.ogg"])
-                        self.comment("draw")
-                    elif message.result == GameResult.MATE:
-                        logger.debug("announcing GAME_ENDS/MATE")
-                        self.comment("mate")
-                        if message.game.turn == chess.BLACK:
-                            # white wins
-                            if self.play_mode == PlayMode.USER_WHITE:
-                                self.talk(["checkmate.ogg"])
-                                self.talk(["whitewins.ogg"])
-                                self.comment("uwin")
-                            else:
-                                self.comment("uloose")
-                        else:
-                            # black wins
-                            if self.play_mode == PlayMode.USER_BLACK:
-                                self.talk(["checkmate.ogg"])
-                                self.talk(["blackwins.ogg"])
-                                self.comment("uwin")
-                            else:
-                                self.comment("uloose")
-                    elif message.result == GameResult.STALEMATE:
-                        logger.debug("announcing GAME_ENDS/STALEMATE")
-                        self.talk(["stalemate.ogg"])
-                        self.comment("stalemate")
-                    elif message.result == GameResult.ABORT:
-                        logger.debug("announcing GAME_ENDS/ABORT")
-                        self.talk(["abort.ogg"])
-                    elif message.result == GameResult.DRAW:
-                        logger.debug("announcing GAME_ENDS/DRAW")
-                        self.talk(["draw.ogg"])
-                        self.comment("draw")
-                    elif message.result == GameResult.WIN_WHITE:
-                        logger.debug("announcing GAME_ENDS/WHITE_WIN")
-                        self.talk(["whitewins.ogg"])
-                        if self.play_mode == PlayMode.USER_WHITE:
-                            self.comment("uwin")
-                        else:
-                            self.comment("uloose")
-                    elif message.result == GameResult.WIN_BLACK:
-                        logger.debug("announcing GAME_ENDS/BLACK_WIN")
-                        self.talk(["blackwins.ogg"])
-                        if self.play_mode == PlayMode.USER_BLACK:
-                            self.comment("uwin")
-                        else:
-                            self.comment("uloose")
-                    elif message.result == GameResult.FIVEFOLD_REPETITION:
-                        logger.debug("announcing GAME_ENDS/FIVEFOLD_REPETITION")
-                        self.talk(["repetition.ogg", "draw.ogg"])
-                        self.comment("draw")
+        elif isinstance(message, Message.SHOW_ENGINENAME):
+            if message.show_enginename:
+                await self.talk(["show_enginename_on.ogg"])
+            else:
+                await self.talk(["show_enginename_off.ogg"])
 
-                elif isinstance(message, Message.TAKE_BACK):
-                    logger.debug("announcing TAKE_BACK")
-                    self.talk(["takeback.ogg"])
-                    self.play_game = None
-                    previous_move = chess.Move.null()
-                    self.comment("takeback")
+        elif isinstance(message, Message.SHOW_TEXT):
+            if message.text_string == "POSITION_WAIT":
+                await self.talk(["pleasewait.ogg"])
+            elif message.text_string == "NEW_POSITION_SCAN":
+                await self.talk(["position_setup.ogg"])
+            elif message.text_string == "NEW_POSITION":
+                await self.talk(["set_pieces_sound.ogg"], self.BEEPER)
+                if not self.sample_beeper or self.sample_beeper_level == 0:
+                    await self.talk(["set_pieces_sound.ogg"])
 
-                elif isinstance(message, Message.TIME_CONTROL):
-                    logger.debug("announcing TIME_CONTROL")
-                    self.talk(["confirm.ogg"], self.BEEPER)
-                    self.talk(["oktime.ogg"])
+        elif isinstance(message, Message.PICOWATCHER):
+            if message.picowatcher:
+                await self.talk(["picowatcher_enabled.ogg"])
+            else:
+                await self.talk(["picowatcher_disabled.ogg"])
+            await self.talk(["picotutor_ok.ogg"])
 
-                elif isinstance(message, Message.INTERACTION_MODE):
-                    logger.debug("announcing INTERACTION_MODE")
-                    self.talk(["okmode.ogg"])
+        elif isinstance(message, Message.PICOCOACH):
+            if message.picocoach:
+                await self.talk(["picocoach_enabled.ogg"])
+            else:
+                await self.talk(["picocoach_disabled.ogg"])
+            await self.talk(["picotutor_ok.ogg"])
 
-                elif isinstance(message, Message.LEVEL):
-                    if message.do_speak:
-                        logger.debug("announcing LEVEL")
-                        self.talk(["oklevel.ogg"])
-                    else:
-                        logger.debug("dont announce LEVEL cause its also an engine message")
+        elif isinstance(message, Message.PICOEXPLORER):
+            if message.picoexplorer:
+                await self.talk(["picoexplorer_enabled.ogg"])
+            else:
+                await self.talk(["picoexplorer_disabled.ogg"])
+            await self.talk(["picotutor_ok.ogg"])
 
-                elif isinstance(message, Message.OPENING_BOOK):
-                    logger.debug("announcing OPENING_BOOK")
-                    self.talk(["okbook.ogg"])
+        elif isinstance(message, Message.PICOCOMMENT):
+            await self.talk(["ok.ogg"])
 
-                elif isinstance(message, Message.ENGINE_READY):
-                    logger.debug("announcing ENGINE_READY")
-                    self.talk(["confirm.ogg"], self.BEEPER)
-                    self.talk(["okengine.ogg"])
+        elif isinstance(message, Message.SAVE_GAME):
+            await self.talk(["save_game.ogg"])
 
-                elif isinstance(message, Message.PLAY_MODE):
-                    logger.debug("announcing PLAY_MODE")
-                    self.play_mode = message.play_mode
-                    userplay = (
-                        "userblack.ogg"
-                        if message.play_mode == PlayMode.USER_BLACK
-                        else "userwhite.ogg"
-                    )
-                    self.talk([userplay])
-                    if message.play_mode == PlayMode.USER_BLACK:
-                        self.comment("ublack")
-                    else:
-                        self.comment("uwhite")
+        elif isinstance(message, Message.READ_GAME):
+            await self.talk(["read_game.ogg"])
 
-                elif isinstance(message, Message.STARTUP_INFO):
-                    self.play_mode = message.info["play_mode"]
-                    logger.debug("announcing PICOCHESS")
-                    self.talk(["picoChess.ogg"], self.BEEPER)
-                    self.talk(["picoChess.ogg"])
-                    previous_move = chess.Move.null()
-                    last_pos_dir = ""
-                    self.comment("start")
-                    self.comment("name")
+        elif isinstance(message, Message.CONTLAST):
+            if message.contlast:
+                await self.talk(["contlast_game_on.ogg"])
+            else:
+                await self.talk(["contlast_game_off.ogg"])
 
-                elif isinstance(message, Message.CLOCK_TIME):
-                    self.low_time = message.low_time
-                    if self.low_time:
-                        logger.debug(
-                            "time too low, disable voice - w: %i, b: %i",
-                            message.time_white,
-                            message.time_black,
-                        )
+        elif isinstance(message, Message.ALTMOVES):
+            if message.altmoves:
+                await self.talk(["altmoves_on.ogg"])
+            else:
+                await self.talk(["altmoves_off.ogg"])
 
-                elif isinstance(message, Message.ALTERNATIVE_MOVE):
-                    self.play_mode = message.play_mode
-                    self.play_game = None
-                    self.talk(["alternative_move.ogg"])
+        elif isinstance(message, Message.SET_VOICE):
+            self.speed_factor = (90 + (message.speed % 10) * 5) / 100
+            localisation_id_voice = message.lang + ":" + message.speaker
+            if message.type == Voice.USER:
+                self.set_user(PicoTalker(localisation_id_voice, self.speed_factor, self.common_queue))
+            if message.type == Voice.COMP:
+                self.set_computer(PicoTalker(localisation_id_voice, self.speed_factor, self.common_queue))
+            if message.type == Voice.SPEED:
+                self.set_factor(self.speed_factor)
+            if message.type == Voice.BEEPER:
+                self.set_beeper(PicoTalker(localisation_id_voice, self.speed_factor, self.common_queue))
+                if message.speaker == "mute":
+                    self.sample_beeper = False
+                else:
+                    self.sample_beeper = True
+            await self.talk(["confirm.ogg"], self.BEEPER)
+            await self.talk(["ok.ogg"])
 
-                elif isinstance(message, Message.SYSTEM_SHUTDOWN):
-                    logger.debug("announcing SHUTDOWN")
-                    self.talk(["goodbye.ogg"])
-                    self.comment("shutdown")
+        elif isinstance(message, Message.WRONG_FEN):
+            await self.talk(["set_pieces_sound.ogg"], self.BEEPER)
+            if self.setpieces_voice:
+                await self.talk(["setpieces.ogg"])
+            else:
+                if not self.sample_beeper or self.sample_beeper_level == 0:
+                    await self.talk(["set_pieces_sound.ogg"])
+            if self.play_game:
+                await self.talk(self.say_last_move(self.play_game), self.COMPUTER)
 
-                elif isinstance(message, Message.SYSTEM_REBOOT):
-                    logger.debug("announcing REBOOT")
-                    self.talk(["pleasewait.ogg"])
-                    self.comment("shutdown")
-                    time.sleep(3)
-
-                elif isinstance(message, Message.MOVE_RETRY):
-                    logger.debug("announcing MOVE_RETRY")
-                    self.talk(["retry_move.ogg"])
-
-                elif isinstance(message, Message.MOVE_WRONG):
-                    logger.debug("announcing MOVE_WRONG")
-                    self.talk(["wrong_move.ogg"])
-
-                elif isinstance(message, Message.ONLINE_LOGIN):
-                    logger.debug("announcing ONLINE_LOGIN")
-                    self.talk(["online_login.ogg"])
-
-                elif isinstance(message, Message.SEEKING):
-                    logger.debug("announcing SEEKING")
-                    self.talk(["seeking.ogg"])
-
-                elif isinstance(message, Message.ONLINE_NAMES):
-                    logger.debug("announcing ONLINE_NAMES")
-                    self.talk(["opponent_found.ogg"])
-
-                elif isinstance(message, Message.RESTORE_GAME):
-                    logger.debug("announcing RESTORE_GAME")
-                    self.talk(["last_game_restored.ogg"])
-
-                elif isinstance(message, Message.ENGINE_SETUP):
-                    logger.debug("announcing ENGINE_SETUP")
-                    self.talk(["engine_setup.ogg"])
-
-                elif isinstance(message, Message.ONLINE_FAILED):
-                    self.talk(["server_error.ogg"])
-
-                elif isinstance(message, Message.ONLINE_USER_FAILED):
-                    self.talk(["login_error.ogg"])
-
-                elif isinstance(message, Message.ONLINE_NO_OPPONENT):
-                    self.talk(["no_opponent.ogg"])
-
-                elif isinstance(message, Message.LOST_ON_TIME):
-                    self.talk(["timelost.ogg"])
-
-                elif isinstance(message, Message.POSITION_FAIL):
-                    logger.debug("molli: talker orig. fen_result = %s", message.fen_result)
-                    if last_pos_dir == message.fen_result:
-                        self.same_cnt = self.same_cnt + 1
-                    else:
-                        self.same_cnt = 0
-                    last_pos_dir = message.fen_result
-                    if self.same_cnt % 3 == 0:
-                        if "clear" in message.fen_result:
-                            fen_str = message.fen_result[-2:]
-                            self.talk(["remove.ogg"])
-                            self.talk(self.say_squarepiece(fen_str))
-                        elif "put" in message.fen_result:
-                            fen_str = message.fen_result[-4:]
-                            self.talk(["put.ogg"])
-                            self.talk(self.say_squarepiece(fen_str))
-                        else:
-                            pass
-
-                elif isinstance(message, Message.PICOTUTOR_MSG):
-                    if "??" == message.eval_str:
-                        if not self.pico_voice_active:
-                            self.talk(["picotutor.ogg"], self.BEEPER)
-                        self.talk(["picotutor_notify.ogg"])
-                        self.talk(["verybadmove.ogg"])
-                    elif "?" == message.eval_str:
-                        self.talk(["picotutor_notify.ogg"])
-                        self.talk(["badmove.ogg"])
-                    elif "!?" == message.eval_str:
-                        self.talk(["picotutor_notify.ogg"])
-                        self.talk(["interestingmove.ogg"])
-                    elif "!!" == message.eval_str:
-                        self.talk(["picotutor_notify.ogg"])
-                        self.talk(["verygoodmove.ogg"])
-                    elif "!" == message.eval_str:
-                        self.talk(["picotutor_notify.ogg"])
-                        self.talk(["goodmove.ogg"])
-                    elif "?!" == message.eval_str:
-                        self.talk(["picotutor_notify.ogg"])
-                        self.talk(["dubiousmove.ogg"])
-                    elif "ER" == message.eval_str:
-                        self.talk(["picotutor_notify.ogg"])
-                        self.talk(["error.ogg"])
-                    elif "ACTIVE" in message.eval_str:
-                        self.talk(["picotutor_notify.ogg"])
-                        self.talk(["picotutor_enabled.ogg"])
-                    elif "ANALYSIS" in message.eval_str:
-                        self.talk(["picotutor_notify.ogg"])
-                        self.talk(["picotutor_analysis.ogg"])
-                    elif "HINT" in message.eval_str:
-                        self.talk(["picotutor_hintmove.ogg"])
-                        self.talk(self.say_tutor_move(message.game))
-                    elif "THREAT" in message.eval_str:
-                        self.talk(["picotutor_threatmove.ogg"])
-                        self.talk(self.say_tutor_move(message.game))
-                    elif "POSOK" in message.eval_str:
-                        last_pos_dir = ""
-                        self.talk(["confirm.ogg"], self.BEEPER)
-                        self.talk(["ok.ogg"])
-                    elif "POS" in message.eval_str:
-                        score = message.score
-                        if abs(score) <= 1:
-                            self.talk(["picotutor_equal_position.ogg"])
-                        elif score > 3:
-                            self.talk(["picotutor_verygood_position.ogg"])
-                        elif score > 1 and score < 3:
-                            self.talk(["picotutor_good_position.ogg"])
-                        elif score < -3:
-                            self.talk(["picotutor_verybad_position.ogg"])
-                        elif score > -3 and score < -1:
-                            self.talk(["picotutor_bad_position.ogg"])
-                    elif "BEST" in message.eval_str:
-                        self.talk(["picotutor_best_move.ogg"])
-                        self.talk(self.say_tutor_move(message.game))
-                    elif "PICMATE" in message.eval_str:
-                        logger.debug("molli in picotutortalker: %s", message.eval_str)
-                        self.talk(["picotutor_pico_mate.ogg"])
-                        list_str = message.eval_str
-                        list_mate = list_str.split("_")
-                        logger.debug("molli in picotutortalker: %s", list_mate[0])
-                        logger.debug("molli in picotutortalker: %s", list_mate[1])
-
-                        talk_mate = "t_" + list_mate[1] + ".ogg"
-                        logger.debug("talk_mate = %s", talk_mate)
-                        self.talk([talk_mate])
-                    elif "USRMATE" in message.eval_str:
-                        logger.debug("molli in picotutortalker: %s", message.eval_str)
-                        self.talk(["picotutor_player_mate.ogg"])
-                        list_str = message.eval_str
-                        list_mate = list_str.split("_")
-                        logger.debug("molli in picotutortalker: %s", list_mate[0])
-                        logger.debug("molli in picotutortalker: %s", list_mate[1])
-
-                        talk_mate = "t_" + list_mate[1] + ".ogg"
-                        logger.debug("talk_mate = %s", talk_mate)
-                        self.talk([talk_mate])
-
-                elif isinstance(message, Message.PGN_GAME_END):  # for pgn replay
-                    logger.debug("announcing PGN GAME END")
-                    previous_move = chess.Move.null()
-                    self.talk(["pgn_game_end.ogg"])
-                    if "1-0" in message.result:
-                        self.talk(["whitewins.ogg"])
-                    elif "0-1" in message.result:
-                        self.talk(["blackwins.ogg"])
-                    elif "0.5-0.5" in message.result or "1/2-1/2" in message.result:
-                        self.talk(["draw.ogg"])
-                    elif "*" in message.result:
-                        self.talk(["game_result_unknown.ogg"])
-                    else:
-                        # default
-                        self.talk(["game_result_unknown.ogg"])
-
-                elif isinstance(message, Message.TIMECONTROL_CHECK):
-                    logger.debug("timecontrol check")
-                    self.talk(["picotutor_notify.ogg"])
-                    if message.player:
-                        self.talk(["timecontrol_check_player.ogg"])
-                    else:
-                        self.talk(["timecontrol_check_opp.ogg"])
-
-                elif isinstance(message, Message.SHOW_ENGINENAME):
-                    if message.show_enginename:
-                        self.talk(["show_enginename_on.ogg"])
-                    else:
-                        self.talk(["show_enginename_off.ogg"])
-
-                elif isinstance(message, Message.SHOW_TEXT):
-                    if message.text_string == "NEW_POSITION_SCAN":
-                        self.talk(["position_setup.ogg"])
-                    elif message.text_string == "NEW_POSITION":
-                        self.talk(["set_pieces_sound.ogg"], self.BEEPER)
-                        if not self.sample_beeper or self.sample_beeper_level == 0:
-                            self.talk(["set_pieces_sound.ogg"])
-
-                elif isinstance(message, Message.PICOWATCHER):
-                    if message.picowatcher:
-                        self.talk(["picowatcher_enabled.ogg"])
-                    else:
-                        self.talk(["picowatcher_disabled.ogg"])
-                    self.talk(["picotutor_ok.ogg"])
-
-                elif isinstance(message, Message.PICOCOACH):
-                    if message.picocoach:
-                        self.talk(["picocoach_enabled.ogg"])
-                    else:
-                        self.talk(["picocoach_disabled.ogg"])
-                    self.talk(["picotutor_ok.ogg"])
-
-                elif isinstance(message, Message.PICOEXPLORER):
-                    if message.picoexplorer:
-                        self.talk(["picoexplorer_enabled.ogg"])
-                    else:
-                        self.talk(["picoexplorer_disabled.ogg"])
-                    self.talk(["picotutor_ok.ogg"])
-
-                elif isinstance(message, Message.PICOCOMMENT):
-                    self.talk(["ok.ogg"])
-
-                elif isinstance(message, Message.SAVE_GAME):
-                    self.talk(["save_game.ogg"])
-
-                elif isinstance(message, Message.READ_GAME):
-                    self.talk(["read_game.ogg"])
-
-                elif isinstance(message, Message.CONTLAST):
-                    if message.contlast:
-                        self.talk(["contlast_game_on.ogg"])
-                    else:
-                        self.talk(["contlast_game_off.ogg"])
-
-                elif isinstance(message, Message.ALTMOVES):
-                    if message.altmoves:
-                        self.talk(["altmoves_on.ogg"])
-                    else:
-                        self.talk(["altmoves_off.ogg"])
-
-                elif isinstance(message, Message.SET_VOICE):
-                    self.speed_factor = (90 + (message.speed % 10) * 5) / 100
-                    localisation_id_voice = message.lang + ":" + message.speaker
-                    if message.type == Voice.USER:
-                        self.set_user(PicoTalker(localisation_id_voice, self.speed_factor))
-                    if message.type == Voice.COMP:
-                        self.set_computer(PicoTalker(localisation_id_voice, self.speed_factor))
-                    if message.type == Voice.SPEED:
-                        self.set_factor(self.speed_factor)
-                    if message.type == Voice.BEEPER:
-                        self.set_beeper(PicoTalker(localisation_id_voice, self.speed_factor))
-                        if message.speaker == "mute":
-                            self.sample_beeper = False
-                        else:
-                            self.sample_beeper = True
-                    self.talk(["confirm.ogg"], self.BEEPER)
-                    self.talk(["ok.ogg"])
-
-                elif isinstance(message, Message.WRONG_FEN):
-                    self.talk(["set_pieces_sound.ogg"], self.BEEPER)
-                    if self.setpieces_voice:
-                        self.talk(["setpieces.ogg"])
-                    else:
-                        if not self.sample_beeper or self.sample_beeper_level == 0:
-                            self.talk(["set_pieces_sound.ogg"])
-                    if self.play_game:
-                        self.talk(self.say_last_move(self.play_game), self.COMPUTER)
-
-                elif isinstance(message, Message.DGT_BUTTON):
-                    if self.sample_beeper and self.sample_beeper_level > 1:
-                        self.talk(["button_click.ogg"], self.BEEPER)
-                else:  # Default
-                    pass
-            except queue.Empty:
-                pass
+        elif isinstance(message, Message.DGT_BUTTON):
+            if self.sample_beeper and self.sample_beeper_level > 1:
+                await self.talk(["button_click.ogg"], self.BEEPER)
 
     @staticmethod
     def say_last_move(game: chess.Board):

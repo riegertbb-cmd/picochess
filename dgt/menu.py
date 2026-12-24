@@ -19,13 +19,15 @@ import os
 import subprocess
 import logging
 import dgt.util
+import asyncio
+import time
 from configobj import ConfigObj  # type: ignore
 from collections import OrderedDict
 from typing import Dict, List, Set
 from pgn import ModeInfo
 import chess  # type: ignore
 from timecontrol import TimeControl
-from utilities import Observable, DispatchDgt, get_tags, version, write_picochess_ini
+from utilities import Observable, DispatchDgt, get_internal_ip, get_tags, version, write_picochess_ini
 from dgt.util import (
     TimeMode,
     TimeModeLoop,
@@ -45,6 +47,10 @@ from dgt.util import (
     EngineTopLoop,
     System,
     SystemLoop,
+    Wifi,
+    WifiLoop,
+    Bluetooth,
+    BluetoothLoop,
     Display,
     DisplayLoop,
     ClockIcons,
@@ -70,25 +76,30 @@ from dgt.util import (
     Power,
     PowerLoop,
     GameResult,
+    PlayMode,
 )
 
 from dgt.api import Dgt, Event
 from dgt.board import Rev2Info
 from dgt.translate import DgtTranslate
 from uci.engine_provider import EngineProvider
+from audio_volume import set_system_volume
 
 
 logger = logging.getLogger(__name__)
 
+IP_INFO_NO_EBOARD_SUPPRESS_SECS = 3.0
+
 
 class MenuState(object):
-
     """Keep the current DgtMenu State."""
 
     TOP = 100000
 
     MODE = 200000
     MODE_TYPE = 210000  # normal, observe, ...
+    MODE_PGNREPLAY_FAST = 211000
+    MODE_PGNREPLAY_TUTOR = 212000
 
     POS = 300000
     POS_COL = 310000
@@ -116,14 +127,17 @@ class MenuState(object):
     ENGINE = 550000
 
     ENG_MODERN = 600000
+    ENG_MODERN_MANUFACTURER = 600500
     ENG_MODERN_NAME = 610000
     ENG_MODERN_NAME_LEVEL = 611000
 
     ENG_RETRO = 630000
+    ENG_RETRO_MANUFACTURER = 630500
     ENG_RETRO_NAME = 631000
     ENG_RETRO_NAME_LEVEL = 631100
 
     ENG_FAV = 650000
+    ENG_FAV_MANUFACTURER = 650500
     ENG_FAV_NAME = 651000
     ENG_FAV_NAME_LEVEL = 651100
 
@@ -143,10 +157,14 @@ class MenuState(object):
     SYS_POWER_SHUT_DOWN = 705100
     SYS_POWER_EXIT = 705200
     SYS_POWER_RESTART = 705300
+    SYS_POWER_UPDATE = 705400
+    SYS_POWER_UPDT_ENGINES = 705500
     SYS_INFO = 710000
-    SYS_INFO_VERS = 711000
-    SYS_INFO_IP = 712000
-    SYS_INFO_BATTERY = 713000
+    SYS_INFO_VERS = 710100
+    SYS_INFO_UPDATED = 710200
+    SYS_INFO_GIT = 710300
+    SYS_INFO_IP = 710400
+    SYS_INFO_BATTERY = 710500
     SYS_SOUND = 720000
     SYS_SOUND_BEEP = 721000  # never, always, some
     SYS_LANG = 730000
@@ -180,6 +198,13 @@ class MenuState(object):
     SYS_DISP_ENGINENAME_YESNO = 766100  # yes,no
     SYS_EBOARD = 770000
     SYS_EBOARD_TYPE = 771000  # dgt, chesslink, ...
+    SYS_WIFI = 773000
+    SYS_WIFI_HOTSPOT = 773100
+    # System -> Bluetooth submenu (pair/fix actions).
+    SYS_BLUETOOTH = 775000
+    SYS_BLUETOOTH_PAIR = 775100
+    SYS_BLUETOOTH_FIX = 775200
+    SYS_BLUETOOTH_RECONNECT = 775300
     SYS_THEME = 780000
     SYS_THEME_TYPE = 781000
 
@@ -190,6 +215,8 @@ class MenuState(object):
     PICOTUTOR_PICOCOACH_ON = 821000
     PICOTUTOR_PICOCOACH_LIFT = 822000
     PICOTUTOR_PICOCOACH_OFF = 823000
+    PICOTUTOR_PICOCOACH_BRAIN = 824000
+    PICOTUTOR_PICOCOACH_HAND = 825000
     PICOTUTOR_PICOEXPLORER = 830000
     PICOTUTOR_PICOEXPLORER_ONOFF = 831000
     PICOTUTOR_PICOCOMMENT = 840000
@@ -213,9 +240,10 @@ class MenuState(object):
     GAME_GAMESAVE_GAME3 = 913000
     GAME_GAMEREAD = 920000
     GAME_GAMEREAD_GAMELAST = 921000
-    GAME_GAMEREAD_GAME1 = 922000
-    GAME_GAMEREAD_GAME2 = 923000
-    GAME_GAMEREAD_GAME3 = 924000
+    GAME_GAMEREAD_GAMEREPLAY = 922000
+    GAME_GAMEREAD_GAME1 = 923000
+    GAME_GAMEREAD_GAME2 = 924000
+    GAME_GAMEREAD_GAME3 = 925000
     GAME_GAMEALTMOVE = 930000
     GAME_GAMEALTMOVE_ONOFF = 931000
     GAME_GAMECONTLAST = 940000
@@ -223,7 +251,6 @@ class MenuState(object):
 
 
 class DgtMenu(object):
-
     """Handle the Dgt Menu."""
 
     def __init__(
@@ -256,6 +283,10 @@ class DgtMenu(object):
         contlast: bool,
         altmove: bool,
         dgttranslate: DgtTranslate,
+        brain_hint_display: int = 0,
+        brain_reveal_text: bool = True,
+        brain_hint_countdown: bool = False,
+        audio_backend: str = "sox",
     ):
         super(DgtMenu, self).__init__()
 
@@ -270,6 +301,9 @@ class DgtMenu(object):
         self.menu_picotutor_picocoach = picocoach
         self.menu_picotutor_picoexplorer = picoexplorer
         self.menu_picotutor_picocomment = picocomment
+        self.menu_picotutor_brain_hint_display = brain_hint_display
+        self.menu_picotutor_brain_reveal_text = brain_reveal_text
+        self.menu_picotutor_brain_hint_countdown = brain_hint_countdown
 
         self.menu_game = Game.NEW
         self.menu_game_end = GameEnd.WHITE_WINS
@@ -284,9 +318,7 @@ class DgtMenu(object):
         self.menu_system_display_confirm = disable_confirm
         self.menu_system_display_ponderinterval = ponder_interval
         self.menu_system_display_capital = enable_capital_letters
-        self.menu_system_display_notation = (
-            disable_short_move  # True = disable short move display => long display
-        )
+        self.menu_system_display_notation = disable_short_move  # True = disable short move display => long display
         self.log_file = log_file
         self.remote_engine = bool(engine_server)
         self.dgttranslate = dgttranslate
@@ -296,6 +328,7 @@ class DgtMenu(object):
             self.state = MenuState.TOP
 
         self.dgt_fen = "8/8/8/8/8/8/8/8"
+        self._dgt_fen_rescan: str | None = None
         self.int_ip = None
         self.ext_ip = None
         self.flip_board = False
@@ -310,26 +343,25 @@ class DgtMenu(object):
             self.menu_top = Top.MODE
 
         self.menu_mode = Mode.NORMAL
+        self.menu_pgn_replay_tutor_regeneration = False
         self.engine_has_960 = False
         self.engine_has_ponder = False
         self.engine_restart = False
 
-        self.menu_engine_index = (
-            0  # index of the currently selected engine within installed engines
-        )
+        self.menu_engine_index = 0  # index of the currently selected engine within installed engines
         self.menu_engine_level = 0
-        self.menu_modern_engine_index = (
-            0  # index of the currently selected engine within installed modern engines
-        )
+        self.menu_modern_engine_index = 0  # index of the currently selected engine within installed modern engines
         self.menu_modern_engine_level = 0
-        self.menu_retro_engine_index = (
-            0  # index of the currently selected engine within installed retro engines
-        )
+        self.menu_modern_manufacturer_index = 0
+        self.menu_modern_group_engine_index = 0
+        self.menu_retro_engine_index = 0  # index of the currently selected engine within installed retro engines
         self.menu_retro_engine_level = 0
-        self.menu_fav_engine_index = (
-            0  # index of the currently selected engine within installed fav engines
-        )
+        self.menu_retro_manufacturer_index = 0
+        self.menu_retro_group_engine_index = 0
+        self.menu_fav_engine_index = 0  # index of the currently selected engine within installed fav engines
         self.menu_fav_engine_level = 0
+        self.menu_fav_manufacturer_index = 0
+        self.menu_fav_group_engine_index = 0
         self.menu_engine = EngineTop.MODERN_ENGINE
 
         self.menu_book = 0
@@ -355,25 +387,22 @@ class DgtMenu(object):
         try:
             (user_language_name, user_speaker_name) = user_voice.split(":")
             self.menu_system_voice_user_lang = self.voices_conf.keys().index(user_language_name)
-            self.menu_system_voice_user_speak = (
-                self.voices_conf[user_language_name].keys().index(user_speaker_name)
-            )
+            self.menu_system_voice_user_speak = self.voices_conf[user_language_name].keys().index(user_speaker_name)
         except (AttributeError, ValueError):  # None = "not set" throws an AttributeError
             self.menu_system_voice_user_lang = 0
             self.menu_system_voice_user_speak = 0
         try:
             (comp_language_name, comp_speaker_name) = comp_voice.split(":")
             self.menu_system_voice_comp_lang = self.voices_conf.keys().index(comp_language_name)
-            self.menu_system_voice_comp_speak = (
-                self.voices_conf[comp_language_name].keys().index(comp_speaker_name)
-            )
+            self.menu_system_voice_comp_speak = self.voices_conf[comp_language_name].keys().index(comp_speaker_name)
         except (AttributeError, ValueError):  # None = "not set" throws an AttributeError
             self.menu_system_voice_comp_lang = 0
             self.menu_system_voice_comp_speak = 0
 
         self.menu_system_voice_speedfactor = speed_voice
         self.menu_system_voice_volumefactor = volume_voice
-        self._set_volume_voice(volume_voice)
+        self.res_system_voice_volumefactor = volume_voice
+        self.audio_backend = audio_backend
 
         self.current_board_type = board_type
         self.menu_system_eboard_type = board_type
@@ -385,6 +414,8 @@ class DgtMenu(object):
         self.menu_system_display = Display.CLOCKSIDE
         self.menu_system_info = Info.VERSION
         self.menu_system_power = Power.SHUT_DOWN
+        self.menu_system_wifi = Wifi.CONNECT_HOTSPOT
+        self.menu_system_bluetooth = Bluetooth.PAIR_PHONE
 
         self.menu_time_mode = TimeMode.BLITZ
 
@@ -480,21 +511,14 @@ class DgtMenu(object):
         self.menu_picotutor_picocomment_prob_list = str(picocomment_prob)
         self.res_picotutor_picocomment_prob = int(picocomment_prob)
         if self.menu_picotutor_picocomment_prob_list in self.com_prob_list:
-            self.menu_picocomment_prob_idx = self.com_prob_list.index(
-                self.menu_picotutor_picocomment_prob_list
-            )
+            self.menu_picocomment_prob_idx = self.com_prob_list.index(self.menu_picotutor_picocomment_prob_list)
         else:
             self.menu_picocomment_prob_idx = 6
             self.menu_picotutor_picocomment_prob_list = "30"
             self.res_picotutor_picocomment_prob = 30
 
-        display = os.environ.get("DISPLAY")
-        if rdisplay and display is not None:
-            self.engine_retrodisplay: bool = rdisplay
-            self.res_engine_retrodisplay: bool = self.engine_retrodisplay
-        else:
-            self.engine_retrodisplay = False
-            self.res_engine_retrodisplay = False
+        self.engine_retrodisplay: bool = rdisplay
+        self.res_engine_retrodisplay: bool = self.engine_retrodisplay
         self.engine_retrodisplay_onoff = self.engine_retrodisplay
         self.engine_retrosound = rsound
         self.res_engine_retrosound = self.engine_retrosound
@@ -629,24 +653,24 @@ class DgtMenu(object):
             TimeControl(TimeMode.FISCHER, blitz=90, fischer=30, moves_to_go=40, blitz2=60),
         ]
         self.tc_depths = [
-            TimeControl(TimeMode.FIXED, fixed=671, depth=1),
-            TimeControl(TimeMode.FIXED, fixed=671, depth=2),
-            TimeControl(TimeMode.FIXED, fixed=671, depth=3),
-            TimeControl(TimeMode.FIXED, fixed=671, depth=4),
-            TimeControl(TimeMode.FIXED, fixed=671, depth=10),
-            TimeControl(TimeMode.FIXED, fixed=671, depth=15),
-            TimeControl(TimeMode.FIXED, fixed=671, depth=20),
-            TimeControl(TimeMode.FIXED, fixed=671, depth=25),
+            TimeControl(TimeMode.FIXED, fixed=900, depth=1),
+            TimeControl(TimeMode.FIXED, fixed=900, depth=2),
+            TimeControl(TimeMode.FIXED, fixed=900, depth=3),
+            TimeControl(TimeMode.FIXED, fixed=900, depth=4),
+            TimeControl(TimeMode.FIXED, fixed=900, depth=10),
+            TimeControl(TimeMode.FIXED, fixed=900, depth=15),
+            TimeControl(TimeMode.FIXED, fixed=900, depth=20),
+            TimeControl(TimeMode.FIXED, fixed=900, depth=25),
         ]
         self.tc_nodes = [
-            TimeControl(TimeMode.FIXED, fixed=671, node=1),
-            TimeControl(TimeMode.FIXED, fixed=671, node=5),
-            TimeControl(TimeMode.FIXED, fixed=671, node=10),
-            TimeControl(TimeMode.FIXED, fixed=671, node=25),
-            TimeControl(TimeMode.FIXED, fixed=671, node=50),
-            TimeControl(TimeMode.FIXED, fixed=671, node=100),
-            TimeControl(TimeMode.FIXED, fixed=671, node=250),
-            TimeControl(TimeMode.FIXED, fixed=671, node=500),
+            TimeControl(TimeMode.FIXED, fixed=900, node=1),
+            TimeControl(TimeMode.FIXED, fixed=900, node=5),
+            TimeControl(TimeMode.FIXED, fixed=900, node=10),
+            TimeControl(TimeMode.FIXED, fixed=900, node=25),
+            TimeControl(TimeMode.FIXED, fixed=900, node=50),
+            TimeControl(TimeMode.FIXED, fixed=900, node=100),
+            TimeControl(TimeMode.FIXED, fixed=900, node=250),
+            TimeControl(TimeMode.FIXED, fixed=900, node=500),
         ]
 
         # setup the result vars for api (dgtdisplay)
@@ -663,6 +687,7 @@ class DgtMenu(object):
 
         self.battery = "-NA"  # standard value: NotAvailable (discharging)
         self.inside_room = False
+        self.no_eboard_spinner_suppress_until = 0.0
 
     def set_state_current_engine(self, current_engine_file_name: str):
         """Set engine menu index to the one that contains the current engine file name"""
@@ -677,15 +702,25 @@ class DgtMenu(object):
         is_retro_engine = False
         for index, eng in enumerate(EngineProvider.modern_engines):
             if current_engine["file"] == eng["file"]:
-                self.state = MenuState.ENG_MODERN_NAME
                 self.menu_modern_engine_index = index
+                self._sync_engine_group_selection("modern")
+                self.state = (
+                    MenuState.ENG_MODERN_MANUFACTURER
+                    if EngineProvider.get_engine_groups(EngineProvider.modern_engines)
+                    else MenuState.ENG_MODERN_NAME
+                )
                 self.menu_engine = EngineTop.MODERN_ENGINE
                 is_modern_engine = True
                 break
         for index, eng in enumerate(EngineProvider.retro_engines):
             if current_engine["file"] == eng["file"]:
-                self.state = MenuState.ENG_RETRO_NAME
                 self.menu_retro_engine_index = index
+                self._sync_engine_group_selection("retro")
+                self.state = (
+                    MenuState.ENG_RETRO_MANUFACTURER
+                    if EngineProvider.get_retro_groups()
+                    else MenuState.ENG_RETRO_NAME
+                )
                 self.menu_engine = EngineTop.RETRO_ENGINE
                 is_retro_engine = True
                 break
@@ -693,10 +728,249 @@ class DgtMenu(object):
             if current_engine["file"] == eng["file"]:
                 self.menu_fav_engine_index = index
                 if not is_modern_engine and not is_retro_engine:
-                    self.state = MenuState.ENG_FAV_NAME
+                    self._sync_engine_group_selection("fav")
+                    self.state = (
+                        MenuState.ENG_FAV_MANUFACTURER
+                        if EngineProvider.get_engine_groups(EngineProvider.favorite_engines)
+                        else MenuState.ENG_FAV_NAME
+                    )
                     self.menu_engine = EngineTop.FAV_ENGINE
                 break
         self.menu_top = Top.ENGINE
+
+    def set_engine_menu_sort(self, sort_order: str) -> str:
+        """Apply a live presentation-order change while retaining each engine index."""
+        selected_sort = EngineProvider.set_engine_menu_sort(sort_order)
+        for category in ("modern", "retro", "fav"):
+            self._sync_engine_group_selection(category)
+        return selected_sort
+
+    def set_language(self, language: Language) -> None:
+        self.menu_system_language = language
+        self.dgttranslate.set_language(language.name.lower())
+
+    def set_beep(self, beep: dgt.util.Beep) -> None:
+        self.menu_system_sound = beep
+        self.dgttranslate.set_beep(beep)
+
+    def set_voice(self, voice: Voice, language: str | None, speaker: str | None) -> None:
+        is_user = voice == Voice.USER
+        active_attr = "menu_system_voice_user_active" if is_user else "menu_system_voice_comp_active"
+        lang_attr = "menu_system_voice_user_lang" if is_user else "menu_system_voice_comp_lang"
+        speaker_attr = "menu_system_voice_user_speak" if is_user else "menu_system_voice_comp_speak"
+        setattr(self, active_attr, bool(language and speaker))
+        if language and speaker:
+            try:
+                setattr(self, lang_attr, self.voices_conf.keys().index(language))
+                setattr(self, speaker_attr, self.voices_conf[language].keys().index(speaker))
+            except (KeyError, ValueError):
+                logger.warning("voice %s:%s is not available in the DGT menu", language, speaker)
+
+    def set_voice_speed(self, factor: int) -> None:
+        self.menu_system_voice_speedfactor = factor
+
+    def set_voice_volume(self, factor: int) -> None:
+        self.menu_system_voice_volumefactor = factor
+        self.res_system_voice_volumefactor = factor
+
+    def set_ponder_interval(self, interval: int) -> None:
+        self.menu_system_display_ponderinterval = self.res_system_display_ponderinterval = interval
+
+    def set_capital_letters(self, enabled: bool) -> None:
+        self.menu_system_display_capital = enabled
+        self.dgttranslate.set_capital(enabled)
+
+    def set_confirm_disabled(self, disabled: bool) -> None:
+        self.menu_system_display_confirm = self.res_system_display_confirm = disabled
+
+    def set_short_notation_disabled(self, disabled: bool) -> None:
+        self.menu_system_display_notation = disabled
+        self.dgttranslate.set_notation(disabled)
+
+    def set_continue_game(self, enabled: bool) -> None:
+        self.menu_game_contlast = self.res_game_contlast = enabled
+
+    def set_alt_move(self, enabled: bool) -> None:
+        self.menu_game_altmove = self.res_game_altmove = enabled
+
+    def set_picocomment(self, comment: PicoComment) -> None:
+        self.menu_picotutor_picocomment = self.res_picotutor_picocomment = comment
+
+    def set_comment_factor(self, factor: int) -> None:
+        self.menu_picotutor_picocomment_prob_list = str(factor)
+        self.res_picotutor_picocomment_prob = factor
+        if str(factor) in self.com_prob_list:
+            self.menu_picocomment_prob_idx = self.com_prob_list.index(str(factor))
+
+    def set_picoexplorer(self, enabled: bool) -> None:
+        self.menu_picotutor_picoexplorer = self.res_picotutor_picoexplorer = enabled
+
+    def set_picowatcher(self, enabled: bool) -> None:
+        self.menu_picotutor_picowatcher = self.res_picotutor_picowatcher = enabled
+
+    def set_picocoach(self, coach: PicoCoach) -> None:
+        self.menu_picotutor_picocoach = self.res_picotutor_picocoach = coach
+
+    def set_board_type(self, board_type: EBoard) -> None:
+        self.menu_system_eboard_type = board_type
+
+    def set_clockside(self, clockside: str) -> None:
+        self.menu_system_display_clockside = clockside
+
+    def set_theme(self, theme: Theme) -> None:
+        self.theme_type = theme.name.lower()
+        self.menu_system_theme_type = theme
+
+    def set_retro_display(self, enabled: bool) -> None:
+        self.engine_retrodisplay = self.res_engine_retrodisplay = self.engine_retrodisplay_onoff = enabled
+
+    def set_retro_window(self, windowed: bool) -> None:
+        self.res_engine_rwindow = windowed
+
+    def set_retro_speed(self, factor: float) -> None:
+        speed = "max." if factor < 0.1 else str(int(factor * 100))
+        self.retrospeed_factor = self.res_engine_retrospeed = factor
+        if speed in self.retrospeed_list:
+            index = self.retrospeed_list.index(speed)
+            self.menu_engine_retrospeed_idx = self.res_engine_retrospeed_idx = index
+
+    def set_retro_sound(self, enabled: bool) -> None:
+        self.engine_retrosound = self.res_engine_retrosound = self.engine_retrosound_onoff = enabled
+
+    def set_time_control(self, tc_init: dict) -> None:
+        """Make a web-selected time control the current DGT menu selection."""
+        timectrl = TimeControl(**tc_init)
+        if timectrl.moves_to_go_orig > 0:
+            mode, choices, setter = TimeMode.TOURN, self.tc_tournaments, self.set_time_tourn
+
+            def matches(choice):
+                return choice == timectrl
+        elif timectrl.depth > 0:
+            mode, choices, setter = TimeMode.DEPTH, self.tc_depths, self.set_time_depth
+
+            def matches(choice):
+                return choice.depth == timectrl.depth
+        elif timectrl.node > 0:
+            mode, choices, setter = TimeMode.NODE, self.tc_nodes, self.set_time_node
+
+            def matches(choice):
+                return choice.node == timectrl.node
+        else:
+            maps = {
+                TimeMode.FIXED: (self.tc_fixed_map, self.tc_fixed_list, self.set_time_fixed),
+                TimeMode.BLITZ: (self.tc_blitz_map, self.tc_blitz_list, self.set_time_blitz),
+                TimeMode.FISCHER: (self.tc_fisch_map, self.tc_fisch_list, self.set_time_fisch),
+            }
+            mode = timectrl.mode
+            mapping, labels, setter = maps[mode]
+            choices = list(mapping.values())
+
+            def matches(choice):
+                return choice == timectrl
+        self.set_time_mode(mode)
+        for index, choice in enumerate(choices):
+            if matches(choice):
+                setter(index)
+                return
+        if mode == TimeMode.TOURN:
+            self.tc_tournaments.append(timectrl)
+            self.tc_tourn_list.append(timectrl.get_list_text())
+        elif mode == TimeMode.DEPTH:
+            self.tc_depths.append(timectrl)
+            self.tc_depth_list.append(timectrl.get_list_text())
+        elif mode == TimeMode.NODE:
+            self.tc_nodes.append(timectrl)
+            self.tc_node_list.append(timectrl.get_list_text())
+        else:
+            mapping.update({"": timectrl})
+            labels.append(timectrl.get_list_text())
+        setter(len(choices))
+
+    @staticmethod
+    def _engine_catalog(category: str):
+        return {
+            "modern": EngineProvider.modern_engines,
+            "retro": EngineProvider.retro_engines,
+            "fav": EngineProvider.favorite_engines,
+        }[category]
+
+    @staticmethod
+    def _engine_menu_attributes(category: str):
+        return (
+            f"menu_{category}_engine_index",
+            f"menu_{category}_manufacturer_index",
+            f"menu_{category}_group_engine_index",
+        )
+
+    def _sync_engine_group_selection(self, category: str):
+        catalog = self._engine_catalog(category)
+        engine_attr, manufacturer_attr, group_engine_attr = self._engine_menu_attributes(category)
+        groups = EngineProvider.get_engine_groups(catalog)
+        if not groups:
+            setattr(self, manufacturer_attr, 0)
+            setattr(self, group_engine_attr, 0)
+            return
+        selected_engine = getattr(self, engine_attr)
+        for group_index, group in enumerate(groups):
+            try:
+                engine_index = group["engine_indexes"].index(selected_engine)
+            except ValueError:
+                continue
+            setattr(self, manufacturer_attr, group_index)
+            setattr(self, group_engine_attr, engine_index)
+            return
+        setattr(self, manufacturer_attr, 0)
+        setattr(self, group_engine_attr, 0)
+        setattr(self, engine_attr, groups[0]["engine_indexes"][0])
+
+    def _select_first_engine_in_group(self, category: str):
+        catalog = self._engine_catalog(category)
+        engine_attr, manufacturer_attr, group_engine_attr = self._engine_menu_attributes(category)
+        groups = EngineProvider.get_engine_groups(catalog)
+        if not groups:
+            return
+        manufacturer_index = getattr(self, manufacturer_attr) % len(groups)
+        setattr(self, manufacturer_attr, manufacturer_index)
+        setattr(self, group_engine_attr, 0)
+        setattr(self, engine_attr, groups[manufacturer_index]["engine_indexes"][0])
+
+    def _step_engine_in_group(self, category: str, step: int):
+        catalog = self._engine_catalog(category)
+        engine_attr, manufacturer_attr, group_engine_attr = self._engine_menu_attributes(category)
+        groups = EngineProvider.get_engine_groups(catalog)
+        if not groups:
+            indexes = EngineProvider.get_flat_engine_indexes(catalog)
+            selected_engine = getattr(self, engine_attr)
+            try:
+                current_position = indexes.index(selected_engine)
+            except ValueError:
+                current_position = 0
+            setattr(self, engine_attr, indexes[(current_position + step) % len(indexes)])
+            return
+        group = groups[getattr(self, manufacturer_attr)]
+        indexes = group["engine_indexes"]
+        group_engine_index = (getattr(self, group_engine_attr) + step) % len(indexes)
+        setattr(self, group_engine_attr, group_engine_index)
+        setattr(self, engine_attr, indexes[group_engine_index])
+
+    def _step_engine_manufacturer(self, category: str, step: int):
+        catalog = self._engine_catalog(category)
+        _, manufacturer_attr, _ = self._engine_menu_attributes(category)
+        groups = EngineProvider.get_engine_groups(catalog)
+        setattr(self, manufacturer_attr, (getattr(self, manufacturer_attr) + step) % len(groups))
+        self._select_first_engine_in_group(category)
+
+    def _sync_retro_group_selection(self):
+        """Backward-compatible wrapper for existing Retro callers and tests."""
+        self._sync_engine_group_selection("retro")
+
+    def _select_first_engine_in_retro_group(self):
+        """Backward-compatible wrapper for existing Retro callers and tests."""
+        self._select_first_engine_in_group("retro")
+
+    def _step_retro_engine_in_group(self, step: int):
+        """Backward-compatible wrapper for existing Retro callers and tests."""
+        self._step_engine_in_group("retro", step)
 
     def inside_updt_menu(self):
         """Inside update menu."""
@@ -718,6 +992,15 @@ class DgtMenu(object):
     def inside_picochess_time(self, dev):
         """Picochess displayed on clock."""
         return dev in self.picochess_displayed
+
+    def suppress_no_eboard_spinner(self, seconds: float):
+        """Temporarily suppress no-eBoard spinner refreshes."""
+        hold_until = time.time() + max(0.0, seconds)
+        self.no_eboard_spinner_suppress_until = max(self.no_eboard_spinner_suppress_until, hold_until)
+
+    def is_no_eboard_spinner_suppressed(self):
+        """Return True while no-eBoard spinner refreshes should stay muted."""
+        return time.time() < self.no_eboard_spinner_suppress_until
 
     def save_choices(self):
         """Save the user choices to the result vars."""
@@ -750,6 +1033,9 @@ class DgtMenu(object):
         self.res_picotutor_picoexplorer = self.menu_picotutor_picoexplorer
         self.res_picotutor_picocomment = self.menu_picotutor_picocomment
         self.res_picotutor_picocomment_prob = int(self.menu_picotutor_picocomment_prob_list)
+        self.res_picotutor_brain_hint_display = self.menu_picotutor_brain_hint_display
+        self.res_picotutor_brain_reveal_text = self.menu_picotutor_brain_reveal_text
+        self.res_picotutor_brain_hint_countdown = self.menu_picotutor_brain_hint_countdown
         self.res_picotutor = self.menu_picotutor
 
         self.res_game_game_save = self.menu_game_save
@@ -763,6 +1049,9 @@ class DgtMenu(object):
 
     def get_comment_factor(self):
         return self.res_picotutor_picocomment_prob
+
+    def get_voice_volume(self) -> int:
+        return self.res_system_voice_volumefactor
 
     def get_engine_rwindow(self):
         """Get the flag."""
@@ -815,6 +1104,17 @@ class DgtMenu(object):
     def set_dgt_fen(self, fen: str):
         """Set the flag."""
         self.dgt_fen = fen
+        self._dgt_fen_rescan = None
+
+    def allow_dgt_fen_rescan(self, fen: str):
+        """Allow one repeat scan of a position rejected during move completion."""
+        self._dgt_fen_rescan = fen
+
+    def consume_dgt_fen_rescan(self, fen: str) -> bool:
+        """Use the allowance on the next scan, even if that scan has changed."""
+        allowed = fen == self._dgt_fen_rescan
+        self._dgt_fen_rescan = None
+        return allowed
 
     def get_mode(self):
         """Get the flag."""
@@ -830,6 +1130,9 @@ class DgtMenu(object):
     def set_engine_index(self, index: int):
         self.res_engine_index = self.menu_engine_index = index
 
+    def get_engine_level_index(self) -> int:
+        return self.res_engine_index
+
     def get_engine_level(self):
         return self.res_engine_level
 
@@ -844,7 +1147,7 @@ class DgtMenu(object):
 
     def set_enginename(self, showname: bool):
         """Set the flag."""
-        self.res_system_display_enginename = showname
+        self.menu_system_display_enginename = self.res_system_display_enginename = showname
 
     def get_enginename(self):
         """Get the flag."""
@@ -865,6 +1168,18 @@ class DgtMenu(object):
     def get_picoexplorer(self):
         """Get the flag."""
         return self.res_picotutor_picoexplorer
+
+    def get_brain_hint_display(self):
+        """Return experimental Brain and hand hint display duration."""
+        return self.res_picotutor_brain_hint_display
+
+    def get_brain_reveal_text(self):
+        """Return True if experimental Brain and hand reveal text is enabled."""
+        return self.res_picotutor_brain_reveal_text
+
+    def get_brain_hint_countdown(self):
+        """Return True if the clock should count down during the piece-type hint display."""
+        return self.res_picotutor_brain_hint_countdown
 
     def get_game_altmove(self):
         """Get the flag."""
@@ -938,12 +1253,12 @@ class DgtMenu(object):
         """Get the flag."""
         return self.res_time_node
 
-    def set_position_reverse_flipboard(self, flip_board):
+    def set_position_reverse_flipboard(self, flip_board, play_mode):
         """Set the flag."""
         if self.menu_system_eboard_type != dgt.util.EBoard.DGT:
             ModeInfo.set_flipped_board(flip_board)
         else:
-            if not flip_board:
+            if (not flip_board) and (play_mode == PlayMode.USER_BLACK):
                 ModeInfo.set_flipped_board(flip_board)
         self.res_position_reverse = self.flip_board = flip_board
 
@@ -984,6 +1299,18 @@ class DgtMenu(object):
         self.state = MenuState.MODE_TYPE
         text = self.dgttranslate.text(self.menu_mode.value)
         return text
+
+    def enter_mode_pgnreplay_fast_menu(self):
+        """Set the PGN replay option state."""
+        self.state = MenuState.MODE_PGNREPLAY_FAST
+        self.menu_pgn_replay_tutor_regeneration = False
+        return self.dgttranslate.text("B00_mode_pgnreplay_fast")
+
+    def enter_mode_pgnreplay_tutor_menu(self):
+        """Set the PGN replay option state."""
+        self.state = MenuState.MODE_PGNREPLAY_TUTOR
+        self.menu_pgn_replay_tutor_regeneration = True
+        return self.dgttranslate.text("B00_mode_pgnreplay_tutor")
 
     def enter_picotutor_menu(self):
         """Set the picotutor state."""
@@ -1026,6 +1353,18 @@ class DgtMenu(object):
         """Set the menu state."""
         self.state = MenuState.PICOTUTOR_PICOCOACH_LIFT
         text = self.dgttranslate.text("B00_picocoach_lift")
+        return text
+
+    def enter_picotutor_picocoach_brain_menu(self):
+        """Set the menu state."""
+        self.state = MenuState.PICOTUTOR_PICOCOACH_BRAIN
+        text = self.dgttranslate.text("B00_picocoach_brain")
+        return text
+
+    def enter_picotutor_picocoach_hand_menu(self):
+        """Set the menu state."""
+        self.state = MenuState.PICOTUTOR_PICOCOACH_HAND
+        text = self.dgttranslate.text("B00_picocoach_hand")
         return text
 
     def enter_picotutor_picoexplorer_menu(self):
@@ -1145,6 +1484,12 @@ class DgtMenu(object):
         text = self.dgttranslate.text("B00_game_read_gamelast")
         return text
 
+    def enter_game_gameread_gamereplay_menu(self):
+        """Set the gameread state."""
+        self.state = MenuState.GAME_GAMEREAD_GAMEREPLAY
+        text = self.dgttranslate.text("B00_game_read_gamereplay")
+        return text
+
     def enter_game_gameread_game1_menu(self):
         """Set the gameread state."""
         self.state = MenuState.GAME_GAMEREAD_GAME1
@@ -1217,9 +1562,7 @@ class DgtMenu(object):
     def enter_pos_color_menu(self):
         """Set the menu state."""
         self.state = MenuState.POS_COL
-        text = self.dgttranslate.text(
-            "B00_sidewhite" if self.menu_position_whitetomove else "B00_sideblack"
-        )
+        text = self.dgttranslate.text("B00_sidewhite" if self.menu_position_whitetomove else "B00_sideblack")
         return text
 
     def enter_pos_rev_menu(self):
@@ -1414,6 +1757,44 @@ class DgtMenu(object):
         text = self.dgttranslate.text(EngineTop.RETRO_ENGINE.value)
         return text
 
+    def _get_current_engine_manufacturer_name(self, category: str):
+        catalog = self._engine_catalog(category)
+        _, manufacturer_attr, _ = self._engine_menu_attributes(category)
+        groups = EngineProvider.get_engine_groups(catalog)
+        manufacturer = groups[getattr(self, manufacturer_attr)]["manufacturer"]
+        return Dgt.DISPLAY_TEXT(
+            web_text=manufacturer,
+            large_text=manufacturer[:11],
+            medium_text=manufacturer[:8],
+            small_text=manufacturer[:6],
+            wait=True,
+            beep=self.dgttranslate.bl(BeepLevel.BUTTON),
+            maxtime=0,
+            devs={"ser", "i2c", "web"},
+        )
+
+    def enter_eng_modern_manufacturer_menu(self):
+        """Enter the optional manufacturer level of the Modern menu."""
+        self.state = MenuState.ENG_MODERN_MANUFACTURER
+        self._sync_engine_group_selection("modern")
+        return self._get_current_engine_manufacturer_name("modern")
+
+    def _get_current_retro_manufacturer_name(self):
+        """Backward-compatible Retro manufacturer text helper."""
+        return self._get_current_engine_manufacturer_name("retro")
+
+    def enter_eng_retro_manufacturer_menu(self):
+        """Enter the optional manufacturer level of the Retro menu."""
+        self.state = MenuState.ENG_RETRO_MANUFACTURER
+        self._sync_engine_group_selection("retro")
+        return self._get_current_engine_manufacturer_name("retro")
+
+    def enter_eng_fav_manufacturer_menu(self):
+        """Enter the optional manufacturer level of the Special menu."""
+        self.state = MenuState.ENG_FAV_MANUFACTURER
+        self._sync_engine_group_selection("fav")
+        return self._get_current_engine_manufacturer_name("fav")
+
     def enter_fav_eng_menu(self):
         """Set the menu state."""
         self.state = MenuState.ENG_FAV
@@ -1421,7 +1802,7 @@ class DgtMenu(object):
         return text
 
     def _get_current_modern_engine_name(self):
-        text = EngineProvider.installed_engines[self.menu_modern_engine_index]["text"]
+        text = EngineProvider.modern_engines[self.menu_modern_engine_index]["text"]
         text.beep = self.dgttranslate.bl(BeepLevel.BUTTON)
         return text
 
@@ -1462,10 +1843,7 @@ class DgtMenu(object):
         eng = EngineProvider.installed_engines[self.menu_modern_engine_index]
         level_dict = eng["level_dict"]
         if level_dict:
-            if (
-                self.menu_modern_engine_level is None
-                or len(level_dict) <= self.menu_modern_engine_level
-            ):
+            if self.menu_modern_engine_level is None or len(level_dict) <= self.menu_modern_engine_level:
                 self.menu_modern_engine_level = len(level_dict) - 1
             msg = sorted(level_dict)[self.menu_modern_engine_level]
             text = self.dgttranslate.text("B00_level", msg)
@@ -1481,10 +1859,7 @@ class DgtMenu(object):
         retro_eng = EngineProvider.retro_engines[self.menu_retro_engine_index]
         retro_level_dict = retro_eng["level_dict"]
         if retro_level_dict:
-            if (
-                self.menu_retro_engine_level is None
-                or len(retro_level_dict) <= self.menu_retro_engine_level
-            ):
+            if self.menu_retro_engine_level is None or len(retro_level_dict) <= self.menu_retro_engine_level:
                 self.menu_retro_engine_level = len(retro_level_dict) - 1
             msg = sorted(retro_level_dict)[self.menu_retro_engine_level]
             text = self.dgttranslate.text("B00_level", msg)
@@ -1502,10 +1877,7 @@ class DgtMenu(object):
         fav_eng = EngineProvider.favorite_engines[self.menu_fav_engine_index]
         fav_level_dict = fav_eng["level_dict"]
         if fav_level_dict:
-            if (
-                self.menu_fav_engine_level is None
-                or len(fav_level_dict) <= self.menu_fav_engine_level
-            ):
+            if self.menu_fav_engine_level is None or len(fav_level_dict) <= self.menu_fav_engine_level:
                 self.menu_fav_engine_level = len(fav_level_dict) - 1
             msg = sorted(fav_level_dict)[self.menu_fav_engine_level]
             text = self.dgttranslate.text("B00_level", msg)
@@ -1542,7 +1914,19 @@ class DgtMenu(object):
         self.state = MenuState.SYS_POWER_RESTART
         text = self.dgttranslate.text(self.menu_system_power.value)
         return text
-        
+
+    def enter_sys_power_update_menu(self):
+        """Set the menu state."""
+        self.state = MenuState.SYS_POWER_UPDATE
+        text = self.dgttranslate.text(self.menu_system_power.value)
+        return text
+
+    def enter_sys_power_updt_engines_menu(self):
+        """Set the menu state."""
+        self.state = MenuState.SYS_POWER_UPDT_ENGINES
+        text = self.dgttranslate.text(self.menu_system_power.value)
+        return text
+
     def enter_sys_power_exit_menu(self):
         """Set the menu state."""
         self.state = MenuState.SYS_POWER_EXIT
@@ -1558,6 +1942,18 @@ class DgtMenu(object):
     def enter_sys_info_vers_menu(self):
         """Set the menu state."""
         self.state = MenuState.SYS_INFO_VERS
+        text = self.dgttranslate.text(self.menu_system_info.value)
+        return text
+
+    def enter_sys_info_updated_menu(self):
+        """Set the menu state."""
+        self.state = MenuState.SYS_INFO_UPDATED
+        text = self.dgttranslate.text(self.menu_system_info.value)
+        return text
+
+    def enter_sys_info_git_menu(self):
+        """Set the menu state."""
+        self.state = MenuState.SYS_INFO_GIT
         text = self.dgttranslate.text(self.menu_system_info.value)
         return text
 
@@ -1667,18 +2063,14 @@ class DgtMenu(object):
         """Set the menu state."""
         self.state = MenuState.SYS_VOICE_USER_MUTE_LANG_SPEAK
         vkey = self.voices_conf.keys()[self.menu_system_voice_user_lang]
-        self.menu_system_voice_user_speak %= len(
-            self.voices_conf[vkey]
-        )  # in case: change from higher=>lower speakerNo
+        self.menu_system_voice_user_speak %= len(self.voices_conf[vkey])  # in case: change from higher=>lower speakerNo
         return self._get_current_speaker(self.voices_conf[vkey], self.menu_system_voice_user_speak)
 
     def enter_sys_voice_comp_mute_lang_speak_menu(self):
         """Set the menu state."""
         self.state = MenuState.SYS_VOICE_COMP_MUTE_LANG_SPEAK
         vkey = self.voices_conf.keys()[self.menu_system_voice_comp_lang]
-        self.menu_system_voice_comp_speak %= len(
-            self.voices_conf[vkey]
-        )  # in case: change from higher=>lower speakerNo
+        self.menu_system_voice_comp_speak %= len(self.voices_conf[vkey])  # in case: change from higher=>lower speakerNo
         return self._get_current_speaker(self.voices_conf[vkey], self.menu_system_voice_comp_speak)
 
     def enter_sys_voice_speed_menu(self):
@@ -1707,20 +2099,7 @@ class DgtMenu(object):
 
     def _set_volume_voice(self, volume_factor):
         """Set the Volume-Voice."""
-        factor = str(volume_factor * 5)
-        for channel in ("Headphone", "Master", "HDMI", "PCM"):
-            volume_cmd = f"amixer -M sset {channel} {factor}%"
-            logger.debug(volume_cmd)
-            result = subprocess.run(
-                volume_cmd,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                universal_newlines=True,
-                shell=True,
-            )
-            if result.stdout:
-                logger.debug(result.stdout)
-        return
+        return set_system_volume(volume_factor, self.audio_backend, self.get_voice_volume)
 
     def enter_sys_disp_menu(self):
         """Set the menu state."""
@@ -1776,9 +2155,7 @@ class DgtMenu(object):
     def enter_sys_disp_ponder_interval_menu(self):
         """Set the menu state."""
         self.state = MenuState.SYS_DISP_PONDER_INTERVAL
-        text = self.dgttranslate.text(
-            "B00_ponder_interval", str(self.menu_system_display_ponderinterval)
-        )
+        text = self.dgttranslate.text("B00_ponder_interval", str(self.menu_system_display_ponderinterval))
         return text
 
     def enter_sys_disp_capital_menu(self):
@@ -1819,6 +2196,42 @@ class DgtMenu(object):
         text = self.dgttranslate.text(self.menu_system_eboard_type.value)
         return text
 
+    def enter_sys_wifi_menu(self):
+        """Set the menu state."""
+        self.state = MenuState.SYS_WIFI
+        text = self.dgttranslate.text(self.menu_system.value)
+        return text
+
+    def enter_sys_wifi_hotspot_menu(self):
+        """Set the menu state."""
+        self.state = MenuState.SYS_WIFI_HOTSPOT
+        text = self.dgttranslate.text(self.menu_system_wifi.value)
+        return text
+
+    def enter_sys_bluetooth_menu(self):
+        """Set the menu state."""
+        self.state = MenuState.SYS_BLUETOOTH
+        text = self.dgttranslate.text(self.menu_system.value)
+        return text
+
+    def enter_sys_bluetooth_pair_menu(self):
+        """Set the menu state."""
+        self.state = MenuState.SYS_BLUETOOTH_PAIR
+        text = self.dgttranslate.text(self.menu_system_bluetooth.value)
+        return text
+
+    def enter_sys_bluetooth_fix_menu(self):
+        """Set the menu state."""
+        self.state = MenuState.SYS_BLUETOOTH_FIX
+        text = self.dgttranslate.text(self.menu_system_bluetooth.value)
+        return text
+
+    def enter_sys_bluetooth_reconnect_menu(self):
+        """Set the menu state."""
+        self.state = MenuState.SYS_BLUETOOTH_RECONNECT
+        text = self.dgttranslate.text(self.menu_system_bluetooth.value)
+        return text
+
     def enter_sys_theme_menu(self):
         """Set the menu state."""
         self.state = MenuState.SYS_THEME
@@ -1831,20 +2244,18 @@ class DgtMenu(object):
         text = self.dgttranslate.text(self.menu_system_theme_type.value)
         return text
 
-    def _fire_event(self, event: Event):
-        Observable.fire(event)
+    async def _fire_event(self, event: Event):
+        await Observable.fire(event)
         return self.save_choices()
 
-    def _fire_dispatchdgt(self, text):
-        DispatchDgt.fire(text)
+    async def _fire_dispatchdgt(self, text):
+        await DispatchDgt.fire(text)
         return self.save_choices()
 
-    def _fire_timectrl(self, timectrl: TimeControl):
+    async def _fire_timectrl(self, timectrl: TimeControl):
         time_text = self.dgttranslate.text("B10_oktime")
-        event = Event.SET_TIME_CONTROL(
-            tc_init=timectrl.get_parameters(), time_text=time_text, show_ok=True
-        )
-        return self._fire_event(event)
+        event = Event.SET_TIME_CONTROL(tc_init=timectrl.get_parameters(), time_text=time_text, show_ok=True)
+        return await self._fire_event(event)
 
     def exit_menu(self):
         """Exit the menu."""
@@ -1866,6 +2277,12 @@ class DgtMenu(object):
 
         elif self.state == MenuState.MODE_TYPE:
             text = self.enter_mode_menu()
+
+        elif self.state == MenuState.MODE_PGNREPLAY_FAST:
+            text = self.enter_mode_type_menu()
+
+        elif self.state == MenuState.MODE_PGNREPLAY_TUTOR:
+            text = self.enter_mode_type_menu()
 
         elif self.state == MenuState.POS:
             text = self.enter_top_menu()
@@ -1933,8 +2350,14 @@ class DgtMenu(object):
         elif self.state == MenuState.ENG_MODERN:
             text = self.enter_engine_menu()
 
-        elif self.state == MenuState.ENG_MODERN_NAME:
+        elif self.state == MenuState.ENG_MODERN_MANUFACTURER:
             text = self.enter_modern_eng_menu()
+
+        elif self.state == MenuState.ENG_MODERN_NAME:
+            if EngineProvider.get_engine_groups(EngineProvider.modern_engines):
+                text = self.enter_eng_modern_manufacturer_menu()
+            else:
+                text = self.enter_modern_eng_menu()
 
         elif self.state == MenuState.ENG_MODERN_NAME_LEVEL:
             text = self.enter_eng_modern_name_menu()
@@ -1942,8 +2365,14 @@ class DgtMenu(object):
         elif self.state == MenuState.ENG_RETRO:
             text = self.enter_engine_menu()
 
-        elif self.state == MenuState.ENG_RETRO_NAME:
+        elif self.state == MenuState.ENG_RETRO_MANUFACTURER:
             text = self.enter_retro_eng_menu()
+
+        elif self.state == MenuState.ENG_RETRO_NAME:
+            if EngineProvider.get_retro_groups():
+                text = self.enter_eng_retro_manufacturer_menu()
+            else:
+                text = self.enter_retro_eng_menu()
 
         elif self.state == MenuState.ENG_RETRO_NAME_LEVEL:
             text = self.enter_eng_retro_name_menu()
@@ -1951,8 +2380,14 @@ class DgtMenu(object):
         elif self.state == MenuState.ENG_FAV:
             text = self.enter_engine_menu()
 
-        elif self.state == MenuState.ENG_FAV_NAME:
+        elif self.state == MenuState.ENG_FAV_MANUFACTURER:
             text = self.enter_fav_eng_menu()
+
+        elif self.state == MenuState.ENG_FAV_NAME:
+            if EngineProvider.get_engine_groups(EngineProvider.favorite_engines):
+                text = self.enter_eng_fav_manufacturer_menu()
+            else:
+                text = self.enter_fav_eng_menu()
 
         elif self.state == MenuState.ENG_FAV_NAME_LEVEL:
             text = self.enter_eng_fav_name_menu()
@@ -1999,6 +2434,12 @@ class DgtMenu(object):
         elif self.state == MenuState.SYS_POWER_RESTART:
             text = self.enter_sys_power_menu()
 
+        elif self.state == MenuState.SYS_POWER_UPDATE:
+            text = self.enter_sys_power_menu()
+
+        elif self.state == MenuState.SYS_POWER_UPDT_ENGINES:
+            text = self.enter_sys_power_menu()
+
         elif self.state == MenuState.SYS_POWER_EXIT:
             text = self.enter_sys_power_menu()
 
@@ -2006,6 +2447,12 @@ class DgtMenu(object):
             text = self.enter_sys_menu()
 
         elif self.state == MenuState.SYS_INFO_VERS:
+            text = self.enter_sys_info_menu()
+
+        elif self.state == MenuState.SYS_INFO_UPDATED:
+            text = self.enter_sys_info_menu()
+
+        elif self.state == MenuState.SYS_INFO_GIT:
             text = self.enter_sys_info_menu()
 
         elif self.state == MenuState.SYS_INFO_IP:
@@ -2113,6 +2560,24 @@ class DgtMenu(object):
         elif self.state == MenuState.SYS_EBOARD_TYPE:
             text = self.enter_sys_eboard_menu()
 
+        elif self.state == MenuState.SYS_WIFI:
+            text = self.enter_sys_menu()
+
+        elif self.state == MenuState.SYS_WIFI_HOTSPOT:
+            text = self.enter_sys_wifi_menu()
+
+        elif self.state == MenuState.SYS_BLUETOOTH:
+            text = self.enter_sys_menu()
+
+        elif self.state == MenuState.SYS_BLUETOOTH_PAIR:
+            text = self.enter_sys_bluetooth_menu()
+
+        elif self.state == MenuState.SYS_BLUETOOTH_FIX:
+            text = self.enter_sys_bluetooth_menu()
+
+        elif self.state == MenuState.SYS_BLUETOOTH_RECONNECT:
+            text = self.enter_sys_bluetooth_menu()
+
         elif self.state == MenuState.SYS_THEME:
             text = self.enter_sys_menu()
 
@@ -2138,6 +2603,12 @@ class DgtMenu(object):
             text = self.enter_picotutor_picocoach_menu()
 
         elif self.state == MenuState.PICOTUTOR_PICOCOACH_OFF:
+            text = self.enter_picotutor_picocoach_menu()
+
+        elif self.state == MenuState.PICOTUTOR_PICOCOACH_BRAIN:
+            text = self.enter_picotutor_picocoach_menu()
+
+        elif self.state == MenuState.PICOTUTOR_PICOCOACH_HAND:
             text = self.enter_picotutor_picocoach_menu()
 
         elif self.state == MenuState.PICOTUTOR_PICOEXPLORER:
@@ -2197,6 +2668,9 @@ class DgtMenu(object):
         elif self.state == MenuState.GAME_GAMEREAD_GAMELAST:
             text = self.enter_game_gameread_menu()
 
+        elif self.state == MenuState.GAME_GAMEREAD_GAMEREPLAY:
+            text = self.enter_game_gameread_menu()
+
         elif self.state == MenuState.GAME_GAMEREAD_GAME1:
             text = self.enter_game_gameread_menu()
 
@@ -2232,7 +2706,7 @@ class DgtMenu(object):
         self.current_text = text
         return text
 
-    def main_down(self):
+    async def main_down(self):
         """Change the menu state after DOWN action == RIGHT arrow button in web interface."""
         text = self.dgttranslate.text("Y00_errormenu")
         if self.state == MenuState.TOP:
@@ -2259,14 +2733,24 @@ class DgtMenu(object):
         elif self.state == MenuState.MODE_TYPE:
             # maybe do action!
             if self.menu_mode == Mode.BRAIN and not self.get_engine_has_ponder():
-                DispatchDgt.fire(self.dgttranslate.text("Y10_erroreng"))
+                await DispatchDgt.fire(self.dgttranslate.text("Y10_erroreng"))
                 text = Dgt.DISPLAY_TIME(force=True, wait=True, devs={"ser", "i2c", "web"})
+            elif self.menu_mode == Mode.PGNREPLAY:
+                text = self.enter_mode_pgnreplay_fast_menu()
             else:
                 mode_text = self.dgttranslate.text("B10_okmode")
-                event = Event.SET_INTERACTION_MODE(
-                    mode=self.menu_mode, mode_text=mode_text, show_ok=True
+                event = Event.SET_INTERACTION_MODE(mode=self.menu_mode, mode_text=mode_text, show_ok=True)
+                text = await self._fire_event(event)
+
+        elif self.state in (MenuState.MODE_PGNREPLAY_FAST, MenuState.MODE_PGNREPLAY_TUTOR):
+            await Observable.fire(
+                Event.SET_PGN_REPLAY_TUTOR_REGENERATION(
+                    enabled=self.menu_pgn_replay_tutor_regeneration
                 )
-                text = self._fire_event(event)
+            )
+            mode_text = self.dgttranslate.text("B10_okmode")
+            event = Event.SET_INTERACTION_MODE(mode=Mode.PGNREPLAY, mode_text=mode_text, show_ok=True)
+            text = await self._fire_event(event)
 
         elif self.state == MenuState.GAME:
             if self.menu_game == Game.NEW:
@@ -2303,6 +2787,8 @@ class DgtMenu(object):
         elif self.state == MenuState.GAME_GAMEREAD:
             if self.menu_game_read == GameRead.GAMELAST:
                 text = self.enter_game_gameread_gamelast_menu()
+            if self.menu_game_read == GameRead.GAMEREPLAY:
+                text = self.enter_game_gameread_gamereplay_menu()
             if self.menu_game_read == GameRead.GAME1:
                 text = self.enter_game_gameread_game1_menu()
             if self.menu_game_read == GameRead.GAME2:
@@ -2314,15 +2800,15 @@ class DgtMenu(object):
             text = self.enter_game_new_yesno_menu()
 
         elif self.state == MenuState.GAME_GAMETAKEBACK:
-            self._fire_event(Event.TAKE_BACK(take_back="TAKEBACK"))
-            text = self._fire_dispatchdgt(self.dgttranslate.text("B10_oktakeback"))
+            await self._fire_event(Event.TAKE_BACK(take_back="TAKEBACK"))
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_oktakeback"))
 
         elif self.state == MenuState.GAME_GAMENEW_YESNO:
             if self.menu_game_new:
                 pos960 = 518
-                Observable.fire(Event.NEW_GAME(pos960=pos960))
-            text = self._fire_dispatchdgt(self.dgttranslate.text("B10_okgamenew"))
-            self._fire_event(Event.PICOCOMMENT(picocomment="ok"))
+                await Observable.fire(Event.NEW_GAME(pos960=pos960))
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_okgamenew"))
+            await self._fire_event(Event.PICOCOMMENT(picocomment="ok"))
 
         elif self.state == MenuState.GAME_GAMEALTMOVE:
             text = self.enter_game_altmove_onoff_menu()
@@ -2331,8 +2817,8 @@ class DgtMenu(object):
             write_picochess_ini("alt-move", self.menu_game_altmove)
             self.res_game_altmove = self.menu_game_altmove
             event = Event.ALTMOVES(altmoves=self.menu_game_altmove)
-            Observable.fire(event)
-            text = self._fire_dispatchdgt(self.dgttranslate.text("B10_okaltmove"))
+            await Observable.fire(event)
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_okaltmove"))
 
         elif self.state == MenuState.GAME_GAMECONTLAST:
             text = self.enter_game_contlast_onoff_menu()
@@ -2341,60 +2827,65 @@ class DgtMenu(object):
             write_picochess_ini("continue-game", self.menu_game_contlast)
             self.res_game_contlast = self.menu_game_contlast
             event = Event.CONTLAST(contlast=self.menu_game_contlast)
-            Observable.fire(event)
-            text = self._fire_dispatchdgt(self.dgttranslate.text("B10_okcontlast"))
+            await Observable.fire(event)
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_okcontlast"))
 
         elif self.state == MenuState.GAME_GAMEEND_WHITE_WINS:
             event = Event.DRAWRESIGN(result=GameResult.WIN_WHITE)
-            Observable.fire(event)
-            text = self._fire_dispatchdgt(self.dgttranslate.text("B10_okgameend"))
+            await Observable.fire(event)
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_okgameend"))
 
         elif self.state == MenuState.GAME_GAMEEND_BLACK_WINS:
             event = Event.DRAWRESIGN(result=GameResult.WIN_BLACK)
-            Observable.fire(event)
-            text = self._fire_dispatchdgt(self.dgttranslate.text("B10_okgameend"))
+            await Observable.fire(event)
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_okgameend"))
 
         elif self.state == MenuState.GAME_GAMEEND_DRAW:
             event = Event.DRAWRESIGN(result=GameResult.DRAW)
-            Observable.fire(event)
-            text = self._fire_dispatchdgt(self.dgttranslate.text("B10_okgameend"))
+            await Observable.fire(event)
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_okgameend"))
 
         elif self.state == MenuState.GAME_GAMESAVE_GAME1:
             event = Event.SAVE_GAME(pgn_filename="picochess_game_1.pgn")
-            Observable.fire(event)
-            text = self._fire_dispatchdgt(self.dgttranslate.text("B10_oksavegame"))
+            await Observable.fire(event)
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_oksavegame"))
 
         elif self.state == MenuState.GAME_GAMESAVE_GAME2:
             # raise SAVE_PGN_EVENT
             event = Event.SAVE_GAME(pgn_filename="picochess_game_2.pgn")
-            Observable.fire(event)
-            text = self._fire_dispatchdgt(self.dgttranslate.text("B10_oksavegame"))
+            await Observable.fire(event)
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_oksavegame"))
 
         elif self.state == MenuState.GAME_GAMESAVE_GAME3:
             # raise SAVE_PGN_EVENT
             event = Event.SAVE_GAME(pgn_filename="picochess_game_3.pgn")
-            Observable.fire(event)
-            text = self._fire_dispatchdgt(self.dgttranslate.text("B10_oksavegame"))
+            await Observable.fire(event)
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_oksavegame"))
 
         elif self.state == MenuState.GAME_GAMEREAD_GAMELAST:
-            event = Event.READ_GAME(pgn_filename="last_game.pgn")
-            Observable.fire(event)
-            text = self._fire_dispatchdgt(self.dgttranslate.text("B10_okreadgame"))
+            event = Event.READ_GAME(pgn_filename="last_game.pgn", show_headers=True)
+            await Observable.fire(event)
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_okreadgame"))
+
+        elif self.state == MenuState.GAME_GAMEREAD_GAMEREPLAY:
+            event = Event.READ_GAME(pgn_filename="last_replay.pgn", show_headers=True)
+            await Observable.fire(event)
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_okreadgame"))
 
         elif self.state == MenuState.GAME_GAMEREAD_GAME1:
-            event = Event.READ_GAME(pgn_filename="picochess_game_1.pgn")
-            Observable.fire(event)
-            text = self._fire_dispatchdgt(self.dgttranslate.text("B10_okreadgame"))
+            event = Event.READ_GAME(pgn_filename="picochess_game_1.pgn", show_headers=True)
+            await Observable.fire(event)
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_okreadgame"))
 
         elif self.state == MenuState.GAME_GAMEREAD_GAME2:
-            event = Event.READ_GAME(pgn_filename="picochess_game_2.pgn")
-            Observable.fire(event)
-            text = self._fire_dispatchdgt(self.dgttranslate.text("B10_okreadgame"))
+            event = Event.READ_GAME(pgn_filename="picochess_game_2.pgn", show_headers=True)
+            await Observable.fire(event)
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_okreadgame"))
 
         elif self.state == MenuState.GAME_GAMEREAD_GAME3:
-            event = Event.READ_GAME(pgn_filename="picochess_game_3.pgn")
-            Observable.fire(event)
-            text = self._fire_dispatchdgt(self.dgttranslate.text("B10_okreadgame"))
+            event = Event.READ_GAME(pgn_filename="picochess_game_3.pgn", show_headers=True)
+            await Observable.fire(event)
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_okreadgame"))
 
         elif self.state == MenuState.PICOTUTOR:
             if self.menu_picotutor == PicoTutor.WATCHER:
@@ -2415,8 +2906,8 @@ class DgtMenu(object):
             write_picochess_ini("tutor-watcher", self.menu_picotutor_picowatcher)
             self.res_picotutor_picowatcher = self.menu_picotutor_picowatcher
             event = Event.PICOWATCHER(picowatcher=self.menu_picotutor_picowatcher)
-            Observable.fire(event)
-            text = self._fire_dispatchdgt(self.dgttranslate.text("B10_okpicowatcher"))
+            await Observable.fire(event)
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_okpicowatcher"))
 
         elif self.state == MenuState.PICOTUTOR_PICOCOACH:
             if self.menu_picotutor_picocoach == PicoCoach.COACH_OFF:
@@ -2425,6 +2916,10 @@ class DgtMenu(object):
                 text = self.enter_picotutor_picocoach_on_menu()
             if self.menu_picotutor_picocoach == PicoCoach.COACH_LIFT:
                 text = self.enter_picotutor_picocoach_lift_menu()
+            if self.menu_picotutor_picocoach == PicoCoach.COACH_BRAIN:
+                text = self.enter_picotutor_picocoach_brain_menu()
+            if self.menu_picotutor_picocoach == PicoCoach.COACH_HAND:
+                text = self.enter_picotutor_picocoach_hand_menu()
 
         elif self.state == MenuState.PICOTUTOR_PICOCOACH_OFF:
             l_coach_state = 0
@@ -2432,8 +2927,8 @@ class DgtMenu(object):
             self.menu_picotutor_picocoach = PicoCoach.COACH_OFF
             self.res_picotutor_picocoach = PicoCoach.COACH_OFF
             event = Event.PICOCOACH(picocoach=l_coach_state)
-            Observable.fire(event)
-            text = self._fire_dispatchdgt(self.dgttranslate.text("B10_okpicocoach"))
+            await Observable.fire(event)
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_okpicocoach"))
 
         elif self.state == MenuState.PICOTUTOR_PICOCOACH_ON:
             l_coach_state = 1
@@ -2443,8 +2938,8 @@ class DgtMenu(object):
             self.menu_picotutor_picocoach = PicoCoach.COACH_ON
             self.res_picotutor_picocoach = PicoCoach.COACH_ON
             event = Event.PICOCOACH(picocoach=l_coach_state)
-            Observable.fire(event)
-            text = self._fire_dispatchdgt(self.dgttranslate.text("B10_okpicocoach"))
+            await Observable.fire(event)
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_okpicocoach"))
 
         elif self.state == MenuState.PICOTUTOR_PICOCOACH_LIFT:
             l_coach_state = 1
@@ -2454,8 +2949,30 @@ class DgtMenu(object):
             self.menu_picotutor_picocoach = PicoCoach.COACH_LIFT
             self.res_picotutor_picocoach = PicoCoach.COACH_LIFT
             event = Event.PICOCOACH(picocoach=l_coach_state)
-            Observable.fire(event)
-            text = self._fire_dispatchdgt(self.dgttranslate.text("B10_okpicocoach"))
+            await Observable.fire(event)
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_okpicocoach"))
+
+        elif self.state == MenuState.PICOTUTOR_PICOCOACH_BRAIN:
+            l_coach_state = 1
+            if self.res_picotutor_picocoach == self.menu_picotutor_picocoach:
+                l_coach_state = 2
+            write_picochess_ini("tutor-coach", "brain")
+            self.menu_picotutor_picocoach = PicoCoach.COACH_BRAIN
+            self.res_picotutor_picocoach = PicoCoach.COACH_BRAIN
+            event = Event.PICOCOACH(picocoach=l_coach_state)
+            await Observable.fire(event)
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_okpicocoach"))
+
+        elif self.state == MenuState.PICOTUTOR_PICOCOACH_HAND:
+            l_coach_state = 1
+            if self.res_picotutor_picocoach == self.menu_picotutor_picocoach:
+                l_coach_state = 2
+            write_picochess_ini("tutor-coach", "hand")
+            self.menu_picotutor_picocoach = PicoCoach.COACH_HAND
+            self.res_picotutor_picocoach = PicoCoach.COACH_HAND
+            event = Event.PICOCOACH(picocoach=l_coach_state)
+            await Observable.fire(event)
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_okpicocoach"))
 
         elif self.state == MenuState.PICOTUTOR_PICOEXPLORER:
             text = self.enter_picotutor_picoexplorer_onoff_menu()
@@ -2464,8 +2981,8 @@ class DgtMenu(object):
             write_picochess_ini("tutor-explorer", self.menu_picotutor_picoexplorer)
             self.res_picotutor_picoexplorer = self.menu_picotutor_picoexplorer
             event = Event.PICOEXPLORER(picoexplorer=self.menu_picotutor_picoexplorer)
-            Observable.fire(event)
-            text = self._fire_dispatchdgt(self.dgttranslate.text("B10_okpicoexplorer"))
+            await Observable.fire(event)
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_okpicoexplorer"))
 
         elif self.state == MenuState.PICOTUTOR_PICOCOMMENT:
             if self.menu_picotutor_picocomment == PicoComment.COM_OFF:
@@ -2480,36 +2997,34 @@ class DgtMenu(object):
             self.res_picotutor_picocomment = PicoComment.COM_OFF
             self.menu_picotutor_picocomment = PicoComment.COM_OFF
             event = Event.PICOCOMMENT(picocomment=self.menu_picotutor_picocomment)
-            Observable.fire(event)
-            text = self._fire_dispatchdgt(self.dgttranslate.text("B10_okpicocomment"))
+            await Observable.fire(event)
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_okpicocomment"))
 
         elif self.state == MenuState.PICOTUTOR_PICOCOMMENT_ON_ENG:
             write_picochess_ini("tutor-comment", "single")
             self.res_picotutor_picocomment = PicoComment.COM_ON_ENG
             self.menu_picotutor_picocomment = PicoComment.COM_ON_ENG
             event = Event.PICOCOMMENT(picocomment=self.menu_picotutor_picocomment)
-            Observable.fire(event)
-            text = self._fire_dispatchdgt(self.dgttranslate.text("B10_okpicocomment"))
+            await Observable.fire(event)
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_okpicocomment"))
 
         elif self.state == MenuState.PICOTUTOR_PICOCOMMENT_ON_ALL:
             write_picochess_ini("tutor-comment", "all")
             self.res_picotutor_picocomment = PicoComment.COM_ON_ALL
             self.menu_picotutor_picocomment = PicoComment.COM_ON_ALL
             event = Event.PICOCOMMENT(picocomment=self.menu_picotutor_picocomment)
-            Observable.fire(event)
-            text = self._fire_dispatchdgt(self.dgttranslate.text("B10_okpicocomment"))
+            await Observable.fire(event)
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_okpicocomment"))
 
         elif self.state == MenuState.PICOTUTOR_PICOCOMPROB:
             text = self.enter_com_problist_menu()
 
         elif self.state == MenuState.PICOTUTOR_PICOCOMPROB_LIST:
-            self.menu_picotutor_picocomment_prob_list = self.com_prob_list[
-                self.menu_picocomment_prob_idx
-            ]
+            self.menu_picotutor_picocomment_prob_list = self.com_prob_list[self.menu_picocomment_prob_idx]
             write_picochess_ini("comment-factor", self.menu_picotutor_picocomment_prob_list)
             self.res_picotutor_picocomment_prob = int(self.menu_picotutor_picocomment_prob_list)
-            text = self._fire_dispatchdgt(self.dgttranslate.text("B10_okpicocomment"))
-            self._fire_event(Event.PICOCOMMENT(picocomment="comment-factor"))
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_okpicocomment"))
+            await self._fire_event(Event.PICOCOMMENT(picocomment="comment-factor"))
 
         elif self.state == MenuState.POS:
             text = self.enter_pos_color_menu()
@@ -2530,21 +3045,27 @@ class DgtMenu(object):
                     "flipping the board - %s infront now",
                     "B" if self.menu_position_reverse else "W",
                 )
-                fen = fen[::-1]
+                fen = dgt.util.flip_board_fen(fen)
             fen += " {0} KQkq - 0 1".format("w" if self.menu_position_whitetomove else "b")
             # ask python-chess to correct the castling string
-            bit_board = chess.Board(fen, self.menu_position_uci960)
+            bit_board = chess.Board(fen)
             bit_board.set_fen(bit_board.fen())
             if bit_board.is_valid():
                 self.flip_board = self.menu_position_reverse
-                self.set_position_reverse_flipboard(self.flip_board)
-                event = Event.SETUP_POSITION(fen=bit_board.fen(), uci960=self.menu_position_uci960)
-                Observable.fire(event)
+                # @todo figure out PlayMode white or black here
+                self.set_position_reverse_flipboard(self.flip_board, PlayMode.USER_WHITE)
+                event = Event.SETUP_POSITION(
+                    fen=bit_board.fen(),
+                    uci960=self.menu_position_uci960,
+                    side_only=True,
+                    from_scan=True,
+                )
+                await Observable.fire(event)
                 # self._reset_moves_and_score() done in "START_NEW_GAME"
                 text = self.save_choices()
             else:
                 logger.debug("illegal fen %s", fen)
-                DispatchDgt.fire(self.dgttranslate.text("Y10_illegalpos"))
+                await DispatchDgt.fire(self.dgttranslate.text("Y10_illegalpos"))
                 text = self.dgttranslate.text("B00_scanboard")
                 text.wait = True
 
@@ -2566,55 +3087,54 @@ class DgtMenu(object):
             text = self.enter_time_blitz_ctrl_menu()
 
         elif self.state == MenuState.TIME_BLITZ_CTRL:
-            text = self._fire_timectrl(
-                self.tc_blitz_map[list(self.tc_blitz_map)[self.menu_time_blitz]]
-            )
+            text = await self._fire_timectrl(self.tc_blitz_map[list(self.tc_blitz_map)[self.menu_time_blitz]])
 
         elif self.state == MenuState.TIME_FISCH:
             text = self.enter_time_fisch_ctrl_menu()
 
         elif self.state == MenuState.TIME_FISCH_CTRL:
-            text = self._fire_timectrl(
-                self.tc_fisch_map[list(self.tc_fisch_map)[self.menu_time_fisch]]
-            )
+            text = await self._fire_timectrl(self.tc_fisch_map[list(self.tc_fisch_map)[self.menu_time_fisch]])
 
         elif self.state == MenuState.TIME_FIXED:
             text = self.enter_time_fixed_ctrl_menu()
 
         elif self.state == MenuState.TIME_FIXED_CTRL:
-            text = self._fire_timectrl(
-                self.tc_fixed_map[list(self.tc_fixed_map)[self.menu_time_fixed]]
-            )
+            text = await self._fire_timectrl(self.tc_fixed_map[list(self.tc_fixed_map)[self.menu_time_fixed]])
 
         elif self.state == MenuState.TIME_TOURN:
             text = self.enter_time_tourn_ctrl_menu()
 
         elif self.state == MenuState.TIME_TOURN_CTRL:
-            text = self._fire_timectrl(self.tc_tournaments[self.menu_time_tourn])
+            text = await self._fire_timectrl(self.tc_tournaments[self.menu_time_tourn])
 
         elif self.state == MenuState.TIME_DEPTH:
             text = self.enter_time_depth_ctrl_menu()
 
         elif self.state == MenuState.TIME_DEPTH_CTRL:
-            text = self._fire_timectrl(self.tc_depths[self.menu_time_depth])
+            text = await self._fire_timectrl(self.tc_depths[self.menu_time_depth])
 
         elif self.state == MenuState.TIME_NODE:
             text = self.enter_time_node_ctrl_menu()
 
         elif self.state == MenuState.TIME_NODE_CTRL:
-            text = self._fire_timectrl(self.tc_nodes[self.menu_time_node])
+            text = await self._fire_timectrl(self.tc_nodes[self.menu_time_node])
 
         elif self.state == MenuState.BOOK:
             text = self.enter_book_name_menu()
 
         elif self.state == MenuState.BOOK_NAME:
             book_text = self.dgttranslate.text("B10_okbook")
-            event = Event.SET_OPENING_BOOK(
-                book=self.all_books[self.menu_book], book_text=book_text, show_ok=True
-            )
-            text = self._fire_event(event)
+            event = Event.SET_OPENING_BOOK(book=self.all_books[self.menu_book], book_text=book_text, show_ok=True)
+            text = await self._fire_event(event)
 
         elif self.state == MenuState.ENG_MODERN:
+            if EngineProvider.get_engine_groups(EngineProvider.modern_engines):
+                text = self.enter_eng_modern_manufacturer_menu()
+            else:
+                text = self.enter_eng_modern_name_menu()
+
+        elif self.state == MenuState.ENG_MODERN_MANUFACTURER:
+            self._select_first_engine_in_group("modern")
             text = self.enter_eng_modern_name_menu()
 
         elif self.state == MenuState.ENG_MODERN_NAME:
@@ -2622,14 +3142,12 @@ class DgtMenu(object):
             text = self.enter_modern_eng_name_level_menu()
             if not text:
                 # clear old level information
-                event = Event.LEVEL(
-                    options={}, level_text=self.dgttranslate.text("N07_default", ""), level_name=""
-                )
-                Observable.fire(event)
+                event = Event.LEVEL(options={}, level_text=self.dgttranslate.text("N07_default", ""), level_name="")
+                await Observable.fire(event)
                 eng = EngineProvider.modern_engines[self.menu_modern_engine_index]
                 eng_text = self.dgttranslate.text("B10_okengine")
                 event = Event.NEW_ENGINE(eng=eng, eng_text=eng_text, options={}, show_ok=True)
-                Observable.fire(event)
+                await Observable.fire(event)
                 self.engine_restart = True
 
         elif self.state == MenuState.ENG_MODERN_NAME_LEVEL:
@@ -2640,20 +3158,25 @@ class DgtMenu(object):
             if level_dict:
                 msg = sorted(level_dict)[self.menu_modern_engine_level]
                 options = level_dict[msg]
-                event = Event.LEVEL(
-                    options={}, level_text=self.dgttranslate.text("B10_level", msg), level_name=msg
-                )
-                Observable.fire(event)
+                event = Event.LEVEL(options={}, level_text=self.dgttranslate.text("B10_level", msg), level_name=msg)
+                await Observable.fire(event)
             else:
                 options = {}
             eng_text = self.dgttranslate.text("B10_okengine")
             event = Event.NEW_ENGINE(eng=eng, eng_text=eng_text, options=options, show_ok=True)
-            text = self._fire_event(event)
+            text = await self._fire_event(event)
             self.engine_restart = True
             self.res_engine_index = self.menu_engine_index = self.menu_modern_engine_index
             self.res_engine_level = self.menu_modern_engine_level
 
         elif self.state == MenuState.ENG_RETRO:
+            if EngineProvider.get_retro_groups():
+                text = self.enter_eng_retro_manufacturer_menu()
+            else:
+                text = self.enter_eng_retro_name_menu()
+
+        elif self.state == MenuState.ENG_RETRO_MANUFACTURER:
+            self._select_first_engine_in_retro_group()
             text = self.enter_eng_retro_name_menu()
 
         elif self.state == MenuState.ENG_RETRO_NAME:
@@ -2661,16 +3184,12 @@ class DgtMenu(object):
             text = self.enter_retro_eng_name_level_menu()
             if not text:
                 # clear old level information
-                event = Event.LEVEL(
-                    options={}, level_text=self.dgttranslate.text("N07_default", ""), level_name=""
-                )
-                Observable.fire(event)
+                event = Event.LEVEL(options={}, level_text=self.dgttranslate.text("N07_default", ""), level_name="")
+                await Observable.fire(event)
                 retro_eng = EngineProvider.retro_engines[self.menu_retro_engine_index]
                 eng_text = self.dgttranslate.text("B10_okengine")
-                event = Event.NEW_ENGINE(
-                    eng=retro_eng, eng_text=eng_text, options={}, show_ok=True
-                )
-                Observable.fire(event)
+                event = Event.NEW_ENGINE(eng=retro_eng, eng_text=eng_text, options={}, show_ok=True)
+                await Observable.fire(event)
                 self.engine_restart = True
 
         elif self.state == MenuState.ENG_RETRO_NAME_LEVEL:
@@ -2679,17 +3198,13 @@ class DgtMenu(object):
             if retro_level_dict:
                 msg = sorted(retro_level_dict)[self.menu_retro_engine_level]
                 options = retro_level_dict[msg]
-                event = Event.LEVEL(
-                    options={}, level_text=self.dgttranslate.text("B10_level", msg), level_name=msg
-                )
-                Observable.fire(event)
+                event = Event.LEVEL(options={}, level_text=self.dgttranslate.text("B10_level", msg), level_name=msg)
+                await Observable.fire(event)
             else:
                 options = {}
             eng_text = self.dgttranslate.text("B10_okengine")
-            event = Event.NEW_ENGINE(
-                eng=retro_eng, eng_text=eng_text, options=options, show_ok=True
-            )
-            text = self._fire_event(event)
+            event = Event.NEW_ENGINE(eng=retro_eng, eng_text=eng_text, options=options, show_ok=True)
+            text = await self._fire_event(event)
             self.engine_restart = True
             self.res_engine_index = self.menu_engine_index = (
                 len(EngineProvider.modern_engines) + self.menu_retro_engine_index
@@ -2697,6 +3212,13 @@ class DgtMenu(object):
             self.res_engine_level = self.menu_retro_engine_level
 
         elif self.state == MenuState.ENG_FAV:
+            if EngineProvider.get_engine_groups(EngineProvider.favorite_engines):
+                text = self.enter_eng_fav_manufacturer_menu()
+            else:
+                text = self.enter_eng_fav_name_menu()
+
+        elif self.state == MenuState.ENG_FAV_MANUFACTURER:
+            self._select_first_engine_in_group("fav")
             text = self.enter_eng_fav_name_menu()
 
         elif self.state == MenuState.ENG_FAV_NAME:
@@ -2704,16 +3226,12 @@ class DgtMenu(object):
             text = self.enter_fav_eng_name_level_menu()
             if not text:
                 # clear old level information
-                event = Event.LEVEL(
-                    options={}, level_text=self.dgttranslate.text("N07_default", ""), level_name=""
-                )
-                Observable.fire(event)
+                event = Event.LEVEL(options={}, level_text=self.dgttranslate.text("N07_default", ""), level_name="")
+                await Observable.fire(event)
                 retro_eng = EngineProvider.favorite_engines[self.menu_fav_engine_index]
                 eng_text = self.dgttranslate.text("B10_okengine")
-                event = Event.NEW_ENGINE(
-                    eng=retro_eng, eng_text=eng_text, options={}, show_ok=True
-                )
-                Observable.fire(event)
+                event = Event.NEW_ENGINE(eng=retro_eng, eng_text=eng_text, options={}, show_ok=True)
+                await Observable.fire(event)
                 self.engine_restart = True
 
         elif self.state == MenuState.ENG_FAV_NAME_LEVEL:
@@ -2722,15 +3240,13 @@ class DgtMenu(object):
             if fav_level_dict:
                 msg = sorted(fav_level_dict)[self.menu_fav_engine_level]
                 options = fav_level_dict[msg]
-                event = Event.LEVEL(
-                    options={}, level_text=self.dgttranslate.text("B10_level", msg), level_name=msg
-                )
-                Observable.fire(event)
+                event = Event.LEVEL(options={}, level_text=self.dgttranslate.text("B10_level", msg), level_name=msg)
+                await Observable.fire(event)
             else:
                 options = {}
             eng_text = self.dgttranslate.text("B10_okengine")
             event = Event.NEW_ENGINE(eng=fav_eng, eng_text=eng_text, options=options, show_ok=True)
-            text = self._fire_event(event)
+            text = await self._fire_event(event)
             self.engine_restart = True
 
         elif self.state == MenuState.RETROSETTINGS:
@@ -2750,8 +3266,8 @@ class DgtMenu(object):
             text = self.enter_retroinfo_show_menu()
 
         elif self.state == MenuState.RETROSETTINGS_RETROINFO_SHOW:
-            text = self._fire_dispatchdgt(self.dgttranslate.text("B10_okrinfo"))
-            self._fire_event(Event.PICOCOMMENT(picocomment="ok"))
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_okrinfo"))
+            await self._fire_event(Event.PICOCOMMENT(picocomment="ok"))
 
         elif self.state == MenuState.RETROSETTINGS_RETROSOUND:
             self.menu_engine_retrosettings = EngineRetroSettings.RETROSOUND
@@ -2762,27 +3278,20 @@ class DgtMenu(object):
             if self.engine_retrosound != self.res_engine_retrosound:
                 self.res_engine_retrosound = self.engine_retrosound
                 write_picochess_ini("rsound", self.engine_retrosound)
-                # trigger rspeed event for rsound change (does just an engine restart)
-                self._fire_event(Event.RSPEED(rspeed=self.retrospeed_factor))
-            text = self._fire_dispatchdgt(self.dgttranslate.text("B10_okrsound"))
-            self._fire_event(Event.PICOCOMMENT(picocomment="ok"))
+                # sound is a MAME start option: restart the engine
+                await self._fire_event(Event.RETRO_RESTART())
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_okrsound"))
+            await self._fire_event(Event.PICOCOMMENT(picocomment="ok"))
 
         elif self.state == MenuState.RETROSETTINGS_RETROWINDOW:
             self.menu_engine_retrosettings = EngineRetroSettings.RETROWINDOW
             self.res_engine_rwindow = not self.res_engine_rwindow
             if ModeInfo.get_emulation_mode():
-                cmd = "xdotool keydown alt key Tab; sleep 0.2; xdotool keyup alt; sleep 0.2; xdotool keydown alt key F11; sleep 0.2 xdotool keyup alt"
                 if self.get_engine_rdisplay():
                     write_picochess_ini("rwindow", self.res_engine_rwindow)
-                    subprocess.run(
-                        cmd,
-                        stdout=subprocess.PIPE,
-                        stderr=subprocess.PIPE,
-                        universal_newlines=True,
-                        shell=True,
-                    )
-            text = self._fire_dispatchdgt(self.dgttranslate.text("B10_ok"))
-            self._fire_event(Event.PICOCOMMENT(picocomment="ok"))
+                    await Observable.fire(Event.SET_RETRO_WINDOW(windowed=self.res_engine_rwindow))
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_ok"))
+            await self._fire_event(Event.PICOCOMMENT(picocomment="ok"))
 
         elif self.state == MenuState.RETROSETTINGS_RETRODISPLAY:
             self.menu_engine_retrosettings = EngineRetroSettings.RETRODISPLAY
@@ -2790,20 +3299,14 @@ class DgtMenu(object):
 
         elif self.state == MenuState.RETROSETTINGS_RETRODISPLAY_ONOFF:
             self.engine_retrodisplay = self.engine_retrodisplay_onoff
-            display = None
-            display = os.environ.get("DISPLAY")
-            if self.engine_retrodisplay and display is None:
-                DispatchDgt.fire(self.dgttranslate.text("Y10_nodesktop"))
-                text = self.enter_retrosettings_menu()
-                text.wait = True
-            elif self.engine_retrodisplay != self.res_engine_retrodisplay:
+            if self.engine_retrodisplay != self.res_engine_retrodisplay:
                 self.res_engine_retrodisplay = self.engine_retrodisplay
                 write_picochess_ini("rdisplay", self.engine_retrodisplay)
-                # trigger rspped event for rsound change (does just an engine restart)
-                self._fire_event(Event.RSPEED(rspeed=self.retrospeed_factor))
+                # the artwork display needs another MAME start script: restart the engine
+                await self._fire_event(Event.RETRO_RESTART())
 
-            text = self._fire_dispatchdgt(self.dgttranslate.text("B10_okrdisplay"))
-            self._fire_event(Event.PICOCOMMENT(picocomment="ok"))
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_okrdisplay"))
+            await self._fire_event(Event.PICOCOMMENT(picocomment="ok"))
 
         elif self.state == MenuState.RETROSETTINGS_RETROSPEED:
             self.menu_engine_retrosettings = EngineRetroSettings.RETROSPEED
@@ -2820,9 +3323,9 @@ class DgtMenu(object):
                 self.res_engine_retrospeed = self.retrospeed_factor
             if tmp_speed != self.res_engine_retrospeed:
                 write_picochess_ini("rspeed", self.retrospeed_factor)
-                self._fire_event(Event.RSPEED(rspeed=self.retrospeed_factor))
-            text = self._fire_dispatchdgt(self.dgttranslate.text("B10_okrspeed"))
-            self._fire_event(Event.PICOCOMMENT(picocomment="ok"))
+                await self._fire_event(Event.RSPEED(rspeed=self.retrospeed_factor))
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_okrspeed"))
+            await self._fire_event(Event.PICOCOMMENT(picocomment="ok"))
 
         elif self.state == MenuState.ENGINE:
             if self.menu_engine == EngineTop.MODERN_ENGINE:
@@ -2835,6 +3338,8 @@ class DgtMenu(object):
                 text = self.enter_fav_eng_menu()
 
         elif self.state == MenuState.SYS:
+            # System menu: add new submenus by extending System enum/items,
+            # then hook entry here and state transitions in main_left/right/up/down.
             if self.menu_system == System.POWER:
                 text = self.enter_sys_power_menu()
             elif self.menu_system == System.INFO:
@@ -2851,6 +3356,10 @@ class DgtMenu(object):
                 text = self.enter_sys_disp_menu()
             elif self.menu_system == System.EBOARD:
                 text = self.enter_sys_eboard_menu()
+            elif self.menu_system == System.WIFI:
+                text = self.enter_sys_wifi_menu()
+            elif self.menu_system == System.BLUETOOTH:
+                text = self.enter_sys_bluetooth_menu()
             elif self.menu_system == System.THEME:
                 text = self.enter_sys_theme_menu()
 
@@ -2859,24 +3368,44 @@ class DgtMenu(object):
                 text = self.enter_sys_power_shut_down_menu()
             if self.menu_system_power == Power.RESTART:
                 text = self.enter_sys_power_restart_menu()
+            if self.menu_system_power == Power.UPDATE:
+                text = self.enter_sys_power_update_menu()
+            if self.menu_system_power == Power.UPDT_ENGINES:
+                text = self.enter_sys_power_updt_engines_menu()
             if self.menu_system_power == Power.EXIT:
                 text = self.enter_sys_power_exit_menu()
 
         elif self.state == MenuState.SYS_POWER_SHUT_DOWN:
             text = self.dgttranslate.text("B10_power_shut_down_menu")
-            self._fire_event(Event.SHUTDOWN(dev="menu"))
+            await self._fire_event(Event.SHUTDOWN(dev="menu"))
 
         elif self.state == MenuState.SYS_POWER_RESTART:
             text = self.dgttranslate.text("B10_power_restart_menu")
-            self._fire_event(Event.REBOOT(dev="menu"))
-            
+            await self._fire_event(Event.REBOOT(dev="menu"))
+
+        elif self.state == MenuState.SYS_POWER_UPDATE:
+            text = self.dgttranslate.text("B00_updt_picochess")
+            await self._fire_event(Event.UPDATE_PICO(tag=""))
+            await asyncio.sleep(1)  # let update work first
+            await self._fire_event(Event.REBOOT(dev="menu"))
+
+        elif self.state == MenuState.SYS_POWER_UPDT_ENGINES:
+            text = self.dgttranslate.text("B00_power_updt_engines")
+            await self._fire_event(Event.UPDATE_ENGINES())
+            await asyncio.sleep(1)  # let update work first
+            await self._fire_event(Event.REBOOT(dev="menu"))
+
         elif self.state == MenuState.SYS_POWER_EXIT:
             text = self.dgttranslate.text("B10_power_exit_menu")
-            self._fire_event(Event.EXIT(dev="menu"))
+            await self._fire_event(Event.EXIT(dev="menu"))
 
         elif self.state == MenuState.SYS_INFO:
             if self.menu_system_info == Info.VERSION:
                 text = self.enter_sys_info_vers_menu()
+            if self.menu_system_info == Info.UPDATED:
+                text = self.enter_sys_info_updated_menu()
+            if self.menu_system_info == Info.GIT:
+                text = self.enter_sys_info_git_menu()
             if self.menu_system_info == Info.IPADR:
                 text = self.enter_sys_info_ip_menu()
             if self.menu_system_info == Info.BATTERY:
@@ -2886,47 +3415,62 @@ class DgtMenu(object):
             text = self.dgttranslate.text("B10_picochess")
             text.rd = ClockIcons.DOT
             text.wait = False
-            text = self._fire_dispatchdgt(text)
+            text = await self._fire_dispatchdgt(text)
+
+        elif self.state == MenuState.SYS_INFO_UPDATED:
+            text = self.dgttranslate.text("B10_pico_updated_status")
+            text.rd = ClockIcons.DOT
+            text.wait = False
+            text = await self._fire_dispatchdgt(text)
+
+        elif self.state == MenuState.SYS_INFO_GIT:
+            text = self.dgttranslate.text("B10_pico_git_status")
+            text.rd = ClockIcons.DOT
+            text.wait = False
+            text = await self._fire_dispatchdgt(text)
 
         elif self.state == MenuState.SYS_INFO_IP:
-            if self.int_ip:
+            live_int_ip = get_internal_ip()
+            if live_int_ip is not None:
+                self.int_ip = live_int_ip
+            display_int_ip = live_int_ip or self.int_ip
+            if display_int_ip:
                 if Rev2Info.get_web_only():
-                    msg = self.int_ip
+                    msg = display_int_ip
                     text = self.dgttranslate.text("N07_default", msg)
                 else:
-                    msg = " ".join(self.int_ip.split(".")[:2])
+                    msg = " ".join(display_int_ip.split(".")[:2])
                     text = self.dgttranslate.text("B07_default", msg)
                     if len(msg) == 7:  # delete the " " for XL incase its "123 456"
                         text.s = msg[:3] + msg[4:]
-                    DispatchDgt.fire(text)
-                    msg = " ".join(self.int_ip.split(".")[2:])
+                    await DispatchDgt.fire(text)
+                    msg = " ".join(display_int_ip.split(".")[2:])
                     text = self.dgttranslate.text("N07_default", msg)
                     if len(msg) == 7:  # delete the " " for XL incase its "123 456"
                         text.s = msg[:3] + msg[4:]
                     text.wait = True
             else:
                 text = self.dgttranslate.text("B10_noipadr")
-            text = self._fire_dispatchdgt(text)
+            self.suppress_no_eboard_spinner(IP_INFO_NO_EBOARD_SUPPRESS_SECS)
+            self.save_choices()
 
         elif self.state == MenuState.SYS_INFO_BATTERY:
-            text = self._fire_dispatchdgt(self.dgttranslate.text("B10_bat_percent", self.battery))
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_bat_percent", self.battery))
 
         elif self.state == MenuState.SYS_SOUND:
             text = self.enter_sys_sound_beep_menu()
 
         elif self.state == MenuState.SYS_SOUND_BEEP:
             self.dgttranslate.set_beep(self.menu_system_sound)
-            write_picochess_ini(
-                "beep-config", self.dgttranslate.beep_to_config(self.menu_system_sound)
-            )
+            write_picochess_ini("beep-config", self.dgttranslate.beep_to_config(self.menu_system_sound))
             # set system beep for picochessweb
             if self.dgttranslate.beep_to_config(self.menu_system_sound) == "sample":
                 event = Event.SET_VOICE(type=Voice.BEEPER, lang="en", speaker="beeper", speed=2)
             else:
                 event = Event.SET_VOICE(type=Voice.BEEPER, lang="en", speaker="mute", speed=2)
 
-            Observable.fire(event)
-            text = self._fire_dispatchdgt(self.dgttranslate.text("B10_okbeep"))
+            await Observable.fire(event)
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_okbeep"))
 
         elif self.state == MenuState.SYS_LANG:
             text = self.enter_sys_lang_name_menu()
@@ -2943,16 +3487,16 @@ class DgtMenu(object):
             language = langs[self.menu_system_language]
             self.dgttranslate.set_language(language)
             write_picochess_ini("language", language)
-            self._fire_event(Event.PICOCOMMENT(picocomment="ok"))
-            text = self._fire_dispatchdgt(self.dgttranslate.text("B10_oklang"))
+            await self._fire_event(Event.PICOCOMMENT(picocomment="ok"))
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_oklang"))
 
         elif self.state == MenuState.SYS_LOG:
             if self.log_file:
-                Observable.fire(Event.EMAIL_LOG())
-                text = self._fire_dispatchdgt(self.dgttranslate.text("B10_oklogfile"))
+                await Observable.fire(Event.EMAIL_LOG())
+                text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_oklogfile"))
             else:
-                text = self._fire_dispatchdgt(self.dgttranslate.text("B10_nofunction"))
-            self._fire_event(Event.PICOCOMMENT(picocomment="ok"))
+                text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_nofunction"))
+            await self._fire_event(Event.PICOCOMMENT(picocomment="ok"))
 
         elif self.state == MenuState.SYS_VOICE:
             if self.menu_system_voice == Voice.USER:
@@ -2977,11 +3521,9 @@ class DgtMenu(object):
                 text = self.enter_sys_voice_user_mute_lang_menu()
             else:
                 write_picochess_ini("user-voice", None)
-                event = Event.SET_VOICE(
-                    type=self.menu_system_voice, lang="en", speaker="mute", speed=2
-                )
-                Observable.fire(event)
-                text = self._fire_dispatchdgt(self.dgttranslate.text("B10_okvoice"))
+                event = Event.SET_VOICE(type=self.menu_system_voice, lang="en", speaker="mute", speed=2)
+                await Observable.fire(event)
+                text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_okvoice"))
 
         elif self.state == MenuState.SYS_VOICE_USER_MUTE_LANG:
             text = self.enter_sys_voice_user_mute_lang_speak_menu()
@@ -2997,19 +3539,17 @@ class DgtMenu(object):
                 speaker=skey,
                 speed=self.menu_system_voice_speedfactor,
             )
-            Observable.fire(event)
-            text = self._fire_dispatchdgt(self.dgttranslate.text("B10_okvoice"))
+            await Observable.fire(event)
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_okvoice"))
 
         elif self.state == MenuState.SYS_VOICE_COMP_MUTE:
             if self.menu_system_voice_comp_active:
                 text = self.enter_sys_voice_comp_mute_lang_menu()
             else:
                 write_picochess_ini("computer-voice", None)
-                event = Event.SET_VOICE(
-                    type=self.menu_system_voice, lang="en", speaker="mute", speed=2
-                )
-                Observable.fire(event)
-                text = self._fire_dispatchdgt(self.dgttranslate.text("B10_okvoice"))
+                event = Event.SET_VOICE(type=self.menu_system_voice, lang="en", speaker="mute", speed=2)
+                await Observable.fire(event)
+                text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_okvoice"))
 
         elif self.state == MenuState.SYS_VOICE_COMP_MUTE_LANG:
             text = self.enter_sys_voice_comp_mute_lang_speak_menu()
@@ -3025,17 +3565,15 @@ class DgtMenu(object):
                 speaker=skey,
                 speed=self.menu_system_voice_speedfactor,
             )
-            Observable.fire(event)
-            text = self._fire_dispatchdgt(self.dgttranslate.text("B10_okvoice"))
+            await Observable.fire(event)
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_okvoice"))
 
         elif self.state == MenuState.SYS_VOICE_SPEED:
             self.menu_system_voice = Voice.SPEED
             text = self.enter_sys_voice_speed_factor_menu()
 
         elif self.state == MenuState.SYS_VOICE_SPEED_FACTOR:
-            assert self.menu_system_voice == Voice.SPEED, (
-                "menu item is not Voice.SPEED: %s" % self.menu_system_voice
-            )
+            assert self.menu_system_voice == Voice.SPEED, "menu item is not Voice.SPEED: %s" % self.menu_system_voice
             write_picochess_ini("speed-voice", self.menu_system_voice_speedfactor)
             event = Event.SET_VOICE(
                 type=self.menu_system_voice,
@@ -3043,27 +3581,26 @@ class DgtMenu(object):
                 speaker="mute",  # lang & speaker ignored
                 speed=self.menu_system_voice_speedfactor,
             )
-            Observable.fire(event)
-            text = self._fire_dispatchdgt(self.dgttranslate.text("B10_okspeed"))
+            await Observable.fire(event)
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_okspeed"))
 
         elif self.state == MenuState.SYS_VOICE_VOLUME:
             self.menu_system_voice = Voice.VOLUME
             text = self.enter_sys_voice_volume_factor_menu()
 
         elif self.state == MenuState.SYS_VOICE_VOLUME_FACTOR:
-            assert self.menu_system_voice == Voice.VOLUME, (
-                "menu item is not Voice.VOLUME: %s" % self.menu_system_voice
-            )
+            assert self.menu_system_voice == Voice.VOLUME, "menu item is not Voice.VOLUME: %s" % self.menu_system_voice
             write_picochess_ini("volume-voice", str(self.menu_system_voice_volumefactor))
-            text = self._set_volume_voice(self.menu_system_voice_volumefactor)
+            self.set_voice_volume(self.menu_system_voice_volumefactor)
+            await asyncio.to_thread(self._set_volume_voice, self.menu_system_voice_volumefactor)
             event = Event.SET_VOICE(
                 type=self.menu_system_voice,
                 lang="en",
                 speaker="mute",  # WD00
                 speed=self.menu_system_voice_speedfactor,
             )  # WD00
-            Observable.fire(event)
-            text = self._fire_dispatchdgt(self.dgttranslate.text("B10_okvolume"))
+            await Observable.fire(event)
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_okvolume"))
 
         elif self.state == MenuState.SYS_DISP:
             if self.menu_system_display == Display.PONDER:
@@ -3085,15 +3622,15 @@ class DgtMenu(object):
         elif self.state == MenuState.SYS_DISP_CLOCKSIDE_LEFTRIGHT:
             ModeInfo.set_clock_side(self.menu_system_display_clockside)
             write_picochess_ini("clockside", self.menu_system_display_clockside)
-            text = self._fire_dispatchdgt(self.dgttranslate.text("B10_okclockside"))
-            self._fire_event(Event.PICOCOMMENT(picocomment="ok"))
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_okclockside"))
+            await self._fire_event(Event.PICOCOMMENT(picocomment="ok"))
 
         elif self.state == MenuState.SYS_DISP_CONFIRM:
             text = self.enter_sys_disp_confirm_yesno_menu()
 
         elif self.state == MenuState.SYS_DISP_CONFIRM_YESNO:
             write_picochess_ini("disable-confirm-message", self.menu_system_display_confirm)
-            text = self._fire_dispatchdgt(self.dgttranslate.text("B10_okconfirm"))
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_okconfirm"))
 
         elif self.state == MenuState.SYS_DISP_ENGINENAME:
             text = self.enter_sys_disp_enginename_yesno_menu()
@@ -3102,32 +3639,32 @@ class DgtMenu(object):
             write_picochess_ini("show-engine", self.menu_system_display_enginename)
             self.res_system_display_enginename = self.menu_system_display_enginename
             event = Event.SHOW_ENGINENAME(show_enginename=self.menu_system_display_enginename)
-            Observable.fire(event)
-            text = self._fire_dispatchdgt(self.dgttranslate.text("B10_okenginename"))
+            await Observable.fire(event)
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_okenginename"))
 
         elif self.state == MenuState.SYS_DISP_PONDER:
             text = self.enter_sys_disp_ponder_interval_menu()
 
         elif self.state == MenuState.SYS_DISP_PONDER_INTERVAL:
             write_picochess_ini("ponder-interval", self.menu_system_display_ponderinterval)
-            self._fire_event(Event.PICOCOMMENT(picocomment="ok"))
-            text = self._fire_dispatchdgt(self.dgttranslate.text("B10_okponder"))
+            await self._fire_event(Event.PICOCOMMENT(picocomment="ok"))
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_okponder"))
 
         elif self.state == MenuState.SYS_DISP_CAPITAL:
             text = self.enter_sys_disp_capital_yesno_menu()
 
         elif self.state == MenuState.SYS_DISP_CAPTIAL_YESNO:
             write_picochess_ini("enable-capital-letters", self.menu_system_display_capital)
-            self._fire_event(Event.PICOCOMMENT(picocomment="ok"))
-            text = self._fire_dispatchdgt(self.dgttranslate.text("B10_okcapital"))
+            await self._fire_event(Event.PICOCOMMENT(picocomment="ok"))
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_okcapital"))
 
         elif self.state == MenuState.SYS_DISP_NOTATION:
             text = self.enter_sys_disp_notation_move_menu()
 
         elif self.state == MenuState.SYS_DISP_NOTATION_MOVE:
             write_picochess_ini("disable-short-notation", self.menu_system_display_notation)
-            self._fire_event(Event.PICOCOMMENT(picocomment="ok"))
-            text = self._fire_dispatchdgt(self.dgttranslate.text("B10_oknotation"))
+            await self._fire_event(Event.PICOCOMMENT(picocomment="ok"))
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_oknotation"))
 
         elif self.state == MenuState.SYS_EBOARD:
             text = self.enter_sys_eboard_type_menu()
@@ -3139,18 +3676,78 @@ class DgtMenu(object):
                     self.enter_top_menu()
                     return False
                 write_picochess_ini("board-type", eboard_type)
-                text = self._fire_dispatchdgt(self.dgttranslate.text("B10_okeboard"))
-                self._fire_event(Event.PICOCOMMENT(picocomment="ok"))
+                text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_okeboard"))
+                await self._fire_event(Event.PICOCOMMENT(picocomment="ok"))
                 if eboard_type != self.current_board_type:
                     # only reboot if e-board type is different from the current e-board type
-                    self._fire_event(Event.REBOOT(dev="menu"))
+                    await self._fire_event(Event.REBOOT(dev="menu"))
             else:
                 write_picochess_ini("board-type", eboard_type)
-                text = self._fire_dispatchdgt(self.dgttranslate.text("B10_okeboard"))
-                self._fire_event(Event.PICOCOMMENT(picocomment="ok"))
+                text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_okeboard"))
+                await self._fire_event(Event.PICOCOMMENT(picocomment="ok"))
                 if eboard_type != self.current_board_type:
                     # only reboot if e-board type is different from the current e-board type
-                    self._fire_event(Event.REBOOT(dev="menu"))
+                    await self._fire_event(Event.REBOOT(dev="menu"))
+
+        elif self.state == MenuState.SYS_WIFI:
+            if self.menu_system_wifi == Wifi.CONNECT_HOTSPOT:
+                text = self.enter_sys_wifi_hotspot_menu()
+
+        elif self.state == MenuState.SYS_WIFI_HOTSPOT:
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_ok"))
+            try:
+                subprocess.Popen(
+                    ["sudo", "-n", "/opt/picochess/wifi-hotspot-connect"],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    universal_newlines=True,
+                )
+            except Exception as exc:
+                logger.warning("wifi-hotspot-connect failed to start: %s", exc)
+
+        elif self.state == MenuState.SYS_BLUETOOTH:
+            if self.menu_system_bluetooth == Bluetooth.PAIR_PHONE:
+                text = self.enter_sys_bluetooth_pair_menu()
+            elif self.menu_system_bluetooth == Bluetooth.FIX_BT:
+                text = self.enter_sys_bluetooth_fix_menu()
+            elif self.menu_system_bluetooth == Bluetooth.RECONNECT_DGT:
+                text = self.enter_sys_bluetooth_reconnect_menu()
+
+        elif self.state == MenuState.SYS_BLUETOOTH_PAIR:
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_ok"))
+            try:
+                subprocess.Popen(
+                    ["sudo", "-n", "/opt/picochess/pair-phone"],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    universal_newlines=True,
+                )
+            except Exception as exc:
+                logger.warning("pair-phone failed to start: %s", exc)
+
+        elif self.state == MenuState.SYS_BLUETOOTH_FIX:
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_ok"))
+            try:
+                subprocess.Popen(
+                    ["sudo", "-n", "/opt/picochess/Fix_bluetooth.sh"],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    universal_newlines=True,
+                )
+            except Exception as exc:
+                logger.warning("Fix_bluetooth failed to start: %s", exc)
+
+        elif self.state == MenuState.SYS_BLUETOOTH_RECONNECT:
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_ok"))
+            try:
+                subprocess.Popen(
+                    ["sudo", "-n", "/opt/picochess/reconnect-dgt-bt.sh"],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    universal_newlines=True,
+                )
+            except Exception as exc:
+                logger.warning("reconnect-dgt-bt failed to start: %s", exc)
 
         elif self.state == MenuState.SYS_THEME:
             text = self.enter_sys_theme_type_menu()
@@ -3164,11 +3761,11 @@ class DgtMenu(object):
             }
             theme_type = themes[self.menu_system_theme_type]
             write_picochess_ini("theme", theme_type)
-            text = self._fire_dispatchdgt(self.dgttranslate.text("B10_oktheme"))
-            self._fire_event(Event.PICOCOMMENT(picocomment="ok"))
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_oktheme"))
+            await self._fire_event(Event.PICOCOMMENT(picocomment="ok"))
             if theme_type != self.theme_type:
                 # only reboot if theme type is different from the current theme type
-                self._fire_event(Event.REBOOT(dev="menu"))
+                await self._fire_event(Event.REBOOT(dev="menu"))
 
         else:  # Default
             pass
@@ -3248,8 +3845,13 @@ class DgtMenu(object):
             self.menu_game_read = GameReadLoop.prev(self.menu_game_read)
             text = self.dgttranslate.text(self.menu_game_read.value)
 
-        elif self.state == MenuState.GAME_GAMEREAD_GAME1:
+        elif self.state == MenuState.GAME_GAMEREAD_GAMEREPLAY:
             self.state = MenuState.GAME_GAMEREAD_GAMELAST
+            self.menu_game_read = GameReadLoop.prev(self.menu_game_read)
+            text = self.dgttranslate.text(self.menu_game_read.value)
+
+        elif self.state == MenuState.GAME_GAMEREAD_GAME1:
+            self.state = MenuState.GAME_GAMEREAD_GAMEREPLAY
             self.menu_game_read = GameReadLoop.prev(self.menu_game_read)
             text = self.dgttranslate.text(self.menu_game_read.value)
 
@@ -3313,8 +3915,18 @@ class DgtMenu(object):
             self.menu_picotutor_picocoach = PicoCoachLoop.prev(self.menu_picotutor_picocoach)
             text = self.dgttranslate.text(self.menu_picotutor_picocoach.value)
 
-        elif self.state == MenuState.PICOTUTOR_PICOCOACH_OFF:
+        elif self.state == MenuState.PICOTUTOR_PICOCOACH_BRAIN:
             self.state = MenuState.PICOTUTOR_PICOCOACH_LIFT
+            self.menu_picotutor_picocoach = PicoCoachLoop.prev(self.menu_picotutor_picocoach)
+            text = self.dgttranslate.text(self.menu_picotutor_picocoach.value)
+
+        elif self.state == MenuState.PICOTUTOR_PICOCOACH_HAND:
+            self.state = MenuState.PICOTUTOR_PICOCOACH_BRAIN
+            self.menu_picotutor_picocoach = PicoCoachLoop.prev(self.menu_picotutor_picocoach)
+            text = self.dgttranslate.text(self.menu_picotutor_picocoach.value)
+
+        elif self.state == MenuState.PICOTUTOR_PICOCOACH_OFF:
+            self.state = MenuState.PICOTUTOR_PICOCOACH_HAND
             self.menu_picotutor_picocoach = PicoCoachLoop.prev(self.menu_picotutor_picocoach)
             text = self.dgttranslate.text(self.menu_picotutor_picocoach.value)
 
@@ -3339,9 +3951,7 @@ class DgtMenu(object):
             text = self.dgttranslate.text(self.menu_picotutor.value)
 
         elif self.state == MenuState.PICOTUTOR_PICOCOMPROB_LIST:
-            self.menu_picocomment_prob_idx = (self.menu_picocomment_prob_idx - 1) % len(
-                self.com_prob_list
-            )
+            self.menu_picocomment_prob_idx = (self.menu_picocomment_prob_idx - 1) % len(self.com_prob_list)
             self.menu_picocomment_prob_list = self.com_prob_list[self.menu_picocomment_prob_idx]
             l_prob = self.menu_picocomment_prob_list + "%"
             text = self.dgttranslate.text("B00_picocom_prob_list", l_prob)
@@ -3370,6 +3980,12 @@ class DgtMenu(object):
             self.menu_mode = ModeLoop.prev(self.menu_mode)
             text = self.dgttranslate.text(self.menu_mode.value)
 
+        elif self.state == MenuState.MODE_PGNREPLAY_FAST:
+            text = self.enter_mode_pgnreplay_tutor_menu()
+
+        elif self.state == MenuState.MODE_PGNREPLAY_TUTOR:
+            text = self.enter_mode_pgnreplay_fast_menu()
+
         elif self.state == MenuState.POS:
             self.state = MenuState.MODE
             self.menu_top = TopLoop.prev(self.menu_top)
@@ -3377,9 +3993,7 @@ class DgtMenu(object):
 
         elif self.state == MenuState.POS_COL:
             self.menu_position_whitetomove = not self.menu_position_whitetomove
-            text = self.dgttranslate.text(
-                "B00_sidewhite" if self.menu_position_whitetomove else "B00_sideblack"
-            )
+            text = self.dgttranslate.text("B00_sidewhite" if self.menu_position_whitetomove else "B00_sideblack")
 
         elif self.state == MenuState.POS_REV:
             self.menu_position_reverse = not self.menu_position_reverse
@@ -3388,9 +4002,7 @@ class DgtMenu(object):
         elif self.state == MenuState.POS_UCI:
             if self.engine_has_960:
                 self.menu_position_uci960 = not self.menu_position_uci960
-                text = self.dgttranslate.text(
-                    "B00_960yes" if self.menu_position_uci960 else "B00_960no"
-                )
+                text = self.dgttranslate.text("B00_960yes" if self.menu_position_uci960 else "B00_960no")
             else:
                 text = self.dgttranslate.text("Y10_error960")
 
@@ -3475,10 +4087,12 @@ class DgtMenu(object):
             self.menu_engine = EngineTopLoop.prev(self.menu_engine)
             text = self.dgttranslate.text(self.menu_engine.value)
 
+        elif self.state == MenuState.ENG_MODERN_MANUFACTURER:
+            self._step_engine_manufacturer("modern", -1)
+            text = self._get_current_engine_manufacturer_name("modern")
+
         elif self.state == MenuState.ENG_MODERN_NAME:
-            self.menu_modern_engine_index = (self.menu_modern_engine_index - 1) % len(
-                EngineProvider.modern_engines
-            )
+            self._step_engine_in_group("modern", -1)
             text = self._get_current_modern_engine_name()
 
         elif self.state == MenuState.ENG_MODERN_NAME_LEVEL:
@@ -3492,19 +4106,17 @@ class DgtMenu(object):
             self.menu_engine = EngineTopLoop.prev(self.menu_engine)
             text = self.dgttranslate.text(self.menu_engine.value)
 
+        elif self.state == MenuState.ENG_RETRO_MANUFACTURER:
+            self._step_engine_manufacturer("retro", -1)
+            text = self._get_current_engine_manufacturer_name("retro")
+
         elif self.state == MenuState.ENG_RETRO_NAME:
-            self.menu_retro_engine_index = (self.menu_retro_engine_index - 1) % len(
-                EngineProvider.retro_engines
-            )
+            self._step_retro_engine_in_group(-1)
             text = self._get_current_retro_engine_name()
 
         elif self.state == MenuState.ENG_RETRO_NAME_LEVEL:
-            retro_level_dict = EngineProvider.retro_engines[self.menu_retro_engine_index][
-                "level_dict"
-            ]
-            self.menu_retro_engine_level = (self.menu_retro_engine_level - 1) % len(
-                retro_level_dict
-            )
+            retro_level_dict = EngineProvider.retro_engines[self.menu_retro_engine_index]["level_dict"]
+            self.menu_retro_engine_level = (self.menu_retro_engine_level - 1) % len(retro_level_dict)
             msg = sorted(retro_level_dict)[self.menu_retro_engine_level]
             text = self.dgttranslate.text("B00_level", msg)
 
@@ -3513,16 +4125,16 @@ class DgtMenu(object):
             self.menu_engine = EngineTopLoop.prev(self.menu_engine)
             text = self.dgttranslate.text(self.menu_engine.value)
 
+        elif self.state == MenuState.ENG_FAV_MANUFACTURER:
+            self._step_engine_manufacturer("fav", -1)
+            text = self._get_current_engine_manufacturer_name("fav")
+
         elif self.state == MenuState.ENG_FAV_NAME:
-            self.menu_fav_engine_index = (self.menu_fav_engine_index - 1) % len(
-                EngineProvider.favorite_engines
-            )
+            self._step_engine_in_group("fav", -1)
             text = self._get_current_fav_engine_name()
 
         elif self.state == MenuState.ENG_FAV_NAME_LEVEL:
-            retro_level_dict = EngineProvider.favorite_engines[self.menu_fav_engine_index][
-                "level_dict"
-            ]
+            retro_level_dict = EngineProvider.favorite_engines[self.menu_fav_engine_index]["level_dict"]
             self.menu_fav_engine_level = (self.menu_fav_engine_level - 1) % len(retro_level_dict)
             msg = sorted(retro_level_dict)[self.menu_fav_engine_level]
             text = self.dgttranslate.text("B00_level", msg)
@@ -3544,37 +4156,27 @@ class DgtMenu(object):
 
         elif self.state == MenuState.RETROSETTINGS_RETROWINDOW:
             self.state = MenuState.RETROSETTINGS_RETROINFO
-            self.menu_engine_retrosettings = EngineRetroSettingsLoop.prev(
-                self.menu_engine_retrosettings
-            )
+            self.menu_engine_retrosettings = EngineRetroSettingsLoop.prev(self.menu_engine_retrosettings)
             text = self.dgttranslate.text(self.menu_engine_retrosettings.value)
 
         elif self.state == MenuState.RETROSETTINGS_RETROSPEED:
             self.state = MenuState.RETROSETTINGS_RETROWINDOW
-            self.menu_engine_retrosettings = EngineRetroSettingsLoop.prev(
-                self.menu_engine_retrosettings
-            )
+            self.menu_engine_retrosettings = EngineRetroSettingsLoop.prev(self.menu_engine_retrosettings)
             text = self.dgttranslate.text(self.menu_engine_retrosettings.value)
 
         elif self.state == MenuState.RETROSETTINGS_RETRODISPLAY:
             self.state = MenuState.RETROSETTINGS_RETROSOUND
-            self.menu_engine_retrosettings = EngineRetroSettingsLoop.prev(
-                self.menu_engine_retrosettings
-            )
+            self.menu_engine_retrosettings = EngineRetroSettingsLoop.prev(self.menu_engine_retrosettings)
             text = self.dgttranslate.text(self.menu_engine_retrosettings.value)
 
         elif self.state == MenuState.RETROSETTINGS_RETROINFO:
             self.state = MenuState.RETROSETTINGS_RETRODISPLAY
-            self.menu_engine_retrosettings = EngineRetroSettingsLoop.prev(
-                self.menu_engine_retrosettings
-            )
+            self.menu_engine_retrosettings = EngineRetroSettingsLoop.prev(self.menu_engine_retrosettings)
             text = self.dgttranslate.text(self.menu_engine_retrosettings.value)
 
         elif self.state == MenuState.RETROSETTINGS_RETROSOUND:
             self.state = MenuState.RETROSETTINGS_RETROSPEED
-            self.menu_engine_retrosettings = EngineRetroSettingsLoop.prev(
-                self.menu_engine_retrosettings
-            )
+            self.menu_engine_retrosettings = EngineRetroSettingsLoop.prev(self.menu_engine_retrosettings)
             text = self.dgttranslate.text(self.menu_engine_retrosettings.value)
 
         elif self.state == MenuState.RETROSETTINGS_RETROINFO_SHOW:
@@ -3582,9 +4184,7 @@ class DgtMenu(object):
 
         elif self.state == MenuState.RETROSETTINGS_RETROSPEED_FACTOR:
             l_speed = ""
-            self.menu_engine_retrospeed_idx = (self.menu_engine_retrospeed_idx - 1) % len(
-                self.retrospeed_list
-            )
+            self.menu_engine_retrospeed_idx = (self.menu_engine_retrospeed_idx - 1) % len(self.retrospeed_list)
             if self.retrospeed_list[self.menu_engine_retrospeed_idx] == "max.":
                 l_speed = self.retrospeed_list[self.menu_engine_retrospeed_idx]
             else:
@@ -3602,6 +4202,16 @@ class DgtMenu(object):
             text = self.dgttranslate.text(self.menu_system.value)
 
         elif self.state == MenuState.SYS_POWER_SHUT_DOWN:
+            self.state = MenuState.SYS_POWER_UPDATE
+            self.menu_system_power = PowerLoop.prev(self.menu_system_power)
+            text = self.dgttranslate.text(self.menu_system_power.value)
+
+        elif self.state == MenuState.SYS_POWER_UPDT_ENGINES:
+            self.state = MenuState.SYS_POWER_UPDATE
+            self.menu_system_power = Power.UPDATE
+            text = self.dgttranslate.text(self.menu_system_power.value)
+
+        elif self.state == MenuState.SYS_POWER_UPDATE:
             self.state = MenuState.SYS_POWER_RESTART
             self.menu_system_power = PowerLoop.prev(self.menu_system_power)
             text = self.dgttranslate.text(self.menu_system_power.value)
@@ -3610,7 +4220,7 @@ class DgtMenu(object):
             self.state = MenuState.SYS_POWER_EXIT
             self.menu_system_power = PowerLoop.prev(self.menu_system_power)
             text = self.dgttranslate.text(self.menu_system_power.value)
-            
+
         elif self.state == MenuState.SYS_POWER_EXIT:
             self.state = MenuState.SYS_POWER_SHUT_DOWN
             self.menu_system_power = PowerLoop.prev(self.menu_system_power)
@@ -3626,8 +4236,18 @@ class DgtMenu(object):
             self.menu_system_info = InfoLoop.prev(self.menu_system_info)
             text = self.dgttranslate.text(self.menu_system_info.value)
 
-        elif self.state == MenuState.SYS_INFO_IP:
+        elif self.state == MenuState.SYS_INFO_UPDATED:
             self.state = MenuState.SYS_INFO_VERS
+            self.menu_system_info = InfoLoop.prev(self.menu_system_info)
+            text = self.dgttranslate.text(self.menu_system_info.value)
+
+        elif self.state == MenuState.SYS_INFO_GIT:
+            self.state = MenuState.SYS_INFO_UPDATED
+            self.menu_system_info = InfoLoop.prev(self.menu_system_info)
+            text = self.dgttranslate.text(self.menu_system_info.value)
+
+        elif self.state == MenuState.SYS_INFO_IP:
+            self.state = MenuState.SYS_INFO_GIT
             self.menu_system_info = InfoLoop.prev(self.menu_system_info)
             text = self.dgttranslate.text(self.menu_system_info.value)
 
@@ -3675,20 +4295,14 @@ class DgtMenu(object):
             text = self.dgttranslate.text("B00_voice_" + msg)
 
         elif self.state == MenuState.SYS_VOICE_USER_MUTE_LANG:
-            self.menu_system_voice_user_lang = (self.menu_system_voice_user_lang - 1) % len(
-                self.voices_conf
-            )
+            self.menu_system_voice_user_lang = (self.menu_system_voice_user_lang - 1) % len(self.voices_conf)
             vkey = self.voices_conf.keys()[self.menu_system_voice_user_lang]
-            text = self.dgttranslate.text(
-                "B00_language_" + vkey + "_menu"
-            )  # voice using same as language
+            text = self.dgttranslate.text("B00_language_" + vkey + "_menu")  # voice using same as language
 
         elif self.state == MenuState.SYS_VOICE_USER_MUTE_LANG_SPEAK:
             vkey = self.voices_conf.keys()[self.menu_system_voice_user_lang]
             speakers = self.voices_conf[vkey]
-            self.menu_system_voice_user_speak = (self.menu_system_voice_user_speak - 1) % len(
-                speakers
-            )
+            self.menu_system_voice_user_speak = (self.menu_system_voice_user_speak - 1) % len(speakers)
             text = self._get_current_speaker(speakers, self.menu_system_voice_user_speak)
 
         elif self.state == MenuState.SYS_VOICE_COMP:
@@ -3702,20 +4316,14 @@ class DgtMenu(object):
             text = self.dgttranslate.text("B00_voice_" + msg)
 
         elif self.state == MenuState.SYS_VOICE_COMP_MUTE_LANG:
-            self.menu_system_voice_comp_lang = (self.menu_system_voice_comp_lang - 1) % len(
-                self.voices_conf
-            )
+            self.menu_system_voice_comp_lang = (self.menu_system_voice_comp_lang - 1) % len(self.voices_conf)
             vkey = self.voices_conf.keys()[self.menu_system_voice_comp_lang]
-            text = self.dgttranslate.text(
-                "B00_language_" + vkey + "_menu"
-            )  # voice using same as language
+            text = self.dgttranslate.text("B00_language_" + vkey + "_menu")  # voice using same as language
 
         elif self.state == MenuState.SYS_VOICE_COMP_MUTE_LANG_SPEAK:
             vkey = self.voices_conf.keys()[self.menu_system_voice_comp_lang]
             speakers = self.voices_conf[vkey]
-            self.menu_system_voice_comp_speak = (self.menu_system_voice_comp_speak - 1) % len(
-                speakers
-            )
+            self.menu_system_voice_comp_speak = (self.menu_system_voice_comp_speak - 1) % len(speakers)
             text = self._get_current_speaker(speakers, self.menu_system_voice_comp_speak)
 
         elif self.state == MenuState.SYS_VOICE_SPEED:
@@ -3725,9 +4333,7 @@ class DgtMenu(object):
 
         elif self.state == MenuState.SYS_VOICE_SPEED_FACTOR:
             self.menu_system_voice_speedfactor = (self.menu_system_voice_speedfactor - 1) % 10
-            text = self.dgttranslate.text(
-                "B00_voice_speed", str(self.menu_system_voice_speedfactor)
-            )
+            text = self.dgttranslate.text("B00_voice_speed", str(self.menu_system_voice_speedfactor))
 
         elif self.state == MenuState.SYS_VOICE_VOLUME:
             self.state = MenuState.SYS_VOICE_USER
@@ -3736,9 +4342,7 @@ class DgtMenu(object):
 
         elif self.state == MenuState.SYS_VOICE_VOLUME_FACTOR:
             self.menu_system_voice_volumefactor = (self.menu_system_voice_volumefactor - 1) % 21
-            text = self.dgttranslate.text(
-                "B00_voice_volume", str(self.menu_system_voice_volumefactor)
-            )
+            text = self.dgttranslate.text("B00_voice_volume", str(self.menu_system_voice_volumefactor))
 
         elif self.state == MenuState.SYS_DISP:
             self.state = MenuState.SYS_VOICE
@@ -3768,9 +4372,7 @@ class DgtMenu(object):
             self.menu_system_display_ponderinterval -= 1
             if self.menu_system_display_ponderinterval < 1:
                 self.menu_system_display_ponderinterval = 8
-            text = self.dgttranslate.text(
-                "B00_ponder_interval", str(self.menu_system_display_ponderinterval)
-            )
+            text = self.dgttranslate.text("B00_ponder_interval", str(self.menu_system_display_ponderinterval))
 
         elif self.state == MenuState.SYS_DISP_CONFIRM:
             self.state = MenuState.SYS_DISP_PONDER
@@ -3821,8 +4423,38 @@ class DgtMenu(object):
             self.menu_system_eboard_type = EBoardLoop.prev(self.menu_system_eboard_type)
             text = self.dgttranslate.text(self.menu_system_eboard_type.value)
 
-        elif self.state == MenuState.SYS_THEME:
+        elif self.state == MenuState.SYS_WIFI:
             self.state = MenuState.SYS_EBOARD
+            self.menu_system = SystemLoop.prev(self.menu_system)
+            text = self.dgttranslate.text(self.menu_system.value)
+
+        elif self.state == MenuState.SYS_WIFI_HOTSPOT:
+            self.state = MenuState.SYS_WIFI
+            self.menu_system_wifi = WifiLoop.prev(self.menu_system_wifi)
+            text = self.dgttranslate.text(self.menu_system_wifi.value)
+
+        elif self.state == MenuState.SYS_BLUETOOTH:
+            self.state = MenuState.SYS_WIFI
+            self.menu_system = SystemLoop.prev(self.menu_system)
+            text = self.dgttranslate.text(self.menu_system.value)
+
+        elif self.state == MenuState.SYS_BLUETOOTH_PAIR:
+            self.state = MenuState.SYS_BLUETOOTH_RECONNECT
+            self.menu_system_bluetooth = BluetoothLoop.prev(self.menu_system_bluetooth)
+            text = self.dgttranslate.text(self.menu_system_bluetooth.value)
+
+        elif self.state == MenuState.SYS_BLUETOOTH_FIX:
+            self.state = MenuState.SYS_BLUETOOTH_PAIR
+            self.menu_system_bluetooth = BluetoothLoop.prev(self.menu_system_bluetooth)
+            text = self.dgttranslate.text(self.menu_system_bluetooth.value)
+
+        elif self.state == MenuState.SYS_BLUETOOTH_RECONNECT:
+            self.state = MenuState.SYS_BLUETOOTH_FIX
+            self.menu_system_bluetooth = BluetoothLoop.prev(self.menu_system_bluetooth)
+            text = self.dgttranslate.text(self.menu_system_bluetooth.value)
+
+        elif self.state == MenuState.SYS_THEME:
+            self.state = MenuState.SYS_BLUETOOTH
             self.menu_system = SystemLoop.prev(self.menu_system)
             text = self.dgttranslate.text(self.menu_system.value)
 
@@ -3892,6 +4524,11 @@ class DgtMenu(object):
             text = self.dgttranslate.text(self.menu_game.value)
 
         elif self.state == MenuState.GAME_GAMEREAD_GAMELAST:
+            self.state = MenuState.GAME_GAMEREAD_GAMEREPLAY
+            self.menu_game_read = GameReadLoop.next(self.menu_game_read)
+            text = self.dgttranslate.text(self.menu_game_read.value)
+
+        elif self.state == MenuState.GAME_GAMEREAD_GAMEREPLAY:
             self.state = MenuState.GAME_GAMEREAD_GAME1
             self.menu_game_read = GameReadLoop.next(self.menu_game_read)
             text = self.dgttranslate.text(self.menu_game_read.value)
@@ -3972,6 +4609,16 @@ class DgtMenu(object):
             text = self.dgttranslate.text(self.menu_picotutor_picocoach.value)
 
         elif self.state == MenuState.PICOTUTOR_PICOCOACH_LIFT:
+            self.state = MenuState.PICOTUTOR_PICOCOACH_BRAIN
+            self.menu_picotutor_picocoach = PicoCoachLoop.next(self.menu_picotutor_picocoach)
+            text = self.dgttranslate.text(self.menu_picotutor_picocoach.value)
+
+        elif self.state == MenuState.PICOTUTOR_PICOCOACH_BRAIN:
+            self.state = MenuState.PICOTUTOR_PICOCOACH_HAND
+            self.menu_picotutor_picocoach = PicoCoachLoop.next(self.menu_picotutor_picocoach)
+            text = self.dgttranslate.text(self.menu_picotutor_picocoach.value)
+
+        elif self.state == MenuState.PICOTUTOR_PICOCOACH_HAND:
             self.state = MenuState.PICOTUTOR_PICOCOACH_OFF
             self.menu_picotutor_picocoach = PicoCoachLoop.next(self.menu_picotutor_picocoach)
             text = self.dgttranslate.text(self.menu_picotutor_picocoach.value)
@@ -4017,9 +4664,7 @@ class DgtMenu(object):
             text = self.dgttranslate.text(self.menu_picotutor.value)
 
         elif self.state == MenuState.PICOTUTOR_PICOCOMPROB_LIST:
-            self.menu_picocomment_prob_idx = (self.menu_picocomment_prob_idx + 1) % len(
-                self.com_prob_list
-            )
+            self.menu_picocomment_prob_idx = (self.menu_picocomment_prob_idx + 1) % len(self.com_prob_list)
             self.menu_picocomment_prob_list = self.com_prob_list[self.menu_picocomment_prob_idx]
             l_prob = self.menu_picocomment_prob_list + "%"
             text = self.dgttranslate.text("B00_picocom_prob_list", l_prob)
@@ -4033,6 +4678,12 @@ class DgtMenu(object):
             self.menu_mode = ModeLoop.next(self.menu_mode)
             text = self.dgttranslate.text(self.menu_mode.value)
 
+        elif self.state == MenuState.MODE_PGNREPLAY_FAST:
+            text = self.enter_mode_pgnreplay_tutor_menu()
+
+        elif self.state == MenuState.MODE_PGNREPLAY_TUTOR:
+            text = self.enter_mode_pgnreplay_fast_menu()
+
         elif self.state == MenuState.POS:
             self.state = MenuState.TIME
             self.menu_top = TopLoop.next(self.menu_top)
@@ -4040,9 +4691,7 @@ class DgtMenu(object):
 
         elif self.state == MenuState.POS_COL:
             self.menu_position_whitetomove = not self.menu_position_whitetomove
-            text = self.dgttranslate.text(
-                "B00_sidewhite" if self.menu_position_whitetomove else "B00_sideblack"
-            )
+            text = self.dgttranslate.text("B00_sidewhite" if self.menu_position_whitetomove else "B00_sideblack")
 
         elif self.state == MenuState.POS_REV:
             self.menu_position_reverse = not self.menu_position_reverse
@@ -4051,9 +4700,7 @@ class DgtMenu(object):
         elif self.state == MenuState.POS_UCI:
             if self.engine_has_960:
                 self.menu_position_uci960 = not self.menu_position_uci960
-                text = self.dgttranslate.text(
-                    "B00_960yes" if self.menu_position_uci960 else "B00_960no"
-                )
+                text = self.dgttranslate.text("B00_960yes" if self.menu_position_uci960 else "B00_960no")
             else:
                 text = self.dgttranslate.text("Y10_error960")
 
@@ -4138,10 +4785,12 @@ class DgtMenu(object):
             self.menu_engine = EngineTopLoop.next(self.menu_engine)
             text = self.dgttranslate.text(self.menu_engine.value)
 
+        elif self.state == MenuState.ENG_MODERN_MANUFACTURER:
+            self._step_engine_manufacturer("modern", 1)
+            text = self._get_current_engine_manufacturer_name("modern")
+
         elif self.state == MenuState.ENG_MODERN_NAME:
-            self.menu_modern_engine_index = (self.menu_modern_engine_index + 1) % len(
-                EngineProvider.modern_engines
-            )
+            self._step_engine_in_group("modern", 1)
             text = self._get_current_modern_engine_name()
 
         elif self.state == MenuState.ENG_MODERN_NAME_LEVEL:
@@ -4155,19 +4804,17 @@ class DgtMenu(object):
             self.menu_engine = EngineTopLoop.next(self.menu_engine)
             text = self.dgttranslate.text(self.menu_engine.value)
 
+        elif self.state == MenuState.ENG_RETRO_MANUFACTURER:
+            self._step_engine_manufacturer("retro", 1)
+            text = self._get_current_engine_manufacturer_name("retro")
+
         elif self.state == MenuState.ENG_RETRO_NAME:
-            self.menu_retro_engine_index = (self.menu_retro_engine_index + 1) % len(
-                EngineProvider.retro_engines
-            )
+            self._step_retro_engine_in_group(1)
             text = self._get_current_retro_engine_name()
 
         elif self.state == MenuState.ENG_RETRO_NAME_LEVEL:
-            retro_level_dict = EngineProvider.retro_engines[self.menu_retro_engine_index][
-                "level_dict"
-            ]
-            self.menu_retro_engine_level = (self.menu_retro_engine_level + 1) % len(
-                retro_level_dict
-            )
+            retro_level_dict = EngineProvider.retro_engines[self.menu_retro_engine_index]["level_dict"]
+            self.menu_retro_engine_level = (self.menu_retro_engine_level + 1) % len(retro_level_dict)
             msg = sorted(retro_level_dict)[self.menu_retro_engine_level]
             text = self.dgttranslate.text("B00_level", msg)
 
@@ -4176,16 +4823,16 @@ class DgtMenu(object):
             self.menu_engine = EngineTopLoop.next(self.menu_engine)
             text = self.dgttranslate.text(self.menu_engine.value)
 
+        elif self.state == MenuState.ENG_FAV_MANUFACTURER:
+            self._step_engine_manufacturer("fav", 1)
+            text = self._get_current_engine_manufacturer_name("fav")
+
         elif self.state == MenuState.ENG_FAV_NAME:
-            self.menu_fav_engine_index = (self.menu_fav_engine_index + 1) % len(
-                EngineProvider.favorite_engines
-            )
+            self._step_engine_in_group("fav", 1)
             text = self._get_current_fav_engine_name()
 
         elif self.state == MenuState.ENG_FAV_NAME_LEVEL:
-            retro_level_dict = EngineProvider.favorite_engines[self.menu_fav_engine_index][
-                "level_dict"
-            ]
+            retro_level_dict = EngineProvider.favorite_engines[self.menu_fav_engine_index]["level_dict"]
             self.menu_fav_engine_level = (self.menu_fav_engine_level + 1) % len(retro_level_dict)
             msg = sorted(retro_level_dict)[self.menu_fav_engine_level]
             text = self.dgttranslate.text("B00_level", msg)
@@ -4197,9 +4844,7 @@ class DgtMenu(object):
 
         elif self.state == MenuState.RETROSETTINGS_RETROSOUND:
             self.state = MenuState.RETROSETTINGS_RETRODISPLAY
-            self.menu_engine_retrosettings = EngineRetroSettingsLoop.next(
-                self.menu_engine_retrosettings
-            )
+            self.menu_engine_retrosettings = EngineRetroSettingsLoop.next(self.menu_engine_retrosettings)
             text = self.dgttranslate.text(self.menu_engine_retrosettings.value)
 
         elif self.state == MenuState.RETROSETTINGS_RETROSOUND_ONOFF:
@@ -4209,9 +4854,7 @@ class DgtMenu(object):
 
         elif self.state == MenuState.RETROSETTINGS_RETRODISPLAY:
             self.state = MenuState.RETROSETTINGS_RETROINFO
-            self.menu_engine_retrosettings = EngineRetroSettingsLoop.next(
-                self.menu_engine_retrosettings
-            )
+            self.menu_engine_retrosettings = EngineRetroSettingsLoop.next(self.menu_engine_retrosettings)
             text = self.dgttranslate.text(self.menu_engine_retrosettings.value)
 
         elif self.state == MenuState.RETROSETTINGS_RETRODISPLAY_ONOFF:
@@ -4221,23 +4864,17 @@ class DgtMenu(object):
 
         elif self.state == MenuState.RETROSETTINGS_RETROWINDOW:
             self.state = MenuState.RETROSETTINGS_RETROSPEED
-            self.menu_engine_retrosettings = EngineRetroSettingsLoop.next(
-                self.menu_engine_retrosettings
-            )
+            self.menu_engine_retrosettings = EngineRetroSettingsLoop.next(self.menu_engine_retrosettings)
             text = self.dgttranslate.text(self.menu_engine_retrosettings.value)
 
         elif self.state == MenuState.RETROSETTINGS_RETROSPEED:
             self.state = MenuState.RETROSETTINGS_RETROSOUND
-            self.menu_engine_retrosettings = EngineRetroSettingsLoop.next(
-                self.menu_engine_retrosettings
-            )
+            self.menu_engine_retrosettings = EngineRetroSettingsLoop.next(self.menu_engine_retrosettings)
             text = self.dgttranslate.text(self.menu_engine_retrosettings.value)
 
         elif self.state == MenuState.RETROSETTINGS_RETROINFO:
             self.state = MenuState.RETROSETTINGS_RETROWINDOW
-            self.menu_engine_retrosettings = EngineRetroSettingsLoop.next(
-                self.menu_engine_retrosettings
-            )
+            self.menu_engine_retrosettings = EngineRetroSettingsLoop.next(self.menu_engine_retrosettings)
             text = self.dgttranslate.text(self.menu_engine_retrosettings.value)
 
         elif self.state == MenuState.RETROSETTINGS_RETROINFO_SHOW:
@@ -4245,9 +4882,7 @@ class DgtMenu(object):
 
         elif self.state == MenuState.RETROSETTINGS_RETROSPEED_FACTOR:
             l_speed = ""
-            self.menu_engine_retrospeed_idx = (self.menu_engine_retrospeed_idx + 1) % len(
-                self.retrospeed_list
-            )
+            self.menu_engine_retrospeed_idx = (self.menu_engine_retrospeed_idx + 1) % len(self.retrospeed_list)
             if self.retrospeed_list[self.menu_engine_retrospeed_idx] == "max.":
                 l_speed = self.retrospeed_list[self.menu_engine_retrospeed_idx]
             else:
@@ -4270,10 +4905,20 @@ class DgtMenu(object):
             text = self.dgttranslate.text(self.menu_system_power.value)
 
         elif self.state == MenuState.SYS_POWER_RESTART:
+            self.state = MenuState.SYS_POWER_UPDATE
+            self.menu_system_power = PowerLoop.next(self.menu_system_power)
+            text = self.dgttranslate.text(self.menu_system_power.value)
+
+        elif self.state == MenuState.SYS_POWER_UPDATE:
             self.state = MenuState.SYS_POWER_SHUT_DOWN
             self.menu_system_power = PowerLoop.next(self.menu_system_power)
             text = self.dgttranslate.text(self.menu_system_power.value)
-            
+
+        elif self.state == MenuState.SYS_POWER_UPDT_ENGINES:
+            self.state = MenuState.SYS_POWER_SHUT_DOWN
+            self.menu_system_power = Power.SHUT_DOWN
+            text = self.dgttranslate.text(self.menu_system_power.value)
+
         elif self.state == MenuState.SYS_POWER_EXIT:
             self.state = MenuState.SYS_POWER_RESTART
             self.menu_system_power = PowerLoop.next(self.menu_system_power)
@@ -4285,6 +4930,16 @@ class DgtMenu(object):
             text = self.dgttranslate.text(self.menu_system.value)
 
         elif self.state == MenuState.SYS_INFO_VERS:
+            self.state = MenuState.SYS_INFO_UPDATED
+            self.menu_system_info = InfoLoop.next(self.menu_system_info)
+            text = self.dgttranslate.text(self.menu_system_info.value)
+
+        elif self.state == MenuState.SYS_INFO_UPDATED:
+            self.state = MenuState.SYS_INFO_GIT
+            self.menu_system_info = InfoLoop.next(self.menu_system_info)
+            text = self.dgttranslate.text(self.menu_system_info.value)
+
+        elif self.state == MenuState.SYS_INFO_GIT:
             self.state = MenuState.SYS_INFO_IP
             self.menu_system_info = InfoLoop.next(self.menu_system_info)
             text = self.dgttranslate.text(self.menu_system_info.value)
@@ -4338,20 +4993,14 @@ class DgtMenu(object):
             text = self.dgttranslate.text("B00_voice_" + msg)
 
         elif self.state == MenuState.SYS_VOICE_USER_MUTE_LANG:
-            self.menu_system_voice_user_lang = (self.menu_system_voice_user_lang + 1) % len(
-                self.voices_conf
-            )
+            self.menu_system_voice_user_lang = (self.menu_system_voice_user_lang + 1) % len(self.voices_conf)
             vkey = self.voices_conf.keys()[self.menu_system_voice_user_lang]
-            text = self.dgttranslate.text(
-                "B00_language_" + vkey + "_menu"
-            )  # voice using same as language
+            text = self.dgttranslate.text("B00_language_" + vkey + "_menu")  # voice using same as language
 
         elif self.state == MenuState.SYS_VOICE_USER_MUTE_LANG_SPEAK:
             vkey = self.voices_conf.keys()[self.menu_system_voice_user_lang]
             speakers = self.voices_conf[vkey]
-            self.menu_system_voice_user_speak = (self.menu_system_voice_user_speak + 1) % len(
-                speakers
-            )
+            self.menu_system_voice_user_speak = (self.menu_system_voice_user_speak + 1) % len(speakers)
             text = self._get_current_speaker(speakers, self.menu_system_voice_user_speak)
 
         elif self.state == MenuState.SYS_VOICE_COMP:
@@ -4365,20 +5014,14 @@ class DgtMenu(object):
             text = self.dgttranslate.text("B00_voice_" + msg)
 
         elif self.state == MenuState.SYS_VOICE_COMP_MUTE_LANG:
-            self.menu_system_voice_comp_lang = (self.menu_system_voice_comp_lang + 1) % len(
-                self.voices_conf
-            )
+            self.menu_system_voice_comp_lang = (self.menu_system_voice_comp_lang + 1) % len(self.voices_conf)
             vkey = self.voices_conf.keys()[self.menu_system_voice_comp_lang]
-            text = self.dgttranslate.text(
-                "B00_language_" + vkey + "_menu"
-            )  # voice using same as language
+            text = self.dgttranslate.text("B00_language_" + vkey + "_menu")  # voice using same as language
 
         elif self.state == MenuState.SYS_VOICE_COMP_MUTE_LANG_SPEAK:
             vkey = self.voices_conf.keys()[self.menu_system_voice_comp_lang]
             speakers = self.voices_conf[vkey]
-            self.menu_system_voice_comp_speak = (self.menu_system_voice_comp_speak + 1) % len(
-                speakers
-            )
+            self.menu_system_voice_comp_speak = (self.menu_system_voice_comp_speak + 1) % len(speakers)
             text = self._get_current_speaker(speakers, self.menu_system_voice_comp_speak)
 
         elif self.state == MenuState.SYS_VOICE_SPEED:
@@ -4388,9 +5031,7 @@ class DgtMenu(object):
 
         elif self.state == MenuState.SYS_VOICE_SPEED_FACTOR:
             self.menu_system_voice_speedfactor = (self.menu_system_voice_speedfactor + 1) % 10
-            text = self.dgttranslate.text(
-                "B00_voice_speed", str(self.menu_system_voice_speedfactor)
-            )
+            text = self.dgttranslate.text("B00_voice_speed", str(self.menu_system_voice_speedfactor))
 
         elif self.state == MenuState.SYS_VOICE_VOLUME:
             self.state = MenuState.SYS_VOICE_SPEED
@@ -4399,9 +5040,7 @@ class DgtMenu(object):
 
         elif self.state == MenuState.SYS_VOICE_VOLUME_FACTOR:
             self.menu_system_voice_volumefactor = (self.menu_system_voice_volumefactor + 1) % 21
-            text = self.dgttranslate.text(
-                "B00_voice_volume", str(self.menu_system_voice_volumefactor)
-            )
+            text = self.dgttranslate.text("B00_voice_volume", str(self.menu_system_voice_volumefactor))
 
         elif self.state == MenuState.SYS_DISP:
             self.state = MenuState.SYS_EBOARD
@@ -4431,9 +5070,7 @@ class DgtMenu(object):
             self.menu_system_display_ponderinterval += 1
             if self.menu_system_display_ponderinterval > 8:
                 self.menu_system_display_ponderinterval = 1
-            text = self.dgttranslate.text(
-                "B00_ponder_interval", str(self.menu_system_display_ponderinterval)
-            )
+            text = self.dgttranslate.text("B00_ponder_interval", str(self.menu_system_display_ponderinterval))
 
         elif self.state == MenuState.SYS_DISP_CONFIRM:
             self.state = MenuState.SYS_DISP_ENGINENAME
@@ -4476,13 +5113,43 @@ class DgtMenu(object):
             text = self.dgttranslate.text("B00_notation_" + msg)
 
         elif self.state == MenuState.SYS_EBOARD:
-            self.state = MenuState.SYS_THEME
+            self.state = MenuState.SYS_WIFI
             self.menu_system = SystemLoop.next(self.menu_system)
             text = self.dgttranslate.text(self.menu_system.value)
 
         elif self.state == MenuState.SYS_EBOARD_TYPE:
             self.menu_system_eboard_type = EBoardLoop.next(self.menu_system_eboard_type)
             text = self.dgttranslate.text(self.menu_system_eboard_type.value)
+
+        elif self.state == MenuState.SYS_WIFI:
+            self.state = MenuState.SYS_BLUETOOTH
+            self.menu_system = SystemLoop.next(self.menu_system)
+            text = self.dgttranslate.text(self.menu_system.value)
+
+        elif self.state == MenuState.SYS_WIFI_HOTSPOT:
+            self.state = MenuState.SYS_WIFI
+            self.menu_system_wifi = WifiLoop.next(self.menu_system_wifi)
+            text = self.dgttranslate.text(self.menu_system_wifi.value)
+
+        elif self.state == MenuState.SYS_BLUETOOTH:
+            self.state = MenuState.SYS_THEME
+            self.menu_system = SystemLoop.next(self.menu_system)
+            text = self.dgttranslate.text(self.menu_system.value)
+
+        elif self.state == MenuState.SYS_BLUETOOTH_PAIR:
+            self.state = MenuState.SYS_BLUETOOTH_FIX
+            self.menu_system_bluetooth = BluetoothLoop.next(self.menu_system_bluetooth)
+            text = self.dgttranslate.text(self.menu_system_bluetooth.value)
+
+        elif self.state == MenuState.SYS_BLUETOOTH_FIX:
+            self.state = MenuState.SYS_BLUETOOTH_RECONNECT
+            self.menu_system_bluetooth = BluetoothLoop.next(self.menu_system_bluetooth)
+            text = self.dgttranslate.text(self.menu_system_bluetooth.value)
+
+        elif self.state == MenuState.SYS_BLUETOOTH_RECONNECT:
+            self.state = MenuState.SYS_BLUETOOTH_PAIR
+            self.menu_system_bluetooth = BluetoothLoop.next(self.menu_system_bluetooth)
+            text = self.dgttranslate.text(self.menu_system_bluetooth.value)
 
         elif self.state == MenuState.SYS_THEME:
             self.state = MenuState.SYS_POWER
@@ -4534,9 +5201,7 @@ class DgtMenu(object):
     def updt_middle(self, dev):
         """Change the menu state after MIDDLE action."""
         self.updt_devs.add(dev)
-        text = self.dgttranslate.text(
-            "B00_updt_version", self.updt_tags[self.updt_version][1], devs=self.updt_devs
-        )
+        text = self.dgttranslate.text("B00_updt_version", self.updt_tags[self.updt_version][1], devs=self.updt_devs)
         text.rd = ClockIcons.DOT
         logger.debug("enter update menu dev: %s", dev)
         self.updt_top = True
@@ -4545,18 +5210,14 @@ class DgtMenu(object):
     def updt_right(self):
         """Change the menu state after RIGHT action."""
         self.updt_version = (self.updt_version + 1) % len(self.updt_tags)
-        text = self.dgttranslate.text(
-            "B00_updt_version", self.updt_tags[self.updt_version][1], devs=self.updt_devs
-        )
+        text = self.dgttranslate.text("B00_updt_version", self.updt_tags[self.updt_version][1], devs=self.updt_devs)
         text.rd = ClockIcons.DOT
         return text
 
     def updt_left(self):
         """Change the menu state after LEFT action."""
         self.updt_version = (self.updt_version - 1) % len(self.updt_tags)
-        text = self.dgttranslate.text(
-            "B00_updt_version", self.updt_tags[self.updt_version][1], devs=self.updt_devs
-        )
+        text = self.dgttranslate.text("B00_updt_version", self.updt_tags[self.updt_version][1], devs=self.updt_devs)
         text.rd = ClockIcons.DOT
         return text
 

@@ -12,9 +12,15 @@
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 from typing import List
+from enum import Enum
 
 from eboard.eboard import to_short_fen, to_battery, get_upper_4_bits, get_lower_4_bits, check_reversed
 from eboard.eboard import Battery
+
+
+class BoardType(Enum):
+    CHESSNUT_REGULAR = 0
+    CHESSNUT_MOVE = 1
 
 
 class ParserCallback(object):
@@ -26,6 +32,9 @@ class ParserCallback(object):
         pass
 
     def reversed(self, value: bool):
+        pass
+
+    def board_type(self, btype: BoardType):
         pass
 
 
@@ -54,9 +63,23 @@ class Parser(object):
                                 board, self.reversed = check_reversed(board, self.reversed, self.callback)
                                 self.callback.board_update(to_short_fen(board))
                             i = new_pos
-                    elif (i + 3) < len(data) and data[i] == 0x2a and data[i + 1] == 0x02:  # battery
-                        self.callback.battery(*to_battery(data[i + 2], data[i + 3]))
+                    elif (i + 3) < len(data) and data[i] == 0x2A and data[i + 1] == 0x02:  # battery (regular Chessnut)
+                        value, battery = to_battery(data[i + 2], data[i + 3])
+                        # Ignore invalid battery status (regular result from Chessnut Move)
+                        if not (value == 0 and battery == Battery.EXHAUSTED):
+                            self.callback.battery(value, battery)
                         i += 3
+                    elif (i + 4) < len(data) and data[i] == 0x41 and data[i + 1] == 0x03 and data[i + 2] == 0x0C:
+                        value, battery = to_battery(data[i + 4], data[i + 3])
+                        if not (value == 0 and battery == Battery.EXHAUSTED):
+                            self.callback.battery(value, battery)
+                        i += 4
+                    elif (i + 2) < len(data) and data[i] == 0x32 and data[i + 1] == 0x01:
+                        self.callback.board_type(BoardType.CHESSNUT_REGULAR)
+                        i += 2
+                    elif (i + 6) < len(data) and data[i] == 0x41 and data[i + 1] == 0x05 and data[i + 2] == 0x15:
+                        self.callback.board_type(BoardType.CHESSNUT_MOVE)
+                        i += 6
                 i += 1
         else:
             self._add_to_buffer(msg)
@@ -90,9 +113,21 @@ class Parser(object):
 
     @staticmethod
     def _to_stone(value):
-        translation = {0: ' ',
-                       0x07: 'P', 0x06: 'R', 0x0a: 'N', 0x09: 'B', 0x0b: 'Q', 0x0c: 'K',
-                       0x04: 'p', 0x08: 'r', 0x05: 'n', 0x03: 'b', 0x01: 'q', 0x02: 'k'}
+        translation = {
+            0: " ",
+            0x07: "P",
+            0x06: "R",
+            0x0A: "N",
+            0x09: "B",
+            0x0B: "Q",
+            0x0C: "K",
+            0x04: "p",
+            0x08: "r",
+            0x05: "n",
+            0x03: "b",
+            0x01: "q",
+            0x02: "k",
+        }
         if value in translation:
             return translation[value]
         else:

@@ -1,0 +1,6 @@
+/*
+ * Board: Metal
+ */
+.metal .cg-board-wrap {
+  background-image: url(images/board/metal.svg);
+}

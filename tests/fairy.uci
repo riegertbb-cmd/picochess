@@ -1,0 +1,159 @@
+# Fairy-Stockfish configuration for PicoChess
+# Copy this file to fairy.uci and adjust as needed
+#
+# This file configures Fairy-Stockfish 14 to play chess variants.
+# Each section defines a "level" that appears in the PicoChess level menu.
+#
+# Required options per variant:
+#   Variant = <variant>       - PicoChess internal variant name
+#   UCI_Variant = <variant>   - UCI option sent to Fairy-Stockfish
+#
+# Supported variants:
+#   3check        - First to give 3 checks wins
+#   kingofthehill - First to get king to d4/d5/e4/e5 wins
+#   atomic        - First to get opponent's king to explode wins
+#   racingkings   - First to get king to the 8th rank wins
+#   antichess     - First to lose all pieces or get stalemated wins
+
+[DEFAULT]
+Threads = 1
+ 
+# =============================================================================
+# 3CHECK VARIANT - First player to give 3 checks wins
+# =============================================================================
+ 
+[3check@1000]
+Variant = 3check
+UCI_Variant = 3check
+UCI_LimitStrength = true
+UCI_Elo = 1000
+ 
+[3check@1500]
+Variant = 3check
+UCI_Variant = 3check
+UCI_LimitStrength = true
+UCI_Elo = 1500
+ 
+[3check@2000]
+Variant = 3check
+UCI_Variant = 3check
+UCI_LimitStrength = true
+UCI_Elo = 2000
+ 
+[3check@2850]
+Variant = 3check
+UCI_Variant = 3check
+UCI_LimitStrength = false
+Threads = 2
+
+# =============================================================================
+# KING OF THE HILL - First player to get king to center (d4/d5/e4/e5) wins
+# =============================================================================
+ 
+[KotH@1000]
+Variant = kingofthehill
+UCI_Variant = kingofthehill
+UCI_LimitStrength = true
+UCI_Elo = 1000
+ 
+[KotH@1500]
+Variant = kingofthehill
+UCI_Variant = kingofthehill
+UCI_LimitStrength = true
+UCI_Elo = 1500
+ 
+[KotH@2000]
+Variant = kingofthehill
+UCI_Variant = kingofthehill
+UCI_LimitStrength = true
+UCI_Elo = 2000
+ 
+[KotH@2850]
+Variant = kingofthehill
+UCI_Variant = kingofthehill
+UCI_LimitStrength = false
+Threads = 2
+
+# =============================================================================
+# ATOMIC - First player to get the opponent's king to explode wins
+# =============================================================================
+ 
+[Atomic@1000]
+Variant = atomic
+UCI_Variant = atomic
+UCI_LimitStrength = true
+UCI_Elo = 1000
+ 
+[Atomic@1500]
+Variant = atomic
+UCI_Variant = atomic
+UCI_LimitStrength = true
+UCI_Elo = 1500
+ 
+[Atomic@2000]
+Variant = atomic
+UCI_Variant = atomic
+UCI_LimitStrength = true
+UCI_Elo = 2000
+ 
+[Atomic@2850]
+Variant = atomic
+UCI_Variant = atomic
+UCI_LimitStrength = false
+Threads = 2
+
+# =============================================================================
+# RACING KINGS - First player to get king to the 8th rank wins
+# =============================================================================
+
+[RK@1000]
+Variant = racingkings
+UCI_Variant = racingkings
+UCI_LimitStrength = true
+UCI_Elo = 1000
+
+[RK@1500]
+Variant = racingkings
+UCI_Variant = racingkings
+UCI_LimitStrength = true
+UCI_Elo = 1500
+
+[RK@2000]
+Variant = racingkings
+UCI_Variant = racingkings
+UCI_LimitStrength = true
+UCI_Elo = 2000
+
+[RK@2850]
+Variant = racingkings
+UCI_Variant = racingkings
+UCI_LimitStrength = false
+Threads = 2
+
+# =============================================================================
+# ANTICHESS - First player to lose all pieces or get stalemated wins
+# =============================================================================
+
+[Anti@1000]
+Variant = antichess
+UCI_Variant = antichess
+UCI_LimitStrength = true
+UCI_Elo = 1000
+
+[Anti@1500]
+Variant = antichess
+UCI_Variant = antichess
+UCI_LimitStrength = true
+UCI_Elo = 1500
+
+[Anti@2000]
+Variant = antichess
+UCI_Variant = antichess
+UCI_LimitStrength = true
+UCI_Elo = 2000
+
+[Anti@2850]
+Variant = antichess
+UCI_Variant = antichess
+UCI_LimitStrength = false
+Threads = 2

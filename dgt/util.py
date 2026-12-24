@@ -1,6 +1,7 @@
 # Copyright (C) 2013-2018 Jean-Francois Romang (jromang@posteo.de)
 #                         Shivkumar Shivaji ()
 #                         Jürgen Précour (LocutusOfPenguin@posteo.de)
+#                         Johan Sjöblom (messier109@gmail.com)
 #
 # This program is free software: you can redistribute it and/or modify
 # it under the terms of the GNU General Public License as published by
@@ -20,9 +21,12 @@ try:
 except ImportError:
     import enum34 as enum  # type: ignore
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 
 class MyEnum(enum.Enum):
-
     """Prevent __init__ problem Class."""
 
     def __init__(self, *args):
@@ -31,7 +35,6 @@ class MyEnum(enum.Enum):
 
 @enum.unique
 class Top(MyEnum):
-
     """Top Class."""
 
     MODE = "B00_top_mode_menu"  # Mode Menu
@@ -58,7 +61,6 @@ class Top(MyEnum):
 
 
 class TopLoop(object):
-
     """TopLoop Class."""
 
     def __init__(self):
@@ -182,13 +184,14 @@ class GameRead(MyEnum):
     """GameRead Class."""
 
     GAMELAST = "B00_game_read_gamelast"
+    GAMEREPLAY = "B00_game_read_gamereplay"
     GAME1 = "B00_game_read_game1"
     GAME2 = "B00_game_read_game2"
     GAME3 = "B00_game_read_game3"
 
     @classmethod
     def items(cls):
-        return [GameRead.GAMELAST, GameRead.GAME1, GameRead.GAME2, GameRead.GAME3]
+        return [GameRead.GAMELAST, GameRead.GAMEREPLAY, GameRead.GAME1, GameRead.GAME2, GameRead.GAME3]
 
 
 class GameReadLoop(object):
@@ -210,7 +213,6 @@ class GameReadLoop(object):
 
 @enum.unique
 class PicoTutor(MyEnum):
-
     """PicoTutor Class."""
 
     WATCHER = "B00_picotutor_picowatcher_menu"
@@ -253,11 +255,19 @@ class PicoCoach(MyEnum):
 
     COACH_ON = "B00_picocoach_on"
     COACH_LIFT = "B00_picocoach_lift"
+    COACH_BRAIN = "B00_picocoach_brain"
+    COACH_HAND = "B00_picocoach_hand"
     COACH_OFF = "B00_picocoach_off"
 
     @classmethod
     def items(cls):
-        return [PicoCoach.COACH_ON, PicoCoach.COACH_LIFT, PicoCoach.COACH_OFF]
+        return [
+            PicoCoach.COACH_ON,
+            PicoCoach.COACH_LIFT,
+            PicoCoach.COACH_BRAIN,
+            PicoCoach.COACH_HAND,
+            PicoCoach.COACH_OFF,
+        ]
 
     @classmethod
     def from_str(cls, s):
@@ -267,6 +277,10 @@ class PicoCoach(MyEnum):
             return PicoCoach.COACH_OFF
         elif s == "lift":
             return PicoCoach.COACH_LIFT
+        elif s == "brain":
+            return PicoCoach.COACH_BRAIN
+        elif s == "hand":
+            return PicoCoach.COACH_HAND
         else:
             return PicoCoach.COACH_OFF
 
@@ -325,7 +339,6 @@ class PicoCommentLoop(object):
 
 @enum.unique
 class Mode(MyEnum):
-
     """Mode Class."""
 
     NORMAL = "B00_mode_normal_menu"
@@ -335,7 +348,9 @@ class Mode(MyEnum):
     KIBITZ = "B00_mode_kibitz_menu"
     OBSERVE = "B00_mode_observe_menu"
     REMOTE = "B00_mode_remote_menu"
+    ENGINE_MATCH = "B00_mode_engine_match_menu"
     PONDER = "B00_mode_ponder_menu"
+    PGNREPLAY = "B00_mode_pgnreplay_menu"
 
     @classmethod
     def items(cls):
@@ -347,12 +362,18 @@ class Mode(MyEnum):
             Mode.KIBITZ,
             Mode.OBSERVE,
             Mode.REMOTE,
+            Mode.ENGINE_MATCH,
             Mode.PONDER,
+            Mode.PGNREPLAY,
         ]
+
+    @classmethod
+    def menu_items(cls):
+        """Return modes exposed to users; ENGINE_MATCH is a configured REMOTE variant."""
+        return [mode for mode in cls.items() if mode != Mode.ENGINE_MATCH]
 
 
 class ModeLoop(object):
-
     """ModeLoop Class."""
 
     def __init__(self):
@@ -361,17 +382,16 @@ class ModeLoop(object):
     @staticmethod
     def next(item: Mode):
         """Get next item."""
-        return next_item(Mode.items(), item, "errModeNext")
+        return next_item(Mode.menu_items(), item, "errModeNext")
 
     @staticmethod
     def prev(item: Mode):
         """Get previous item."""
-        return prev_item(Mode.items(), item, "errModePrev")
+        return prev_item(Mode.menu_items(), item, "errModePrev")
 
 
 @enum.unique
 class PlayMode(MyEnum):
-
     """PlayMode Class."""
 
     USER_WHITE = "B10_playmode_white_user"
@@ -379,7 +399,6 @@ class PlayMode(MyEnum):
 
 
 class TimeMode(MyEnum):
-
     """TimeMode Class."""
 
     FIXED = "B00_timemode_fixed_menu"  # Fixed seconds per move
@@ -402,7 +421,6 @@ class TimeMode(MyEnum):
 
 
 class TimeModeLoop(object):
-
     """TimeModeLoop Class."""
 
     def __init__(self):
@@ -482,7 +500,6 @@ class EngineRetroSettingsLoop(object):
 
 
 class System(MyEnum):
-
     """System Class."""
 
     POWER = "B00_system_power_menu"
@@ -493,10 +510,14 @@ class System(MyEnum):
     VOICE = "B00_system_voice_menu"
     DISPLAY = "B00_system_display_menu"
     EBOARD = "B00_system_eboard_menu"
+    WIFI = "B00_system_wifi_menu"
+    BLUETOOTH = "B00_system_bluetooth_menu"
     THEME = "B00_system_theme_menu"
 
     @classmethod
     def items(cls):
+        # Menu checklist: add enum entry above, include it here, then wire
+        # MenuState + translations + main_left/right/up/down in dgt/menu.py.
         return [
             System.POWER,
             System.INFO,
@@ -506,12 +527,34 @@ class System(MyEnum):
             System.VOICE,
             System.DISPLAY,
             System.EBOARD,
+            System.WIFI,
+            System.BLUETOOTH,
             System.THEME,
         ]
 
 
-class SystemLoop(object):
+class Wifi(MyEnum):
+    CONNECT_HOTSPOT = "B00_wifi_hotspot_menu"
 
+    @classmethod
+    def items(cls):
+        return [Wifi.CONNECT_HOTSPOT]
+
+
+class WifiLoop(object):
+    def __init__(self):
+        super(WifiLoop, self).__init__()
+
+    @staticmethod
+    def next(item: Wifi):
+        return next_item(Wifi.items(), item, "errWifiNext")
+
+    @staticmethod
+    def prev(item: Wifi):
+        return prev_item(Wifi.items(), item, "errWifiPrev")
+
+
+class SystemLoop(object):
     """SystemLoop Class."""
 
     def __init__(self):
@@ -528,14 +571,42 @@ class SystemLoop(object):
         return prev_item(System.items(), item, "errSystPrev")
 
 
+class Bluetooth(MyEnum):
+    PAIR_PHONE = "B00_bluetooth_pair_menu"
+    FIX_BT = "B00_bluetooth_fix_menu"
+    RECONNECT_DGT = "B00_bluetooth_reconnect_menu"
+
+    @classmethod
+    def items(cls):
+        return [Bluetooth.PAIR_PHONE, Bluetooth.FIX_BT, Bluetooth.RECONNECT_DGT]
+
+
+class BluetoothLoop(object):
+    def __init__(self):
+        super(BluetoothLoop, self).__init__()
+
+    @staticmethod
+    def next(item: Bluetooth):
+        return next_item(Bluetooth.items(), item, "errBluetoothNext")
+
+    @staticmethod
+    def prev(item: Bluetooth):
+        return prev_item(Bluetooth.items(), item, "errBluetoothPrev")
+
+
 class Power(MyEnum):
     SHUT_DOWN = "B00_power_shut_down_menu"
     EXIT = "B00_power_exit_menu"
     RESTART = "B00_power_restart_menu"
+    UPDATE = "B00_updt_picochess"
+    UPDT_ENGINES = "B00_power_updt_engines"
 
     @classmethod
     def items(cls):
-        return [Power.SHUT_DOWN, Power.EXIT, Power.RESTART]
+        # Engine packs are user-managed. Keep UPDT_ENGINES and its backend
+        # handling available for custom builds, but do not advertise the
+        # potentially destructive legacy updater in the clock menu.
+        return [Power.SHUT_DOWN, Power.EXIT, Power.RESTART, Power.UPDATE]
 
 
 class PowerLoop(object):
@@ -555,13 +626,24 @@ class EBoard(MyEnum):
     CERTABO = "B00_eboard_certabo_menu"
     CHESSLINK = "B00_eboard_chesslink_menu"
     CHESSNUT = "B00_eboard_chessnut_menu"
+    CITRINE = "B00_eboard_citrine_menu"
     DGT = "B00_eboard_dgt_menu"
     ICHESSONE = "B00_eboard_ichessone_menu"
+    OSA = "B00_eboard_osa_menu"
     NOEBOARD = "B00_eboard_noeboard_menu"
 
     @classmethod
     def items(cls):
-        return [EBoard.CERTABO, EBoard.CHESSLINK, EBoard.CHESSNUT, EBoard.DGT, EBoard.ICHESSONE, EBoard.NOEBOARD]
+        return [
+            EBoard.CERTABO,
+            EBoard.CHESSLINK,
+            EBoard.CHESSNUT,
+            EBoard.DGT,
+            EBoard.ICHESSONE,
+            EBoard.CITRINE,
+            EBoard.OSA,
+            EBoard.NOEBOARD,
+        ]
 
 
 class EBoardLoop(object):
@@ -606,16 +688,17 @@ class ThemeLoop(object):
 
 
 class Info(MyEnum):
-
     """Info Class."""
 
     VERSION = "B00_info_version_menu"
+    UPDATED = "B00_info_updated_menu"
+    GIT = "B00_info_git_menu"
     IPADR = "B00_info_ipadr_menu"
     BATTERY = "B00_info_battery_menu"
 
     @classmethod
     def items(cls):
-        return [Info.VERSION, Info.IPADR, Info.BATTERY]
+        return [Info.VERSION, Info.UPDATED, Info.GIT, Info.IPADR, Info.BATTERY]
 
 
 class InfoLoop(object):
@@ -636,7 +719,6 @@ class InfoLoop(object):
 
 
 class Language(MyEnum):
-
     """Language Class."""
 
     EN = "B00_language_en_menu"
@@ -652,7 +734,6 @@ class Language(MyEnum):
 
 
 class LanguageLoop(object):
-
     """LanguageLoop Class."""
 
     def __init__(self):
@@ -670,7 +751,6 @@ class LanguageLoop(object):
 
 
 class Beep(MyEnum):
-
     """Beep Class."""
 
     OFF = "B00_beep_off_menu"
@@ -684,7 +764,6 @@ class Beep(MyEnum):
 
 
 class BeepLoop(object):
-
     """BeepLoop Class."""
 
     def __init__(self):
@@ -702,7 +781,6 @@ class BeepLoop(object):
 
 
 class Voice(MyEnum):
-
     """Voice Class."""
 
     SPEED = "B00_voice_speed_menu"
@@ -717,7 +795,6 @@ class Voice(MyEnum):
 
 
 class VoiceLoop(object):
-
     """VoiceLoop Class."""
 
     def __init__(self):
@@ -736,7 +813,6 @@ class VoiceLoop(object):
 
 @enum.unique
 class Display(MyEnum):
-
     """Display Class."""
 
     CLOCKSIDE = "B00_display_clockside_menu"
@@ -759,7 +835,6 @@ class Display(MyEnum):
 
 
 class DisplayLoop(object):
-
     """DisplayLoop Class."""
 
     def __init__(self):
@@ -776,9 +851,27 @@ class DisplayLoop(object):
         return prev_item(Display.items(), item, "errDispPrev")
 
 
+def flip_board_fen(fen: str) -> str:
+    """
+    Flip a board FEN (piece placement only) 180 degrees.
+
+    This reverses each rank and reverses the order of ranks.
+    For example: "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR"
+    becomes: "RNBKQBNR/PPPPPPPP/8/8/8/8/pppppppp/rnbkqbnr"
+
+    Args:
+        fen: Board FEN string (piece placement field only, no spaces)
+
+    Returns:
+        Flipped board FEN string
+    """
+    ranks = fen.split("/")
+    flipped_ranks = [rank[::-1] for rank in reversed(ranks)]
+    return "/".join(flipped_ranks)
+
+
 @enum.unique
 class GameResult(MyEnum):
-
     """Game end result."""
 
     MATE = "B00_gameresult_mate"
@@ -791,11 +884,83 @@ class GameResult(MyEnum):
     WIN_WHITE = "B00_gameresult_white"
     WIN_BLACK = "B00_gameresult_black"
     DRAW = "B00_gameresult_draw"
+    # 3check variant results
+    THREE_CHECK_WHITE = "B00_gameresult_3check_white"  # White gave 3 checks
+    THREE_CHECK_BLACK = "B00_gameresult_3check_black"  # Black gave 3 checks
+    # King of the Hill variant results
+    KOTH_WHITE = "B00_gameresult_koth_white"  # White king reached center
+    KOTH_BLACK = "B00_gameresult_koth_black"  # Black king reached center
+    # Atomic variant results
+    ATOMIC_WHITE = "B00_gameresult_atomic_white"  # Black king exploded
+    ATOMIC_BLACK = "B00_gameresult_atomic_black"  # White king exploded
+    # Racing Kings variant results
+    RK_WHITE = "B00_gameresult_rk_white"  # White king reached 8th rank first
+    RK_BLACK = "B00_gameresult_rk_black"  # Black king reached 8th rank first
+    # Antichess variant results
+    ANTICHESS_WHITE = "B00_gameresult_antichess_white"  # White wins (lost all pieces or is stalemated)
+    ANTICHESS_BLACK = "B00_gameresult_antichess_black"  # Black wins (lost all pieces or is stalemated)
+
+
+def game_result_from_header(result_str: str) -> GameResult:
+    """
+    Convert a PGN 'Result' header string (like '1-0', '0-1', '1/2-1/2', '*', '?')
+    into a corresponding GameResult enum value.
+    """
+    result_str = (result_str or "").strip()
+
+    mapping = {
+        "1-0": GameResult.WIN_WHITE,
+        "0-1": GameResult.WIN_BLACK,
+        "1/2-1/2": GameResult.DRAW,
+        "*": GameResult.ABORT,
+        "?": GameResult.ABORT,  # nonstandard, internal marker for unknown
+    }
+
+    try:
+        return mapping[result_str]
+    except KeyError:
+        # Unknown result strings map to abort ("*") instead of failing loudly.
+        logger.warning("can not map bad result string %s", result_str)
+        return GameResult.ABORT
+
+
+_WHITE_WINS = (
+    GameResult.WIN_WHITE,
+    GameResult.THREE_CHECK_WHITE,
+    GameResult.ATOMIC_WHITE,
+    GameResult.KOTH_WHITE,
+    GameResult.RK_WHITE,
+    GameResult.ANTICHESS_WHITE,
+)
+_BLACK_WINS = (
+    GameResult.WIN_BLACK,
+    GameResult.THREE_CHECK_BLACK,
+    GameResult.ATOMIC_BLACK,
+    GameResult.KOTH_BLACK,
+    GameResult.RK_BLACK,
+    GameResult.ANTICHESS_BLACK,
+)
+
+
+def game_ending_from_result(result: GameResult, game) -> str | None:
+    """
+    Return the PGN result string ('1-0', '0-1', '1/2-1/2') recorded for a
+    GAME_ENDS message, or None when the result leaves the game ending unchanged.
+    For MATE and OUT_OF_TIME the side that moved last has won.
+    """
+    if result == GameResult.DRAW:
+        return "1/2-1/2"
+    if result in _WHITE_WINS:
+        return "1-0"
+    if result in _BLACK_WINS:
+        return "0-1"
+    if result in (GameResult.OUT_OF_TIME, GameResult.MATE):
+        return "0-1" if game.turn else "1-0"  # game.turn is True for White
+    return None
 
 
 @enum.unique
 class BeepLevel(MyEnum):
-
     """Define the beep level for each beep event."""
 
     YES = 0x0F  # Always ON
@@ -808,7 +973,6 @@ class BeepLevel(MyEnum):
 
 @enum.unique
 class ClockSide(MyEnum):
-
     """Side to display the message."""
 
     LEFT = 0x01
@@ -818,7 +982,6 @@ class ClockSide(MyEnum):
 
 @enum.unique
 class ClockIcons(MyEnum):
-
     """DGT clock icons."""
 
     NONE = 0x00
@@ -828,7 +991,6 @@ class ClockIcons(MyEnum):
 
 @enum.unique
 class DgtCmd(MyEnum):
-
     """COMMAND CODES FROM PC TO BOARD."""
 
     # Commands not resulting in returning messages:
@@ -844,53 +1006,36 @@ class DgtCmd(MyEnum):
     DGT_RETURN_BUSADRES = 0x46  # Results in a DGT_MSG_BUSADRES message
     DGT_SEND_TRADEMARK = 0x47  # Results in a DGT_MSG_TRADEMARK message
     DGT_SEND_EE_MOVES = 0x49  # Results in a DGT_MSG_EE_MOVES message
-    DGT_SEND_UPDATE_NICE = (
-        0x4B  # Results in DGT_MSG_FIELD_UPDATE messages and DGT_MSG_BWTIME messages,
-    )
+    DGT_SEND_UPDATE_NICE = 0x4B  # Results in DGT_MSG_FIELD_UPDATE messages and DGT_MSG_BWTIME messages,
     # the latter only at time changes, as long as the board is in UPDATE_NICE mode
-    DGT_SEND_BATTERY_STATUS = (
-        0x4C  # New command for bluetooth board. Requests the battery status from the board.
-    )
+    DGT_SEND_BATTERY_STATUS = 0x4C  # New command for bluetooth board. Requests the battery status from the board.
     DGT_SEND_VERSION = 0x4D  # Results in a DGT_MSG_VERSION message
     DGT_SEND_BRD_50B = 0x50  # Results in a DGT_MSG_BOARD_DUMP_50 message: only the black squares
-    DGT_SCAN_50B = (
-        0x51  # Sets the board in scanning only the black squares. This is written in EEPROM
-    )
+    DGT_SCAN_50B = 0x51  # Sets the board in scanning only the black squares. This is written in EEPROM
     DGT_SEND_BRD_50W = 0x52  # Results in a DGT_MSG_BOARD_DUMP_50 message: only the black squares
-    DGT_SCAN_50W = (
-        0x53  # Sets the board in scanning only the black squares. This is written in EEPROM.
-    )
+    DGT_SCAN_50W = 0x53  # Sets the board in scanning only the black squares. This is written in EEPROM.
     DGT_SCAN_100 = 0x54  # Sets the board in scanning all squares. This is written in EEPROM
     DGT_RETURN_LONG_SERIALNR = 0x55  # Results in a DGT_LONG_SERIALNR message
-    DGT_SET_LEDS = (
-        0x60  # Only for the Revelation II to switch a LED pattern on. This is a command that
-    )
+    DGT_SET_LEDS = 0x60  # Only for the Revelation II to switch a LED pattern on. This is a command that
     # has three extra bytes with data.
     # Clock commands, returns ACK message if mode is in UPDATE or UPDATE_NICE
     DGT_CLOCK_MESSAGE = 0x2B  # This message contains a command for the clock.
 
 
 class DgtClk(MyEnum):
-
     """DESCRIPTION OF THE COMMANDS FROM BOARD TO PC."""
 
-    DGT_CMD_CLOCK_DISPLAY = (
-        0x01  # This command can control the segments of six 7-segment characters,
-    )
+    DGT_CMD_CLOCK_DISPLAY = 0x01  # This command can control the segments of six 7-segment characters,
     # two dots, two semicolons and the two '1' symbols.
     DGT_CMD_CLOCK_ICONS = 0x02  # Used to control the clock icons like flags etc.
     DGT_CMD_CLOCK_END = 0x03  # This command clears the message and brings the clock back to the
     # normal display (showing clock times).
     DGT_CMD_CLOCK_BUTTON = 0x08  # Requests the current button pressed (if any).
     DGT_CMD_CLOCK_VERSION = 0x09  # This commands requests the clock version.
-    DGT_CMD_CLOCK_SETNRUN = (
-        0x0A  # This commands controls the clock times and counting direction, when
-    )
+    DGT_CMD_CLOCK_SETNRUN = 0x0A  # This commands controls the clock times and counting direction, when
     # the clock is in mode 23. A clock can be paused or counting down. But
     # counting up isn't supported on current DGT XL's (1.14 and lower) yet.
-    DGT_CMD_CLOCK_BEEP = (
-        0x0B  # This clock command turns the beep on, for a specified time (64ms * byte 5)
-    )
+    DGT_CMD_CLOCK_BEEP = 0x0B  # This clock command turns the beep on, for a specified time (64ms * byte 5)
     DGT_CMD_CLOCK_ASCII = 0x0C  # This clock command sends a ASCII message to the clock that
     # can be displayed only by the DGT3000 clock.
     DGT_CMD_REV2_ASCII = 0x0D  # This rev2 command sends a ASCII message to the clock that
@@ -900,7 +1045,6 @@ class DgtClk(MyEnum):
 
 
 class DgtAck(MyEnum):
-
     """DESCRIPTION OF THE ACKNOWLEDGMENTS FROM BOARD TO PC."""
 
     DGT_ACK_CLOCK_DISPLAY = 0x01  # Display ack
@@ -918,7 +1062,6 @@ class DgtAck(MyEnum):
 
 
 class DgtMsg(enum.IntEnum):
-
     """DESCRIPTION OF THE MESSAGES FROM BOARD TO PC."""
 
     MESSAGE_BIT = 0x80  # The Message ID is the logical OR of MESSAGE_BIT and ID code
