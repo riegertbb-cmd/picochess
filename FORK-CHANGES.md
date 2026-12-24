@@ -177,3 +177,68 @@ DGT 3000, and against the stand-in Lichess server.
 - `tests/test_lichess.py`: tests for these cases.
 - `docs/lichess.md`, `AGENTS.md`: guide (lift pieces instead of sliding them,
   the clock is not pressed, quick hands, restart during a game) and rules.
+
+## 2026-12-24: Lichess corrections after a test against the real server software
+
+GPL-3.0-or-later like the rest. PicoChess with the emulated DGT board was run
+against the server software of Lichess in a local container (AGPL-3.0; only run
+and read, nothing copied), with a slow processor, through networks that lose,
+delay and cut connections, and with its pages in a real browser.
+
+Changed files of the original program:
+
+- `server.py`: the Lichess page may abort a game; the main page is told of the
+  fair-play lock when it is delivered.
+- `web/picoweb/static/js/app.js`, `web/picoweb/templates/clock.html`: the lock
+  applies from the first moment of the page, and book and games tables that were
+  filled before Lichess was switched on are emptied.
+- `dgt/display.py`: while Lichess is on, a stopped clock, an announced move, a
+  result and a new game close an open clock menu, so that no button acts on an
+  entry that is no longer shown; seconds per move as the player's own time
+  control no longer put the first times back on the clock after every move of
+  the opponent.
+- `dgt/menu.py`: a mode that was only looked at no longer counts when something
+  else is chosen afterwards (before, the clock showed evaluations instead of the
+  times, in engine games as well); a mode that the engine cannot play closes the
+  menu; reading a position, which Lichess refuses, no longer turns the board
+  round; the middle button reads the position in the position menu again, instead
+  of failing with an error (engine games as well).
+
+Changed files of this fork:
+
+- `lichess/http.py`: requests name exactly one format in the `Accept` header, so
+  that Lichess gives the reason for a refusal (play ban, too many requests);
+  all attempts without a network wait for one name lookup and the last address
+  is used again, because hanging lookups slowed down the clock on the table;
+  a connection attempt ends after 8 instead of 15 seconds.
+- `lichess/session.py`: Lichess counts as connected as soon as it accepts the
+  event stream, not only at its first line seven seconds later; the next own
+  move is no longer refused after a move whose answer was lost; a refused move
+  is judged by the present state of the game; a stream that died without a word
+  is replaced sooner; the reason of a refused search is kept; an absent opponent
+  is not shown as absent for ever; aborting a game never resigns it; an event
+  or a game that cannot be read no longer blocks everything after it.
+- `lichess/host.py`: the opponent's next move is taken when it was set up in one
+  go with a position after a takeback; when the pieces already stand in the
+  starting position at the end of a game, a new game begins after the result
+  (before, the engine did not react to the first move); an own move that reached
+  Lichess after the end of the game is left out of the saved game; a challenge
+  that was withdrawn or declined on the page leaves the clock; pieces set up for
+  a running game are confirmed with "Position ok"; new times and notices no
+  longer hide an open clock menu; an engine, mode, time control or tutor setting
+  that Lichess refuses leaves no trace in the clock menu (before, the clock
+  showed no times any more or ignored all its buttons); a change to the normal
+  mode is refused like the others, because it gave the player the colour of the
+  side to move; saving the game in the middle of it no longer stops the clock;
+  harmless settings are no longer answered as if they were refused; the clock of
+  an interrupted engine game no longer goes on when a hint had paused it; the clock
+  is set again when a text on it delayed its start (before, it then showed two to
+  four seconds more than the server).
+- `lichess/session.py`, `lichess/host.py`, `lichess/texts.py`,
+  `web/picoweb/templates/lichess.html`: a token file in another encoding no longer
+  keeps PicoChess from starting; the page says whether the file is missing, cannot
+  be read or holds no valid token.
+- `lichess/texts.py`, `web/picoweb/templates/lichess.html`: German wording of
+  these reasons; the page aborts when it asked about aborting.
+- `tests/test_lichess.py`, `tests/lichess_fake.py`: tests for these cases.
+- `docs/lichess.md`, `AGENTS.md`: guide and rules.

@@ -175,10 +175,14 @@ class FakeLichess:
         self.next_user_color = chess.WHITE
         self.opponent_script: list[str] = []  # moves the automatic opponent plays first
         self.challenges: dict[str, dict] = {}  # incoming challenges that wait for an answer
+        self.odd_events: list[dict] = []  # sent first on every new event stream
         self.game_stream_delay = 0.0  # seconds before a game stream answers
         self.refuse_game_streams = 0  # HTTP status for every game stream, 0 = normal
         self.lose_move_answers = 0  # so many moves are taken without the client hearing of it
         self.force_status: dict[str, int] = {}  # path -> HTTP status answered instead of the real answer
+        self.refusals: dict[str, tuple[int, str]] = {}  # path -> HTTP status and reason of a refusal
+        self.keep_alive = 1.0  # seconds between empty lines; Lichess takes 7 (events, games) and 10 (seek)
+        self.lost_connections = 0  # raise it and the streams opened so far never show anything again
         self._counter = 0
         self._tasks: set[asyncio.Task] = set()
 
@@ -316,6 +320,14 @@ class FakeLichess:
             if path in self.force_status:
                 await self._json(writer, self.force_status[path], {})
                 return
+            if path in self.refusals:
+                status, reason = self.refusals[path]
+                accept = headers.get("accept", "*/*")
+                if accept not in ("*/*", "application/x-ndjson") and not accept.startswith("application/json"):
+                    # Lichess compares the whole header; a list of formats is not understood
+                    status, reason = 406, "This endpoint only returns JSON"
+                await self._json(writer, status, {"error": reason})
+                return
             await self._route(method, path, form, reader, writer)
         except (ConnectionError, asyncio.IncompleteReadError):
             pass
@@ -335,10 +347,15 @@ class FakeLichess:
         """Send queue items as chunked ndjson until a None item or until the client leaves."""
         writer.write(b"HTTP/1.1 200 OK\r\nContent-Type: application/x-ndjson\r\nTransfer-Encoding: chunked\r\n\r\n")
         gone = asyncio.create_task(reader.read())
+        lost_connections = self.lost_connections
         try:
             while True:
                 getter = asyncio.create_task(queue.get())
-                done, _ = await asyncio.wait({getter, gone}, timeout=1.0, return_when=asyncio.FIRST_COMPLETED)
+                done, _ = await asyncio.wait({getter, gone}, timeout=self.keep_alive, return_when=asyncio.FIRST_COMPLETED)
+                if lost_connections != self.lost_connections:
+                    getter.cancel()
+                    await gone  # as after a restart of the router: no end, but no line any more
+                    return
                 if gone in done:
                     getter.cancel()
                     return
@@ -363,6 +380,8 @@ class FakeLichess:
             await self._json(writer, 200, ACCOUNT)
         elif method == "GET" and path == "/api/stream/event":
             queue: asyncio.Queue = asyncio.Queue()
+            for event in self.odd_events:
+                queue.put_nowait(event)
             for game in self.games.values():
                 if game.status == "started":
                     queue.put_nowait(
@@ -451,7 +470,7 @@ class FakeLichess:
                 await self._json(writer, 200, {"ok": True})
             elif parts[4] == "abort":
                 if len(played.board.move_stack) >= 2:
-                    await self._json(writer, 400, {"error": "Cannot abort"})
+                    await self._json(writer, 400, {"error": "This game can no longer be aborted"})
                     return
                 played.finish("aborted", None)
                 await self._json(writer, 200, {"ok": True})

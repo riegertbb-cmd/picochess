@@ -390,7 +390,7 @@ class DgtDisplay(DisplayMsg):
     async def _process_button2(self, dev):
         logger.debug("(%s) clock handle button 2 press", dev)
         if self._inside_main_menu() or self.dgtmenu.inside_picochess_time(dev):
-            text = self.dgtmenu.main_middle(dev)  # button2 can exit the menu (if in "position"), so check
+            text = await self.dgtmenu.main_middle(dev)  # button2 can exit the menu (if in "position"), so check
             if text:
                 await DispatchDgt.fire(text)
             else:
@@ -1007,7 +1007,8 @@ class DgtDisplay(DisplayMsg):
         self.play_turn = None
         await self._exit_menu()
 
-        if self.dgtmenu.get_time_mode() == TimeMode.FIXED:  # go back to a stopped time display and reset times
+        # go back to a stopped time display and reset times (fork: not on Lichess, whose times go on)
+        if self.dgtmenu.get_time_mode() == TimeMode.FIXED and not lichess_is_on():
             self.time_control.reset()
             await self._set_clock()
 
@@ -1381,6 +1382,11 @@ class DgtDisplay(DisplayMsg):
 
     async def _process_message(self, message):
         """message task consumer"""
+        if lichess_is_on() and isinstance(
+            message, (Message.CLOCK_STOP, Message.COMPUTER_MOVE, Message.GAME_ENDS, Message.START_NEW_GAME)
+        ):
+            self.dgtmenu.exit_menu()  # fork: this covers an open menu, and no button may act on an entry nobody sees
+
         # switch-case
         if isinstance(message, Message.ENGINE_READY):
             await self._process_engine_ready(message)
@@ -1561,6 +1567,8 @@ class DgtDisplay(DisplayMsg):
 
         elif isinstance(message, Message.CLOCK_START):
             await self._process_clock_start(message)
+            if lichess_is_on() and self._inside_main_menu():
+                await self._exit_display()  # fork: opened while the clock was being set, so show its entry again
 
         elif isinstance(message, Message.CLOCK_STOP):
             self._requested_clock_side = ClockSide.NONE

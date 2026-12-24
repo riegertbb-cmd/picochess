@@ -83,6 +83,7 @@ from dgt.api import Dgt, Event
 from dgt.board import Rev2Info
 from dgt.translate import DgtTranslate
 from lichess.texts import CLOCK_MENU_ITEMS as LICHESS_MENU_ITEMS
+from lichess.texts import lichess_is_on
 from lichess.texts import menu_start_index as lichess_menu_start_index
 from uci.engine_provider import EngineProvider
 from audio_volume import set_system_volume
@@ -1292,6 +1293,7 @@ class DgtMenu(object):
     def enter_top_menu(self):
         """Set the menu state."""
         self.state = MenuState.TOP
+        self.menu_mode = self.res_mode  # fork: a mode only looked at must not count when something else is chosen later
         self.current_text = None
         return False
 
@@ -2776,6 +2778,7 @@ class DgtMenu(object):
             # maybe do action!
             if self.menu_mode == Mode.BRAIN and not self.get_engine_has_ponder():
                 await DispatchDgt.fire(self.dgttranslate.text("Y10_erroreng"))
+                self.enter_top_menu()  # fork: the times cover the menu, so it must not stay open underneath
                 text = Dgt.DISPLAY_TIME(force=True, wait=True, devs={"ser", "i2c", "web"})
             elif self.menu_mode == Mode.PGNREPLAY:
                 text = self.enter_mode_pgnreplay_fast_menu()
@@ -3107,6 +3110,8 @@ class DgtMenu(object):
             text = self.enter_pos_read_menu()
 
         elif self.state == MenuState.POS_READ:
+            if lichess_is_on():
+                self.menu_position_reverse = self.flip_board  # fork: refused then, so the board stays the way round it is
             fen = self.dgt_fen
             if self.flip_board != self.menu_position_reverse:
                 logger.debug(
@@ -5259,12 +5264,12 @@ class DgtMenu(object):
         self.current_text = text
         return text
 
-    def main_middle(self, dev):
+    async def main_middle(self, dev):
         """Change the menu state after MIDDLE action."""
 
-        def _exit_position():
+        async def _exit_position():
             self.state = MenuState.POS_READ
-            return self.main_down()
+            return await self.main_down()
 
         if self.inside_picochess_time(dev):
             text = self.updt_middle(dev)
@@ -5273,19 +5278,19 @@ class DgtMenu(object):
             if False:  # switch-case
                 pass
             elif self.state == MenuState.POS:
-                text = _exit_position()
+                text = await _exit_position()
 
             elif self.state == MenuState.POS_COL:
-                text = _exit_position()
+                text = await _exit_position()
 
             elif self.state == MenuState.POS_REV:
-                text = _exit_position()
+                text = await _exit_position()
 
             elif self.state == MenuState.POS_UCI:
-                text = _exit_position()
+                text = await _exit_position()
 
             elif self.state == MenuState.POS_READ:
-                text = _exit_position()
+                text = await _exit_position()
 
             else:  # Default
                 pass
