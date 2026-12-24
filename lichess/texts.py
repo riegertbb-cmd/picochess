@@ -156,6 +156,30 @@ NOTICE_TEXT_IDS = {
     "refused": "lichess_refused",
 }
 
+# Why a command did not work, as the Lichess page shows it to a German reader. The
+# keys are the reasons that lichess/host.py and lichess/session.py give; a test
+# keeps the two in step. Answers of the Lichess server itself stay as they come.
+PAGE_MESSAGES_DE = {
+    "Lichess needs the normal playing mode": "Lichess braucht den normalen Spielmodus.",
+    "Lichess needs standard chess": "Lichess braucht Standardschach.",
+    "select a normal chess engine first": "Wähle zuerst eine gewöhnliche Schach-Engine.",
+    "no Lichess token found": "Auf dem PicoChess-Rechner ist kein Lichess-Token hinterlegt.",
+    "finish the Lichess game first": "Ausschalten geht erst, wenn die Lichess-Partie beendet ist.",
+    "Lichess is switched off": "Lichess ist ausgeschaltet.",
+    "unknown command": "Unbekannter Befehl.",
+    "not connected": "Keine Verbindung zu Lichess.",
+    "game in progress": "Es läuft schon eine Partie.",
+    "too fast for the Board API": "Lichess erlaubt Brettern nur Rapid und langsamer.",
+    "no challenge": "Die Herausforderung gibt es nicht mehr.",
+    "no game": "Es läuft keine Partie.",
+    "Lichess does not pass a draw offer on right now": (
+        "Lichess gibt gerade kein Remisangebot weiter: zu früh in der Partie, "
+        "zu bald nach dem letzten Angebot oder gegen den Lichess-Computer."
+    ),
+    "bot account": "Das ist ein Bot-Konto. Die Brett-Schnittstelle braucht ein normales Konto.",
+    "token rejected": "Lichess lehnt das Token ab. Es braucht das Recht board:play.",
+}
+
 # The Lichess submenu of the clock: (action, text id, text argument, minutes, increment).
 # Games are always unrated from the clock. "resign" stands last and the menu asks before it.
 CLOCK_MENU_ITEMS: list[tuple[str, str, str, int, int]] = (

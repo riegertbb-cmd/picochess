@@ -50,6 +50,7 @@ class FakeGame:
         self.status = "started"
         self.winner: chess.Color | None = None
         self.draw_offers: set[chess.Color] = set()
+        self.draw_offered_at: dict[chess.Color, int] = {}  # ply of each side's last draw offer
         self.takeback_offers: set[chess.Color] = set()
         self.listeners: list[asyncio.Queue] = []
 
@@ -130,6 +131,26 @@ class FakeGame:
         self.takeback_offers.clear()
         self.broadcast()
 
+    def offer_draw(self, color: chess.Color) -> bool:
+        """Offer a draw like Lichess: not before both have moved, not again within 20 plies."""
+        ply = len(self.board.move_stack)
+        last = self.draw_offered_at.get(color)
+        if ply < 2 or color in self.draw_offers or (last is not None and last >= ply - 20):
+            return False  # Lichess answers "ok" all the same and passes nothing on
+        self.draw_offers.add(color)
+        self.draw_offered_at[color] = ply
+        self.broadcast()
+        return True
+
+    def opponent_gone(self, claim_in_seconds: int | None) -> None:
+        """The opponent left (Lichess repeats this every five seconds) or, with None, is back."""
+        if claim_in_seconds is None:
+            event = {"type": "opponentGone", "gone": False}
+        else:
+            event = {"type": "opponentGone", "gone": True, "claimWinInSeconds": claim_in_seconds}
+        for queue in self.listeners:
+            queue.put_nowait(event)
+
     def finish(self, status: str, winner: chess.Color | None) -> None:
         if self.status != "started":
             return
@@ -157,6 +178,7 @@ class FakeLichess:
         self.game_stream_delay = 0.0  # seconds before a game stream answers
         self.refuse_game_streams = 0  # HTTP status for every game stream, 0 = normal
         self.lose_move_answers = 0  # so many moves are taken without the client hearing of it
+        self.force_status: dict[str, int] = {}  # path -> HTTP status answered instead of the real answer
         self._counter = 0
         self._tasks: set[asyncio.Task] = set()
 
@@ -290,6 +312,9 @@ class FakeLichess:
             if headers.get("authorization") != f"Bearer {TOKEN}":
                 self.rejected_tokens += 1
                 await self._json(writer, 401, {"error": "No such token"})
+                return
+            if path in self.force_status:
+                await self._json(writer, self.force_status[path], {})
                 return
             await self._route(method, path, form, reader, writer)
         except (ConnectionError, asyncio.IncompleteReadError):
@@ -435,10 +460,22 @@ class FakeLichess:
                     if (not played.user_color) in played.draw_offers:
                         played.finish("draw", None)
                     else:
-                        played.draw_offers.add(played.user_color)
-                        played.broadcast()
+                        played.offer_draw(played.user_color)
                 else:
                     played.draw_offers.discard(not played.user_color)
+                    played.broadcast()
+                await self._json(writer, 200, {"ok": True})
+            elif parts[4] == "takeback" and len(parts) == 6:
+                opponent = not played.user_color
+                if parts[5] == "yes" and opponent in played.takeback_offers:
+                    # the opponent just moved: one move back; else the player's reply goes as well
+                    played.take_back(1 if played.board.turn == played.user_color else 2)
+                elif parts[5] == "yes":
+                    if len(played.board.move_stack) >= 2:
+                        played.takeback_offers.add(played.user_color)
+                        played.broadcast()
+                else:
+                    played.takeback_offers.clear()
                     played.broadcast()
                 await self._json(writer, 200, {"ok": True})
             else:

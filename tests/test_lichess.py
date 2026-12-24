@@ -16,24 +16,37 @@
 import asyncio
 import logging
 import os
+import pathlib
+import re
 import tempfile
 import time
 import types
 import unittest
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import chess
 
+import lichess as lichess_package
 import tests.test_menu as menu_tests
 
-from dgt.api import Event
+from dgt.api import Event, Message
 from dgt.menu import MenuState
 from dgt.translate import DgtTranslate
-from dgt.util import Game, GameResult, Mode
+from dgt.util import Game, GameResult, Mode, PlayMode, TimeMode
 from lichess import LichessGame, LichessHttp, LichessHttpError, LichessSession, board_api_allows, read_token_file
 from lichess.host import LichessHostMixin, lichess_blocks_event, lichess_online
-from lichess.texts import CLOCK_MENU_ITEMS, CLOCK_TEXTS, NOTICE_TEXT_IDS, clock_text, menu_start_index, set_menu_context
+from lichess.texts import (
+    CLOCK_MENU_ITEMS,
+    CLOCK_TEXTS,
+    NOTICE_TEXT_IDS,
+    PAGE_MESSAGES_DE,
+    clock_text,
+    menu_start_index,
+    set_menu_context,
+)
+from pgn import ModeInfo
 from picostate import PicochessState
+from server import LichessActionHandler
 from tests.lichess_fake import TOKEN, FakeLichess
 from timecontrol import TimeControl
 from uci.engine import FairPlayLock, UciEngine
@@ -46,6 +59,7 @@ class FakeHost:
         self.moves: list[chess.Move] = []
         self.pending: chess.Move | None = None
         self.execute_opponent_moves = execute_opponent_moves
+        self.install_works = True  # False: PicoChess could not take the server position over
         self.calls: list[tuple] = []
         self.session: LichessSession | None = None
 
@@ -69,8 +83,9 @@ class FakeHost:
 
     async def lichess_install_position(self, game):
         self.calls.append(("install", len(game.moves)))
-        self.moves = list(game.moves)
-        self.pending = None
+        if self.install_works:
+            self.moves = list(game.moves)
+            self.pending = None
 
     async def lichess_opponent_move(self, game, move):
         self.calls.append(("move", move.uci()))
@@ -449,6 +464,61 @@ class LichessSessionTest(unittest.IsolatedAsyncioTestCase):
             await wait_for(lambda: not self.session.game_in_progress, timeout=6.0)
         self.assertIn(("notice", "login error"), self.host.calls)
 
+    async def test_absent_opponent_is_reported_once(self):
+        game = await self.start_with_moves(chess.WHITE, "e2e4 e7e5")
+        for seconds in (30, 25, 20):  # Lichess repeats it every five seconds
+            game.opponent_gone(seconds)
+        await wait_for(lambda: self.session.status()["game"]["opponent_gone"])
+        await asyncio.sleep(0.3)
+        self.assertEqual(1, self.host.calls.count(("notice", "opp. gone")))
+        game.opponent_gone(None)  # back again
+        await wait_for(lambda: not self.session.status()["game"]["opponent_gone"])
+        game.opponent_gone(30)
+        await wait_for(lambda: self.host.calls.count(("notice", "opp. gone")) == 2)
+
+    async def test_draw_offer_lichess_does_not_pass_on_is_not_reported_as_sent(self):
+        game = await self.start_with_moves(chess.WHITE, "")
+        with patch("lichess.session.DRAW_ANSWER_WAIT", 0.3):
+            # before both have moved Lichess answers "ok" and offers nothing
+            self.assertNotEqual("", await self.session.offer_or_accept_draw())
+            self.host.play("e2e4")
+            await wait_for(lambda: len(game.board.move_stack) == 1)
+            game.push(chess.Move.from_uci("e7e5"))
+            await wait_for(lambda: ("move", "e7e5") in self.host.calls)
+            self.assertEqual("", await self.session.offer_or_accept_draw())
+            self.assertTrue(self.session.status()["game"]["own_draw_offer"])
+            self.host.play("g1f3")
+            await wait_for(lambda: len(game.board.move_stack) == 3)
+            self.assertNotEqual("", await self.session.offer_or_accept_draw())  # not again so soon
+
+    async def test_takeback_can_be_allowed(self):
+        game = await self.start_with_moves(chess.WHITE, "e2e4 e7e5")
+        game.takeback_offers.add(chess.BLACK)
+        game.broadcast()
+        await wait_for(lambda: ("notice", "takeback?") in self.host.calls)
+        self.assertEqual("", await self.session.answer_takeback(True))
+        await wait_for(lambda: ("install", 1) in self.host.calls)
+        self.assertFalse(self.session.status()["game"]["opponent_proposes_takeback"])
+
+    async def test_move_is_not_sent_again_when_the_board_did_not_follow_a_takeback(self):
+        game = await self.start_with_moves(chess.WHITE, "e2e4 e7e5 g1f3")
+        self.host.install_works = False
+        game.take_back(1)
+        await wait_for(lambda: ("install", 2) in self.host.calls)
+        for _ in range(4):
+            self.session.local_position_changed()
+            await asyncio.sleep(0.15)
+        self.assertEqual(2, len(game.board.move_stack))  # g1f3 stays taken back
+
+    async def test_answer_that_is_no_success_is_an_error(self):
+        self.fake.force_status["/api/account"] = 302  # e.g. the sign-in page of a guest network
+        with self.assertRaises(LichessHttpError) as caught:
+            await LichessHttp(TOKEN, self.fake.url).request("GET", "/api/account")
+        self.assertEqual(302, caught.exception.status)
+        with self.assertRaises(LichessHttpError):
+            async for _ in LichessHttp(TOKEN, self.fake.url).stream("GET", "/api/account"):
+                pass
+
 
 class LichessResultTest(unittest.TestCase):
     def test_result_follows_the_winner(self):
@@ -602,6 +672,297 @@ class LichessDrawResignTest(unittest.IsolatedAsyncioTestCase):
         host = self._host(finished=True)
         self.assertFalse(await host.lichess_handle_drawresign(GameResult.WIN_BLACK))
         host.lichess_notice.assert_not_awaited()
+
+
+class LichessBoardSetupTest(unittest.IsolatedAsyncioTestCase):
+    """How a Lichess game is put onto the board and taken off it again."""
+
+    def setUp(self):
+        self.shown: list = []
+        self.events: list = []
+        self.colour_at_event: list = []
+        patcher = patch("lichess.host.DisplayMsg.show", new=AsyncMock(side_effect=self.shown.append))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(ModeInfo.set_online_mode, False)
+
+    def _host(self, local_moves: str = "", play_mode: PlayMode = PlayMode.USER_WHITE):
+        board = chess.Board()
+        for uci in local_moves.split():
+            board.push_uci(uci)
+        state = types.SimpleNamespace(
+            game=board,
+            game_declared=False,
+            game_generation=3,
+            newgame_happened=True,
+            play_mode=play_mode,
+            interaction_mode=Mode.NORMAL,
+            variant="chess",
+            legal_fens=[],
+            last_legal_fens=["x"],
+            done_computer_fen=None,
+            done_move=chess.Move.null(),
+            time_control=TimeControl(mode=TimeMode.FIXED, fixed=5),
+            picotutor=None,
+            server_clock_provider=None,
+            dgtmenu=None,
+            dgttranslate=types.SimpleNamespace(text=lambda *args: "text"),
+            stop_clock=AsyncMock(),
+            stop_fen_timer=lambda: None,
+            get_variant_board=lambda: None,
+        )
+        shared: dict = {"headers": {"White": "Me", "Black": "Engine"}}
+        host = _host_stub(shared, state)
+        host.args = types.SimpleNamespace(lichess_token_file="/nonexistent/lichess.token")
+        host.lichess_status_changed = lambda: None
+        host.lichess_position_changed = lambda: None
+
+        async def process_main_events(event):
+            # what the handlers in mainloop.py decide from, and the position they leave behind
+            setup = isinstance(event, Event.SETUP_POSITION)
+            name = "SETUP_POSITION" if setup else "NEW_GAME"
+            self.events.append((name, state.game_declared, dict(shared["headers"])))
+            self.colour_at_event.append(state.play_mode)
+            state.game = event.game.copy() if setup else chess.Board()
+            state.game_declared = False
+            if not setup and state.play_mode != PlayMode.USER_WHITE:
+                # a new game on the board is a game with White, and the handler says so
+                state.play_mode = PlayMode.USER_WHITE
+                self.shown.append(Message.PLAY_MODE(play_mode=state.play_mode, play_mode_text="text"))
+
+        host.process_main_events = process_main_events
+        return host
+
+    @staticmethod
+    def _game(game_id: str, color: chess.Color, moves: str = "", status: str = "started") -> LichessGame:
+        game = LichessGame(game_id=game_id, color=color, initial_ms=600000, increment_ms=5000)
+        game.own_name, game.opponent, game.status = "Me", "Other", status
+        game.wtime_ms = game.btime_ms = 600000
+        for uci in moves.split():
+            game.moves.append(game.board.push_uci(uci))
+        return game
+
+    def _play_modes(self) -> list:
+        return [message.play_mode for message in self.shown if isinstance(message, Message.PLAY_MODE)]
+
+    async def test_first_move_is_recognised_whatever_was_played_before(self):
+        host = self._host(play_mode=PlayMode.USER_BLACK)  # the last game was played with Black
+        await host._lichess_apply_setup(self._game("game0001", chess.WHITE))
+        self.assertEqual(20, len(host.state.legal_fens))
+        self.assertEqual([], host.state.last_legal_fens)
+        await host._lichess_apply_setup(self._game("game0002", chess.BLACK))
+        self.assertEqual([], host.state.legal_fens)  # the opponent moves first
+
+    async def test_colour_is_said_at_every_game_start(self):
+        host = self._host(play_mode=PlayMode.USER_WHITE)
+        game = self._game("game0001", chess.WHITE)
+        await host._lichess_apply_setup(game)
+        self.assertEqual([PlayMode.USER_WHITE], self._play_modes())  # although it did not change
+        await host._lichess_apply_setup(game)  # the same game again, after a takeback
+        self.assertEqual([PlayMode.USER_WHITE], self._play_modes())
+        await host._lichess_apply_setup(self._game("game0002", chess.WHITE))
+        self.assertEqual([PlayMode.USER_WHITE] * 2, self._play_modes())
+
+    async def test_colour_is_the_last_word_at_a_game_start(self):
+        host = self._host()
+        await host._lichess_apply_setup(self._game("game0001", chess.BLACK))
+        said = [type(m) for m in self.shown if isinstance(m, (Message.TIME_CONTROL, Message.PLAY_MODE))]
+        # the time text does not wait on the clock: it wipes off a colour shown before it
+        self.assertEqual([Message.TIME_CONTROL, Message.PLAY_MODE], said)
+
+    async def test_colour_is_said_once_after_a_game_with_black(self):
+        host = self._host("e2e4 e7e5", play_mode=PlayMode.USER_BLACK)
+        host._lichess_board_game = "game0001"
+        host.state.game_declared = True  # that game is over; its moves are still on the board
+        game = host.lichess.game = self._game("game0002", chess.BLACK)
+        await host.lichess_install_position(game)
+        # not "you play White" from the handler first and the true colour after it
+        self.assertEqual([PlayMode.USER_BLACK], self._play_modes())
+        self.assertEqual(PlayMode.USER_BLACK, host.state.play_mode)
+
+    async def test_takeback_to_the_start_says_no_colour(self):
+        host = self._host("e2e4", play_mode=PlayMode.USER_BLACK)
+        await host._lichess_apply_setup(self._game("game0001", chess.BLACK, "e2e4"))
+        self.shown.clear()
+        game = host.lichess.game = self._game("game0001", chess.BLACK)  # the opponent took the move back
+        await host.lichess_install_position(game)
+        self.assertEqual([], self._play_modes())
+        self.assertEqual(PlayMode.USER_BLACK, host.state.play_mode)
+        self.assertEqual([], host.state.legal_fens)  # the opponent moves again
+
+    async def test_moves_from_before_the_game_are_saved_with_their_colour(self):
+        host = self._host("d2d4 d7d5", play_mode=PlayMode.USER_BLACK)  # not over, not declared
+        game = host.lichess.game = self._game("game0001", chess.WHITE)
+        await host.lichess_install_position(game)
+        # the handler saves them: the names in that PGN follow the colour they were played with
+        self.assertEqual([PlayMode.USER_BLACK], self.colour_at_event)
+        self.assertEqual(PlayMode.USER_WHITE, host.state.play_mode)
+        self.assertEqual(PlayMode.USER_WHITE, self._play_modes()[-1])
+
+    async def test_takeback_does_not_end_the_game_on_the_board(self):
+        host = self._host("e2e4 e7e5 g1f3")
+        await host._lichess_apply_setup(self._game("game0001", chess.WHITE, "e2e4 e7e5 g1f3"))
+        game = host.lichess.game = self._game("game0001", chess.WHITE, "e2e4 e7e5")
+        await host.lichess_install_position(game)
+        name, declared, _headers = self.events[-1]
+        # a declared game is neither announced nor saved as aborted by the handler
+        self.assertEqual(("SETUP_POSITION", True), (name, declared))
+        self.assertFalse(host.state.game_declared)
+        self.assertEqual(2, len(host.state.game.move_stack))
+        self.assertEqual(host.state.game.legal_moves.count(), len(host.state.legal_fens))
+
+    async def test_moves_from_before_the_game_end_under_their_own_names(self):
+        host = self._host("d2d4 d7d5")  # played against the engine, or tried out
+        game = host.lichess.game = self._game("game0001", chess.BLACK)
+        await host.lichess_install_position(game)
+        name, declared, headers = self.events[-1]
+        self.assertEqual(("NEW_GAME", False), (name, declared))
+        self.assertEqual("Engine", headers["Black"])
+        self.assertNotIn("Site", headers)
+        self.assertEqual("https://lichess.org/game0001", host.shared["headers"]["Site"])
+        self.assertEqual("Other", host.shared["headers"]["White"])
+
+    async def test_move_made_while_the_names_are_shown_still_gets_the_game_set_up(self):
+        host = self._host()
+
+        async def player_moves_at_once(_seconds):
+            host.state.game.push_uci("e2e4")
+
+        with patch("lichess.host.asyncio.sleep", new=player_moves_at_once):
+            await host.lichess_game_started(self._game("game0001", chess.WHITE))
+        self.assertEqual(TimeMode.FISCHER, host.state.time_control.mode)
+        self.assertEqual([PlayMode.USER_WHITE], self._play_modes())
+        self.assertEqual([], host.state.legal_fens)  # it is the opponent's turn now
+
+    async def test_own_time_control_returns_when_lichess_is_switched_off(self):
+        host = self._host()
+        host.lichess = types.SimpleNamespace(enabled=True, game_in_progress=False, stop=AsyncMock())
+        host.tutor_analysis_enabled_for_current_mode = lambda: False
+        host._lichess_remember_time_control()
+        await host._lichess_apply_setup(self._game("game0001", chess.WHITE))
+        self.assertEqual((TimeMode.FISCHER, 10, 5), self._clock(host))
+        self.assertEqual("", await host.lichess_disable())
+        self.assertEqual((TimeMode.FIXED, 5), (host.state.time_control.mode, host.state.time_control.move_time))
+        restored = [message for message in self.shown if isinstance(message, Message.TIME_CONTROL)][-1]
+        self.assertEqual(TimeMode.FIXED, restored.tc_init["mode"])
+
+    async def test_time_control_chosen_while_lichess_is_on_is_kept(self):
+        host = self._host()
+        host.lichess = types.SimpleNamespace(enabled=True, game_in_progress=False, stop=AsyncMock())
+        host.tutor_analysis_enabled_for_current_mode = lambda: False
+        host._lichess_remember_time_control()
+        await host._lichess_apply_setup(self._game("game0001", chess.WHITE))
+        chosen = TimeControl(mode=TimeMode.BLITZ, blitz=3)
+        event = Event.SET_TIME_CONTROL(tc_init=chosen.get_parameters(), time_text="", show_ok=False)
+        self.assertFalse(host.lichess_filter_event(event))
+        host.state.time_control = chosen  # what the handler in mainloop.py does with the event
+        self.assertEqual("", await host.lichess_disable())
+        self.assertIs(chosen, host.state.time_control)
+
+    async def test_tutor_forgets_the_last_game_when_a_lichess_game_starts(self):
+        host = self._host()
+        tutor = host.state.picotutor = types.SimpleNamespace(newgame=AsyncMock())
+        game = self._game("game0001", chess.WHITE)
+        await host._lichess_apply_setup(game)
+        # its marks are found again by move number and move: they would land in the PGN of this game
+        tutor.newgame.assert_awaited_once()
+        await host._lichess_apply_setup(game)  # the same game again, after a takeback
+        tutor.newgame.assert_awaited_once()
+        await host._lichess_apply_setup(self._game("game0002", chess.WHITE))
+        self.assertEqual(2, tutor.newgame.await_count)
+
+    async def test_tutor_stands_on_the_board_again_after_lichess(self):
+        host = self._host("e2e4 e7e5")  # played while Lichess was on: the tutor saw none of it
+        host.lichess = types.SimpleNamespace(enabled=True, game_in_progress=False, stop=AsyncMock())
+        host.tutor_analysis_enabled_for_current_mode = lambda: True
+        calls: list = []
+        tutor = host.state.picotutor = types.SimpleNamespace(board=chess.Board())
+
+        async def set_picotutor_position(new_game=False, position=None):
+            calls.append(("position", FairPlayLock.active(), host.lichess))
+            tutor.board = host.state.game.copy()
+
+        async def set_analysis_enabled(enabled):
+            calls.append(("analysis", enabled))
+
+        host.set_picotutor_position = set_picotutor_position
+        tutor.set_analysis_enabled = set_analysis_enabled
+        self.assertEqual("", await host.lichess_disable())
+        # first the position (Lichess is off by then), then the analysis
+        self.assertEqual([("position", False, None), ("analysis", True)], calls)
+        calls.clear()
+        host.lichess = types.SimpleNamespace(enabled=True, game_in_progress=False, stop=AsyncMock())
+        self.assertEqual("", await host.lichess_disable())
+        self.assertEqual([("analysis", True)], calls)  # a tutor that is on the position keeps what it knows
+
+    @staticmethod
+    def _clock(host):
+        time_control = host.state.time_control
+        return time_control.mode, time_control.game_time, time_control.fisch_inc
+
+    async def test_old_online_engine_has_to_go_first(self):
+        host = self._host()
+        host.lichess = None
+        host.pgn_mode = lambda: False
+        host.emulation_mode = lambda: False
+        host.legacy_online_engine = lambda: True
+        self.assertEqual("select a normal chess engine first", await host.lichess_enable())
+        self.assertFalse(FairPlayLock.active())
+
+    async def test_saved_game_has_the_move_the_board_never_saw(self):
+        host = self._host("e2e4 e7e5 g1f3")
+        host.state.done_computer_fen = "announced, not yet made on the board"
+        host.stop_search_and_clock = AsyncMock()
+        host._clear_pending_engine_move = lambda: setattr(host.state, "done_computer_fen", None)
+        saved: list = []
+
+        async def declare(result, generation):
+            saved.append((result, [move.uci() for move in host.state.game.move_stack]))
+
+        host._declare_game_result = declare
+        game = self._game("game0001", chess.WHITE, "e2e4 e7e5 g1f3 b8c6", status="resign")
+        game.winner = chess.BLACK
+        await host.lichess_game_finished(game)
+        self.assertEqual([(GameResult.WIN_BLACK, ["e2e4", "e7e5", "g1f3", "b8c6"])], saved)
+
+    async def test_game_end_does_not_touch_a_board_that_went_another_way(self):
+        host = self._host("d2d4")
+        host.stop_search_and_clock = AsyncMock()
+        host._clear_pending_engine_move = lambda: None
+        host._declare_game_result = AsyncMock()
+        game = self._game("game0001", chess.WHITE, "e2e4 e7e5", status="aborted")
+        await host.lichess_game_finished(game)
+        self.assertEqual(["d2d4"], [move.uci() for move in host.state.game.move_stack])
+
+
+class LichessPageCommandTest(unittest.IsolatedAsyncioTestCase):
+    """Only the Lichess page of this PicoChess may send commands, not a page from elsewhere."""
+
+    async def _post(self, headers: dict):
+        handler = Mock()
+        handler.request.headers = headers
+        handler.get_argument.side_effect = lambda name, default="": {"action": "resign"}.get(name, default)
+        with patch("server.Observable.fire", new_callable=AsyncMock) as fire:
+            await LichessActionHandler.post(handler)
+        return handler, fire
+
+    async def test_command_from_another_web_site_is_refused(self):
+        for origin in ("http://evil.example", "https://picochess.local.evil.example", "null"):
+            handler, fire = await self._post({"Host": "picochess.local", "Origin": origin})
+            fire.assert_not_awaited()
+            handler.set_status.assert_called_once_with(403)
+
+    async def test_own_page_and_plain_clients_are_served(self):
+        for headers in (
+            {"Host": "picochess.local", "Origin": "http://picochess.local"},
+            {"Host": "192.168.1.20:8080", "Origin": "http://192.168.1.20:8080"},
+            {"Host": "PicoChess.local", "Origin": "http://picochess.local"},
+            {"Host": "picochess.local"},  # curl, the MCP server: no browser, no Origin
+        ):
+            handler, fire = await self._post(headers)
+            fire.assert_awaited_once()
+            handler.set_status.assert_not_called()
+            self.assertEqual("resign", fire.await_args.args[0].action)
 
 
 class LichessClockTextTest(unittest.IsolatedAsyncioTestCase):
@@ -794,6 +1155,18 @@ class LichessRulesTest(unittest.TestCase):
         self.assertIn("lichess_headers", shared)
         self.assertFalse(host.lichess_filter_event(Event.NEW_GAME(pos960=518)))  # a local game after it
         self.assertNotIn("lichess_headers", shared)
+
+    def test_page_knows_every_reason_in_german(self):
+        source = "".join(
+            pathlib.Path(lichess_package.__file__).with_name(name).read_text(encoding="utf-8")
+            for name in ("host.py", "session.py")
+        )
+        reasons = set(re.findall(r'(?:return|error =) "([^"]*[A-Za-z][^"]*)"', source))
+        self.assertIn("finish the Lichess game first", reasons)
+        self.assertEqual(set(), reasons - set(PAGE_MESSAGES_DE))
+        repo = pathlib.Path(lichess_package.__file__).parent.parent
+        page = (repo / "web/picoweb/templates/lichess.html").read_text(encoding="utf-8")
+        self.assertIn("{% raw messages_de %}", page)
 
     def test_lichess_online_tolerates_objects_without_a_session(self):
         self.assertFalse(lichess_online(object()))

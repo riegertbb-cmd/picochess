@@ -836,6 +836,51 @@ small, because upstream is merged into this fork by merge commit.
   answer is repeated; if the repeat is refused, the game stream decides whether
   the first attempt had arrived. One game is followed at a time: a further
   `gameStart` waits, and correspondence games are left to the Lichess app.
+  After a takeback only a board that has followed (`_install()` checks the
+  local position afterwards) may send moves again; if the setup failed, the
+  move that was taken back must not be sent as a new one.
+- The host knows which Lichess game the board holds (`_lichess_board_game`).
+  `lichess_install_position()` for that same game is a correction inside a
+  running game (takeback, refused move): it sets `state.game_declared` while
+  the `SETUP_POSITION`/`NEW_GAME` handler runs, so that the handler neither
+  announces nor saves the game as aborted, and clears it afterwards. For
+  another game the moves on the board are from before it: they end under the
+  PGN names they were played with, and the new names are published only after
+  the handler (`_lichess_apply_setup()`).
+- `_lichess_apply_setup()` never relies on what the last game left behind: it
+  sets `legal_fens` itself (they are empty after a game with Black), says the
+  colour at every new game, and takes over the clock. The player's own time
+  control is remembered when Lichess is switched on (and when the player
+  changes it between games) and is restored by `lichess_disable()`.
+- The colour of a Lichess game is said once and after the time control. The
+  time text (`N00_oktime`) does not wait for its turn on the clock and deletes
+  waiting texts, so a colour shown before it is lost. The `NEW_GAME` handler
+  turns the board to White and says so; `lichess_install_position()` therefore
+  turns it quietly beforehand when the handler has no unfinished game to save,
+  and passes the colour the board had to `_lichess_apply_setup()`, so that a
+  correction inside a game says no colour at all.
+- While Lichess is on, `picotutor_mode()` is false: the tutor is told of no
+  move and no new game. `_lichess_apply_setup()` calls `picotutor.newgame()`
+  for a game that is new on the board, because `evaluated_moves` of the last
+  engine game would otherwise be written into the PGN of the Lichess game (they
+  are matched by move number, move and turn only). `lichess_disable()` puts the
+  tutor on the position of the board before its analysis may run again.
+- Before the result of a finished game is declared, `lichess_game_finished()`
+  adds the server's moves that never reached the board (an announced opponent
+  move that was not executed), so the saved PGN is the game that was played.
+  It only does so when the local moves are a prefix of the server's.
+- Server behaviour that the fake server cannot prove was read in the source of
+  the Lichess server (`lichess-org/lila`: `GameStateStream.scala`,
+  `BotPlayer.scala`, `Drawer.scala`, `Takebacker.scala`, `RoundAsyncActor.scala`,
+  `EventStream.scala`, `BoardApiHookStream.scala`). Keep to what was found:
+  `opponentGone` is repeated every five seconds while the opponent is away, so
+  it is reported on a change only; `draw/yes` and `takeback/yes` answer "ok"
+  even when nothing was offered, so only the game stream confirms an own draw
+  offer; a game from a seek is aborted by the server when a first move takes
+  longer than about 30 seconds; the streams send a keep-alive line every 7 to
+  10 seconds. `tests/lichess_fake.py` follows these rules.
+- An HTTP answer outside 200-299 is an error, a redirect included. Connections
+  use `happy_eyeballs_delay` so that a dead IPv6 route does not block IPv4.
 - The legacy "Online engine" code paths in `mainloop.py` are left in place but
   guarded with `self.online_mode() and not lichess_online(self)`. Use the
   module function `lichess_online(main)`; tests call `MainLoop` methods on
@@ -891,6 +936,15 @@ small, because upstream is merged into this fork by merge commit.
   from `picochess.ini`, and must never be logged, shown on a web page, put into
   status data, or committed. Plain `http` is accepted only for localhost, which
   the tests use.
+- `/lichess/action` refuses a request whose `Origin` header names another host
+  than its `Host` header: a page of another web site must not resign or start
+  a game. Requests without `Origin` (no browser) are served. The page itself
+  needs no login, like the playing actions of `/channel`.
+- Reasons that the Lichess page shows are plain English strings returned by
+  `lichess/host.py` and `lichess/session.py`. Their German wording is
+  `PAGE_MESSAGES_DE` in `lichess/texts.py`; a test fails when a new reason has
+  none. Every `NOTICE_TEXT_IDS` entry needs a text and a clip of the speaker
+  `thorsten`, so reuse an existing notice rather than adding one without clip.
 - Tests run against `tests/lichess_fake.py`, a local stand-in for the Lichess
   server. Do not write tests that contact lichess.org or need a real token.
 

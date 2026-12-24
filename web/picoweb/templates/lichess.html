@@ -100,6 +100,7 @@
         </dl>
         <p id="g-draw" class="hidden"><strong data-t="drawoffer">Your opponent offers a draw.</strong></p>
         <p id="g-takeback" class="hidden"><strong data-t="takeback">Your opponent asks to take back a move.</strong></p>
+        <p id="g-gone" class="hidden"><strong data-t="gone">Your opponent has left the game.</strong></p>
         <div class="row" style="margin-top:.8rem">
             <button id="btn-draw" data-action="draw" data-t="draw">Offer draw</button>
             <button id="btn-draw-no" class="hidden" data-action="draw_no" data-t="drawno">Decline draw</button>
@@ -126,13 +127,19 @@
             seekhint: 'A challenge sent to you appears here and on the clock. You can also start a game in the Lichess app; PicoChess joins it automatically. Lichess allows boards rapid and classical games; blitz only in direct challenges and against the computer.',
             game: 'Game', opponent: 'Opponent', color: 'You play', clock: 'Clock', status: 'Status', running: 'in progress', moves_played: 'move',
             drawoffer: 'Your opponent offers a draw.', takeback: 'Your opponent asks to take back a move.',
+            gone: 'Your opponent has left the game. It goes on until they return or their time is up.',
             draw: 'Offer draw', drawaccept: 'Accept draw', drawno: 'Decline draw',
             tbyes: 'Allow takeback', tbno: 'Refuse takeback', resign: 'Resign', abort: 'Abort game',
             last: 'Last game', white: 'White', black: 'Black', random: 'random colour', ratedyes: 'rated', ratedno: 'casual',
             challenge: 'Challenge', from: 'From', accept: 'Accept', decline: 'Decline',
             s_off: 'Switched off', s_connecting: 'Connecting…', s_idle: 'Connected, no game',
             s_seeking: 'Looking for an opponent', s_playing: 'Game in progress', s_error: 'Error',
-            confirm_resign: 'Really resign this game?'
+            confirm_resign: 'Really resign this game?', confirm_abort: 'Really abort this game?',
+            won: 'You won', lost: 'You lost', drawn: 'Draw', nogame: 'Game not played',
+            st_mate: 'checkmate', st_resign: 'resignation', st_stalemate: 'stalemate', st_draw: 'draw',
+            st_outoftime: 'time ran out', st_timeout: 'a player left the game', st_aborted: 'aborted',
+            st_noStart: 'first move not made in time', st_cheat: 'ended by Lichess',
+            st_insufficientMaterialClaim: 'not enough material to win', st_unknownFinish: 'ended'
         },
         de: {
             board: 'Brett', on: 'Einschalten', off: 'Ausschalten',
@@ -142,19 +149,39 @@
             seekhint: 'Eine Herausforderung an dich erscheint hier und auf der Uhr. Du kannst eine Partie auch in der Lichess-App starten; PicoChess übernimmt sie von selbst. Lichess erlaubt Brettern Rapid und klassische Partien; Blitz nur bei direkten Herausforderungen und gegen den Computer.',
             game: 'Partie', opponent: 'Gegner', color: 'Du spielst', clock: 'Bedenkzeit', status: 'Stand', running: 'läuft', moves_played: 'Zug',
             drawoffer: 'Dein Gegner bietet Remis an.', takeback: 'Dein Gegner möchte einen Zug zurücknehmen.',
+            gone: 'Dein Gegner hat die Partie verlassen. Sie läuft weiter, bis er zurückkommt oder seine Zeit abgelaufen ist.',
             draw: 'Remis anbieten', drawaccept: 'Remis annehmen', drawno: 'Remis ablehnen',
             tbyes: 'Rücknahme erlauben', tbno: 'Rücknahme ablehnen', resign: 'Aufgeben', abort: 'Partie abbrechen',
             last: 'Letzte Partie', white: 'Weiß', black: 'Schwarz', random: 'zufällige Farbe', ratedyes: 'gewertet', ratedno: 'ungewertet',
             challenge: 'Herausforderung', from: 'Von', accept: 'Annehmen', decline: 'Ablehnen',
             s_off: 'Ausgeschaltet', s_connecting: 'Verbinde…', s_idle: 'Verbunden, keine Partie',
             s_seeking: 'Suche Gegner', s_playing: 'Partie läuft', s_error: 'Fehler',
-            confirm_resign: 'Diese Partie wirklich aufgeben?'
+            confirm_resign: 'Diese Partie wirklich aufgeben?', confirm_abort: 'Diese Partie wirklich abbrechen?',
+            won: 'Gewonnen', lost: 'Verloren', drawn: 'Remis', nogame: 'Partie nicht gespielt',
+            st_mate: 'Matt', st_resign: 'Aufgabe', st_stalemate: 'Patt', st_draw: 'Remis',
+            st_outoftime: 'Zeit abgelaufen', st_timeout: 'ein Spieler hat die Partie verlassen', st_aborted: 'abgebrochen',
+            st_noStart: 'erster Zug nicht rechtzeitig gemacht', st_cheat: 'von Lichess beendet',
+            st_insufficientMaterialClaim: 'zu wenig Material zum Gewinnen', st_unknownFinish: 'beendet'
         }
     };
+    // what PicoChess answers when a command does not work, in German (lichess/texts.py)
+    var MESSAGES_DE = {% raw messages_de %};
     var lang = (navigator.language || 'en').toLowerCase().indexOf('de') === 0 ? 'de' : 'en';
     function t(key) { return TEXT[lang][key] || TEXT.en[key] || key; }
     function byId(id) { return document.getElementById(id); }
     function show(id, visible) { byId(id).classList.toggle('hidden', !visible); }
+    function ownWords(message) { return (lang === 'de' && MESSAGES_DE[message]) || message; }
+    var abortable = false;
+
+    // "Gewonnen (Aufgabe)" instead of "1-0 (resign)"; the result alone when the game is gone
+    function resultText(status) {
+        var game = status.game;
+        if (!game || !game.finished) { return status.last_result || ''; }
+        var outcome = game.winner ? t(game.winner === game.color ? 'won' : 'lost')
+            : t(game.status === 'aborted' || game.status === 'noStart' ? 'nogame' : 'drawn');
+        var reason = TEXT[lang]['st_' + game.status] || TEXT.en['st_' + game.status] || game.status;
+        return outcome + ' (' + reason + ')';
+    }
 
     Array.prototype.forEach.call(document.querySelectorAll('[data-t]'), function (node) {
         node.textContent = t(node.getAttribute('data-t'));
@@ -166,7 +193,7 @@
         var playing = state === 'playing';
         byId('state').textContent = t('s_' + state) + (state === 'seeking' && status.seeking ? ' ' + status.seeking : '');
         byId('account').textContent = status.account || '';
-        var message = status.message || status.error || '';
+        var message = ownWords(status.message || status.error || '');
         byId('message').textContent = message;
         show('message', Boolean(message));
         show('token-note', status.token_file === false);
@@ -198,10 +225,12 @@
             show('g-takeback', Boolean(game.opponent_proposes_takeback));
             show('btn-tb-yes', Boolean(game.opponent_proposes_takeback));
             show('btn-tb-no', Boolean(game.opponent_proposes_takeback));
-            byId('btn-resign').textContent = t(game.moves < 2 ? 'abort' : 'resign');
+            show('g-gone', Boolean(game.opponent_gone));
+            abortable = game.moves < 2;
+            byId('btn-resign').textContent = t(abortable ? 'abort' : 'resign');
         }
         show('result-box', Boolean(status.last_result) && !playing);
-        byId('last-result').textContent = status.last_result || '';
+        byId('last-result').textContent = resultText(status);
     }
 
     function refresh() {
@@ -215,7 +244,7 @@
         var button = event.target.closest('button[data-action]');
         if (!button || button.disabled) { return; }
         var action = button.getAttribute('data-action');
-        if (action === 'resign' && !window.confirm(t('confirm_resign'))) { return; }
+        if (action === 'resign' && !window.confirm(t(abortable ? 'confirm_abort' : 'confirm_resign'))) { return; }
         var body = new URLSearchParams({action: action});
         if (action === 'seek') {
             body.set('minutes', button.getAttribute('data-minutes'));
