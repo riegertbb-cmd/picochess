@@ -389,6 +389,7 @@ async def main() -> None:
         sample_beeper_level,
         board_type,
         main_loop,
+        args.castling_voice,
     )
 
     non_main_tasks.add(asyncio.create_task(pico_talker.message_consumer()))

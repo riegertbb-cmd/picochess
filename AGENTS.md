@@ -854,6 +854,22 @@ small, because upstream is merged into this fork by merge commit.
   folder. Before making clips with another voice file, follow its licence
   chain to the end (see the README in that folder); do not commit clips from
   a voice whose chain includes non-commercial or research-only recordings.
+- A speaker may have joined clips that speak several parts of an
+  announcement in one go, named after the parts with hyphens
+  (`knight-f-3.ogg`, `queen-takes-d-8.ogg`, `e-4.ogg`). `PicoTalker.join_parts()`
+  replaces the longest run of parts by such a clip when the chosen speaker has
+  it (a leading `t_` of a part is ignored) and otherwise leaves the parts
+  alone, so `say_last_move()` and the other callers keep building plain part
+  lists. Do not put a hyphen into the name of an ordinary clip. Only
+  `talker/voices/de/thorsten` has joined clips; `build/make_voice.py` builds
+  them from the words in `texts.txt`.
+- A speaker may have a second clip for a pronunciation variant, named
+  `<clip>_<variant>.ogg`. `PicoTalker.with_variant()` plays it instead of the
+  ordinary clip when the variant is chosen and the speaker has the clip; other
+  speakers are not affected. The only variant is `roschade`, chosen with the
+  setting `castling-voice` (default `rochade`), for the four castling clips of
+  `talker/voices/de/thorsten`. `PicoTalker.variant` is one value for all
+  speakers, set once by `PicoTalkerDisplay`.
 - The API token is a secret. It is read from its own file (default
   `lichess.token` beside `picochess.py`, option `lichess-token-file`), never
   from `picochess.ini`, and must never be logged, shown on a web page, put into

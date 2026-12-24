@@ -2,10 +2,39 @@
 
 A fifth German speaker for PicoChess, added in the fork
 [riegertbb-cmd/picochess](https://github.com/riegertbb-cmd/picochess). It has
-every announcement of the other German speakers and, in addition, the Lichess
-notices of this fork (`lichess_*.ogg`).
+every announcement of the other German speakers, the Lichess notices of this
+fork (`lichess_*.ogg`) and whole moves in one clip.
 
 The clips are computer speech. Nobody was recorded for this folder.
+
+## Whole moves in one clip
+
+PicoChess builds a move announcement from parts: "Springer", "F", "drei".
+Played one after the other, that sounds chopped. This speaker therefore also
+has 820 joined clips that speak a whole move as one sentence. A joined clip is
+named after the parts it replaces, with hyphens: `knight-f-3.ogg`,
+`queen-takes-d-8.ogg`, `e-takes-d-5.ogg`, `e-4.ogg`, `promote-queen.ogg`.
+PicoChess plays a joined clip wherever a speaker has one and falls back to
+the parts otherwise, for example for a move that has to name its start square
+("Springer B, D sieben") and for every other speaker. "Schach" stays a clip of
+its own after the move.
+
+A joined clip may say more than its parts: a pawn capture is spoken as
+"E-Bauer schlägt D fünf" and a promotion as "Umwandlung in Dame", because the
+bare parts ("E schlägt", "wird Dame") run together into one unclear word. A
+move without a capture has a short pause after the piece ("Springer, F
+drei"), the same for all pieces: without it the ending of "König" swallows
+the letter that follows.
+
+The joined clips are not listed in `texts.txt`. `build/make_voice.py` builds
+their texts from the words of the table, so a changed word changes them too.
+
+## Two pronunciations of "Rochade"
+
+German says both "Rochade" (with "ch" as in "Dach") and "Roschade". The clips
+`castlekingside.ogg`, `castlequeenside.ogg` and their `t_` forms say the
+first; the clips with the ending `_roschade` say the second. PicoChess plays
+the second when `picochess.ini` has `castling-voice = roschade`.
 
 ## How the clips were made
 
@@ -75,11 +104,15 @@ To change what is spoken, edit `texts.txt` and run the script again, for
 single clips with `--only <name> ...`. The spelling there is chosen for the
 pronunciation of the speech program. Two marks help with short clips: a
 lead-in in square brackets is spoken and cut away again, and `*1.3` at the end
-slows a clip down.
+slows a clip down. A word in double square brackets is written in the phonetic
+spelling of Piper, for a word that the speech program stresses wrongly.
 
 The speech program does not speak a text the same way twice. The clips here
 were checked by letting a speech recogniser (Whisper "small") write down what
-it hears, for the letters, numbers and piece names inside whole move
-announcements; clips it misheard were made again. Nobody has listened to them
-before they were published, so a clip may still sound odd. The recogniser is
-not part of PicoChess.
+it hears: the letters, numbers and piece names inside whole move
+announcements, and every joined clip. Clips it misheard were made again, up
+to ten times. Of the 820 joined clips it then wrote down 801 as intended. It
+cannot tell the 16 captures of the g-pawn ("G-Bauer schlägt ...") from those
+of the d-pawn, and it hears `rook-a-8` as "Turm h8", `queen-e-2` as "Dame d2"
+and `f-takes-g-8` as "E-Bauer schlägt g8". Nobody has listened to all clips before they were published, so
+a clip may still sound odd. The recogniser is not part of PicoChess.

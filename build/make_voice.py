@@ -45,6 +45,7 @@ PEAK_LIMIT_DB = -1.0
 EDGE_SECONDS = 0.03  # silence kept before and after the speech
 SILENCE_DB = -45.0
 TONE_CLIP = "set_pieces_sound"  # a signal, not speech
+PROMOTION = "Umwandlung in"  # a joined clip says more than the single word "promote"
 
 
 def read_texts(path: Path) -> dict:
@@ -68,13 +69,13 @@ def split_lead_in(text: str):
     """Return (lead-in, text) of a table text such as ``[und,] D!``.
 
     A single letter is too short for a voice to speak clearly. With a lead-in
-    the voice speaks ``und, D!`` and the lead-in is cut away at the pause.
+    the voice speaks ``und, D!`` and the lead-in is cut away at the first pause.
     """
     match = re.fullmatch(r"\[(.+?)\]\s*(.+)", text)
     if not match:
         return "", text
     if re.search(r"[,;:.!?]\s+\S", match.group(2)):
-        # the cut is made at the last pause, which must be the one after the lead-in
+        # keep it simple: one pause, the one after the lead-in
         raise ValueError(f"a text with a lead-in must not pause again: {text}")
     return match.group(1), match.group(2)
 
@@ -85,25 +86,69 @@ def split_speed(text: str):
     return (match.group(1), float(match.group(2))) if match else (text, 1.0)
 
 
-def after_last_pause(samples, rate: int):
-    """Return the speech that follows the last pause, which ends the lead-in."""
+def after_lead_in(samples, rate: int):
+    """Return the speech that follows the pause which ends the lead-in.
+
+    That pause is the longest one that begins within 0.6 seconds of speech.
+    Later pauses belong to the text itself, for example before a "t" or "d".
+    """
     import numpy
 
     audio = numpy.asarray(samples, dtype=numpy.float64)
     step = int(rate * 0.01)
     loud = [float(numpy.max(numpy.abs(audio[start: start + step]))) > 0.01
             for start in range(0, len(audio) - step, step)]
-    cut, quiet = 0, 0
-    for index, is_loud in enumerate(loud):
-        if not is_loud:
-            quiet += 1
+    if True not in loud:
+        raise ValueError("the speech program returned silence")
+    onset = loud.index(True)
+    best_end, best_length, run_start = 0, 0, None
+    for index in range(onset, len(loud)):
+        if not loud[index]:
+            run_start = index if run_start is None else run_start
             continue
-        if quiet >= 6 and index * step > 0.15 * rate:
-            cut = index
-        quiet = 0
-    if not cut:
+        if run_start is not None and run_start - onset <= 60 and index - run_start > best_length:
+            best_end, best_length = index, index - run_start
+        run_start = None
+    if best_length < 3:
         raise ValueError("no pause found after the lead-in")
-    return audio[max(0, cut * step - step):]
+    return audio[max(0, best_end * step - step):]
+
+
+def plain_words(text: str) -> str:
+    """Return the words of a table text without lead-in, speed and end mark."""
+    return split_lead_in(split_speed(text)[0])[1].rstrip(".!:?")
+
+
+def joined_texts(texts: dict) -> dict:
+    """Return the clips that speak a whole move in one go, such as ``knight-f-3``.
+
+    PicoChess builds a move announcement from parts: "knight", "f", "3". A
+    speaker may also have joined clips, named after the parts they replace;
+    PicoChess then plays ``knight-f-3.ogg`` instead of three clips, which
+    sounds like one sentence. The words come from the table, so a changed
+    word changes its joined clips too.
+    """
+    word = {name: plain_words(text) for name, text in texts.items()}
+    files, ranks = "abcdefgh", "12345678"
+    joined = {}
+    for file in files:
+        for rank in ranks:
+            square = f"{word[file]} {word[rank]}"
+            joined[f"{file}-{rank}"] = square + "."
+            for piece in ("king", "queen", "rook", "bishop", "knight"):
+                # a short pause after the piece, the same for all pieces: without it
+                # the end of "König" swallows the letter ("König Hah" sounds like "König G")
+                joined[f"{piece}-{file}-{rank}"] = f"{word[piece]}, {square}."
+                joined[f"{piece}-takes-{file}-{rank}"] = f"{word[piece]} {word['takes']} {square}."
+            for index in (files.index(file) - 1, files.index(file) + 1):
+                if 0 <= index < len(files):  # a pawn takes on a neighbouring file
+                    pawn = files[index]
+                    # "E schlägt D fünf" runs together into one word; "E-Bauer" does not
+                    joined[f"{pawn}-takes-{file}-{rank}"] = (
+                        f"{word[pawn]}-{word['pawn']} {word['takes']} {square}.")
+    for piece in ("queen", "rook", "bishop", "knight"):
+        joined[f"promote-{piece}"] = f"{PROMOTION} {word[piece]}."
+    return joined
 
 
 def trim_and_level(samples):
@@ -201,6 +246,8 @@ def main() -> int:
 
     texts = read_texts(args.voice / "texts.txt")
     names = args.only or [*texts, TONE_CLIP]
+    texts.update(joined_texts(texts))
+    names = names if args.only else [*texts, TONE_CLIP]
     voice = PiperVoice.load(str(args.model))
     unknown = unknown_sounds(voice, {name: " ".join(split_lead_in(split_speed(texts[name])[0]))
                                      for name in names if name != TONE_CLIP})
@@ -221,7 +268,7 @@ def main() -> int:
 
         samples = numpy.concatenate([chunk.audio_float_array for chunk in chunks])
         if lead_in:
-            samples = after_last_pause(samples, chunks[0].sample_rate)
+            samples = after_lead_in(samples, chunks[0].sample_rate)
         write_ogg(trim_and_level(samples), chunks[0].sample_rate, target)
     print(f"{len(names)} clips written to {args.voice}")
     return 0

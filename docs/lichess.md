@@ -122,6 +122,15 @@ Lichess-Meldungen (Herausforderung, Remisangebot, Rücknahmebitte, Fehler)
 spricht nur der deutsche Sprecher „Thorsten"; mit den anderen Sprechern
 erscheinen sie nur als Text auf der Uhr.
 
+„Thorsten" spricht außerdem jeden Zug als einen ganzen Satz („Springer f3",
+„Dame schlägt d8", „E-Bauer schlägt d5"). Die anderen Sprecher setzen einen
+Zug aus einzelnen Wörtern zusammen.
+
+Die Rochade spricht „Thorsten" als „Rochade" mit ch wie in „Dach". Wer lieber
+„Roschade" hört, trägt in `picochess.ini` ein:
+
+    castling-voice = roschade
+
 „Thorsten" ist eine Computerstimme. Du wählst ihn bei den Stimmen im
 System-Menü der Uhr oder der Weboberfläche, oder in `picochess.ini`:
 

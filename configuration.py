@@ -240,6 +240,13 @@ class Configuration:
             action="store_true",
             help="speak last computer move again when 'set pieces' displayed",
         )
+        self.parser.add_argument(
+            "--castling-voice",
+            type=str,
+            choices=["rochade", "roschade"],
+            default="rochade",
+            help="how a speaker that has both clips pronounces castling (fork)",
+        )
         self.parser.add_argument("-u", "--enable-update", action="store_true", help="enable picochess updates")
         self.parser.add_argument(
             "-ur", "--enable-update-reboot", action="store_true", help="reboot system after update"

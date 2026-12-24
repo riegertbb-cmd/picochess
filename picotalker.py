@@ -85,6 +85,8 @@ BLACK_WIN_RESULTS = frozenset(
 class PicoTalker(object):
     """Handle the human speaking of events."""
 
+    variant = ""  # fork: chosen pronunciation variant of all speakers, see with_variant()
+
     def __init__(
         self,
         localisation_id_voice,
@@ -105,11 +107,51 @@ class PicoTalker(object):
         except ValueError:
             logger.warning("not valid voice parameter: %s", localisation_id_voice)
         logger.debug("voice pfad: [%s]", self.voice_path)
+        self.joined_clips = self._find_joined_clips()
         self.sound_queue = common_queue  # queue to play one sound at a time
+
+    def _find_joined_clips(self) -> set:
+        """Return the speaker's clips that speak several parts in one go (knight-f-3.ogg)."""
+        try:
+            return {name for name in os.listdir(self.voice_path or "") if "-" in name}
+        except OSError:
+            return set()
+
+    def join_parts(self, sounds):
+        """Replace runs of parts by one joined clip where the speaker has it."""
+        if not getattr(self, "joined_clips", None):
+            return sounds
+        joined, index = [], 0
+        while index < len(sounds):
+            for end in range(len(sounds), index + 1, -1):
+                name = "-".join(Path(part).stem.removeprefix("t_") for part in sounds[index:end]) + ".ogg"
+                if name in self.joined_clips:
+                    joined.append(name)
+                    index = end
+                    break
+            else:
+                joined.append(sounds[index])
+                index += 1
+        return joined
 
     def set_speed_factor(self, speed_factor: float):
         """Set the speed voice factor."""
         self.speed_factor = speed_factor
+
+    def with_variant(self, sounds) -> list:
+        """Return the sounds, each replaced by its clip of the chosen variant if the speaker has one.
+
+        Added in the fork riegertbb-cmd/picochess: with the variant "roschade"
+        a speaker that has ``castlekingside_roschade.ogg`` speaks that clip
+        instead of ``castlekingside.ogg``. Speakers without it are not affected.
+        """
+        if not self.variant or not self.voice_path:
+            return list(sounds)
+        chosen = []
+        for part in sounds:
+            clip = f"{Path(part).stem}_{self.variant}.ogg"
+            chosen.append(clip if Path(self.voice_path, clip).is_file() else part)
+        return chosen
 
     async def talk(self, sounds) -> bool:
         """Speak out the sound part - return True if at least one voice file found"""
@@ -118,7 +160,7 @@ class PicoTalker(object):
             return False
 
         result = False
-        for part in sounds:
+        for part in self.join_parts(self.with_variant(sounds)):
             voice_file = self.voice_path + "/" + part
             if Path(voice_file).is_file():
                 # put in common queue in PicoTalkerDisplay to play one sound at a time
@@ -167,6 +209,7 @@ class PicoTalkerDisplay(DisplayMsg):
         sample_beeper_level: int,
         eboard_type: EBoard,
         loop: asyncio.AbstractEventLoop,
+        castling_voice: str = "",
     ):
         """
         Initialize a PicoTalkerDisplay with voices for the user and/or computer players.
@@ -190,6 +233,7 @@ class PicoTalkerDisplay(DisplayMsg):
         self.low_time = False
         self.play_game = None
         self.setpieces_voice = setpieces_voice
+        PicoTalker.variant = castling_voice  # fork: "roschade" instead of "rochade"
         if computer_voice:
             self.pico_voice_active = True
         else:

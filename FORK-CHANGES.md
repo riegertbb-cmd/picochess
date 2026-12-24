@@ -61,7 +61,8 @@ voice, and behind the voice it was fine-tuned from, are CC0.
 
 New files:
 
-- `talker/voices/de/thorsten/*.ogg`, `talker/voices/de/thorsten/texts.txt`,
+- `talker/voices/de/thorsten/*.ogg` (172 announcements and 820 whole moves),
+  `talker/voices/de/thorsten/texts.txt`,
   `talker/voices/de/thorsten/README.md`
 - `build/make_voice.py` (GPL-3.0-or-later header): makes the clips from the
   table of texts
@@ -70,5 +71,10 @@ New files:
 Modified files of the original program:
 
 - `picotalker.py`: a Lichess notice is spoken when the chosen speaker has a
-  clip for it (`talk_if_recorded`).
+  clip for it (`talk_if_recorded`); a whole move is played as one clip when
+  the chosen speaker has it (`join_parts`, clips such as `knight-f-3.ogg`).
+  A speaker may have a second clip for a pronunciation variant
+  (`with_variant`, `castlekingside_roschade.ogg`).
+- `configuration.py`, `picochess.py`, `picochess.ini.example-*`: new setting
+  `castling-voice` (`rochade`, the default, or `roschade`).
 - `voices-example.ini`: entry for the new speaker.

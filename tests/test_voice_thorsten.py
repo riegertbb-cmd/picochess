@@ -55,7 +55,20 @@ class ThorstenVoiceTest(unittest.TestCase):
 
     def test_every_text_has_its_clip(self):
         clips = {path.stem for path in VOICE.glob("*.ogg")}
-        self.assertEqual({*self.texts, make_voice.TONE_CLIP}, clips)
+        joined = make_voice.joined_texts(self.texts)
+        self.assertEqual(820, len(joined))
+        self.assertEqual({*self.texts, *joined, make_voice.TONE_CLIP}, clips)
+
+    def test_whole_moves_are_built_from_the_words_of_the_table(self):
+        joined = make_voice.joined_texts({**self.texts, "knight": "[und,] Ross!", "3": "Drei. *1.3"})
+        self.assertEqual("Ross, F Drei.", joined["knight-f-3"])
+        self.assertEqual("Ross schlägt F Drei.", joined["knight-takes-f-3"])
+        self.assertEqual("Eh-Bauer schlägt D fünf.", joined["e-takes-d-5"])
+        self.assertEqual("Umwandlung in Dame.", joined["promote-queen"])
+        self.assertEqual("König, Hah zwei.", joined["king-h-2"])
+        self.assertEqual("König schlägt Hah zwei.", joined["king-takes-h-2"])
+        self.assertNotIn("e-takes-g-5", joined)
+        self.assertNotIn("pawn-e-4", joined)
 
     def test_clips_are_ogg_vorbis_with_a_loudness_tag(self):
         for path in VOICE.glob("*.ogg"):
@@ -73,6 +86,115 @@ class ThorstenVoiceTest(unittest.TestCase):
         readme = (VOICE / "README.md").read_text(encoding="utf-8")
         for word in ("GPL-3.0-or-later", "CC0", "MODEL_CARD", "Thorsten"):
             self.assertIn(word, readme)
+
+
+class JoinedClipTest(unittest.TestCase):
+    """PicoTalker plays one clip for a whole move when the speaker has it."""
+
+    def _talker(self, voice):
+        import picotalker
+
+        return picotalker.PicoTalker("de:" + voice, 1.0, asyncio.Queue())
+
+    def _spoken(self, voice, parts):
+        talker = self._talker(voice)
+        asyncio.run(talker.talk(parts))
+        spoken = []
+        while not talker.sound_queue.empty():
+            spoken.append(Path(talker.sound_queue.get_nowait()).name)
+        return spoken
+
+    def setUp(self):
+        import os
+
+        self._cwd = os.getcwd()
+        os.chdir(REPO)  # voice paths are relative to the program folder
+        self.addCleanup(os.chdir, self._cwd)
+
+    def test_a_move_is_one_clip(self):
+        self.assertEqual(["knight-f-3.ogg"], self._spoken("thorsten", ["knight.ogg", "f.ogg", "3.ogg"]))
+        self.assertEqual(["e-4.ogg"], self._spoken("thorsten", ["e.ogg", "4.ogg"]))
+
+    def test_capture_check_and_promotion(self):
+        self.assertEqual(
+            ["queen-takes-d-8.ogg", "check.ogg"],
+            self._spoken("thorsten", ["queen.ogg", "takes.ogg", "d.ogg", "8.ogg", "check.ogg"]),
+        )
+        self.assertEqual(
+            ["e-takes-d-8.ogg", "promote-queen.ogg"],
+            self._spoken("thorsten", ["e.ogg", "takes.ogg", "d.ogg", "8.ogg", "promote.ogg", "queen.ogg"]),
+        )
+
+    def test_a_move_that_names_the_start_keeps_its_parts(self):
+        self.assertEqual(
+            ["knight.ogg", "b.ogg", "d-7.ogg"], self._spoken("thorsten", ["knight.ogg", "b.ogg", "d.ogg", "7.ogg"])
+        )
+
+    def test_tutor_parts_use_the_same_joined_clips(self):
+        self.assertEqual(
+            ["picotutor_hintmove.ogg", "knight-takes-f-7.ogg"],
+            self._spoken("thorsten", ["picotutor_hintmove.ogg", "t_knight.ogg", "t_takes.ogg", "t_f.ogg", "t_7.ogg"]),
+        )
+
+    def test_other_speakers_keep_their_parts(self):
+        parts = ["knight.ogg", "f.ogg", "3.ogg"]
+        self.assertEqual(parts, self._spoken("christina", parts))
+        self.assertEqual(set(), self._talker("christina").joined_clips)
+
+
+class CastlingVariantTest(unittest.TestCase):
+    """The setting castling-voice chooses between "Rochade" and "Roschade"."""
+
+    def setUp(self):
+        import os
+
+        import picotalker
+
+        self.picotalker = picotalker
+        cwd = os.getcwd()
+        os.chdir(REPO)  # voice paths are relative to the program folder
+        self.addCleanup(os.chdir, cwd)
+        self.addCleanup(setattr, picotalker.PicoTalker, "variant", picotalker.PicoTalker.variant)
+
+    def _spoken(self, voice, parts):
+        talker = self.picotalker.PicoTalker("de:" + voice, 1.0, asyncio.Queue())
+        asyncio.run(talker.talk(parts))
+        spoken = []
+        while not talker.sound_queue.empty():
+            spoken.append(Path(talker.sound_queue.get_nowait()).name)
+        return spoken
+
+    def test_the_default_is_rochade(self):
+        self.assertEqual("", self.picotalker.PicoTalker.variant)
+        self.assertEqual(["castlekingside.ogg"], self._spoken("thorsten", ["castlekingside.ogg"]))
+        self.picotalker.PicoTalker.variant = "rochade"
+        self.assertEqual(["castlequeenside.ogg"], self._spoken("thorsten", ["castlequeenside.ogg"]))
+
+    def test_roschade_is_spoken_when_chosen(self):
+        self.picotalker.PicoTalker.variant = "roschade"
+        self.assertEqual(
+            ["castlekingside_roschade.ogg", "check.ogg"], self._spoken("thorsten", ["castlekingside.ogg", "check.ogg"])
+        )
+        self.assertEqual(["t_castlequeenside_roschade.ogg"], self._spoken("thorsten", ["t_castlequeenside.ogg"]))
+        # whole moves are not affected
+        self.assertEqual(["knight-f-3.ogg"], self._spoken("thorsten", ["knight.ogg", "f.ogg", "3.ogg"]))
+
+    def test_a_speaker_without_the_clip_keeps_its_own(self):
+        self.picotalker.PicoTalker.variant = "roschade"
+        self.assertEqual(["castlekingside.ogg"], self._spoken("christina", ["castlekingside.ogg"]))
+
+    def test_the_setting_is_offered_with_rochade_as_default(self):
+        configuration = (REPO / "configuration.py").read_text(encoding="utf-8")
+        self.assertIn('"--castling-voice"', configuration)
+        self.assertIn('choices=["rochade", "roschade"]', configuration)
+        self.assertIn('default="rochade"', configuration)
+        self.assertIn("args.castling_voice", (REPO / "picochess.py").read_text(encoding="utf-8"))
+
+    def test_both_pronunciations_are_stressed_on_the_second_syllable(self):
+        texts = make_voice.read_texts(VOICE / "texts.txt")
+        for name in ("castlekingside", "castlequeenside", "t_castlekingside", "t_castlequeenside"):
+            self.assertIn("rɔxˈɑːdə", texts[name])
+            self.assertIn("rɔʃˈɑːdə", texts[name + "_roschade"])
 
 
 class TextTableTest(unittest.TestCase):
@@ -110,17 +232,21 @@ class TextTableTest(unittest.TestCase):
         self.assertEqual(("Acht.", 1.3), make_voice.split_speed("Acht. *1.3"))
         self.assertEqual(("Schach", 1.0), make_voice.split_speed("Schach"))
 
-    def test_the_lead_in_is_cut_at_the_pause(self):
+    def test_the_lead_in_is_cut_at_its_pause(self):
         import numpy
 
         rate = 22050
         word = 0.5 * numpy.sin(numpy.arange(rate // 4) / 4.0)
-        letter = 0.5 * numpy.sin(numpy.arange(rate // 5) / 6.0)
-        spoken = numpy.concatenate([numpy.zeros(2000), word, numpy.zeros(rate // 8), letter, numpy.zeros(2000)])
-        kept = make_voice.after_last_pause(spoken, rate)
-        self.assertLess(abs(len(kept) - len(letter) - 2000), rate * 0.03)
+        first = 0.5 * numpy.sin(numpy.arange(rate // 2) / 6.0)
+        second = 0.5 * numpy.sin(numpy.arange(rate // 5) / 7.0)
+        pause, later_pause = numpy.zeros(rate // 12), numpy.zeros(rate // 6)
+        # silence, lead-in, pause, speech with a later and longer pause in it (as before a "t" or "d")
+        spoken = numpy.concatenate([numpy.zeros(6000), word, pause, first, later_pause, second, numpy.zeros(2000)])
+        kept = make_voice.after_lead_in(spoken, rate)
+        expected = len(first) + len(later_pause) + len(second) + 2000
+        self.assertLess(abs(len(kept) - expected), rate * 0.03)
         with self.assertRaises(ValueError):
-            make_voice.after_last_pause(numpy.concatenate([word, letter]), rate)
+            make_voice.after_lead_in(numpy.concatenate([numpy.zeros(6000), word, first]), rate)
 
     def test_a_voice_without_model_card_is_refused(self):
         with tempfile.TemporaryDirectory() as folder:

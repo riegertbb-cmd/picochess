@@ -9,6 +9,8 @@
 # A text in square brackets is a lead-in: it is spoken and then cut away at
 # the pause. A single letter on its own is too short to be spoken clearly.
 # A text that ends with "*1.6" is spoken more slowly by that factor.
+# A word in double square brackets is given in phonetic spelling, because the
+# speech program stresses it wrongly otherwise ("Rochade" on its first syllable).
 #
 # The texts were written for this fork and are published, like the clips made
 # from them, under GPL-3.0-or-later. See README.md in this folder.
@@ -63,8 +65,11 @@ knight = [und,] Springer!
 pawn = [und,] Bauer!
 takes = schlägt
 promote = wird
-castlekingside = kurze Rochade
-castlequeenside = lange Rochade
+castlekingside = kurze [[ rɔxˈɑːdə ]].
+castlequeenside = lange [[ rɔxˈɑːdə ]].
+# spoken instead when picochess.ini says "castling-voice = roschade"
+castlekingside_roschade = kurze [[ rɔʃˈɑːdə ]].
+castlequeenside_roschade = lange [[ rɔʃˈɑːdə ]].
 check = Schach
 enpassant = im Vorbeigehen
 t_king = [und,] König!
@@ -75,8 +80,10 @@ t_knight = [und,] Springer!
 t_pawn = [und,] Bauer!
 t_takes = schlägt
 t_promote = wird
-t_castlekingside = kurze Rochade
-t_castlequeenside = lange Rochade
+t_castlekingside = kurze [[ rɔxˈɑːdə ]].
+t_castlequeenside = lange [[ rɔxˈɑːdə ]].
+t_castlekingside_roschade = kurze [[ rɔʃˈɑːdə ]].
+t_castlequeenside_roschade = lange [[ rɔʃˈɑːdə ]].
 t_check = Schach
 t_enpassant = im Vorbeigehen
 white = Weiß
