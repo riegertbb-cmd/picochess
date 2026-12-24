@@ -831,6 +831,21 @@ small, because upstream is merged into this fork by merge commit.
   guarded with `self.online_mode() and not lichess_online(self)`. Use the
   module function `lichess_online(main)`; tests call `MainLoop` methods on
   duck-typed stubs that have no mixin attributes.
+- Incoming challenges are only offered, never answered automatically. The
+  session keeps the one pending challenge that the board can play (standard
+  chess, clock, start position); accepting or declining happens only on the
+  player's command (`answer_challenge()`), from the page or the clock menu.
+- Clock texts for Lichess live in `lichess/texts.py` (English and German, in
+  the four display lengths, ASCII only in the short forms). `DgtTranslate`
+  resolves every text id that starts with `lichess_` there, and notices are
+  sent as `Message.SHOW_TEXT("K20_lichess_...")`. Do not add Lichess texts to
+  `dgt/translate.py` itself.
+- The clock menu has one entry `Game -> Lichess` (`MenuState.GAME_LICHESS`)
+  with a single rotating item state (`GAME_LICHESS_ITEM`) driven by
+  `CLOCK_MENU_ITEMS`. The submenu opens with the likely next step
+  (`menu_start_index()`), and `DgtMenu.focus_lichess()` points the menu button
+  at it while Lichess is on. Resigning is deliberately not a clock menu item,
+  and seeks from the clock are always unrated.
 - The API token is a secret. It is read from its own file (default
   `lichess.token` beside `picochess.py`, option `lichess-token-file`), never
   from `picochess.ini`, and must never be logged, shown on a web page, put into

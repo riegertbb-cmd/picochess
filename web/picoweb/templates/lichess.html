@@ -63,6 +63,19 @@
         <p class="muted hidden" id="token-note" data-t="token"></p>
     </section>
 
+    <section id="challenge-box" class="hidden">
+        <h2 data-t="challenge">Challenge</h2>
+        <dl>
+            <dt data-t="from">From</dt><dd id="c-from"></dd>
+            <dt data-t="clock">Clock</dt><dd id="c-clock"></dd>
+            <dt data-t="color">You play</dt><dd id="c-color"></dd>
+        </dl>
+        <div class="row" style="margin-top:.8rem">
+            <button class="primary" data-action="challenge_yes" data-t="accept">Accept</button>
+            <button data-action="challenge_no" data-t="decline">Decline</button>
+        </div>
+    </section>
+
     <section id="seek-box" class="hidden">
         <h2 data-t="seek">Find an opponent</h2>
         <div class="row" id="presets">
@@ -110,12 +123,13 @@
             lock: 'While Lichess is switched on, PicoChess gives no engine help at all: no engine moves, no evaluation, no hints, no tutor, no opening book.',
             token: 'No Lichess token is installed on the PicoChess computer yet. See docs/lichess.md.',
             seek: 'Find an opponent', rated: 'Rated game', cancel: 'Cancel search',
-            seekhint: 'You can also start a game or accept a challenge in the Lichess app. PicoChess joins it automatically. Lichess allows boards rapid and classical games; blitz only in direct challenges and against the computer.',
+            seekhint: 'A challenge sent to you appears here and on the clock. You can also start a game in the Lichess app; PicoChess joins it automatically. Lichess allows boards rapid and classical games; blitz only in direct challenges and against the computer.',
             game: 'Game', opponent: 'Opponent', color: 'You play', clock: 'Clock', status: 'Status', running: 'in progress', moves_played: 'move',
             drawoffer: 'Your opponent offers a draw.', takeback: 'Your opponent asks to take back a move.',
             draw: 'Offer draw', drawaccept: 'Accept draw', drawno: 'Decline draw',
             tbyes: 'Allow takeback', tbno: 'Refuse takeback', resign: 'Resign', abort: 'Abort game',
-            last: 'Last game', white: 'White', black: 'Black', ratedyes: 'rated', ratedno: 'casual',
+            last: 'Last game', white: 'White', black: 'Black', random: 'random colour', ratedyes: 'rated', ratedno: 'casual',
+            challenge: 'Challenge', from: 'From', accept: 'Accept', decline: 'Decline',
             s_off: 'Switched off', s_connecting: 'Connecting…', s_idle: 'Connected, no game',
             s_seeking: 'Looking for an opponent', s_playing: 'Game in progress', s_error: 'Error',
             confirm_resign: 'Really resign this game?'
@@ -125,12 +139,13 @@
             lock: 'Solange Lichess eingeschaltet ist, gibt PicoChess keinerlei Engine-Hilfe: keine Engine-Züge, keine Bewertung, keine Tipps, kein Tutor, kein Eröffnungsbuch.',
             token: 'Auf dem PicoChess-Rechner ist noch kein Lichess-Token hinterlegt. Siehe docs/lichess.md.',
             seek: 'Gegner suchen', rated: 'Gewertete Partie', cancel: 'Suche abbrechen',
-            seekhint: 'Du kannst eine Partie auch in der Lichess-App starten oder dort eine Herausforderung annehmen. PicoChess übernimmt sie von selbst. Lichess erlaubt Brettern Rapid und klassische Partien; Blitz nur bei direkten Herausforderungen und gegen den Computer.',
+            seekhint: 'Eine Herausforderung an dich erscheint hier und auf der Uhr. Du kannst eine Partie auch in der Lichess-App starten; PicoChess übernimmt sie von selbst. Lichess erlaubt Brettern Rapid und klassische Partien; Blitz nur bei direkten Herausforderungen und gegen den Computer.',
             game: 'Partie', opponent: 'Gegner', color: 'Du spielst', clock: 'Bedenkzeit', status: 'Stand', running: 'läuft', moves_played: 'Zug',
             drawoffer: 'Dein Gegner bietet Remis an.', takeback: 'Dein Gegner möchte einen Zug zurücknehmen.',
             draw: 'Remis anbieten', drawaccept: 'Remis annehmen', drawno: 'Remis ablehnen',
             tbyes: 'Rücknahme erlauben', tbno: 'Rücknahme ablehnen', resign: 'Aufgeben', abort: 'Partie abbrechen',
-            last: 'Letzte Partie', white: 'Weiß', black: 'Schwarz', ratedyes: 'gewertet', ratedno: 'ungewertet',
+            last: 'Letzte Partie', white: 'Weiß', black: 'Schwarz', random: 'zufällige Farbe', ratedyes: 'gewertet', ratedno: 'ungewertet',
+            challenge: 'Herausforderung', from: 'Von', accept: 'Annehmen', decline: 'Ablehnen',
             s_off: 'Ausgeschaltet', s_connecting: 'Verbinde…', s_idle: 'Verbunden, keine Partie',
             s_seeking: 'Suche Gegner', s_playing: 'Partie läuft', s_error: 'Fehler',
             confirm_resign: 'Diese Partie wirklich aufgeben?'
@@ -162,6 +177,13 @@
         Array.prototype.forEach.call(document.querySelectorAll('#presets button'), function (button) {
             button.disabled = state !== 'idle';
         });
+        var challenge = status.challenge;
+        show('challenge-box', Boolean(challenge) && Boolean(status.enabled) && !playing);
+        if (challenge) {
+            byId('c-from').textContent = (challenge.from || '?') + (challenge.rating ? ' (' + challenge.rating + ')' : '');
+            byId('c-clock').textContent = challenge.clock + ', ' + t(challenge.rated ? 'ratedyes' : 'ratedno');
+            byId('c-color').textContent = t(challenge.color === 'white' || challenge.color === 'black' ? challenge.color : 'random');
+        }
         show('game-box', Boolean(game) && playing);
         if (game && playing) {
             var rating = game.opponent_rating ? ' (' + game.opponent_rating + ')' : '';

@@ -212,6 +212,7 @@ class LichessSession:
         self.game: LichessGame | None = None
         self.last_result = ""
         self.seeking = ""
+        self.challenge: dict[str, Any] | None = None  # an incoming challenge waiting for an answer
         self._tasks: set[asyncio.Task] = set()
         self._main_task: asyncio.Task | None = None
         self._game_task: asyncio.Task | None = None
@@ -252,6 +253,7 @@ class LichessSession:
             "seeking": self.seeking,
             "last_result": self.last_result,
             "game": None,
+            "challenge": dict(self.challenge) if self.challenge and not self.game_in_progress else None,
         }
         game = self.game
         if game is not None:
@@ -389,6 +391,53 @@ class LichessSession:
             self._game_task = self._spawn(self._game_loop(game_id), "lichess-game")
         elif kind == "gameFinish" and game_id:
             self._wake.set()
+        elif kind == "challenge":
+            await self._on_challenge(event)
+        elif kind in ("challengeCanceled", "challengeDeclined"):
+            gone = str((event.get("challenge") or {}).get("id") or "")
+            if self.challenge is not None and self.challenge["id"] == gone:
+                self.challenge = None
+                self._changed()
+
+    async def _on_challenge(self, event: dict) -> None:
+        """Remember an incoming challenge that can be played on the board. Never answers it."""
+        data = event.get("challenge") or {}
+        challenge_id = str(data.get("id") or "")
+        challenger = data.get("challenger") or {}
+        if not challenge_id or data.get("direction") == "out":
+            return
+        if self._account_id and str(challenger.get("id") or "").lower() == self._account_id:
+            return  # the player's own challenge to somebody else
+        if str(data.get("status") or "created") != "created":
+            return
+        control = data.get("timeControl") or {}
+        playable = (
+            (data.get("variant") or {}).get("key", "standard") == "standard"
+            and str(data.get("initialFen") or chess.STARTING_FEN).split()[0] == chess.STARTING_BOARD_FEN
+            and control.get("type") == "clock"
+            and (event.get("compat") or {}).get("board") is not False
+        )
+        if not playable:
+            logger.info("lichess challenge %s cannot be played on the board; left for the Lichess app", challenge_id)
+            return
+        known = self.challenge is not None and self.challenge["id"] == challenge_id
+        rating = challenger.get("rating")
+        self.challenge = {
+            "id": challenge_id,
+            "from": str(challenger.get("name") or challenger.get("id") or "?"),
+            "rating": rating if isinstance(rating, int) else None,
+            "rated": bool(data.get("rated")),
+            "speed": str(data.get("speed") or ""),
+            "clock": str(control.get("show") or "")
+            or "{:g}+{}".format(int(control.get("limit") or 0) / 60, int(control.get("increment") or 0)),
+            # Lichess names the challenger's colour; the page shows the player's own
+            "color": {"white": "black", "black": "white"}.get(
+                str(data.get("finalColor") or data.get("color") or ""), "random"
+            ),
+        }
+        self._changed()
+        if not known and not self.game_in_progress:
+            await self._host.lichess_notice("challenge")
 
     # ------------------------------------------------------------ game stream
 
@@ -502,6 +551,7 @@ class LichessSession:
 
     async def _reconcile_loop(self) -> None:
         offered_draw = False
+        asked_takeback = False
         while self.enabled:
             try:
                 await asyncio.wait_for(self._wake.wait(), timeout=RECONCILE_INTERVAL)
@@ -518,6 +568,9 @@ class LichessSession:
                 if game.opponent_offers_draw and not offered_draw:
                     await self._host.lichess_notice("draw?")
                 offered_draw = game.opponent_offers_draw
+                if game.opponent_proposes_takeback and not asked_takeback and not game.finished:
+                    await self._host.lichess_notice("takeback?")
+                asked_takeback = game.opponent_proposes_takeback
                 await self._reconcile(game)
             except asyncio.CancelledError:
                 raise
@@ -644,6 +697,28 @@ class LichessSession:
             task.cancel()  # closes the connection, which withdraws the seek
             await asyncio.gather(task, return_exceptions=True)
         self._changed()
+
+    async def answer_challenge(self, accept: bool) -> str:
+        """Accept or decline the remembered challenge. Only ever called on the player's command."""
+        challenge = self.challenge
+        if challenge is None:
+            return "no challenge"
+        if accept and self.game_in_progress:
+            return "game in progress"
+        if accept:
+            await self.cancel_seek()
+        action = "accept" if accept else "decline"
+        try:
+            await self._http.request("POST", f"/api/challenge/{challenge['id']}/{action}")
+        except LichessHttpError as exc:
+            logger.warning("lichess challenge %s failed: %s", action, exc.message)
+            if exc.status == 404:
+                self.challenge = None  # withdrawn in the meantime
+                self._changed()
+            return exc.message
+        self.challenge = None  # an accepted challenge comes back as gameStart on the event stream
+        self._changed()
+        return ""
 
     async def _game_action(self, action: str) -> str:
         game = self.game

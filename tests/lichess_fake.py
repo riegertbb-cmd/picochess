@@ -50,6 +50,7 @@ class FakeGame:
         self.status = "started"
         self.winner: chess.Color | None = None
         self.draw_offers: set[chess.Color] = set()
+        self.takeback_offers: set[chess.Color] = set()
         self.listeners: list[asyncio.Queue] = []
 
     def _time_left(self, color: chess.Color) -> int:
@@ -70,6 +71,10 @@ class FakeGame:
         }
         if self.winner is not None:
             data["winner"] = "white" if self.winner == chess.WHITE else "black"
+        if chess.WHITE in self.takeback_offers:
+            data["wtakeback"] = True
+        if chess.BLACK in self.takeback_offers:
+            data["btakeback"] = True
         if chess.WHITE in self.draw_offers:
             data["wdraw"] = True
         if chess.BLACK in self.draw_offers:
@@ -140,6 +145,7 @@ class FakeLichess:
         self.active_seeks = 0
         self.next_user_color = chess.WHITE
         self.opponent_script: list[str] = []  # moves the automatic opponent plays first
+        self.challenges: dict[str, dict] = {}  # incoming challenges that wait for an answer
         self._counter = 0
         self._tasks: set[asyncio.Task] = set()
 
@@ -189,6 +195,50 @@ class FakeLichess:
         if self.auto_opponent is not None and user_color == chess.BLACK:
             self._spawn(self._auto_reply(game))
         return game
+
+    def send_challenge(
+        self,
+        challenge_id: str = "chal0001",
+        minutes: int = 10,
+        increment: int = 5,
+        rated: bool = False,
+        challenger_color: str = "white",
+        variant: str = "standard",
+    ) -> dict:
+        """The opponent challenges the user."""
+        challenge = {
+            "id": challenge_id,
+            "url": f"https://lichess.org/{challenge_id}",
+            "status": "created",
+            "challenger": {"id": OPPONENT["id"], "name": OPPONENT["name"], "rating": OPPONENT["rating"]},
+            "destUser": {"id": ACCOUNT["id"], "name": ACCOUNT["username"], "rating": 1500},
+            "variant": {"key": variant, "name": variant.capitalize()},
+            "rated": rated,
+            "speed": "rapid",
+            "timeControl": {
+                "type": "clock",
+                "limit": minutes * 60,
+                "increment": increment,
+                "show": f"{minutes}+{increment}",
+            },
+            "color": challenger_color,
+            "finalColor": challenger_color,
+            "perf": {"icon": "", "name": "Rapid"},
+            "direction": "in",
+        }
+        self.challenges[challenge_id] = challenge
+        self._broadcast_event({"type": "challenge", "challenge": challenge, "compat": {"bot": False, "board": True}})
+        return challenge
+
+    def cancel_challenge(self, challenge_id: str = "chal0001") -> None:
+        """The opponent withdraws the challenge."""
+        challenge = self.challenges.pop(challenge_id, None)
+        if challenge is not None:
+            self._broadcast_event({"type": "challengeCanceled", "challenge": challenge})
+
+    def _broadcast_event(self, event: dict) -> None:
+        for queue in self.event_listeners:
+            queue.put_nowait(event)
 
     def _spawn(self, coro) -> None:
         task = asyncio.create_task(coro)
@@ -282,11 +332,33 @@ class FakeLichess:
                     queue.put_nowait(
                         {"type": "gameStart", "game": {"gameId": game.game_id, "compat": {"board": True}}}
                     )
+            for challenge in self.challenges.values():
+                queue.put_nowait({"type": "challenge", "challenge": challenge, "compat": {"board": True}})
             self.event_listeners.append(queue)
             try:
                 await self._stream(writer, reader, queue)
             finally:
                 self.event_listeners.remove(queue)
+        elif method == "POST" and path == "/fake/challenge":
+            # not part of Lichess: lets a manual test run make the opponent send a challenge
+            self.send_challenge(
+                form.get("id", "chal0001"),
+                int(form.get("minutes", "10")),
+                int(form.get("increment", "5")),
+                form.get("rated") == "true",
+                form.get("color", "white"),
+            )
+            await self._json(writer, 200, {"ok": True})
+        elif method == "POST" and len(parts) == 4 and parts[:2] == ["api", "challenge"]:
+            answered = self.challenges.pop(parts[2], None)
+            if answered is None or parts[3] not in ("accept", "decline"):
+                await self._json(writer, 404, {"error": "Not found"})
+                return
+            await self._json(writer, 200, {"ok": True})
+            if parts[3] == "accept":
+                control = answered["timeControl"]
+                user_color = chess.BLACK if answered["finalColor"] == "white" else chess.WHITE
+                self.start_game(user_color, control["limit"] // 60, control["increment"], answered["rated"])
         elif method == "POST" and path == "/api/board/seek":
             minutes, increment = int(float(form.get("time", "0"))), int(form.get("increment", "0"))
             if minutes * 60 + 40 * increment < 480:

@@ -47,8 +47,9 @@ Ein anderer Ablageort geht mit `lichess-token-file = /pfad/zur/datei` in
 
 ## Einschalten
 
-- Im Handy-Browser `http://<Name-oder-Adresse-des-Pi>/lichess` öffnen und
-  „Einschalten" tippen. Die Seite ist auch über das Menü der Weboberfläche
+- **An der Uhr:** Menü, dann „Partie", dann „Lichess", dann „Lichess ein".
+- **Am Handy:** im Browser `http://<Name-oder-Adresse-des-Pi>/lichess` öffnen
+  und „Einschalten" tippen. Die Seite ist auch über das Menü der Weboberfläche
   erreichbar (System, dann „Lichess").
 - Oder dauerhaft: `lichess = true` in `picochess.ini`. Dann ist Lichess nach
   jedem Start eingeschaltet, und eine laufende Partie wird nach einem Neustart
@@ -60,11 +61,15 @@ zeigt „Lichess".
 
 ## Spielen
 
-- **Gegner suchen:** auf der Seite eine Bedenkzeit antippen (10+0, 10+5, 15+10,
-  30+0, 30+20), wahlweise gewertet.
-- **Oder in der Lichess-App:** dort eine Partie starten oder eine
-  Herausforderung annehmen. PicoChess übernimmt jede laufende Partie des Kontos
-  von selbst.
+- **Gegner suchen:** auf der Seite oder im Uhrmenü eine Bedenkzeit wählen
+  (10+0, 10+5, 15+10, 30+0, 30+20). Gewertete Partien gibt es nur über die
+  Seite; von der Uhr aus sucht PicoChess immer ungewertet.
+- **Herausforderung annehmen:** Fordert dich jemand heraus, meldet die Uhr
+  „Herausforderung", und die Seite zeigt, wer es ist und mit welcher
+  Bedenkzeit. Annehmen oder ablehnen geht auf der Seite und im Uhrmenü.
+  PicoChess nimmt nie von selbst an.
+- **Oder in der Lichess-App:** dort eine Partie starten. PicoChess übernimmt
+  jede laufende Partie des Kontos von selbst.
 - Lichess erlaubt elektronischen Brettern nur Rapid, klassische Partien und
   Fernschach. Blitz geht nur bei direkten Herausforderungen und gegen den
   Lichess-Computer. Schnellere Partien übernimmt PicoChess nicht
@@ -76,14 +81,40 @@ zeigt „Lichess".
 - **Uhr:** Maßgeblich ist die Zeit des Lichess-Servers. PicoChess stellt die
   Uhr bei jedem Zug auf die Serverzeit. Wie bei Lichess beginnt die Zeit erst
   zu laufen, wenn beide ihren ersten Zug gemacht haben.
-- **Remis, Aufgabe, Zugrücknahme:** über die Knöpfe auf der Seite. Ein
-  Remisangebot des Gegners erscheint dort und auf der Uhr, eine Rücknahmebitte
-  auf der Seite. Vor dem zweiten Zug heißt der Knopf „Partie abbrechen".
+- **Remis und Zugrücknahme:** auf der Seite oder im Uhrmenü. Ein Remisangebot
+  oder eine Rücknahmebitte des Gegners meldet die Uhr und zeigt die Seite.
+- **Aufgabe:** über den Knopf auf der Seite; vor dem zweiten Zug heißt er
+  „Partie abbrechen". Im Lichess-Menü der Uhr gibt es die Aufgabe absichtlich
+  nicht.
 - Das Partieende meldet PicoChess wie gewohnt. Die Partie wird als PGN mit den
   Namen beider Spieler und dem Link zur Lichess-Partie gespeichert.
 
-Zum normalen Spiel gegen die Engine zurück: auf der Seite „Ausschalten". Das
-geht erst, wenn die Lichess-Partie beendet ist.
+Zum normalen Spiel gegen die Engine zurück: auf der Seite „Ausschalten" oder
+im Uhrmenü „Lichess aus". Das geht erst, wenn die Lichess-Partie beendet ist.
+
+## Das Lichess-Menü der Uhr
+
+Der Eintrag liegt unter Menü, „Partie", „Lichess". Solange Lichess
+eingeschaltet ist, führt die Menütaste direkt dorthin: viermal dieselbe Taste
+drücken wählt den jeweils naheliegenden Schritt aus und führt ihn aus.
+
+| Lage | Vorgeschlagener Eintrag |
+| --- | --- |
+| Lichess ist aus | Lichess ein |
+| verbunden, keine Partie | Suche 10+0 (mit den Pfeiltasten weiter zu den anderen Zeiten) |
+| eine Herausforderung wartet | Annehmen |
+| Suche läuft | Suche stopp |
+| Partie läuft | Remis (anbieten oder annehmen) |
+| der Gegner bittet um Rücknahme | Rücknahme erlauben |
+
+Mit den Pfeiltasten erreichst du alle Einträge: Lichess ein, die fünf
+Bedenkzeiten, Suche stopp, Annehmen, Ablehnen, Remis, Rücknahme ja, Rücknahme
+nein, Lichess aus. Geht ein Befehl gerade nicht, zeigt die Uhr „geht nicht";
+den Grund nennt die Seite.
+
+Die Texte der Uhr gibt es auf Deutsch und Englisch, je nach eingestellter
+Sprache. Neue Sprachansagen gibt es dafür nicht; angesagt wird, was PicoChess
+schon sprechen kann (Züge, Namen, Partieende).
 
 ## Keine Engine-Hilfe
 
@@ -106,9 +137,9 @@ Die Sperre gilt ab dem Einschalten, auch wenn gerade keine Partie läuft.
 
 - Nur Standardschach. Varianten und Partien, die nicht aus der Grundstellung
   beginnen, werden nicht übernommen.
-- Herausforderungen nimmst du in der Lichess-App an, nicht in PicoChess.
-- Im Menü der DGT-Uhr gibt es keinen Lichess-Eintrag. Geschaltet wird über die
-  Seite oder über `lichess = true`.
+- Selbst jemanden herausfordern geht nur in der Lichess-App. PicoChess zeigt
+  nur Herausforderungen an, die am Brett spielbar sind (Standardschach mit
+  Uhr); andere bleiben für die App liegen.
 - Geprüft wurde gegen einen nachgebauten Lichess-Server mit PicoChess ohne
   angeschlossenes Brett (Züge über die Weboberfläche). Am echten DGT-Brett mit
   DGT 3000 und gegen den echten Lichess-Server ist diese Fassung noch nicht
@@ -120,10 +151,11 @@ Die Sperre gilt ab dem Einschalten, auch wenn gerade keine Partie läuft.
 | --- | --- |
 | „no Lichess token found" | Die Datei `lichess.token` fehlt, ist leer oder für PicoChess nicht lesbar. |
 | „login error" / „token rejected" | Lichess lehnt das Token ab. Neues Token mit dem Recht `board:play` anlegen. |
-| „too fast" | Die Partie ist für die Brett-Schnittstelle zu schnell (Blitz oder Bullet). |
-| „variant" | Keine Standardpartie aus der Grundstellung. |
-| „move error" | Lichess hat einen Zug abgelehnt; PicoChess stellt die Stellung des Servers wieder her. |
-| „finish the Lichess game first" | Ausschalten geht erst nach Partieende. |
+| „zu schnell" | Die Partie ist für die Brett-Schnittstelle zu schnell (Blitz oder Bullet). |
+| „nur Standard" | Keine Standardpartie aus der Grundstellung mit Uhr. |
+| „Zug Fehler" | Lichess hat einen Zug abgelehnt; PicoChess stellt die Stellung des Servers wieder her. |
+| „geht nicht" | Der Befehl aus dem Uhrmenü passt gerade nicht, zum Beispiel Annehmen ohne Herausforderung. |
+| „finish the Lichess game first" (Seite) | Ausschalten geht erst nach Partieende. |
 
 Bei Verbindungsabbrüchen versucht PicoChess es von selbst erneut und gleicht
 danach Stellung und Uhr mit dem Server ab. Einzelheiten stehen im Protokoll

@@ -2698,6 +2698,8 @@ LICHESS_ACTIONS = (
     "draw_no",
     "takeback_yes",
     "takeback_no",
+    "challenge_yes",
+    "challenge_no",
 )
 
 

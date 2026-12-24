@@ -20,7 +20,8 @@ with all engine help locked while Lichess is switched on. Guide:
 
 New files (each carries a GPL-3.0-or-later header):
 
-- `lichess/__init__.py`, `lichess/http.py`, `lichess/session.py`, `lichess/host.py`
+- `lichess/__init__.py`, `lichess/http.py`, `lichess/session.py`, `lichess/host.py`,
+  `lichess/texts.py`
 - `web/picoweb/templates/lichess.html`
 - `tests/lichess_fake.py`, `tests/test_lichess.py`
 - `docs/lichess.md`, `FORK-CHANGES.md`
@@ -36,6 +37,10 @@ Modified files of the original program:
 - `uci/engine.py`: `FairPlayLock`, checked in `UciEngine.go()` and
   `UciEngine.start_analysis()`.
 - `dgt/api.py`: new event `LICHESS`.
+- `dgt/menu.py`, `dgt/util.py`: clock menu entry "Lichess" in the Game menu
+  (switch on and off, seek, accept or decline a challenge, draw, takeback).
+- `dgt/translate.py`: text ids starting with `lichess_` are taken from
+  `lichess/texts.py`.
 - `configuration.py`: options `lichess`, `lichess-token-file`, `lichess-url`.
 - `picochess.py`: publishes the Lichess status and honours `lichess = true`.
 - `server.py`: pages `/lichess`, `/lichess/status`, `/lichess/action`; no book

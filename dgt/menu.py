@@ -82,6 +82,8 @@ from dgt.util import (
 from dgt.api import Dgt, Event
 from dgt.board import Rev2Info
 from dgt.translate import DgtTranslate
+from lichess.texts import CLOCK_MENU_ITEMS as LICHESS_MENU_ITEMS
+from lichess.texts import menu_start_index as lichess_menu_start_index
 from uci.engine_provider import EngineProvider
 from audio_volume import set_system_volume
 
@@ -248,6 +250,8 @@ class MenuState(object):
     GAME_GAMEALTMOVE_ONOFF = 931000
     GAME_GAMECONTLAST = 940000
     GAME_GAMECONTLAST_ONOFF = 941000
+    GAME_LICHESS = 960000  # play on lichess.org (fork feature)
+    GAME_LICHESS_ITEM = 961000
 
 
 class DgtMenu(object):
@@ -307,6 +311,7 @@ class DgtMenu(object):
 
         self.menu_game = Game.NEW
         self.menu_game_end = GameEnd.WHITE_WINS
+        self.menu_lichess = 0  # index into LICHESS_MENU_ITEMS
         self.menu_game_save = GameSave.GAME1
         self.menu_game_read = GameRead.GAMELAST
         self.menu_game_altmove = altmove
@@ -1514,6 +1519,25 @@ class DgtMenu(object):
         text = self.dgttranslate.text("B00_game_contlast_menu")
         return text
 
+    def enter_game_lichess_menu(self):
+        """Set the LICHESS state."""
+        self.state = MenuState.GAME_LICHESS
+        text = self.dgttranslate.text("B00_lichess_menu")
+        return text
+
+    def focus_lichess(self):
+        """Let the menu button lead straight to the Lichess submenu (while Lichess is on)."""
+        if self.state == MenuState.TOP:
+            self.menu_top = Top.GAME
+            self.menu_game = Game.LICHESS
+
+    def enter_game_lichess_item_menu(self):
+        """Show the selected entry of the Lichess submenu."""
+        self.state = MenuState.GAME_LICHESS_ITEM
+        _action, text_id, argument, _minutes, _increment = LICHESS_MENU_ITEMS[self.menu_lichess]
+        text = self.dgttranslate.text("B00_" + text_id, argument)
+        return text
+
     def enter_game_contlast_onoff_menu(self):
         """Set the menu state."""
         self.state = MenuState.GAME_GAMECONTLAST_ONOFF
@@ -2701,6 +2725,12 @@ class DgtMenu(object):
         elif self.state == MenuState.GAME_GAMECONTLAST_ONOFF:
             text = self.enter_game_contlast_menu()
 
+        elif self.state == MenuState.GAME_LICHESS:
+            text = self.enter_game_menu()
+
+        elif self.state == MenuState.GAME_LICHESS_ITEM:
+            text = self.enter_game_lichess_menu()
+
         else:  # Default
             pass
         self.current_text = text
@@ -2767,6 +2797,18 @@ class DgtMenu(object):
                 text = self.enter_game_altmove_menu()
             if self.menu_game == Game.CONTLAST:
                 text = self.enter_game_contlast_menu()
+            if self.menu_game == Game.LICHESS:
+                text = self.enter_game_lichess_menu()
+
+        elif self.state == MenuState.GAME_LICHESS:
+            self.menu_lichess = lichess_menu_start_index()  # open with the likely next step
+            text = self.enter_game_lichess_item_menu()
+
+        elif self.state == MenuState.GAME_LICHESS_ITEM:
+            action, _text_id, _argument, minutes, increment = LICHESS_MENU_ITEMS[self.menu_lichess]
+            event = Event.LICHESS(action=action, minutes=minutes, increment=increment, rated=False, from_clock=True)
+            await Observable.fire(event)
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_lichess_ok"))
 
         elif self.state == MenuState.GAME_GAMEEND:
             if self.menu_game_end == GameEnd.WHITE_WINS:
@@ -3781,9 +3823,18 @@ class DgtMenu(object):
             text = self.dgttranslate.text(self.menu_top.value)
 
         elif self.state == MenuState.GAME_GAMENEW:
+            self.state = MenuState.GAME_LICHESS
+            self.menu_game = GameLoop.prev(self.menu_game)
+            text = self.dgttranslate.text(self.menu_game.value)
+
+        elif self.state == MenuState.GAME_LICHESS:
             self.state = MenuState.GAME_GAMECONTLAST
             self.menu_game = GameLoop.prev(self.menu_game)
             text = self.dgttranslate.text(self.menu_game.value)
+
+        elif self.state == MenuState.GAME_LICHESS_ITEM:
+            self.menu_lichess = (self.menu_lichess - 1) % len(LICHESS_MENU_ITEMS)
+            text = self.enter_game_lichess_item_menu()
 
         elif self.state == MenuState.GAME_GAMENEW_YESNO:
             self.menu_game_new = not self.menu_game_new
@@ -4549,9 +4600,18 @@ class DgtMenu(object):
             text = self.dgttranslate.text(self.menu_game_read.value)
 
         elif self.state == MenuState.GAME_GAMECONTLAST:
+            self.state = MenuState.GAME_LICHESS
+            self.menu_game = GameLoop.next(self.menu_game)
+            text = self.dgttranslate.text(self.menu_game.value)
+
+        elif self.state == MenuState.GAME_LICHESS:
             self.state = MenuState.GAME_GAMENEW
             self.menu_game = GameLoop.next(self.menu_game)
             text = self.dgttranslate.text(self.menu_game.value)
+
+        elif self.state == MenuState.GAME_LICHESS_ITEM:
+            self.menu_lichess = (self.menu_lichess + 1) % len(LICHESS_MENU_ITEMS)
+            text = self.enter_game_lichess_item_menu()
 
         elif self.state == MenuState.GAME_GAMENEW:
             self.state = MenuState.GAME_GAMETAKEBACK

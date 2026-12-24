@@ -363,7 +363,7 @@ class Event:
     LEVEL = ClassFactory(EventApi.LEVEL, ["options", "level_text", "level_name"])
     NEW_GAME = ClassFactory(EventApi.NEW_GAME, ["pos960"])
     DRAWRESIGN = ClassFactory(EventApi.DRAWRESIGN, ["result"])
-    LICHESS = ClassFactory(EventApi.LICHESS, ["action", "minutes", "increment", "rated"])
+    LICHESS = ClassFactory(EventApi.LICHESS, ["action", "minutes", "increment", "rated", "from_clock"])
     KEYBOARD_MOVE = ClassFactory(EventApi.KEYBOARD_MOVE, ["move"])
     REMOTE_MOVE = ClassFactory(EventApi.REMOTE_MOVE, ["move", "fen"])
     ENGINE_MATCH_MOVE = ClassFactory(EventApi.ENGINE_MATCH_MOVE, ["move", "fen"])

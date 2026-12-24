@@ -20,13 +20,19 @@ import tempfile
 import time
 import types
 import unittest
+from unittest.mock import AsyncMock, patch
 
 import chess
 
+import tests.test_menu as menu_tests
+
 from dgt.api import Event
-from dgt.util import Mode
+from dgt.menu import MenuState
+from dgt.translate import DgtTranslate
+from dgt.util import Game, Mode
 from lichess import LichessGame, LichessHttp, LichessHttpError, LichessSession, board_api_allows, read_token_file
 from lichess.host import LichessHostMixin, lichess_blocks_event, lichess_online
+from lichess.texts import CLOCK_MENU_ITEMS, CLOCK_TEXTS, NOTICE_TEXT_IDS, clock_text, set_menu_context
 from picostate import PicochessState
 from tests.lichess_fake import TOKEN, FakeLichess
 from timecontrol import TimeControl
@@ -233,6 +239,49 @@ class LichessSessionTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual("", await self.session.offer_or_accept_draw())
         await wait_for(lambda: ("finished", "draw", None) in self.host.calls)
 
+    async def test_challenge_is_offered_and_accepted_only_on_command(self):
+        await self.connect()
+        self.fake.send_challenge("chal0001", minutes=5, increment=3, rated=True, challenger_color="white")
+        await wait_for(lambda: ("notice", "challenge") in self.host.calls)
+        challenge = self.session.status()["challenge"]
+        self.assertEqual(("Opponent", 1500, "5+3", True), tuple(challenge[k] for k in ("from", "rating", "clock", "rated")))
+        self.assertEqual("black", challenge["color"])  # the challenger took White
+        await asyncio.sleep(0.3)
+        self.assertNotIn("started", self.host.names())  # nothing is accepted by itself
+        self.assertEqual("", await self.session.answer_challenge(True))
+        await wait_for(lambda: "started" in self.host.names())
+        self.assertIsNone(self.session.status()["challenge"])
+        self.assertEqual(chess.BLACK, self.session.game.color)
+
+    async def test_challenge_can_be_declined_or_withdrawn(self):
+        await self.connect()
+        self.fake.send_challenge("chal0001")
+        await wait_for(lambda: self.session.challenge is not None)
+        self.assertEqual("", await self.session.answer_challenge(False))
+        self.assertNotIn("chal0001", self.fake.challenges)
+        self.assertEqual("no challenge", await self.session.answer_challenge(True))
+        self.fake.send_challenge("chal0002")
+        await wait_for(lambda: self.session.challenge is not None)
+        self.fake.cancel_challenge("chal0002")
+        await wait_for(lambda: self.session.challenge is None)
+        self.assertNotIn("started", self.host.names())
+
+    async def test_challenge_the_board_cannot_play_is_left_alone(self):
+        await self.connect()
+        self.fake.send_challenge("chal0003", variant="chess960")
+        await asyncio.sleep(0.5)
+        self.assertIsNone(self.session.challenge)
+        self.assertIn("chal0003", self.fake.challenges)  # neither accepted nor declined
+        self.assertNotIn(("notice", "challenge"), self.host.calls)
+
+    async def test_takeback_request_is_shown(self):
+        await self.connect()
+        game = self.fake.start_game(chess.WHITE)
+        await wait_for(lambda: "started" in self.host.names())
+        game.takeback_offers.add(chess.BLACK)
+        game.broadcast()
+        await wait_for(lambda: ("notice", "takeback?") in self.host.calls)
+
     async def test_seek_only_for_rapid_and_slower(self):
         await self.connect()
         self.assertNotEqual("", await self.session.seek(5, 0, False))
@@ -359,6 +408,85 @@ class LichessGameEndTest(unittest.IsolatedAsyncioTestCase):
             host = self._host(local, pending)
             await host.lichess_game_finished(self._server_game(chess.WHITE, mate))
             self.assertEqual([], host.shown, (local, pending))
+
+
+class LichessClockTextTest(unittest.IsolatedAsyncioTestCase):
+    """Texts and the Lichess submenu on the chess clock."""
+
+    def test_every_text_fits_the_clocks(self):
+        for text_id in CLOCK_TEXTS:
+            forms = clock_text(text_id, "30+20")
+            for web, large, medium, small in forms:
+                self.assertTrue(web, text_id)
+                self.assertLessEqual(len(large), 11, (text_id, large))
+                self.assertLessEqual(len(medium), 8, (text_id, medium))
+                self.assertLessEqual(len(small), 6, (text_id, small))
+                self.assertTrue((large + medium + small).isascii(), text_id)  # the clocks have no umlauts
+        self.assertTrue(set(NOTICE_TEXT_IDS.values()) <= set(CLOCK_TEXTS))
+        self.assertTrue({item[1] for item in CLOCK_MENU_ITEMS} <= set(CLOCK_TEXTS))
+
+    def test_texts_follow_the_language_of_the_clock(self):
+        german = DgtTranslate("none", 0, "de", "version").text("K20_lichess_drawoffer")
+        english = DgtTranslate("none", 0, "en", "version").text("K20_lichess_drawoffer")
+        dutch = DgtTranslate("none", 0, "nl", "version").text("K20_lichess_drawoffer")
+        self.assertEqual("Remis ?", german.medium_text)
+        self.assertEqual("draw ?", english.medium_text)
+        self.assertEqual("draw ?", dutch.medium_text)  # no translation yet: English
+        self.assertEqual("Su 15+10", DgtTranslate("none", 0, "de", "version").text("B00_lichess_seek", "15+10").medium_text)
+
+    def test_resigning_is_not_in_the_clock_menu(self):
+        self.assertNotIn("resign", [item[0] for item in CLOCK_MENU_ITEMS])
+
+    @patch("platform.machine")
+    async def test_clock_menu_reaches_lichess_and_fires_commands(self, machine_mock):
+        menu = menu_tests.TestDgtMenu.create_menu(self, machine_mock)
+        menu.enter_game_menu()
+        menu.menu_game = Game.NEW
+        await menu.main_down()
+        self.assertEqual(MenuState.GAME_GAMENEW, menu.state)
+        self.assertEqual("Lichess", menu.main_left().medium_text.strip())
+        self.assertEqual(MenuState.GAME_GAMECONTLAST, (menu.main_left(), menu.state)[1])
+        self.assertEqual("Lichess", menu.main_right().medium_text.strip())
+        self.assertEqual(MenuState.GAME_GAMENEW, (menu.main_right(), menu.state)[1])
+        menu.main_left()
+        set_menu_context({"state": "off"})
+        self.assertEqual("Lich on", (await menu.main_down()).medium_text.strip())
+        self.assertEqual("Sk 10+0", menu.main_right().medium_text.strip())
+        self.assertEqual("Sk 10+5", menu.main_right().medium_text.strip())
+        self.assertEqual("Sk 10+0", menu.main_left().medium_text.strip())
+        menu.main_left()
+        self.assertEqual("Lich off", menu.main_left().medium_text.strip())  # wraps around
+        self.assertEqual("Lichess", menu.main_up().medium_text.strip())
+        # the submenu opens with the likely next step
+        for status, first in (
+            ({"state": "idle", "challenge": {"id": "x"}}, "Accept"),
+            ({"state": "seeking"}, "noSearch"),
+            ({"state": "playing", "game": {}}, "Draw"),
+            ({"state": "playing", "game": {"opponent_proposes_takeback": True}}, "Tb yes"),
+            ({"state": "error"}, "Lich off"),
+            ({"state": "idle"}, "Sk 10+0"),
+        ):
+            set_menu_context(status)
+            self.assertEqual(first, (await menu.main_down()).medium_text.strip(), status)
+            menu.main_up()
+        await menu.main_down()
+        self.assertEqual("Sk 10+5", menu.main_right().medium_text.strip())
+        with patch("dgt.menu.Observable.fire", new=AsyncMock()) as fire, patch(
+            "dgt.menu.DispatchDgt.fire", new=AsyncMock()
+        ):
+            await menu.main_down()
+        event = fire.await_args.args[0]
+        self.assertEqual(
+            ("seek", 10, 5, False, True),
+            (event.action, event.minutes, event.increment, event.rated, event.from_clock),
+        )
+        self.assertEqual(MenuState.TOP, menu.state)
+        # while Lichess is on, the menu button leads straight to its entries
+        set_menu_context({"state": "idle", "challenge": {"id": "x"}})
+        menu.focus_lichess()
+        texts = [(await menu.main_down()).medium_text.strip() for _ in range(3)]
+        self.assertEqual(["Lichess", "Accept"], texts[1:])
+        set_menu_context({"state": "off"})
 
 
 class LichessRulesTest(unittest.TestCase):

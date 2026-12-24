@@ -37,6 +37,7 @@ from dgt.api import Event, Message
 from dgt.util import GameResult, Mode, PlayMode, TimeMode
 from lichess.http import LichessHttp
 from lichess.session import LichessGame, LichessSession, read_token_file
+from lichess.texts import NOTICE_TEXT_IDS, set_menu_context
 from uci.engine import FairPlayLock
 from pgn import ModeInfo
 from timecontrol import TimeControl
@@ -149,6 +150,7 @@ class LichessHostMixin:
                 "seeking": "",
                 "last_result": "",
                 "game": None,
+                "challenge": None,
             }
         return self.lichess.status()
 
@@ -215,7 +217,7 @@ class LichessHostMixin:
             )
         self.lichess_status_changed()
         logger.info("lichess switched off")
-        await DisplayMsg.show(Message.SHOW_TEXT(text_string="Lichess off"))
+        await self.lichess_notice("Lichess off")
         return ""
 
     async def lichess_handle_action(self, event: Any) -> None:
@@ -250,11 +252,17 @@ class LichessHostMixin:
             error = await session.answer_takeback(True)
         elif action == "takeback_no":
             error = await session.answer_takeback(False)
+        elif action == "challenge_yes":
+            error = await session.answer_challenge(True)
+        elif action == "challenge_no":
+            error = await session.answer_challenge(False)
         else:
             error = "unknown command"
         self._lichess_message = error
         if error:
             logger.info("lichess command %s refused: %s", action, error)
+            if getattr(event, "from_clock", False):
+                await self.lichess_notice("refused")  # the clock has no page that shows the reason
         self.lichess_status_changed()
 
     async def lichess_shutdown(self) -> None:
@@ -438,8 +446,14 @@ class LichessHostMixin:
         await self._declare_game_result(result, generation)  # type: ignore[attr-defined]
 
     async def lichess_notice(self, text: str) -> None:
+        """Show a short notice on the clock, in the language of the clock."""
         message = NOTICE_MESSAGES.get(text)
-        await DisplayMsg.show(message() if message is not None else Message.SHOW_TEXT(text_string=text))
+        if message is not None:
+            await DisplayMsg.show(message())
+            return
+        text_id = NOTICE_TEXT_IDS.get(text)
+        # DgtDisplay translates a text that carries a "K20_" text id
+        await DisplayMsg.show(Message.SHOW_TEXT(text_string="K20_" + text_id if text_id else text))
 
     def lichess_status_changed(self) -> None:
         from server import EventHandler  # local import: server imports the main loop's helpers
@@ -447,6 +461,10 @@ class LichessHostMixin:
         status = self.lichess_status()
         status["message"] = self._lichess_message
         status["token_file"] = bool(read_token_file(lichess_token_path(self.args)))
+        set_menu_context(status)
+        menu = getattr(self.state, "dgtmenu", None)
+        if status.get("enabled") and menu is not None:
+            menu.focus_lichess()  # the menu button of the clock now opens the Lichess entries
         self.shared.setdefault("system_info", {})
         self.shared["system_info"]["lichess"] = status
         EventHandler.write_to_clients({"event": "SystemInfo", "msg": {"lichess": status}})
