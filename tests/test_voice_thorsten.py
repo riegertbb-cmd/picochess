@@ -63,7 +63,10 @@ class ThorstenVoiceTest(unittest.TestCase):
         joined = make_voice.joined_texts({**self.texts, "knight": "[und,] Ross!", "3": "Drei. *1.3"})
         self.assertEqual("Ross, {F} Drei.", joined["knight-f-3"])
         self.assertEqual("Ross schlägt {F} Drei.", joined["knight-takes-f-3"])
-        self.assertEqual("{Eh}-Bauer schlägt {D} fünf.", joined["e-takes-d-5"])
+        self.assertEqual("{Eh}-Bauer schlägt {D*1.5} fünf.", joined["e-takes-d-5"])
+        # "G" and "D" sound alike: "G" is harder and long, "D" is short
+        self.assertEqual("Dame schlägt {[[ ɡʰˈeː ]]*3.2} sieben.", joined["queen-takes-g-7"])
+        self.assertEqual("{[[ ɡʰˈeː ]]*3.2}-Bauer schlägt {F} fünf.", joined["g-takes-f-5"])
         self.assertEqual("Umwandlung in Dame.", joined["promote-queen"])
         self.assertEqual("König, {Hah} zwei.", joined["king-h-2"])
         self.assertEqual("König schlägt {Hah} zwei.", joined["king-takes-h-2"])
@@ -237,6 +240,14 @@ class LongerLetterTest(unittest.TestCase):
         self.assertEqual(["e"], [chr(sound) for sound, length in zip(ids, lengths) if length == 2.4 and sound != 0])
         self.assertEqual(1.0, lengths[ids.index(ord("d"))])
         self.assertEqual(1.0, lengths[ids.index(ord("d")) + 1])  # and the pad after it
+
+    def test_a_part_may_have_a_length_of_its_own(self):
+        ids, lengths = make_voice.sound_lengths(self._Voice(), "{c*3.2}-bx {fe*1.5} a.", 2.4)
+        self.assertEqual(3.2, lengths[ids.index(ord("c"))])
+        self.assertEqual(1.5, lengths[ids.index(ord("f"))])
+        self.assertEqual(1.5, lengths[ids.index(ord("e"))])
+        self.assertEqual(1.0, lengths[ids.index(ord("a"))])
+        self.assertEqual("c-bx fe a.", make_voice.without_brackets("{c*3.2}-bx {fe*1.5} a."))
 
     def test_a_text_without_brackets_keeps_its_lengths(self):
         _ids, lengths = make_voice.sound_lengths(self._Voice(), "ab cd.", 1.7)

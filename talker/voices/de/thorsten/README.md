@@ -34,6 +34,9 @@ sentence. The voice file itself is not changed. In a text, the longer part
 stands in curly brackets ("Springer, {F} drei."). Its plosives keep their
 length ("D" becomes "Deeh"): a held "d" is heard as "g". The breath of "H"
 is held five times as long, because "Hah" and "A" sound alike otherwise.
+"G" and "D" sound alike too: inside a move "G" is set on harder, with a
+breath after it, and held longer, while "D" is short (`LETTER_IN_A_MOVE`; a
+part written as `{D*1.5}` has a length of its own).
 
 The joined clips are not listed in `texts.txt`. `build/make_voice.py` builds
 their texts from the words of the table, so a changed word changes them too.
@@ -121,8 +124,9 @@ The speech program does not speak a text the same way twice. The clips here
 were checked by letting a speech recogniser (Whisper "small") write down what
 it hears: the letters, numbers and piece names inside whole move
 announcements, and every joined clip. Clips it misheard were made again, up
-to ten times. Of the 820 joined clips it then wrote down 802 as intended. It
-cannot tell the 16 captures of the g-pawn ("G-Bauer schlägt ...") from those
-of the d-pawn, and it hears `rook-a-8` as "Turm h8" and `c-takes-d-8` as
-"Sieh Bauer schlägt d8". Nobody has listened to all clips before they were published, so
+to ten times. Of the 820 joined clips it then wrote down 804 as intended. It
+does not confirm 11 of the 16 captures of the g-pawn, `g-8`, `knight-g-6`,
+`knight-g-8`, `king-d-7` and `rook-a-8`. It often writes the harder "G" as
+"K"; chess has no k-file, so that cannot be mistaken for another square.
+Nobody has listened to all clips before they were published, so
 a clip may still sound odd. The recogniser is not part of PicoChess.

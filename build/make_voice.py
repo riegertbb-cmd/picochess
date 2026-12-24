@@ -51,6 +51,13 @@ LETTER_LENGTH = 2.4  # the letter of the square in a joined clip is spoken this 
 BOS, EOS, PAD = "^", "$", "_"  # the marks Piper puts around and between the sounds of a sentence
 PLOSIVES = "bdgɡkpt"  # sounds that cannot be held: a long "d" is heard as "g", so "D" becomes "Deeh"
 BREATH_LENGTH = {"h": 5.0}  # the breath of "Hah" is held longer still, to tell "H" from "A"
+# Letters that are spoken differently inside a whole move: (text or None for the word of the table, length).
+# "G" and "D" sound alike, so "G" is set on harder, with a breath after it, and held long, and "D" is short.
+LETTER_IN_A_MOVE = {
+    "g": ("[[ ɡʰˈeː ]]", 3.2),
+    "d": (None, 1.5),
+}
+LONGER_PART = r"\{(.+?)(?:\*([\d.]+))?\}"  # {text} or {text*length}
 
 
 def read_texts(path: Path) -> dict:
@@ -136,11 +143,15 @@ def joined_texts(texts: dict) -> dict:
     word = {name: plain_words(text) for name, text in texts.items()}
     files, ranks = "abcdefgh", "12345678"
     joined = {}
+    letter = {}
+    for file in files:
+        # the letter in curly brackets is spoken longer: it is the shortest
+        # word of the move and the one that must not be misheard
+        text, length = LETTER_IN_A_MOVE.get(file, (None, None))
+        letter[file] = "{" + (text or word[file]) + (f"*{length}" if length else "") + "}"
     for file in files:
         for rank in ranks:
-            # the letter in curly brackets is spoken longer: it is the shortest
-            # word of the move and the one that must not be misheard
-            square = f"{{{word[file]}}} {word[rank]}"
+            square = f"{letter[file]} {word[rank]}"
             joined[f"{file}-{rank}"] = square + "."
             for piece in ("king", "queen", "rook", "bishop", "knight"):
                 # a short pause after the piece, the same for all pieces: without it
@@ -152,7 +163,7 @@ def joined_texts(texts: dict) -> dict:
                     pawn = files[index]
                     # "E schlägt D fünf" runs together into one word; "E-Bauer" does not
                     joined[f"{pawn}-takes-{file}-{rank}"] = (
-                        f"{{{word[pawn]}}}-{word['pawn']} {word['takes']} {square}.")
+                        f"{letter[pawn]}-{word['pawn']} {word['takes']} {square}.")
     for piece in ("queen", "rook", "bishop", "knight"):
         joined[f"promote-{piece}"] = f"{PROMOTION} {word[piece]}."
     return joined
@@ -160,7 +171,7 @@ def joined_texts(texts: dict) -> dict:
 
 def without_brackets(text: str) -> str:
     """Return a text without the curly brackets around its longer parts."""
-    return text.replace("{", "").replace("}", "")
+    return re.sub(LONGER_PART, r"\1", text)
 
 
 def sound_lengths(voice, text: str, factor: float):
@@ -169,14 +180,15 @@ def sound_lengths(voice, text: str, factor: float):
     ``ids`` is what the voice model reads: the sounds of the sentence with a
     pad between them. ``lengths`` has one number per id: ``factor`` for the
     sounds of a part in curly brackets, except its plosives, and 1.0 for the
-    others. A sound in ``BREATH_LENGTH`` has its own number there.
+    others. A part written as ``{text*2}`` has its own number instead of
+    ``factor``, and so has a sound in ``BREATH_LENGTH``.
     """
     sentences = voice.phonemize(without_brackets(text))
     if len(sentences) != 1:
         raise ValueError(f"a text with a longer part must be one sentence: {text}")
     sounds = sentences[0]
-    longer = [False] * len(sounds)
-    for match in re.finditer(r"\{(.+?)\}", text):
+    longer = [0.0] * len(sounds)  # the length of every sound of a longer part, 0.0 for the others
+    for match in re.finditer(LONGER_PART, text):
         before = without_brackets(text[:match.start()])
         head = voice.phonemize(before)[0] if before.strip() else []
         upto = voice.phonemize(without_brackets(text[:match.end()]))[0]
@@ -186,16 +198,17 @@ def sound_lengths(voice, text: str, factor: float):
             # the speech program pronounces the part differently inside the sentence
             raise ValueError(f"cannot find the sounds of '{match.group(1)}' in '{text}'")
         for index in range(len(head), len(upto)):
-            longer[index] = sounds[index] != " " and sounds[index] not in PLOSIVES
+            if sounds[index] != " " and sounds[index] not in PLOSIVES:
+                longer[index] = BREATH_LENGTH.get(sounds[index], float(match.group(2) or factor))
     id_map = voice.config.phoneme_id_map
     ids = [*id_map[BOS], *id_map[PAD]]
     lengths = [1.0] * len(ids)
-    for sound, is_longer in zip(sounds, longer):
+    for sound, length in zip(sounds, longer):
         if sound not in id_map:
             continue
         new = [*id_map[sound], *id_map[PAD]]
         ids += new
-        lengths += [BREATH_LENGTH.get(sound, factor) if is_longer else 1.0] * len(new)
+        lengths += [length or 1.0] * len(new)
     ids += id_map[EOS]
     lengths += [1.0] * len(id_map[EOS])
     return ids, lengths
