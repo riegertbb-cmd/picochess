@@ -26,6 +26,14 @@ move without a capture has a short pause after the piece ("Springer, F
 drei"), the same for all pieces: without it the ending of "König" swallows
 the letter that follows.
 
+The letter of the square is spoken 2.4 times as long as the voice would
+speak it by itself, which is only about a tenth of a second. For that,
+`build/make_voice.py` puts one more input into the voice model in memory, a
+length per sound, so that the voice lengthens the letter inside the fluent
+sentence. The voice file itself is not changed. In a text, the longer part
+stands in curly brackets ("Springer, {F} drei."). Its plosives keep their
+length ("D" becomes "Deeh"): a held "d" is heard as "g".
+
 The joined clips are not listed in `texts.txt`. `build/make_voice.py` builds
 their texts from the words of the table, so a changed word changes them too.
 
@@ -42,6 +50,7 @@ the second when `picochess.ini` has `castling-voice = roschade`.
 | --- | --- | --- |
 | Texts (`texts.txt`) | written for this fork | GPL-3.0-or-later |
 | Speech program | [Piper](https://github.com/OHF-Voice/piper1-gpl) 1.9.2 (`piper-tts` from PyPI) | GPL-3.0-or-later |
+| Tool that reads and extends the voice model for the longer letters | [ONNX](https://github.com/onnx/onnx) (`onnx` from PyPI), not part of the clips | Apache-2.0 |
 | Voice file | `de_DE-thorsten-medium` from [rhasspy/piper-voices](https://huggingface.co/rhasspy/piper-voices), revision `97f2183`, fetched 2026-12-24 | no licence of its own; see below |
 | Recordings behind the voice | [Thorsten-Voice](https://github.com/thorstenMueller/Thorsten-Voice) by Thorsten Müller | CC0 |
 | Base voice it was fine-tuned from | `nl_BE-rdh-medium`, trained from scratch on [dutch-vl-tts](https://github.com/r-dh/dutch-vl-tts) | CC0 1.0 |
@@ -91,7 +100,7 @@ not because a licence requires it.
 
 ## Making the clips again
 
-    pip install piper-tts
+    pip install piper-tts onnx
     python3 build/make_voice.py --model <folder>/de_DE-thorsten-medium.onnx \
         --voice talker/voices/de/thorsten
 
@@ -111,8 +120,8 @@ The speech program does not speak a text the same way twice. The clips here
 were checked by letting a speech recogniser (Whisper "small") write down what
 it hears: the letters, numbers and piece names inside whole move
 announcements, and every joined clip. Clips it misheard were made again, up
-to ten times. Of the 820 joined clips it then wrote down 801 as intended. It
+to ten times. Of the 820 joined clips it then wrote down 802 as intended. It
 cannot tell the 16 captures of the g-pawn ("G-Bauer schlägt ...") from those
-of the d-pawn, and it hears `rook-a-8` as "Turm h8", `queen-e-2` as "Dame d2"
-and `f-takes-g-8` as "E-Bauer schlägt g8". Nobody has listened to all clips before they were published, so
+of the d-pawn, and it hears `rook-a-8` as "Turm h8" and `c-takes-d-8` as
+"Sieh Bauer schlägt d8". Nobody has listened to all clips before they were published, so
 a clip may still sound odd. The recogniser is not part of PicoChess.

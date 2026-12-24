@@ -61,12 +61,12 @@ class ThorstenVoiceTest(unittest.TestCase):
 
     def test_whole_moves_are_built_from_the_words_of_the_table(self):
         joined = make_voice.joined_texts({**self.texts, "knight": "[und,] Ross!", "3": "Drei. *1.3"})
-        self.assertEqual("Ross, F Drei.", joined["knight-f-3"])
-        self.assertEqual("Ross schlägt F Drei.", joined["knight-takes-f-3"])
-        self.assertEqual("Eh-Bauer schlägt D fünf.", joined["e-takes-d-5"])
+        self.assertEqual("Ross, {F} Drei.", joined["knight-f-3"])
+        self.assertEqual("Ross schlägt {F} Drei.", joined["knight-takes-f-3"])
+        self.assertEqual("{Eh}-Bauer schlägt {D} fünf.", joined["e-takes-d-5"])
         self.assertEqual("Umwandlung in Dame.", joined["promote-queen"])
-        self.assertEqual("König, Hah zwei.", joined["king-h-2"])
-        self.assertEqual("König schlägt Hah zwei.", joined["king-takes-h-2"])
+        self.assertEqual("König, {Hah} zwei.", joined["king-h-2"])
+        self.assertEqual("König schlägt {Hah} zwei.", joined["king-takes-h-2"])
         self.assertNotIn("e-takes-g-5", joined)
         self.assertNotIn("pawn-e-4", joined)
 
@@ -195,6 +195,56 @@ class CastlingVariantTest(unittest.TestCase):
         for name in ("castlekingside", "castlequeenside", "t_castlekingside", "t_castlequeenside"):
             self.assertIn("rɔxˈɑːdə", texts[name])
             self.assertIn("rɔʃˈɑːdə", texts[name + "_roschade"])
+
+
+class LongerLetterTest(unittest.TestCase):
+    """The letter of the square is spoken longer inside a fluent sentence."""
+
+    class _Voice:
+        """Speaks like the speech program, one sound per letter."""
+
+        class config:
+            phoneme_id_map = {"^": [1], "$": [2], "_": [0], " ": [3], **{c: [ord(c)] for c in "abcdefghx-."}}
+
+        def phonemize(self, text):
+            return [list(text.lower())]
+
+    def test_only_the_sounds_in_curly_brackets_are_longer(self):
+        ids, lengths = make_voice.sound_lengths(self._Voice(), "ab {ce} f.", 1.7)
+        self.assertEqual(len(ids), len(lengths))
+        longer = [chr(sound) for sound, length in zip(ids, lengths) if length == 1.7 and sound != 0]
+        self.assertEqual(["c", "e"], longer)
+        self.assertEqual([1, 0, ord("a"), 0], ids[:4])
+        self.assertEqual(2, ids[-1])
+        self.assertEqual({1.0, 1.7}, set(lengths))
+
+    def test_two_parts_and_a_part_at_the_start(self):
+        ids, lengths = make_voice.sound_lengths(self._Voice(), "{h}-bx {f} a.", 2.0)
+        longer = [chr(sound) for sound, length in zip(ids, lengths) if length == 2.0 and sound != 0]
+        self.assertEqual(["h", "f"], longer)
+
+    def test_a_plosive_keeps_its_length(self):
+        # a held "d" is heard as "g": only the vowel of "De" is spoken longer
+        ids, lengths = make_voice.sound_lengths(self._Voice(), "x {de} a.", 2.4)
+        self.assertEqual(["e"], [chr(sound) for sound, length in zip(ids, lengths) if length == 2.4 and sound != 0])
+        self.assertEqual(1.0, lengths[ids.index(ord("d"))])
+        self.assertEqual(1.0, lengths[ids.index(ord("d")) + 1])  # and the pad after it
+
+    def test_a_text_without_brackets_keeps_its_lengths(self):
+        _ids, lengths = make_voice.sound_lengths(self._Voice(), "ab cd.", 1.7)
+        self.assertEqual({1.0}, set(lengths))
+
+    def test_the_letter_of_every_whole_move_is_marked(self):
+        joined = make_voice.joined_texts(make_voice.read_texts(VOICE / "texts.txt"))
+        for name, text in joined.items():
+            marked = text.count("{")
+            if name.startswith("promote-"):
+                self.assertEqual(0, marked, name)
+            elif len(name.split("-")) == 4 and name.split("-")[1] == "takes" and len(name.split("-")[0]) == 1:
+                self.assertEqual(2, marked, name)  # the pawn's file and the square
+            else:
+                self.assertEqual(1, marked, name)
+        self.assertGreater(make_voice.LETTER_LENGTH, 1.0)
 
 
 class TextTableTest(unittest.TestCase):

@@ -18,8 +18,9 @@
 """Make the clips of a PicoChess speaker from a table of texts.
 
 The speech comes from Piper (GPL-3.0-or-later, ``pip install piper-tts``) and
-a Piper voice file; ``ffmpeg`` writes the Ogg Vorbis files. Neither is needed
-to run PicoChess, only to make the clips again.
+a Piper voice file; ``ffmpeg`` writes the Ogg Vorbis files. A text with a part
+in curly brackets also needs ``pip install onnx`` (Apache-2.0). None of these
+is needed to run PicoChess, only to make the clips again.
 
     python3 build/make_voice.py --model de_DE-thorsten-medium.onnx \
         --voice talker/voices/de/thorsten
@@ -46,6 +47,9 @@ EDGE_SECONDS = 0.03  # silence kept before and after the speech
 SILENCE_DB = -45.0
 TONE_CLIP = "set_pieces_sound"  # a signal, not speech
 PROMOTION = "Umwandlung in"  # a joined clip says more than the single word "promote"
+LETTER_LENGTH = 2.4  # the letter of the square in a joined clip is spoken this much longer
+BOS, EOS, PAD = "^", "$", "_"  # the marks Piper puts around and between the sounds of a sentence
+PLOSIVES = "bdgɡkpt"  # sounds that cannot be held: a long "d" is heard as "g", so "D" becomes "Deeh"
 
 
 def read_texts(path: Path) -> dict:
@@ -133,7 +137,9 @@ def joined_texts(texts: dict) -> dict:
     joined = {}
     for file in files:
         for rank in ranks:
-            square = f"{word[file]} {word[rank]}"
+            # the letter in curly brackets is spoken longer: it is the shortest
+            # word of the move and the one that must not be misheard
+            square = f"{{{word[file]}}} {word[rank]}"
             joined[f"{file}-{rank}"] = square + "."
             for piece in ("king", "queen", "rook", "bishop", "knight"):
                 # a short pause after the piece, the same for all pieces: without it
@@ -145,10 +151,94 @@ def joined_texts(texts: dict) -> dict:
                     pawn = files[index]
                     # "E schlägt D fünf" runs together into one word; "E-Bauer" does not
                     joined[f"{pawn}-takes-{file}-{rank}"] = (
-                        f"{word[pawn]}-{word['pawn']} {word['takes']} {square}.")
+                        f"{{{word[pawn]}}}-{word['pawn']} {word['takes']} {square}.")
     for piece in ("queen", "rook", "bishop", "knight"):
         joined[f"promote-{piece}"] = f"{PROMOTION} {word[piece]}."
     return joined
+
+
+def without_brackets(text: str) -> str:
+    """Return a text without the curly brackets around its longer parts."""
+    return text.replace("{", "").replace("}", "")
+
+
+def sound_lengths(voice, text: str, factor: float):
+    """Return (ids, lengths) for a one-sentence text with ``{longer}`` parts.
+
+    ``ids`` is what the voice model reads: the sounds of the sentence with a
+    pad between them. ``lengths`` has one number per id: ``factor`` for the
+    sounds of a part in curly brackets, except its plosives, and 1.0 for the
+    others.
+    """
+    sentences = voice.phonemize(without_brackets(text))
+    if len(sentences) != 1:
+        raise ValueError(f"a text with a longer part must be one sentence: {text}")
+    sounds = sentences[0]
+    longer = [False] * len(sounds)
+    for match in re.finditer(r"\{(.+?)\}", text):
+        before = without_brackets(text[:match.start()])
+        head = voice.phonemize(before)[0] if before.strip() else []
+        upto = voice.phonemize(without_brackets(text[:match.end()]))[0]
+        while head and head[-1] == " ":
+            head = head[:-1]
+        if sounds[:len(upto)] != upto or upto[:len(head)] != head:
+            # the speech program pronounces the part differently inside the sentence
+            raise ValueError(f"cannot find the sounds of '{match.group(1)}' in '{text}'")
+        for index in range(len(head), len(upto)):
+            longer[index] = sounds[index] != " " and sounds[index] not in PLOSIVES
+    id_map = voice.config.phoneme_id_map
+    ids = [*id_map[BOS], *id_map[PAD]]
+    lengths = [1.0] * len(ids)
+    for sound, is_longer in zip(sounds, longer):
+        if sound not in id_map:
+            continue
+        new = [*id_map[sound], *id_map[PAD]]
+        ids += new
+        lengths += [factor if is_longer else 1.0] * len(new)
+    ids += id_map[EOS]
+    lengths += [1.0] * len(id_map[EOS])
+    return ids, lengths
+
+
+def session_with_sound_lengths(model: Path):
+    """Return the voice model with one more input, a length factor per sound.
+
+    A Piper voice decides itself how long every sound lasts and can only be
+    slowed down as a whole. Its model multiplies the lengths by that speed and
+    rounds them up; a second multiplication is put in front of the rounding.
+    The voice then speaks single sounds longer inside a fluent sentence. The
+    model on disk is not changed.
+    """
+    import onnx  # type: ignore[import-not-found]
+    import onnxruntime  # type: ignore[import-not-found]
+
+    voice_model = onnx.load(str(model))
+    graph = voice_model.graph
+    rounding = [node for node in graph.node if node.op_type == "Ceil"]
+    if len(rounding) != 1:
+        raise ValueError(f"{model} is not built like a Piper voice: {len(rounding)} places round the lengths")
+    stretched = rounding[0].input[0] + "_per_sound"
+    multiply = onnx.helper.make_node("Mul", [rounding[0].input[0], "sound_lengths"], [stretched])
+    rounding[0].input[0] = stretched
+    graph.node.insert(list(graph.node).index(rounding[0]), multiply)
+    graph.input.append(
+        onnx.helper.make_tensor_value_info("sound_lengths", onnx.TensorProto.FLOAT, ["batch_size", 1, "phonemes"]))
+    return onnxruntime.InferenceSession(voice_model.SerializeToString(), providers=["CPUExecutionProvider"])
+
+
+def speak_with_sound_lengths(voice, session, text: str, factor: float, length_scale: float):
+    """Return the samples of a text whose parts in curly brackets are spoken longer."""
+    import numpy
+
+    ids, lengths = sound_lengths(voice, text, factor)
+    config = voice.config
+    return session.run(None, {
+        "input": numpy.array([ids], dtype=numpy.int64),
+        "input_lengths": numpy.array([len(ids)], dtype=numpy.int64),
+        "scales": numpy.array(
+            [config.noise_scale, config.length_scale * length_scale, config.noise_w_scale], dtype=numpy.float32),
+        "sound_lengths": numpy.array([[lengths]], dtype=numpy.float32),
+    })[0].squeeze()
 
 
 def trim_and_level(samples):
@@ -232,6 +322,8 @@ def main() -> int:
     parser.add_argument("--voice", required=True, type=Path, help="speaker folder with texts.txt; clips go there")
     parser.add_argument("--only", nargs="*", default=[], help="make only these clips")
     parser.add_argument("--length-scale", type=float, default=1.0, help="above 1 speaks more slowly")
+    parser.add_argument("--letter-length", type=float, default=LETTER_LENGTH,
+                        help="how much longer a part in curly brackets is spoken")
     args = parser.parse_args()
 
     card = args.model.parent / "MODEL_CARD"
@@ -249,12 +341,13 @@ def main() -> int:
     texts.update(joined_texts(texts))
     names = names if args.only else [*texts, TONE_CLIP]
     voice = PiperVoice.load(str(args.model))
-    unknown = unknown_sounds(voice, {name: " ".join(split_lead_in(split_speed(texts[name])[0]))
+    unknown = unknown_sounds(voice, {name: without_brackets(" ".join(split_lead_in(split_speed(texts[name])[0])))
                                      for name in names if name != TONE_CLIP})
     if unknown:
         for name, sounds in unknown.items():
             print(f"{name}: the voice cannot speak {sounds} in '{texts[name]}'", file=sys.stderr)
         return 3
+    session = None  # the voice model with a length per sound, loaded when a text needs it
     for name in names:
         target = args.voice / (name + ".ogg")
         if name == TONE_CLIP:
@@ -262,6 +355,13 @@ def main() -> int:
             continue
         text, slower = split_speed(texts[name])
         lead_in, text = split_lead_in(text)
+        if "{" in text:
+            if lead_in:
+                raise ValueError(f"{name}: a text has either a lead-in or a longer part: {texts[name]}")
+            session = session or session_with_sound_lengths(args.model)
+            samples = speak_with_sound_lengths(voice, session, text, args.letter_length, args.length_scale * slower)
+            write_ogg(trim_and_level(samples), voice.config.sample_rate, target)
+            continue
         config = SynthesisConfig(length_scale=args.length_scale * slower)
         chunks = list(voice.synthesize(f"{lead_in} {text}".strip(), syn_config=config))
         import numpy
