@@ -58,9 +58,14 @@ RAPID_MIN_SECONDS = 480  # Lichess: estimated duration = initial + 40 * incremen
 REFUSED_STREAM_LIMIT = 5  # give a game up when Lichess refuses its stream so many times in a row
 FINAL_STATUSES_WITHOUT_RESULT = ("aborted", "noStart")
 RECONCILE_INTERVAL = 2.0
+RETRY_INTERVAL = 0.5  # while PicoChess could not take something yet
 REDELIVER_AFTER = 4.0
 REFUSED_MOVE_WAIT = 30.0  # longer than the idle timeout of the game stream
 GAME_IDLE_TIMEOUT = 20.0  # Lichess sends a keep-alive line every few seconds
+# The longest pause between two attempts to reach a running game again. The pause
+# grows with every failed attempt, but time goes on at the server: the opponent's
+# move must not wait much longer than the network was away.
+GAME_RETRY_MAX = 4.0
 DRAW_ANSWER_WAIT = 1.5  # how long the game stream may take to show an own draw offer
 _TOKEN_RE = re.compile(r"^[A-Za-z0-9_\-]{8,200}$")
 
@@ -187,11 +192,14 @@ class LichessHost(Protocol):
     async def lichess_install_position(self, game: LichessGame) -> None:
         """Replace the local game with the server position."""
 
-    async def lichess_opponent_move(self, game: LichessGame, move: chess.Move) -> None:
-        """The opponent played ``move`` in the current local position."""
+    async def lichess_opponent_move(self, game: LichessGame, move: chess.Move) -> bool:
+        """The opponent played ``move`` in the current local position. False: not taken yet."""
 
-    async def lichess_clock_changed(self, game: LichessGame) -> None:
-        """New authoritative clock times are available."""
+    async def lichess_clock_changed(self, game: LichessGame) -> bool:
+        """New authoritative clock times are available. False: the clock cannot follow yet."""
+
+    async def lichess_look_at_board(self, game: LichessGame) -> bool:
+        """Take a move again that stands on the board and went unnoticed. True: look again soon."""
 
     async def lichess_game_finished(self, game: LichessGame) -> None:
         """The server ended the game."""
@@ -228,6 +236,7 @@ class LichessSession:
         self._started_reported = False
         self._finish_reported = False
         self._clock_dirty = False
+        self._soon = False  # the next round comes early: PicoChess was busy
         self._send_after = 0.0
         self._forget_exchanged_moves()
 
@@ -339,6 +348,10 @@ class LichessSession:
         self._waiting_start = None
         self.game = None
         self._changed()
+
+    def clock_shown(self) -> None:
+        """The host has just started the clock on the server's current times."""
+        self._clock_dirty = False
 
     def local_position_changed(self) -> None:
         """PicoChess made or executed a move; compare with the server soon."""
@@ -531,7 +544,7 @@ class LichessSession:
             if self.game is not None and self.game.game_id == game_id and self.game.finished:
                 return
             await asyncio.sleep(backoff)
-            backoff = min(backoff * 2, 15.0) if backoff < 60.0 else 60.0
+            backoff = min(backoff * 2, GAME_RETRY_MAX) if backoff < 60.0 else 60.0
 
     async def _on_opponent_gone(self, gone: bool) -> None:
         """Tell the player once that the opponent left; Lichess repeats it every few seconds."""
@@ -621,8 +634,10 @@ class LichessSession:
         offered_draw = False
         asked_takeback = False
         while self.enabled:
+            timeout = RETRY_INTERVAL if self._soon else RECONCILE_INTERVAL
+            self._soon = False
             try:
-                await asyncio.wait_for(self._wake.wait(), timeout=RECONCILE_INTERVAL)
+                await asyncio.wait_for(self._wake.wait(), timeout=timeout)
             except asyncio.TimeoutError:
                 pass
             self._wake.clear()
@@ -645,6 +660,8 @@ class LichessSession:
                     await self._host.lichess_notice("takeback?")
                 asked_takeback = game.opponent_proposes_takeback
                 await self._reconcile(game)
+                if await self._host.lichess_look_at_board(game):
+                    self._soon = True
             except asyncio.CancelledError:
                 raise
             except Exception:
@@ -683,14 +700,20 @@ class LichessSession:
             return
         if effective == server:
             if self._clock_dirty and pending is None:
-                self._clock_dirty = False
-                await self._host.lichess_clock_changed(game)
+                self._clock_dirty = False  # first: a new reading may come in while the host works
+                if not await self._host.lichess_clock_changed(game):
+                    self._clock_dirty = True  # the board is still being set up; asked again
+                    self._soon = True
             return
         if one_opponent_move_ahead:
             ply, stamp = self._delivered
             if ply != len(server) or now - stamp > REDELIVER_AFTER:
                 self._delivered = (len(server), now)
-                await self._host.lichess_opponent_move(game, server[-1])
+                if not await self._host.lichess_opponent_move(game, server[-1]):
+                    # The board is still being set up. The move is offered again as
+                    # soon as that is done, not seconds later.
+                    self._delivered = (-1, 0.0)
+            self._soon = True  # until the move is announced
             return
         if (
             pending is None
@@ -723,6 +746,7 @@ class LichessSession:
         self._server_went_back = went_back
         self._installed = (len(game.moves), tuple(local), time.monotonic())
         await self._host.lichess_install_position(game)
+        self._clock_dirty = True  # the clock follows as soon as the board shows the position
         local_now, _pending = self._host.lichess_local_position()
         if local_now == game.moves[: len(local_now)]:
             self._server_went_back = False

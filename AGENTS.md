@@ -869,6 +869,69 @@ small, because upstream is merged into this fork by merge commit.
   adds the server's moves that never reached the board (an announced opponent
   move that was not executed), so the saved PGN is the game that was played.
   It only does so when the local moves are a prefix of the server's.
+- A game can end at the server by a move of the opponent that the player never
+  makes on the board (mate, then the pieces are set up again). The host keeps
+  that game in `_lichess_open_end`; `_lichess_close_open_end()` adds the moves
+  and announces the end before a `NEW_GAME` passes `lichess_gate_event()`,
+  before the position of another game is installed and before Lichess is
+  switched off. It must not await between pushing the moves and the
+  announcement: a New Game handled meanwhile would announce and save an open
+  game as aborted, under the names of an engine game.
+- `MainLoop` asks `lichess_gate_event()` for every event while Lichess is on.
+  A refused event shows "Lichess" and then `Message.EXIT_MENU`: a clock that
+  stands keeps its last text, and the word would stay in place of the announced
+  move.
+- The lever of the clock and its middle button mean nothing on Lichess.
+  `dgt/display.py` asks `lichess_is_on()` (`lichess/texts.py`, fed by the same
+  status as the clock menu) before it acts: the lever does nothing, the middle
+  button shows the announced move again. Both would otherwise delete
+  `play_move` first and fire an event that is refused afterwards.
+- The clock on the table follows the server through `_clock_dirty` in the
+  session. It is cleared only when the host has taken the reading:
+  `lichess_clock_changed()` returns False while a move or a position waits to
+  be made on the board, and the session asks again; `_install()` marks the
+  clock as dirty, because the handler leaves it stopped. When `start_clock()`
+  starts the clock on the server's times, the provider tells the session
+  (`clock_shown()`), so that no second stop and start follows a move made on
+  the board. `stop_clock()` pauses for most of a second: check the board again
+  after it, and do not stop a clock that stands at the server and here.
+- A DGT board reports a position once, when the pieces have come to rest. A
+  move that stands on the board at a moment when PicoChess cannot use it would
+  wait until a piece is touched again, with the clock running at Lichess. Two
+  things take it again. `_allow_early_user_fen_rescan()` in `mainloop.py`
+  notices an own move that arrived while the opponent's move was still being
+  taken over (the half second of `start_clock()`) and calls
+  `lichess_early_move()`, which fires `Event.FEN` at once. And every round of
+  the session calls `lichess_look_at_board()`: it fires `Event.FEN` once for a
+  position that has stood unnoticed for `ANNOUNCED_MOVE_REST` (the announced
+  move, alone or with the player's answer, for example made before the clock
+  announced it because the Lichess app was open too) or for `OWN_MOVE_REST` (a
+  legal own move). It only takes what `process_fen()` would accept; any other
+  position is left to PicoChess' own messages. Keep `OWN_MOVE_REST` above the
+  time an own move normally needs: the clock is stopped first, which takes most
+  of a second. The same race exists in engine games (PicoChess then waits for
+  the piece to be touched again); it is corrected for Lichess only.
+- The rounds of the session come every `RECONCILE_INTERVAL`. While PicoChess
+  could not take something yet, the next round comes after `RETRY_INTERVAL`:
+  `lichess_opponent_move()` or `lichess_clock_changed()` returned False, an
+  announcement is on its way, or `lichess_look_at_board()` returned True. A
+  move that the board could not take (a position is being set up) is offered
+  again at once; `REDELIVER_AFTER` is only for a move that was handed over and
+  got lost on its way.
+- A position set up inside a running game (takeback, refused move) is no new
+  game for the speaker. The host leaves a note with `expect_correction(fen)`,
+  `PicoTalkerDisplay` reads it once with `is_correction()`. No
+  `Message.TIME_CONTROL` is sent for it either.
+- After a restart in the middle of a game the pieces may show the position
+  before the opponent's last move. `lichess_install_position()` then sets up
+  that position, and the move is announced by the normal flow instead of a
+  bare "set pieces".
+- Besides the unit tests there is a check with the real program: PicoChess with
+  `board-type = dgt` on a pseudo terminal, against a script that speaks the
+  serial protocol of a DGT board with a DGT 3000 behind it, and against
+  `tests/lichess_fake.py`. It found what the unit tests could not: races
+  between handlers (one task per event), texts that stay on a stopped clock,
+  and what the voice says. That script is not part of the repository.
 - Server behaviour that the fake server cannot prove was read in the source of
   the Lichess server (`lichess-org/lila`: `GameStateStream.scala`,
   `BotPlayer.scala`, `Drawer.scala`, `Takebacker.scala`, `RoundAsyncActor.scala`,
@@ -881,6 +944,13 @@ small, because upstream is merged into this fork by merge commit.
   10 seconds. `tests/lichess_fake.py` follows these rules.
 - An HTTP answer outside 200-299 is an error, a redirect included. Connections
   use `happy_eyeballs_delay` so that a dead IPv6 route does not block IPv4.
+- A lost connection is tried again after a pause that doubles with every
+  failed attempt. For the stream of a running game the pause ends at
+  `GAME_RETRY_MAX` (four seconds): time goes on at the server, and with a
+  longer pause the opponent's move was announced up to 15 seconds after the
+  network was back. The event stream, which a running game does not need,
+  keeps its longer pauses. After a 429 both wait a full minute, as Lichess
+  asks.
 - The legacy "Online engine" code paths in `mainloop.py` are left in place but
   guarded with `self.online_mode() and not lichess_online(self)`. Use the
   module function `lichess_online(main)`; tests call `MainLoop` methods on

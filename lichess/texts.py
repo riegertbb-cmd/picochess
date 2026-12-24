@@ -21,6 +21,8 @@ The short forms avoid umlauts, which the clocks cannot show. DgtTranslate
 asks this module for every text id that starts with ``lichess_``.
 """
 
+import time
+
 from lichess.session import SEEK_PRESETS
 
 # text id -> (English, German), each (web, 11 characters, 8 characters, 6 characters);
@@ -208,6 +210,29 @@ def set_menu_context(status: dict) -> None:
     _menu_context["state"] = str(status.get("state") or "off")
     _menu_context["challenge"] = bool(status.get("challenge"))
     _menu_context["takeback"] = bool(game.get("opponent_proposes_takeback"))
+
+
+def lichess_is_on() -> bool:
+    """Return whether Lichess is switched on. For the clock, which asks before it acts on a button."""
+    return _menu_context["state"] != "off"
+
+
+# Positions that the host sets up inside a running game: a takeback, a refused move. The
+# speaker must not call that a new game. It reads its messages later than the host sends
+# them, so the host leaves a note here and the speaker picks it up, once.
+CORRECTION_MEMORY = 30.0  # seconds; a note for a setup that never came must not stay
+_corrections: dict[str, float] = {}
+
+
+def expect_correction(fen: str) -> None:
+    """Note that this position is about to be set up inside a running Lichess game."""
+    _corrections[fen] = time.monotonic()
+
+
+def is_correction(fen: str) -> bool:
+    """Return whether this position was set up inside a running Lichess game. Asked once."""
+    stamp = _corrections.pop(fen, None)
+    return stamp is not None and time.monotonic() - stamp < CORRECTION_MEMORY
 
 
 def menu_start_index() -> int:

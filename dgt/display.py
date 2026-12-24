@@ -30,6 +30,7 @@ from dgt.util import ClockSide, ClockIcons, BeepLevel, Mode, GameResult, TimeMod
 from dgt.api import Dgt, Event, Message
 from dgt.board import Rev2Info
 from dgt.translate import DgtTranslate
+from lichess.texts import lichess_is_on
 import pairing_ipc
 
 logger = logging.getLogger(__name__)
@@ -394,6 +395,9 @@ class DgtDisplay(DisplayMsg):
                 await DispatchDgt.fire(text)
             else:
                 await Observable.fire(Event.EXIT_MENU())
+        elif lichess_is_on():
+            # fork: Lichess knows no pause and no other move. An announced move is shown again.
+            await self._exit_display()
         else:
             if self.dgtmenu.get_mode() in (Mode.ANALYSIS, Mode.KIBITZ, Mode.PONDER):
                 await DispatchDgt.fire(self.dgttranslate.text("B00_nofunction"))
@@ -454,6 +458,8 @@ class DgtDisplay(DisplayMsg):
 
     async def _process_lever(self, right_side_down, dev):
         logger.debug("(%s) clock handle lever press - right_side_down: %s", dev, right_side_down)
+        if lichess_is_on():
+            return  # fork: on Lichess the lever is no command, and it must not wipe off an announced move
         self.c_time_counter = 0
 
         if self.c_last_player == "C" or self.c_last_player == "":

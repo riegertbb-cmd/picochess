@@ -92,6 +92,25 @@ Engine-Partien bleibt erhalten und gilt nach dem Ausschalten wieder.
   Stimme an; führe ihn auf dem Brett aus. Deine Zeit läuft bei Lichess schon ab
   dem Zug des Gegners, nicht erst ab dem Ausführen. Sobald der Zug auf dem
   Brett steht, zeigt die Uhr die richtige Restzeit.
+- **Schnelle Hände sind in Ordnung:** Du kannst den Zug des Gegners ausführen
+  und gleich danach selbst ziehen, ohne dazwischen zu warten. Steht der Zug des
+  Gegners schon auf dem Brett, bevor die Uhr ihn ansagt (etwa weil du ihn in
+  der Lichess-App gesehen hast), übernimmt PicoChess ihn ein bis zwei Sekunden
+  nach der Ansage von selbst. Ein eigener Zug braucht vom Hinstellen der Figur
+  bis zum Lichess-Server rund eine Sekunde, die von deiner Bedenkzeit abgeht.
+- **Figuren heben, nicht schieben:** PicoChess nimmt einen Zug an, sobald die
+  Figur etwa eine Viertelsekunde ruhig auf einem Feld steht, und schickt ihn
+  sofort an Lichess. Dort lässt er sich nicht mehr ändern. Wer eine Figur über
+  das Brett schiebt und unterwegs kurz anhält, hat den Zwischenhalt gezogen.
+  Passiert dir das, trage in `picochess.ini` die Zeile `slow-slide = 9` ein:
+  Dann wartet PicoChess etwa eine halbe Sekunde.
+- **Rochade: zuerst den König.** Zieh den König zwei Felder und stell dann den
+  Turm daneben; dazwischen darfst du dir Zeit lassen. Wer zuerst den Turm
+  zieht und loslässt, hat den Turmzug gemacht, und der steht dann bei Lichess.
+- **Die Uhr drückst du nicht:** Die Zeit läuft beim Server, der Hebel der Uhr
+  hat bei Lichess keine Aufgabe. Ein Druck aus Gewohnheit schadet nicht. Die
+  mittlere Taste zeigt den angesagten Zug des Gegners noch einmal; Pause und
+  „anderer Zug" gibt es bei Lichess nicht.
 - **Uhr:** Maßgeblich ist die Zeit des Lichess-Servers. PicoChess stellt die
   Uhr bei jedem Zug auf die Serverzeit. Wie bei Lichess beginnt die Zeit erst
   zu laufen, wenn beide ihren ersten Zug gemacht haben.
@@ -122,7 +141,9 @@ Engine-Partien bleibt erhalten und gilt nach dem Ausschalten wieder.
   in Worten („Gewonnen (Aufgabe)"). Die Partie wird als PGN mit den Namen
   beider Spieler und dem Link zur Lichess-Partie gespeichert, vollständig auch
   dann, wenn der letzte Zug des Gegners nicht mehr auf dem Brett ausgeführt
-  wurde.
+  wurde. Das gilt auch für ein Matt: Setzt dich der Gegner matt und du baust
+  die Figuren gleich neu auf, meldet PicoChess dabei das Matt und speichert
+  die Partie mit dem Mattzug.
 
 Zum normalen Spiel gegen die Engine zurück: auf der Seite „Ausschalten" oder
 im Uhrmenü „Lichess aus". Das geht erst, wenn die Lichess-Partie beendet ist.
@@ -207,10 +228,11 @@ Die Sperre gilt ab dem Einschalten, auch wenn gerade keine Partie läuft.
 - Die Seite `/lichess` ist wie die übrige Weboberfläche von PicoChess für alle
   Geräte im Heimnetz ohne Anmeldung bedienbar. Befehle, die ein Browser von
   einer fremden Webseite aus schickt, nimmt sie nicht an.
-- Geprüft wurde gegen einen nachgebauten Lichess-Server mit PicoChess ohne
-  angeschlossenes Brett (Züge über die Weboberfläche). Am echten DGT-Brett mit
-  DGT 3000 und gegen den echten Lichess-Server ist diese Fassung noch nicht
-  erprobt. Für den ersten Versuch empfiehlt sich eine ungewertete Partie.
+- Geprüft wurde gegen einen nachgebauten Lichess-Server: mit Zügen über die
+  Weboberfläche und mit einem nachgebauten DGT-Brett samt DGT 3000, das
+  dieselben Daten schickt wie die Geräte über das Kabel. Am echten DGT-Brett
+  mit DGT 3000 und gegen den echten Lichess-Server ist diese Fassung noch
+  nicht erprobt. Für den ersten Versuch empfiehlt sich eine ungewertete Partie.
 
 ## Wenn etwas nicht geht
 
@@ -228,9 +250,21 @@ Die Sperre gilt ab dem Einschalten, auch wenn gerade keine Partie läuft.
 Die Seite nennt die Gründe auf Deutsch, wenn der Browser auf Deutsch
 eingestellt ist. Antworten des Lichess-Servers selbst erscheinen auf Englisch.
 
-Bei Verbindungsabbrüchen versucht PicoChess es von selbst erneut und gleicht
-danach Stellung und Uhr mit dem Server ab. Einzelheiten stehen im Protokoll
-von PicoChess (`/opt/picochess/logs/`), Suchwort `lichess`.
+Bei Verbindungsabbrüchen versucht PicoChess es von selbst erneut, während
+einer Partie spätestens alle vier Sekunden, und gleicht danach Stellung und
+Uhr mit dem Server ab. Ein Zug, den du ohne Verbindung machst, geht hinaus,
+sobald sie wieder steht. Solange die Verbindung fehlt, zeigt die Uhr nichts
+davon an; die Zeit läuft beim Server weiter. Hat der Gegner inzwischen
+gezogen, sagt die Uhr seinen Zug wenige Sekunden nach der Rückkehr des Netzes
+an.
+
+Startet der Pi mitten in einer Partie neu und steht `lichess = true` in
+`picochess.ini`, übernimmt PicoChess die Partie wieder. Hat der Gegner
+inzwischen gezogen und stehen die Figuren noch wie vor seinem Zug, sagt die
+Uhr den Zug an wie jeden anderen.
+
+Einzelheiten stehen im Protokoll von PicoChess (`/opt/picochess/logs/`),
+Suchwort `lichess`.
 
 ## Lizenz
 
