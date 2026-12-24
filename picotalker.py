@@ -671,6 +671,12 @@ class PicoTalkerDisplay(DisplayMsg):
             if self.user_picotalker:
                 await self.user_picotalker.talk(sounds)
 
+    async def talk_if_recorded(self, clip: str):
+        """Speak a clip that only some speakers have; the others stay silent."""
+        talker = self.computer_picotalker or self.user_picotalker
+        if talker and talker.voice_path and Path(talker.voice_path, clip).is_file():
+            await self.talk([clip])
+
     def get_total_cgroup(self, c_group: str):
         # molli: define number of possible comments in differrent event groups
         #        together with a probability factor one can control how
@@ -1370,6 +1376,8 @@ class PicoTalkerDisplay(DisplayMsg):
                 await self.talk(["set_pieces_sound.ogg"], self.BEEPER)
                 if not self.sample_beeper or self.sample_beeper_level == 0:
                     await self.talk(["set_pieces_sound.ogg"])
+            elif str(message.text_string).startswith("K20_lichess_"):
+                await self.talk_if_recorded(message.text_string[4:] + ".ogg")
 
         elif isinstance(message, Message.PICOWATCHER):
             if message.picowatcher:

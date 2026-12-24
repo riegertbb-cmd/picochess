@@ -1,0 +1,195 @@
+# Texts of the German speaker "thorsten" (fork riegertbb-cmd/picochess).
+#
+# One line per clip: <clip name> = <what is spoken>. build/make_voice.py turns
+# every line into <clip name>.ogg in this folder. The spelling is chosen for
+# the pronunciation of the speech program, not for reading: "Remie" is spoken
+# as "Remis", "Lietschess" as "Lichess", "Sörwer" as "Server".
+# A name that starts with "t_" is the same word for PicoTutor and position
+# announcements.
+# A text in square brackets is a lead-in: it is spoken and then cut away at
+# the pause. A single letter on its own is too short to be spoken clearly.
+# A text that ends with "*1.6" is spoken more slowly by that factor.
+#
+# The texts were written for this fork and are published, like the clips made
+# from them, under GPL-3.0-or-later. See README.md in this folder.
+
+# --- squares
+a = [und,] A!
+b = [und,] B!
+c = [und,] C!
+d = [und,] D!
+e = Eh *1.6
+f = [und,] F!
+g = [und,] G!
+h = Hah
+1 = [und,] eins!
+2 = [und,] zwei!
+3 = [und,] drei!
+4 = [und,] vier!
+5 = [und,] fünf!
+6 = [und,] sechs!
+7 = [und,] sieben!
+8 = Acht. *1.3
+t_a = [und,] A!
+t_b = [und,] B!
+t_c = [und,] C!
+t_d = [und,] D!
+t_e = Eh *1.6
+t_f = [und,] F!
+t_g = [und,] G!
+t_h = Hah
+t_1 = [und,] eins!
+t_2 = [und,] zwei!
+t_3 = [und,] drei!
+t_4 = [und,] vier!
+t_5 = [und,] fünf!
+t_6 = [und,] sechs!
+t_7 = [und,] sieben!
+t_8 = Acht. *1.3
+t_9 = neun
+t_10 = Zehn. *1.2
+t_11 = [und,] elf
+t_12 = zwölf
+t_13 = dreizehn
+t_14 = vierzehn
+t_15 = fünfzehn
+
+# --- pieces and moves
+king = [und,] König!
+queen = [und,] Dame!
+rook = [und,] Turm!
+bishop = [und,] Läufer!
+knight = [und,] Springer!
+pawn = [und,] Bauer!
+takes = schlägt
+promote = wird
+castlekingside = kurze Rochade
+castlequeenside = lange Rochade
+check = Schach
+enpassant = im Vorbeigehen
+t_king = [und,] König!
+t_queen = [und,] Dame!
+t_rook = [und,] Turm!
+t_bishop = [und,] Läufer!
+t_knight = [und,] Springer!
+t_pawn = [und,] Bauer!
+t_takes = schlägt
+t_promote = wird
+t_castlekingside = kurze Rochade
+t_castlequeenside = lange Rochade
+t_check = Schach
+t_enpassant = im Vorbeigehen
+white = Weiß
+black = Schwarz
+on = auf
+put = Hier fehlt eine Figur:
+remove = Dieses Feld muss leer sein:
+
+# --- game
+picoChess = Piko Tschess
+newgame = Neue Partie
+userwhite = Du spielst Weiß
+userblack = Du spielst Schwarz
+movewhite = Weiß ist am Zug
+moveblack = Schwarz ist am Zug
+checkmate = Schachmatt
+stalemate = Das ist Patt
+draw = [und,] Remie
+whitewins = Weiß gewinnt
+blackwins = Schwarz gewinnt
+timelost = Die Zeit ist abgelaufen
+material = Zu wenig Material
+repetition = Stellungswiederholung
+75moves = Fünfundsiebzig Züge ohne Fortschritt
+abort = Die Partie wurde abgebrochen
+game_result_unknown = Das Ergebnis ist offen
+pgn_game_end = Ende der Partie
+end = [und,] Ende
+resign = Aufgabe
+Drawoffer = Remie-Angebot
+Drawaccept = Remie angenommen
+takeback = [und,] Zug zurück
+alternative_move = Anderer Zug
+retry_move = Bitte den Zug noch einmal ausführen
+wrong_move = Falscher Zug
+setpieces = Bitte die Figuren richtig stellen
+position_setup = Neue Stellung
+pleasewait = Bitte warten
+jadoube = Ich rücke zurecht
+help = [und,] Hilfe
+time = Zeit
+
+# --- settings and system
+ok = Okay
+okbook = Eröffnungsbuch okay
+okengine = Schachprogramm okay
+oklevel = Spielstufe okay
+okmode = Spielmodus okay
+oktime = Bedenkzeit okay
+oksystem = System okay
+engine_setup = Das Schachprogramm wird gestartet
+error = Ein Fehler ist aufgetreten
+goodbye = Auf Wiedersehen
+reboot = Neustart
+save_game = Partie gespeichert
+read_game = Partie geladen
+last_game_restored = Letzte Partie wiederhergestellt
+contlast_game_on = Letzte Partie fortsetzen: an
+contlast_game_off = Letzte Partie fortsetzen: aus
+altmoves_on = Andere Züge: an
+altmoves_off = Andere Züge: aus
+show_enginename_on = Programmname anzeigen: an
+show_enginename_off = Programmname anzeigen: aus
+timecontrol_check_player = Du hast die Zeitkontrolle erreicht
+timecontrol_check_opp = Dein Gegner hat die Zeitkontrolle erreicht
+
+# --- PicoTutor
+picotutor_notify = Hinweis
+picotutor_ok = Okay
+picotutor_enabled = Piko Tutor an
+picotutor_disabled = Piko Tutor aus
+picotutor_analysis = Analyse
+picotutor_hintmove = Mein Tipp:
+picotutor_threatmove = Es droht:
+picotutor_best_move = Bester Zug:
+picotutor_pico_mate = Matt in
+picotutor_player_mate = Matt in
+picotutor_equal_position = Die Stellung ist ausgeglichen
+picotutor_good_position = Gute Stellung
+picotutor_verygood_position = Sehr gute Stellung
+picotutor_bad_position = Schlechte Stellung
+picotutor_verybad_position = Sehr schlechte Stellung
+picowatcher_enabled = Piko Wotscher an
+picowatcher_disabled = Piko Wotscher aus
+picocoach_enabled = Piko Coach an
+picocoach_disabled = Piko Coach aus
+picoexplorer_enabled = Piko Explorer an
+picoexplorer_disabled = Piko Explorer aus
+verygoodmove = Sehr guter Zug
+goodmove = [und,] Guter Zug
+interestingmove = [und,] Interessanter Zug
+dubiousmove = Zweifelhafter Zug
+badmove = [und,] Schlechter Zug
+verybadmove = Das war ein grober Fehler
+
+# --- online play (existing PicoChess messages)
+online_login = Anmeldung am Sörwer
+login_error = Die Anmeldung ist fehlgeschlagen
+server_error = Fehler am Sörwer
+seeking = Ich suche einen Gegner
+opponent_found = Gegner gefunden
+no_opponent = Kein Gegner gefunden
+
+# --- Lichess notices of this fork (spoken for "K20_lichess_..." clock texts)
+lichess_challenge = Herausforderung auf Lietschess
+lichess_drawoffer = Dein Gegner bietet Remie an
+lichess_drawsent = Remie angeboten
+lichess_takeback = Dein Gegner möchte einen Zug zurücknehmen
+lichess_gone = Dein Gegner hat die Partie verlassen
+lichess_moveerror = Lietschess hat den Zug abgelehnt
+lichess_seekerror = Die Suche ist fehlgeschlagen
+lichess_toofast = Diese Partie ist zu schnell für das Brett
+lichess_variant = Am Brett geht nur Standardschach mit Uhr
+lichess_refused = Das geht gerade nicht
+lichess_error = Lietschess meldet einen Fehler
+lichess_is_off = Lietschess ist ausgeschaltet

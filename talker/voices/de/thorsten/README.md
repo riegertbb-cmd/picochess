@@ -1,0 +1,85 @@
+# German speaker "thorsten"
+
+A fifth German speaker for PicoChess, added in the fork
+[riegertbb-cmd/picochess](https://github.com/riegertbb-cmd/picochess). It has
+every announcement of the other German speakers and, in addition, the Lichess
+notices of this fork (`lichess_*.ogg`).
+
+The clips are computer speech. Nobody was recorded for this folder.
+
+## How the clips were made
+
+| Part | Source | Licence |
+| --- | --- | --- |
+| Texts (`texts.txt`) | written for this fork | GPL-3.0-or-later |
+| Speech program | [Piper](https://github.com/OHF-Voice/piper1-gpl) 1.9.2 (`piper-tts` from PyPI) | GPL-3.0-or-later |
+| Voice file | `de_DE-thorsten-medium` from [rhasspy/piper-voices](https://huggingface.co/rhasspy/piper-voices), revision `97f2183`, fetched 2026-12-24 | no licence of its own; see below |
+| Recordings behind the voice | [Thorsten-Voice](https://github.com/thorstenMueller/Thorsten-Voice) by Thorsten Müller | CC0 |
+| Base voice it was fine-tuned from | `nl_BE-rdh-medium`, trained from scratch on [dutch-vl-tts](https://github.com/r-dh/dutch-vl-tts) | CC0 1.0 |
+| `set_pieces_sound.ogg` | two notes computed by `build/make_voice.py` | GPL-3.0-or-later |
+
+The voice file itself is not part of this repository. Only the clips made with
+it are.
+
+The voice file has the SHA-256 checksum
+`fd270eb3d1ebf91d763f8a0f949b1b1bebdfefaea18c3aaf8577dd34536e064f`, the same
+that its source lists. The `MODEL_CARD` beside it says:
+
+> Dataset: URL: https://github.com/thorstenMueller/Thorsten-Voice, License: CC0
+>
+> Training: Finetuned from the rdh base model (medium quality; nl_BE, one
+> Flemish speaker, CC0)
+
+and the `MODEL_CARD` of that base voice says:
+
+> Dataset: URL: https://github.com/r-dh/dutch-vl-tts, License: CC0 1.0 Universal
+>
+> Training: Trained from scratch
+
+Piper's notes on licences
+([LICENSING.md](https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/LICENSING.md))
+say that the licence line of a model card covers only the recordings of that
+voice, and that the chain of voices it was fine-tuned from has to be followed
+to the end. Here the chain ends after one step, and both steps are CC0. Piper
+lists `de_DE-thorsten-medium` among the voices whose whole chain allows any
+use ([COMMERCIAL_USE.md](https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/COMMERCIAL_USE.md)),
+and names the other qualities of the same voice (`low`, `high`) as not
+qualifying, because they descend from recordings that are limited to
+non-commercial or research use. That is why this speaker was made with
+`medium` and with no other quality. An older `low` voice file was looked at
+first and discarded for that reason; no clip here comes from it.
+
+The Piper project grants no licence of its own for voice files and says that
+it is not settled in law whether a voice is a derived work of its recordings.
+With CC0 recordings throughout, the answer does not matter here.
+
+## Licence of the clips
+
+The clips in this folder are published under the GNU General Public License,
+version 3 or later, like PicoChess itself. CC0 recordings ask for nothing, so
+there is no further condition. Thorsten Müller is named here out of thanks,
+not because a licence requires it.
+
+## Making the clips again
+
+    pip install piper-tts
+    python3 build/make_voice.py --model <folder>/de_DE-thorsten-medium.onnx \
+        --voice talker/voices/de/thorsten
+
+`ffmpeg` has to be installed. The script refuses a voice file without a
+`MODEL_CARD` beside it and prints the card. If you use another voice file,
+check its chain first; a voice that was downloaded before it was retrained
+keeps its old chain although its name did not change.
+
+To change what is spoken, edit `texts.txt` and run the script again, for
+single clips with `--only <name> ...`. The spelling there is chosen for the
+pronunciation of the speech program. Two marks help with short clips: a
+lead-in in square brackets is spoken and cut away again, and `*1.3` at the end
+slows a clip down.
+
+The speech program does not speak a text the same way twice. The clips here
+were checked by letting a speech recogniser (Whisper "small") write down what
+it hears, for the letters, numbers and piece names inside whole move
+announcements; clips it misheard were made again. Nobody has listened to them
+before they were published, so a clip may still sound odd. The recogniser is
+not part of PicoChess.

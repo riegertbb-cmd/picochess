@@ -113,8 +113,26 @@ nein, Lichess aus. Geht ein Befehl gerade nicht, zeigt die Uhr „geht nicht";
 den Grund nennt die Seite.
 
 Die Texte der Uhr gibt es auf Deutsch und Englisch, je nach eingestellter
-Sprache. Neue Sprachansagen gibt es dafür nicht; angesagt wird, was PicoChess
-schon sprechen kann (Züge, Namen, Partieende).
+Sprache.
+
+## Sprachansagen
+
+Züge, Partieende und Gegnersuche sagt jeder Sprecher von PicoChess an. Die
+Lichess-Meldungen (Herausforderung, Remisangebot, Rücknahmebitte, Fehler)
+spricht nur der deutsche Sprecher „Thorsten"; mit den anderen Sprechern
+erscheinen sie nur als Text auf der Uhr.
+
+„Thorsten" ist eine Computerstimme. Du wählst ihn bei den Stimmen im
+System-Menü der Uhr oder der Weboberfläche, oder in `picochess.ini`:
+
+    computer-voice = de:thorsten
+    user-voice = de:thorsten
+
+Woher die Stimme kommt und unter welcher Lizenz sie steht, steht in
+[`talker/voices/de/thorsten/README.md`](../talker/voices/de/thorsten/README.md).
+Auf einer älteren Installation fehlt der Sprecher im Menü der Uhr, bis er in
+`talker/voices/voices.ini` eingetragen ist (Vorlage: `voices-example.ini`); in
+der Weboberfläche erscheint er sofort.
 
 ## Keine Engine-Hilfe
 

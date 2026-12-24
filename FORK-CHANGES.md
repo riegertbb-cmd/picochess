@@ -50,3 +50,25 @@ Modified files of the original program:
 - `web/picoweb/templates/clock.html`: menu entry "Lichess".
 - `tests/test_picochess_analysis_routing.py`: one line-number bound adjusted.
 - `AGENTS.md`, `README.md`, `.gitignore`: documentation and the ignored token file.
+
+## 2026-12-24: Deutscher Sprecher "Thorsten" mit Lichess-Ansagen
+
+A fifth German speaker made with computer speech. It has every announcement of
+the other German speakers plus spoken Lichess notices. Source, tools and
+licences of the clips: [`talker/voices/de/thorsten/README.md`](talker/voices/de/thorsten/README.md).
+The clips are published under GPL-3.0-or-later; the recordings behind the
+voice, and behind the voice it was fine-tuned from, are CC0.
+
+New files:
+
+- `talker/voices/de/thorsten/*.ogg`, `talker/voices/de/thorsten/texts.txt`,
+  `talker/voices/de/thorsten/README.md`
+- `build/make_voice.py` (GPL-3.0-or-later header): makes the clips from the
+  table of texts
+- `tests/test_voice_thorsten.py`
+
+Modified files of the original program:
+
+- `picotalker.py`: a Lichess notice is spoken when the chosen speaker has a
+  clip for it (`talk_if_recorded`).
+- `voices-example.ini`: entry for the new speaker.

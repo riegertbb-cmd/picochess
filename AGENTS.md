@@ -846,6 +846,14 @@ small, because upstream is merged into this fork by merge commit.
   (`menu_start_index()`), and `DgtMenu.focus_lichess()` points the menu button
   at it while Lichess is on. Resigning is deliberately not a clock menu item,
   and seeks from the clock are always unrated.
+- Spoken Lichess notices are optional per speaker. `PicoTalkerDisplay`
+  speaks `lichess_<id>.ogg` for a `K20_lichess_<id>` text only when the chosen
+  speaker has that clip (`talk_if_recorded`); other speakers stay silent
+  without a warning. Only `talker/voices/de/thorsten` has these clips. They
+  are computer speech made by `build/make_voice.py` from `texts.txt` in that
+  folder. Before making clips with another voice file, follow its licence
+  chain to the end (see the README in that folder); do not commit clips from
+  a voice whose chain includes non-commercial or research-only recordings.
 - The API token is a secret. It is read from its own file (default
   `lichess.token` beside `picochess.py`, option `lichess-token-file`), never
   from `picochess.ini`, and must never be logged, shown on a web page, put into
