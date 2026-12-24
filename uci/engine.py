@@ -130,6 +130,7 @@ class FairPlayLock:
     def active(cls) -> bool:
         return cls._active
 
+
 ENGINE_READY_DEADLINE = 5.0  # retire an engine that never completes its active readiness command
 ENGINE_ANALYSER_CANCEL_TIMEOUT = 10.0  # allow bounded shutdown/restart cleanup after cancellation
 
