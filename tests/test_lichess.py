@@ -312,7 +312,7 @@ def _host_stub(shared: dict, state=None):
     host = LichessHostMixin()
     host.shared = shared
     host.state = state
-    host.lichess = types.SimpleNamespace(enabled=True, game_in_progress=False)
+    host.lichess = types.SimpleNamespace(enabled=True, game_in_progress=False)  # type: ignore[assignment]
     return host
 
 

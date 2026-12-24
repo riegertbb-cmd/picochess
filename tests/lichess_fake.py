@@ -310,49 +310,49 @@ class FakeLichess:
                     task.cancel()  # the client closed the connection: the seek is withdrawn
         elif len(parts) >= 5 and parts[:3] == ["api", "board", "game"]:
             if method == "GET" and parts[3] == "stream":
-                game = self.games.get(parts[4])
-                if game is None:
+                played = self.games.get(parts[4])
+                if played is None:
                     await self._json(writer, 404, {"error": "Not found"})
                     return
                 queue = asyncio.Queue()
-                queue.put_nowait(game.full())
-                if game.status != "started":
+                queue.put_nowait(played.full())
+                if played.status != "started":
                     queue.put_nowait(None)
-                game.listeners.append(queue)
+                played.listeners.append(queue)
                 try:
                     await self._stream(writer, reader, queue)
                 finally:
-                    game.listeners.remove(queue)
+                    played.listeners.remove(queue)
                 return
-            game = self.games.get(parts[3])
-            if game is None:
+            played = self.games.get(parts[3])
+            if played is None:
                 await self._json(writer, 404, {"error": "Not found"})
-            elif game.status != "started":
+            elif played.status != "started":
                 await self._json(writer, 400, {"error": "Game is over"})
             elif parts[4] == "move" and len(parts) == 6:
-                await self._move(game, parts[5], writer)
+                await self._move(played, parts[5], writer)
             elif parts[4] == "resign":
-                if len(game.board.move_stack) < 2:
+                if len(played.board.move_stack) < 2:
                     await self._json(writer, 400, {"error": "Cannot resign yet"})
                     return
-                game.finish("resign", not game.user_color)
+                played.finish("resign", not played.user_color)
                 await self._json(writer, 200, {"ok": True})
             elif parts[4] == "abort":
-                if len(game.board.move_stack) >= 2:
+                if len(played.board.move_stack) >= 2:
                     await self._json(writer, 400, {"error": "Cannot abort"})
                     return
-                game.finish("aborted", None)
+                played.finish("aborted", None)
                 await self._json(writer, 200, {"ok": True})
             elif parts[4] == "draw" and len(parts) == 6:
                 if parts[5] == "yes":
-                    if (not game.user_color) in game.draw_offers:
-                        game.finish("draw", None)
+                    if (not played.user_color) in played.draw_offers:
+                        played.finish("draw", None)
                     else:
-                        game.draw_offers.add(game.user_color)
-                        game.broadcast()
+                        played.draw_offers.add(played.user_color)
+                        played.broadcast()
                 else:
-                    game.draw_offers.discard(not game.user_color)
-                    game.broadcast()
+                    played.draw_offers.discard(not played.user_color)
+                    played.broadcast()
                 await self._json(writer, 200, {"ok": True})
             else:
                 await self._json(writer, 404, {"error": "Not found"})
