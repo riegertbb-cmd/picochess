@@ -421,7 +421,7 @@ read the pins), `clockview/web.py` (the page says that its hands are being set),
 
 ## 2026-12-25: Typprüfung meldet nur noch Neues / the type check reports new messages only
 
-mypy reported 26 harmless or old messages of the original program at every run, and a new one
+mypy reported 27 old messages at every run, 26 of them of the original program, and a new one
 went unnoticed among them. The known ones are now in a list, and only others make the
 check fail.
 

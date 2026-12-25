@@ -76,7 +76,11 @@ class CheckTypesTest(unittest.TestCase):
 
     def test_update_writes_the_list_and_keeps_its_comment(self):
         output = OLD + "\nFound 1 error in 1 file (checked 2 source files)\n"
-        self.assertEqual("# comment\n" + KEY + "\n", self.run_main(output, 1, "gone\n", ["--update"])[2])
+        _, text, written = self.run_main(output, 1, "gone\n", ["--update"])
+        self.assertEqual("# comment\n" + KEY + "\n", written)
+        self.assertIn("accepted as known: " + OLD, text)
+        self.assertIn("taken off the list: gone", text)
+        self.assertNotIn("accepted", self.run_main(output, 1, KEY + "\n", ["--update"])[1])
 
     def test_list_of_the_repository_can_be_read(self):
         known = check_types.read_known(check_types.KNOWN)

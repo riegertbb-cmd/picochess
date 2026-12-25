@@ -1,5 +1,5 @@
 # Messages of mypy that were looked at and are harmless, without line numbers.
-# Written by: python tools/check_types.py --update
+# Written by: tox -e static -- --update
 eboard/citrine/board.py: error: Invalid "type: ignore" comment  [syntax]
 eboard/citrine/board.py: error: Skipping analyzing "serial_asyncio": module is installed, but missing library stubs or py.typed marker  [import-untyped]
 eboard/citrine/board_new.py: error: Argument 1 to "_resend_move_sequence" of "OsaBoard" has incompatible type "str | None"; expected "str"  [arg-type]

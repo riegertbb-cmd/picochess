@@ -15,8 +15,8 @@
 
 """Run mypy and fail on messages that are not known yet.
 
-    python tools/check_types.py            report new messages only
-    python tools/check_types.py --update   accept the messages of this run as known
+    tox -e static                report new messages only
+    tox -e static -- --update    accept the messages of this run as known, and show the new ones
 
 The known messages are kept without line numbers, which change with every edit. A message
 that occurs more often than the list has it is new.
@@ -81,11 +81,15 @@ def main(arguments: list[str]) -> int:
         print("mypy did not finish, nothing was compared.")
         return 2
     found = errors(result.stdout)
+    new, gone = compare(found, read_known(KNOWN))
     if arguments:
         write_known(KNOWN, found)
+        for message in gone:
+            print(f"taken off the list: {message}")
+        for line in new:
+            print(f"accepted as known: {line}")
         print(f"{len(found)} messages are known now.")
         return 0
-    new, gone = compare(found, read_known(KNOWN))
     for message in gone:
         print(f"no longer reported, take it off the list with --update: {message}")
     for line in new:

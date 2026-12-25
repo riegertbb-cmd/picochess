@@ -1397,7 +1397,8 @@ rights as `unclear`; do not guess a licence.
   are not in `tools/known-type-errors.txt` only. The list holds messages of the original
   program that were looked at and are harmless; they are not repaired here, so that merges
   from upstream stay easy. Repair a new message in code of this fork. After a merge from
-  upstream or a new mypy version look at the new ones, then run it with `--update`.
+  upstream or a new mypy version look at the new ones, then run
+  `tox -e static -- --update`, which has the fixed versions.
 - In `PONDER`, verify analysis comes from the selected engine and never tutor.
 - In `PONDER`, switch engines mid-analysis and verify web and clock restart from
   the new engine cleanly.
