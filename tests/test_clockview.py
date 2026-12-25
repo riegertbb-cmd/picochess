@@ -583,12 +583,11 @@ class TickFileTest(unittest.TestCase):
         self.assertEqual(loud, sorted(set(loud)))  # the volume setting reaches the tick
 
     def test_the_strokes_differ_and_are_short(self):
-        strokes = [make_sounds.stroke(make_sounds.MOVEMENT, number) for number in (1, 2, 3, 4)]
+        strokes = [make_sounds.stroke(number) for number in (1, 2, 3, 4)]
         self.assertEqual(len({tuple(values) for values in strokes}), 4)
         for values in strokes:
             after = int(make_sounds.TICK_RATE * 0.06)  # from here on only a faint ring of the case is left
             self.assertLess(max(abs(value) for index, value in enumerate(values) if index > after), 0.05)
-        self.assertEqual(len({tuple(make_sounds.stroke(movement, 1)) for movement in make_sounds.MOVEMENTS}), 3)
 
 
 class TickerTest(unittest.TestCase):
