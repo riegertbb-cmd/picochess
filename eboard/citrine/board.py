@@ -596,10 +596,13 @@ class NovagBoard:
         except ValueError:
             n = 0
 
-        if n < 5:
-            await Observable.fire(Event.DRAWRESULT(result=True))
-        else:
-            await Observable.fire(Event.MATERESULT(result=True))
+        # Fork: only a note in the log. The events that were fired here do not exist,
+        # and the exception ended the read loop, so that the board was dead until a
+        # restart. PicoChess itself finds mate, stalemate and too little material from
+        # the moves, but a repetition only when it is fivefold and moves without a
+        # capture or pawn move only after 75: a draw that the board declares earlier
+        # does not end the game here.
+        logger.info("NovagBoard: the board reports %s", "a draw" if n < 5 else "checkmate")
 
     async def _handle_move_line(self, body: str) -> None:
         """

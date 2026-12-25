@@ -447,3 +447,22 @@ Modified files of the original program: `server.py`, `configuration.py`, the fiv
 `picochess.ini.example-*`, `base.css`, `custom.css`, `chessground/theme.css`, `app.js`,
 `clock.html`, `settings.html`, `mainloop.py`, `manual/user-manual-en-GB.md`, `AGENTS.md`; fork files: `licenses/components.json`,
 `THIRD-PARTY.md`.
+
+## 2026-12-25: Typprüfung meldet nur noch Neues / the type check reports new messages only
+
+mypy reported 27 old messages at every run, 26 of them of the original program, and a new one
+went unnoticed among them. The known ones are now in a list, and only others make the
+check fail.
+
+New files (with a GPL-3.0-or-later header, except for the plain list):
+`tools/check_types.py`, `tools/known-type-errors.txt`, `tests/test_check_types.py`,
+`tests/test_citrine_board.py`.
+
+Modified files of the original program:
+
+- `eboard/citrine/board.py`: when the Novag Citrine reported the end of a game, the
+  driver stopped reading from the board until PicoChess was restarted.
+- `tox.ini`: runs the new check with fixed versions of mypy and its type packages.
+- `AGENTS.md`: rules.
+
+Modified file of this fork: `appliance/common.py` (type of a parameter).
