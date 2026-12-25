@@ -560,6 +560,18 @@ class HostTest(unittest.IsolatedAsyncioTestCase):
         await self.command("on", "pegasus", from_clock=True)
         self.assertEqual(self.shown[0].text_string, "K20_appboard_not_now")
 
+    async def test_two_players_have_the_board(self):
+        """They play beside the chess clock of the display. The lock on the engines is theirs then."""
+        has_begun = True
+        players = types.SimpleNamespace(main=self.host, holds=lambda: has_begun)
+        FairPlayLock.set_active(True)
+        with patch("twoplayers.host._host", players), patch("appboard.host.LICHESS_TIME", 0.0):
+            self.assertEqual(await self.command("on", "pegasus"), "two players use the board beside the chess clock")
+            self.assertFalse(appboard_on(self.host))
+            has_begun = False
+            FairPlayLock.set_active(False)
+            self.assertEqual(await self.command("on", "pegasus"), "")
+
     async def test_a_board_on_bluetooth_cannot_be_lent(self):
         """It would lose the adapter that the phone needs."""
 
