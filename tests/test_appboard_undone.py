@@ -453,7 +453,7 @@ class TestWholeGames(AheadTestCase):
                     app.wait(chance.choice([0.1, 0.5, 2]))
             app.wait(TAKEOVER_TIME)
             app.new_words()
-            if table.reader.undone:
+            if table.reader.earlier is not None:
                 app.put((table.reader.earlier if chance.random() < 0.7 else app.game).board_fen())
             app.make_all()
             if table.reader.pieces.board_fen() != app.game.board_fen():
