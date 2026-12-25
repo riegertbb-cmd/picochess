@@ -11,3 +11,4 @@ Environment=PYTHONDONTWRITEBYTECODE=1
 ExecStart=/usr/bin/python3 -m appliance.update system
 ExecStopPost=/usr/bin/python3 -m appliance.update tidy
 TimeoutStartSec=infinity
+TimeoutStopSec=15min
