@@ -276,7 +276,7 @@ def pruefe_zug(board: chess.Board, zug: chess.Move) -> Urteil:
     last row, or a promotion to a pawn or a king.
     """
     if zug.drop is not None or not 0 <= zug.from_square < 64 or not 0 <= zug.to_square < 64:
-        raise ValueError(f"{zug!r} ist kein Zug.")
+        raise ValueError(f"Von Feld {zug.from_square} nach Feld {zug.to_square} ist kein Zug einer Figur.")
     if zug == chess.Move.null():
         raise ValueError("Der Nullzug ist kein Zug.")
     erlaubt = erlaubte_zuege(board)
@@ -321,7 +321,7 @@ def _grund(board: chess.Board, zug: chess.Move, erlaubt: List[chess.Move]) -> Ur
         if not _gangart_passt(stein.piece_type, von, nach):
             return _nein("gangart")
         im_weg = chess.between(von, nach) & board.occupied
-        if im_weg and stein.piece_type != chess.KNIGHT:
+        if im_weg:  # empty for a knight: its squares are on no common line
             return _nein("weg_versperrt", min(chess.scan_forward(im_weg), key=lambda feld: chess.square_distance(von, feld)))
 
     # From here on the piece moves as it may; only kings can still be in the way.
@@ -345,27 +345,16 @@ def _rochade_grund(board: chess.Board, farbe: chess.Color, von: chess.Square, na
     geber = board.attackers_mask(gegner, von)
     if geber:
         return _nein("rochade_im_schach", von, geber)
-    # As python-chess looks at it: the king has left its square, and for the
-    # square it lands on the rook stands where it ends.
-    ohne_koenig = _versetzt(board, weg=(von,))
-    angreifer = ohne_koenig.attackers_mask(gegner, ueber)
+    # The pieces can stay where they are for this: a line that king or rook
+    # would open or close by moving runs along the row through the king's
+    # square, so whatever attacks along it gives check already.
+    angreifer = board.attackers_mask(gegner, ueber)
     if angreifer:
         return _nein("rochade_durch_schach", ueber, angreifer)
-    fertig = _versetzt(board, weg=(von, turm), hin=((ueber, chess.Piece(chess.ROOK, farbe)),))
-    angreifer = fertig.attackers_mask(gegner, nach)
+    angreifer = board.attackers_mask(gegner, nach)
     if angreifer:
         return _nein("rochade_ins_schach", nach, angreifer)
     raise RuntimeError(f"Kein Grund gegen die Rochade {chess.square_name(von)}{chess.square_name(nach)} in {board.fen()}")
-
-
-def _versetzt(board: chess.Board, weg: Tuple[chess.Square, ...] = (), hin: Tuple[Tuple[chess.Square, chess.Piece], ...] = ()) -> chess.BaseBoard:
-    """Return the pieces of ``board`` with some taken off and some put on."""
-    steine = chess.BaseBoard(board.board_fen())
-    for feld in weg:
-        steine.remove_piece_at(feld)
-    for feld, stein in hin:
-        steine.set_piece_at(feld, stein)
-    return steine
 
 
 def _bauer_grund(board: chess.Board, farbe: chess.Color, von: chess.Square, nach: chess.Square, besetzt: bool) -> Optional[Urteil]:
@@ -508,12 +497,14 @@ class Alleingang:
         )
 
 
-def kuerzeste_zugzahl(start: Alleingang, am_ziel: Callable[[Alleingang], bool], grenze: int = SUCHGRENZE) -> Optional[int]:
+def kuerzeste_zugzahl(start: Alleingang, am_ziel: Callable[[Alleingang], bool], grenze: Optional[int] = None) -> Optional[int]:
     """Return the smallest number of moves after which ``am_ziel`` holds, or None if it never does.
 
-    Raises SucheZuGross when more than ``grenze`` positions would have to be
-    looked at.
+    Raises SucheZuGross when more than ``grenze`` positions (``SUCHGRENZE``
+    if none is given) would have to be looked at.
     """
+    if grenze is None:
+        grenze = SUCHGRENZE
     if am_ziel(start):
         return 0
     gesehen = {start.schluessel()}

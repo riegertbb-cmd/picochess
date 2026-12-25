@@ -63,6 +63,21 @@ class Stellung:
         self.rochade = "".join(recht for recht in "KQkq" if recht in rochade)
         self.ep = ep
 
+    @classmethod
+    def aus_fen(cls, fen):
+        """Read the first four parts of a FEN."""
+        reihen, am_zug, rochade, ep = fen.split()[:4]
+        steine = {}
+        for y, reihe in zip(range(7, -1, -1), reihen.split("/")):
+            x = 0
+            for zeichen in reihe:
+                if zeichen.isdigit():
+                    x += int(zeichen)
+                else:
+                    steine[name(x, y)] = zeichen
+                    x += 1
+        return cls(steine, am_zug, "" if rochade == "-" else rochade, None if ep == "-" else ep)
+
     # --- what attacks a square
 
     def angreifer(self, feld, seite, steine=None):

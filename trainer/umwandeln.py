@@ -96,8 +96,10 @@ def _aufgabe(eintrag: Dict[str, Any]) -> Dict[str, Any]:
     aufgabe["quelle"] = {"herkunft": eintrag["herkunft"]}
     fundstelle = eintrag.get("fundstelle")
     if fundstelle:
-        if fundstelle.get("werk") != WERK:
-            raise UmwandelFehler(f"{wer}: unbekanntes Werk {fundstelle.get('werk')!r}")
+        if not isinstance(fundstelle, dict) or set(fundstelle) != {"werk", "auflage", "jahr", "seite"}:
+            raise UmwandelFehler(f"{wer}: fundstelle braucht genau werk, auflage, jahr und seite.")
+        if fundstelle["werk"] != WERK:
+            raise UmwandelFehler(f"{wer}: unbekanntes Werk {fundstelle['werk']!r}")
         aufgabe["quelle"].update(werk=WERK_SCHLUESSEL, seite=fundstelle["seite"])
     if eintrag.get("hinweis"):
         aufgabe["notiz"] = eintrag["hinweis"]

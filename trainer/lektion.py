@@ -35,7 +35,7 @@ import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
+from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
 
 import chess
 
@@ -366,8 +366,16 @@ def _zugnamen(zuege: Any) -> str:
     return ", ".join(sorted(zug.uci() for zug in zuege)) or "keine"
 
 
-def _warum(urteil: regeln.Urteil) -> str:
-    return f"({urteil.grund or urteil.hinweis})"
+def _zaehlt(pruefe: Callable[[chess.Move], regeln.Urteil], zug: chess.Move, was: str, fehler: List[str]) -> bool:
+    """Tell whether a move of a solution counts; if not, add the reason to ``fehler``. ``was`` names the move, with ``{}`` in its place."""
+    try:
+        urteil = pruefe(zug)
+    except ValueError as grund:
+        fehler.append(f"{was.format(zug.uci())} ist kein Zug: {grund}")
+        return False
+    if not urteil.erlaubt:
+        fehler.append(f"{was.format(zug.uci())} ist nicht erlaubt ({urteil.grund or urteil.hinweis}).")
+    return urteil.erlaubt
 
 
 def pruefe_aufgabe(aufgabe: Aufgabe) -> List[str]:
@@ -395,9 +403,7 @@ def pruefe_aufgabe(aufgabe: Aufgabe) -> List[str]:
         fehler += _pruefe_frage(aufgabe, brett)
     else:
         for nummer, zug in enumerate(aufgabe.zuege, 1):
-            urteil = regeln.pruefe_zug(brett, zug)
-            if not urteil.erlaubt:
-                fehler.append(f"Zug {nummer} der Folge, {zug.uci()}, ist nicht erlaubt {_warum(urteil)}.")
+            if not _zaehlt(lambda zug: regeln.pruefe_zug(brett, zug), zug, f"Zug {nummer} der Folge, {{}},", fehler):
                 break
             brett.push(zug)
 
@@ -432,9 +438,7 @@ def _pruefe_alleingang(aufgabe: Aufgabe, brett: chess.Board) -> List[str]:
     fehler: List[str] = []
     lage = start.kopie()
     for nummer, zug in enumerate(aufgabe.zuege, 1):
-        urteil = lage.pruefe(zug)
-        if not urteil.erlaubt:
-            fehler.append(f"Zug {nummer} der Lösung, {zug.uci()}, ist nicht erlaubt {_warum(urteil)}.")
+        if not _zaehlt(lage.pruefe, zug, f"Zug {nummer} der Lösung, {{}},", fehler):
             break
         lage._ziehe(zug)
         if am_ziel(lage) and nummer < len(aufgabe.zuege):
@@ -460,9 +464,7 @@ def _pruefe_zug(aufgabe: Aufgabe, brett: chess.Board) -> List[str]:
     assert aufgabe.bedingung is not None
     fehler: List[str] = []
     for zug in aufgabe.zuege:
-        urteil = regeln.pruefe_zug(brett, zug)
-        if not urteil.erlaubt:
-            fehler.append(f"Der Lösungszug {zug.uci()} ist nicht erlaubt {_warum(urteil)}.")
+        _zaehlt(lambda zug: regeln.pruefe_zug(brett, zug), zug, "Der Lösungszug {}", fehler)
     if aufgabe.alle and len(aufgabe.zuege) < 2:
         fehler.append("alle verlangt mindestens zwei Lösungszüge.")
     if fehler or aufgabe.bedingung == "frei":
@@ -490,7 +492,7 @@ def _pruefe_frage(aufgabe: Aufgabe, brett: chess.Board) -> List[str]:
         return [f"Der gefragte Zug {aufgabe.zug.uci()} muss die Figur nennen, in die sich der Bauer umwandelt."]
     fehler: List[str] = []
     if urteil.erlaubt != aufgabe.antwort:
-        antwort = "erlaubt" if urteil.erlaubt else f"nicht erlaubt {_warum(urteil)}"
+        antwort = "erlaubt" if urteil.erlaubt else f"nicht erlaubt ({urteil.grund})"
         fehler.append(f"Die Antwort stimmt nicht: {aufgabe.zug.uci()} ist {antwort}.")
     elif aufgabe.grund is not None and aufgabe.grund != urteil.grund:
         fehler.append(f"Der Grund stimmt nicht: genannt ist {aufgabe.grund}, es ist {urteil.grund}.")
