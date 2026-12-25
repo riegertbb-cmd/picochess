@@ -25,6 +25,7 @@ import time
 import types
 import unittest
 from pathlib import Path
+from typing import Any, Dict
 from unittest import mock
 
 from chessclock import ChessClock, Method, Period, Phase, Side, simple
@@ -218,7 +219,7 @@ class LeverPinsTest(unittest.IsolatedAsyncioTestCase):
 class FakeChip:
     """A chip of the library gpiod."""
 
-    labels = {}
+    labels: Dict[str, Any] = {}
 
     def __init__(self, path):
         self.found = self.labels[path]
