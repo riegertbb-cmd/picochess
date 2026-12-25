@@ -62,6 +62,7 @@ from lichess.host import LichessHostMixin
 from mainloop import MainLoop
 from picotalker import PicoTalkerDisplay
 from server import APPBOARD_REFUSES, AppBoardActionHandler, ChannelHandler, WebServer, _lichess_fair_play_lock
+from tests.appboard_table import after
 from timecontrol import TimeControl
 from uci.engine import FairPlayLock
 from web.menu_translate import SUPPORTED_LANGUAGES, get_menu_source_map
@@ -244,6 +245,19 @@ class SessionTest(unittest.IsolatedAsyncioTestCase):
         self.helper.light("d2 d4")
         await until(lambda: ("shows", "d2d4") in self.listener.news)
         self.assertIn(("moved", Pieces.NEW_GAME, ""), self.listener.news)
+
+    async def test_what_the_app_does_not_see_on_a_pegasus(self):
+        """A square on which something was captured stays occupied, so that it is not lit when that is taken back."""
+        await self.board.start("pegasus", START)
+        await until(lambda: self.helper.requests)
+        self.helper.state("connected")
+        moves = "e2e4 d7d5 e4d5 d8d5".split()
+        for count in range(1, 5):
+            self.board.set_placement(after(" ".join(moves[:count])))
+        lit = [chess.E4, chess.D8]
+        self.helper.say(event="lights", lit=lit, corners=False, brief=False, occupied_only=True)
+        await until(lambda: self.board.reader.undone)
+        await until(lambda: "the app does not have e4d5 d8d5" in [text for _when, text in self.board.log])
 
     async def test_a_move_from_where_the_app_has_gone_back_to(self):
         """The pieces have never shown the position before it. The listener hears of it once the app agrees."""

@@ -170,7 +170,7 @@ class PegasusBoard(EmulatedBoard):
             self.on_command("this kind of lamp command is unknown")
             return
         self._lit = tuple(dict.fromkeys(to_field(number) for number in fields if number < 64))
-        self.on_lights(Lights(self._lit, brief=bool(self._lit) and repeat != 0))
+        self.on_lights(Lights(self._lit, brief=bool(self._lit) and repeat != 0, occupied_only=True))
 
     # -------------------------------------------------------------- answers
 
@@ -201,7 +201,7 @@ class PegasusBoard(EmulatedBoard):
             # The real board does this by itself, and an app may leave it to the board.
             # Other apps light the same squares again as soon as they get the report.
             self._lit = ()
-            self.on_lights(Lights(brief=True))
+            self.on_lights(Lights(brief=True, occupied_only=True))
         lifted = [square for square in changed if square in before]
         # the captured piece goes first: its square is occupied again in the end
         lifted.sort(key=lambda square: square not in after)

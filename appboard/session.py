@@ -173,7 +173,9 @@ class AppBoard:
                 self.spoken = True
                 self._news.put_nowait(self._listener.appboard_state())
         elif kind == "lights":
-            lights = Lights(tuple(event["lit"]), event["corners"], event["brief"])
+            # a helper that was started before an update does not know the last one yet
+            occupied_only = event.get("occupied_only", False)
+            lights = Lights(tuple(event["lit"]), event["corners"], event["brief"], occupied_only)
             self.reader.set_lights(lights, time.monotonic())
             lit = lit_squares(lights)
             if lit != self.lit:

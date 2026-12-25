@@ -210,7 +210,9 @@ class TestOverTheAir(RadioCase):
             await asyncio.sleep(0.01)
             for event in self.events[heard:]:
                 if event["event"] == "lights":
-                    reader.set_lights(Lights(tuple(event["lit"]), event["corners"], event["brief"]), loop.time())
+                    self.assertEqual(event["occupied_only"], key == "pegasus")
+                    how = event["corners"], event["brief"], event["occupied_only"]
+                    reader.set_lights(Lights(tuple(event["lit"]), *how), loop.time())
             heard = len(self.events)
             if game.position.board_fen() != reader.board.board_fen() or playing.done():
                 continue

@@ -31,7 +31,7 @@ Both sides send one JSON object per line. The client says:
 and the helper says:
 
     {"event": "state", "state": "starting|waiting|connected|off|error", "reason": "...", "detail": "..."}
-    {"event": "lights", "lit": [12, 28], "corners": false, "brief": false}
+    {"event": "lights", "lit": [12, 28], "corners": false, "brief": false, "occupied_only": false}
     {"event": "command", "text": "..."}
 
 ``reason`` is one word and only comes with an error; see ``appboard.texts``.
@@ -46,6 +46,7 @@ import os
 import socket
 import sys
 from collections.abc import Awaitable, Callable
+from dataclasses import asdict
 from pathlib import Path
 
 from bumble.transport import open_transport
@@ -221,7 +222,7 @@ class Session:
         self._say(event="state", state=state, reason=reason, detail=detail)
 
     def _lights(self, lights: Lights) -> None:
-        self._say(event="lights", lit=list(lights.lit), corners=lights.corners, brief=lights.brief)
+        self._say(event="lights", **asdict(lights))
 
     def _say(self, **message: object) -> None:
         if not self._writer.is_closing():

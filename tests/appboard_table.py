@@ -16,12 +16,21 @@
 """A chess board on a table, for the tests of ``appboard.moves``: hands, lamps, time, and an app."""
 
 import unittest
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable
 
 import chess
 
 from appboard.emulation import Lights
-from appboard.moves import LampReader, Pieces, Reading, changed_squares, lamps_of, placements_during, same_squares
+from appboard.moves import (
+    LampReader,
+    Pieces,
+    Reading,
+    changed_squares,
+    lamps_of,
+    placements_during,
+    same_squares,
+    touched_squares,
+)
 
 ALL_BOARDS = ("Chessnut", "Millennium", "Pegasus")
 
@@ -47,14 +56,14 @@ def after(moves: str, fen: str = chess.STARTING_FEN) -> str:
 class Table:
     """A board on a table: hands move the pieces, an app switches lamps, time goes by.
 
-    The lamps of a Millennium are on the ``corners`` of the squares. A Pegasus ``switches_off`` its lamps by
-    itself when a piece leaves or reaches a lit square.
+    The lamps of a Millennium are on the ``corners`` of the squares. A ``pegasus`` switches its lamps off by
+    itself when a piece leaves or reaches a lit square, and only tells which squares are occupied.
     """
 
-    def __init__(self, fen: str = "", corners: bool = False, switches_off: bool = False):
+    def __init__(self, fen: str = "", corners: bool = False, pegasus: bool = False):
         self.reader = LampReader()
         self.corners = corners
-        self.switches_off = switches_off
+        self.pegasus = pegasus
         self.asked_for: frozenset[int] = frozenset()  # the squares that the app has lit last
         self.now = 100.0
         if fen:
@@ -72,8 +81,8 @@ class Table:
     def light(self, names: str, brief: bool = False) -> Reading | None:
         """Switch these lamps on and all others off."""
         self.asked_for = frozenset(squares(names))
-        lit = lamps_of(self.asked_for, self.corners)
-        self.reader.set_lights(Lights(tuple(sorted(lit)), self.corners, brief), self.now)
+        lit = tuple(sorted(lamps_of(self.asked_for, self.corners)))
+        self.reader.set_lights(Lights(lit, self.corners, brief, self.pegasus), self.now)
         return self.reader.look(self.now)
 
     def wait(self, seconds: float) -> list[Reading]:
@@ -91,8 +100,8 @@ class Table:
         self.now += 0.3
         before, lit = self.reader.pieces, self.reader._lights.lit
         what = self.reader.set_pieces(placement, self.now)
-        if self.switches_off and changed_squares(before, self.reader.pieces) & chess.SquareSet(lit).mask:
-            self.reader.set_lights(Lights(brief=True), self.now)
+        if self.pegasus and changed_squares(before, self.reader.pieces) & chess.SquareSet(lit).mask:
+            self.reader.set_lights(Lights(brief=True, occupied_only=True), self.now)
         return what
 
     def lift(self, names: str) -> Pieces:
@@ -197,6 +206,13 @@ class Mirror:
         start, end = way.split()
         return self.set_down(self.lift(start), end)
 
+    def whisk(self, way: str) -> Pieces:
+        """The same, but so quickly that the board never sees the piece in the air."""
+        start, end = map(chess.parse_square, way.split())
+        pieces = self.table.reader.pieces.copy()
+        pieces.set_piece_at(end, pieces.remove_piece_at(start))
+        return self.put(pieces.board_fen())
+
     def announced(self) -> chess.Move | None:
         """Return the move that was said. What a pawn becomes, the player sees on the phone."""
         said = self.table.reader.announced
@@ -217,17 +233,116 @@ class Mirror:
         return made
 
 
+class Guide(Mirror):
+    """An app that takes the hand through one move after the other, like MoveAPiece.
+
+    Both squares of its move stay lit until it was made, together with all others on which something is wrong. On a
+    Pegasus it only hears which squares are occupied, one after the other, and lights those that should not be, or
+    should. When a capture begins it lights the first square there and then both. Pieces that are lifted while no
+    move is to be made are not wrong yet. All this was read in the source of that app.
+    """
+
+    def __init__(self, table: Table, late: float = 0.2):
+        super().__init__(table, late)
+        self.move: chess.Move | None = None  # that the hand is to make
+        self.own_squares: frozenset[int] = frozenset()  # all that change with it
+        self.target: int | None = None  # where it takes a piece, until somebody has seen that this has gone
+        self.wrong = False  # the pieces are to be put right
+        self.occupied = table.reader.pieces.occupied  # what the app knows of a Pegasus
+
+    def play(self, moves: str, pause: float = 1.0) -> list[str]:
+        """The app makes a move and waits until it stands on the board."""
+        if not moves:
+            return super().play(moves, pause)
+        self.move = move = chess.Move.from_uci(moves)
+        self.own_squares = touched_squares(self.game, move)
+        self.target = move.to_square if self.game.piece_at(move.to_square) else None
+        self.game.push(move)
+        if self.table.pegasus and self.target is not None:
+            self.light([move.from_square])
+        self.light([move.from_square, move.to_square])
+        self.wait(pause)
+        return self.new_words()
+
+    def take_back(self, moves: int, then: str = "", pause: float = 1.0) -> list[str]:
+        """Moves are taken back on the phone."""
+        self.move, self.target, self.wrong = None, None, True
+        return super().take_back(moves, then, pause)
+
+    def play_own(self, uci: str) -> None:
+        """The player makes a move on the phone. Until the pieces have followed, they are wrong."""
+        self.wrong = True
+        self.game.push_uci(uci)
+        self.look()
+        self.wait(1)
+
+    def light(self, lit: Collection[int]) -> None:
+        """Switch these lamps on and all others off. A Pegasus may have switched them off meanwhile."""
+        if lit or self.table.asked_for:
+            self.hear([self.table.light(names_of(lit))])
+
+    def look(self) -> None:
+        """The app sees the pieces as they are now, and sets its lamps."""
+        pieces = self.table.reader.pieces
+        if not self.table.pegasus:
+            self.target = None
+            self._compare(changed_squares(self.game, pieces), pieces.occupied)
+            return
+        changes = self.occupied ^ pieces.occupied
+        for change in (changes & self.occupied, changes & pieces.occupied):  # pieces leave before they arrive
+            for square in chess.scan_forward(change):
+                self.occupied ^= chess.BB_SQUARES[square]
+                if square == self.target:
+                    self.target = None
+                self._compare(self.game.occupied ^ self.occupied, self.occupied)
+        if not changes:
+            self._compare(self.game.occupied ^ self.occupied, self.occupied)
+
+    def _compare(self, differ: int, occupied: int) -> None:
+        """Light the squares that are wrong. Without any the move was made."""
+        lit = frozenset(chess.scan_forward(differ))
+        if not differ and self.target is not None:
+            self.light([self.target])
+        elif not differ:
+            self.move, self.wrong = None, False
+            king = self.game.king(self.game.turn)
+            self.light([king] if self.game.is_check() and king is not None else [])
+        elif self.move is None:
+            self.wrong = self.wrong or bool(differ & occupied)
+            if self.wrong:
+                self.light(lit)
+        elif self.table.pegasus:
+            self.light(lit)
+        else:
+            self.light(lit - self.own_squares | {self.move.from_square, self.move.to_square})
+
+    def give_up_waiting(self) -> None:
+        """Nothing has changed for a second. Then a piece passes for taken although nobody has seen that."""
+        self.wait(1)
+        self.target = None
+        self.look()
+
+    def make_own(self, uci: str, pause: float = 2.0) -> None:
+        """The player makes a move on the board."""
+        self.table.make(uci)
+        self.game.push_uci(uci)
+        self.occupied = self.game.occupied
+        self.wait(self.late)
+        self.look()
+        self.wait(pause)
+
+
 class AheadTestCase(unittest.TestCase):
     """Offers a table with a game on it and an app that lights all differences."""
 
     def table_and_app(
-        self, moves: str = "", fen: str = "", corners: bool = False, board: str = ""
+        self, moves: str = "", fen: str = "", corners: bool = False, board: str = "", kind: type[Mirror] = Mirror
     ) -> tuple[Table, Mirror]:
         """Return a table on which these moves were made, and an app that knows them."""
         table = Table(fen, corners or board == "Millennium", board == "Pegasus")
         for uci in moves.split():
             table.make(uci)
-        app = Mirror(table)
+        app = kind(table)
         app.look()
         app.wait(2)
         self.assertEqual(app.new_words(), [])

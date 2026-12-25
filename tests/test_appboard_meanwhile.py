@@ -95,6 +95,27 @@ class TestTheHandIsAtWork(AheadTestCase):
                     app.make_all()
                     self.assert_caught_up(table, app)
 
+    def test_both_pieces_of_a_capture_are_in_the_air(self):
+        """They are lit as if the app still waited for the move. But it does not have the answer any more."""
+        for board in ALL_BOARDS:
+            with self.subTest(board=board):
+                table, app = self.table_and_app(fen="6k1/1B5p/8/3q4/8/R7/8/6K1 w - - 0 1", board=board)
+                app.make_own("g1h2")
+                app.play_and_make("h7h6")
+                app.make_own("h2g1")
+                self.assertEqual(app.play("d5b7"), ["d5b7"])
+                queen = app.lift("d5")
+                app.play("a3a6")
+                app.lift("b7")
+                app.wait(1)
+                app.take_back(2, pause=0.5)
+                self.assertIs(app.set_down(queen, "b7"), Pieces.OWN_MOVE)
+                app.game.push_uci("d5b7")
+                app.look()
+                app.wait(3)
+                self.assertEqual(app.new_words(), [])
+                self.assert_caught_up(table, app)
+
     def test_the_knight_is_set_down_just_then(self):
         """The rook could go back to h8 if the lamps were about the time when the knight was still in the air."""
         for board in ALL_BOARDS:

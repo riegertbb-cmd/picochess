@@ -291,11 +291,11 @@ class TestPegasus(unittest.TestCase):
         bench.board.set_placement("rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R")
         self.assertEqual([lights.lit for lights in bench.lights], [squares("e2 e4")])  # it was another piece
         bench.board.set_placement("rnbqkbnr/pppppppp/8/8/8/5N2/PPPP1PPP/RNBQKB1R")
-        self.assertEqual(bench.lights[1:], [Lights(brief=True)])  # nobody has switched them off
+        self.assertEqual(bench.lights[1:], [Lights(brief=True, occupied_only=True)])  # nobody has switched them off
         bench.board.set_placement("rnbqkbnr/pppppppp/8/8/4P3/5N2/PPPP1PPP/RNBQKB1R")
         self.assertEqual(len(bench.lights), 2)
         self.ask(bench, "60 07 05 02 00 02 34 24 00")
-        self.assertEqual(bench.lights[-1], Lights(squares("e2 e4")))
+        self.assertEqual(bench.lights[-1], Lights(squares("e2 e4"), occupied_only=True))
 
     def test_a_captured_piece_leaves_before_the_other_one_arrives(self):
         before = "rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR"

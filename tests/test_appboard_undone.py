@@ -21,7 +21,7 @@ import unittest
 import chess
 
 from appboard.moves import TAKEOVER_TIME, Pieces
-from tests.appboard_table import AheadTestCase, Mirror, Table, after, names_of, squares
+from tests.appboard_table import ALL_BOARDS, AheadTestCase, Mirror, Table, after, names_of, squares
 
 GAME = "e2e4 e7e5 g1f3 b8c6"
 
@@ -53,6 +53,22 @@ class TestTheWayBack(AheadTestCase):
                 self.assertEqual(table.reader.undone, [])
                 self.assert_caught_up(table, app)
                 self.assertEqual(app.make("g1f3"), [Pieces.OWN_MOVE])  # the same move as before
+
+    def test_a_lifted_piece_tells_how_the_app_lights_its_lamps(self):
+        """It is lit beside the move, so all differences are. Then it is clear at once what was taken back."""
+        for board in ALL_BOARDS:
+            with self.subTest(board=board):
+                table, app = self.table_and_app(board=board)
+                app.play("b1a3")
+                app.set_down(app.lift("a2"), "a2")
+                table.make("b1a3")  # too quickly for the app
+                app.wait(0.2)
+                app.look()
+                app.wait(2)
+                app.make_own("b8a6")
+                app.play("b2b4")
+                app.take_back(2, pause=0)
+                self.assertEqual(uci(table.reader.undone), "b8a6")
 
     def test_more_moves_than_the_clock_can_show(self):
         table, app = self.table_and_app(GAME + " f1c4 g8f6")

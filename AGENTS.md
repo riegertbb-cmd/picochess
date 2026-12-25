@@ -1245,6 +1245,13 @@ Behaviour inside PicoChess (`appboard/host.py`, mixed into `MainLoop`):
   now (`tests/test_appboard_lamps_again.py`). Before changing
   `LampReader`, think of apps that keep lamps on, blink, light one square after the
   other, or add the last move, and of a player who answers at once.
+  `tests/test_appboard_habits.py` plays games with such habits.
+- Some apps light the two squares of a move one after the other, or in turns. That is
+  no answer to the hand, even if the hand moves something meanwhile (`_told_by`), and
+  the second square may be the one on which the last move ended (`_with_other_square()`).
+  A single lamp can also be a mark on a king in check (`_marked_king()`).
+- Some apps keep both squares of their move lit until it is made, whatever the hand does,
+  and light wrong squares besides (`_still_shows_move()`). MoveAPiece does so.
 - WhitePawn and the app of Chessnut light every square on which their game and the
   pieces differ. When moves are made on the phone, these are the squares of several
   moves together. `LampReader` keeps such moves in a `Line` and says them one after
@@ -1302,6 +1309,12 @@ Behaviour inside PicoChess (`appboard/host.py`, mixed into `MainLoop`):
   `Lights.brief` set, which means that the board did it and not the app. For an app that
   lights all differences they are still on (`look()`), until it switches them off itself,
   which counts although nothing is lit any more (`set_lights()`).
+- A Pegasus tells its app only which squares are occupied, one square after the other, and
+  those that became empty first. An app that lights all differences can only light what it
+  knows of (`Lights.occupied_only`, `shows_rest()`): of its own capture just the square
+  that the piece leaves. Dark lamps mean nothing there while a piece is in the hand
+  (`_half_made()`). When the board has switched the lamps off because of a piece and the
+  app lights them again, it has answered that piece.
 - The lamps of a Millennium are on the corners of the squares, and all those of f6 belong
   to f5 or f7 as well. To ask whether lamps show nothing but some squares, use
   `shows_only()`. That the lamps are among those of the squares is not enough: f2-f3 would
@@ -1321,8 +1334,10 @@ Tests: `tests/test_appboard*.py` and `tests/test_install_appboard.py`. The phone
 `tests/appboard_records.py` holds what real apps have said, written down by the test
 program. Take the habits of apps from such records and add new ones; what was only
 imagined had missed the most common habit. `Mirror` in `tests/appboard_table.py` is an
-app that lights all differences. Let its stories run on all three boards (`ALL_BOARDS`):
-lamps on corners and lamps that go out by themselves have led to mistakes of their own.
+app that lights all differences, `Guide` one that guides the hand to its move like
+MoveAPiece. Let their stories run on all three boards (`ALL_BOARDS`): lamps on corners,
+lamps that go out by themselves and a board that only knows occupied squares have led to
+mistakes of their own.
 The radio tests need Bumble (`test-requirements.txt`) and are skipped without it.
 `test_appboard.py` notices when any of the hooks in the upstream files is missing
 (`HooksTest` holds those that no other test needs). When it fails after a merge from

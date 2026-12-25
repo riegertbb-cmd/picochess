@@ -74,6 +74,8 @@ class Lights:
     # lamps that go off on their own after a moment, as an app's confirmation does;
     # without any lamps: the board has switched them off, not the app
     brief: bool = False
+    # the board only tells the app which squares are occupied, not what stands there
+    occupied_only: bool = False
 
     def __bool__(self) -> bool:
         return bool(self.lit)

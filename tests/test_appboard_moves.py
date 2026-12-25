@@ -31,7 +31,7 @@ from appboard.moves import (
     shows_only,
     with_turn,
 )
-from tests.appboard_table import Table, squares
+from tests.appboard_table import ALL_BOARDS, Table, after, squares
 
 
 class TestMovesOfTheApp(unittest.TestCase):
@@ -71,6 +71,107 @@ class TestMovesOfTheApp(unittest.TestCase):
             readings.append(table.light("f3"))
             readings += table.wait(0.5)
         self.assertEqual([reading.move.uci() for reading in readings if reading], ["g1f3"])
+
+    def test_one_square_after_the_other(self):
+        """The second one is also where the last move has ended, because the app takes back or steps out of check."""
+        for fen, own, name in (
+            ("4k3/8/8/8/3p4/2N5/1P6/4K3 b - - 0 1", "d4c3", "b2 c3"),
+            ("4k3/8/8/8/3p4/2N5/3K4/8 b - - 0 1", "d4c3", "d2 c3"),
+        ):
+            for order in (name.split(), name.split()[::-1]):
+                for board in ALL_BOARDS:
+                    with self.subTest(order=order, board=board):
+                        table = Table(fen, board == "Millennium", board == "Pegasus")
+                        self.assertEqual(table.make(own), [Pieces.OWN_MOVE])
+                        table.wait(2)
+                        readings = []
+                        for square in order * 2 if order[1] == "d2" else order:  # a king may only be marked at first
+                            readings += [table.light(square), *table.wait(0.5)]
+                        move = name.replace(" ", "")
+                        self.assertEqual([reading.move.uci() for reading in readings if reading], [move])
+                        self.assertEqual(table.make(move), [Pieces.APP_MOVE])
+
+    def test_lamps_that_take_turns_do_not_answer_the_hand(self):
+        """The queen is lifted while only the square of the knight is lit. The app has not moved her there."""
+        for board in ALL_BOARDS:
+            with self.subTest(board=board):
+                table = Table(corners=board == "Millennium", pegasus=board == "Pegasus")
+                said = []
+
+                def take_turns(names: str) -> None:
+                    for name in names.split():
+                        said.append(table.light(name))
+                        said.extend(table.wait(0.5))
+
+                take_turns("e2 e4 e2")
+                table.lift("e2")
+                take_turns("e4 e2 e4")
+                self.assertIs(table.put(after("e2e4")), Pieces.APP_MOVE)
+                table.light("")
+                table.wait(2)
+                table.make("e7e5")
+                table.wait(2)
+                take_turns("g1 f3 g1")
+                table.lift("d1")
+                take_turns("f3 g1 f3")
+                table.put(after("e2e4 e7e5"))
+                take_turns("g1 f3 g1 f3")
+                self.assertEqual([reading.move.uci() for reading in said if reading], ["e2e4", "g1f3"])
+                self.assertEqual(table.make("g1f3"), [Pieces.APP_MOVE])
+
+    def test_an_app_repeats_the_move_that_gives_check(self):
+        """One square after the other, and then it marks the king, who could take the rook."""
+        table = Table("4k3/8/8/8/8/8/8/3RK3 w - - 0 1")
+        self.assertEqual(table.make("d1d8"), [Pieces.OWN_MOVE])
+        table.wait(3)
+        for names in ("d1", "d8", "e8"):
+            self.assertIsNone(table.light(names))
+            self.assertEqual(table.wait(0.5), [])
+        self.assertEqual(table.wait(5), [])
+        self.assertEqual(table.light("e8 d8").move.uci(), "e8d8")
+
+    def test_a_king_steps_out_of_check(self):
+        """His lamp alone may be a mark. But when another one takes turns with it he moves."""
+        table = Table("4k3/8/8/8/8/8/R7/3K4 w - - 0 1")
+        table.make("a2e2")
+        readings = []
+        for name in ("e8", "e8", "d8"):
+            readings += [table.light(name), *table.wait(0.5)]
+        self.assertEqual([reading.move.uci() for reading in readings if reading], ["e8d8"])
+
+    def test_a_piece_goes_where_a_king_in_check_has_been(self):
+        """That is no mark of his: the app knows that he has gone, it has lit another square since then."""
+        for pause in (0, 2):
+            with self.subTest(pause=pause):
+                table = Table("4k3/8/8/8/8/6q1/8/4K3 w - - 0 1")
+                self.assertEqual(table.make("e1f1"), [Pieces.OWN_MOVE])
+                table.wait(pause)
+                readings = [table.light("g3"), *table.wait(0.5), table.light("e1"), *table.wait(1)]
+                self.assertEqual([reading.move.uci() for reading in readings if reading], ["g3e1"])
+
+    def test_the_mark_of_a_king_in_check_does_not_begin_a_move(self):
+        """An app that lets it blink lights it once more before it has seen that he has gone."""
+        table = Table("4k3/8/8/8/8/6q1/8/4K3 w - - 0 1")
+        table.make("e1f1")
+        table.light("e1")
+        table.wait(1)
+        table.light("")
+        table.wait(0.5)
+        readings = [table.light("g3"), *table.wait(0.5), table.light("d6"), *table.wait(1)]
+        self.assertEqual([reading.move.uci() for reading in readings if reading], ["g3d6"])
+
+    def test_the_lamp_of_a_lifted_piece_does_not_begin_a_move(self):
+        """The player adjusts a piece while the app is thinking."""
+        table = Table("4k1n1/4p3/8/8/8/8/8/4K1R1 b - - 0 1")
+        table.make("e7e5")
+        pieces = table.reader.pieces.board_fen()
+        table.lift("g8")
+        table.light("g8")
+        table.put(pieces)
+        table.light("")
+        table.wait(0.2)
+        readings = [table.light("g1"), *table.wait(0.5), table.light("g5"), *table.wait(1)]
+        self.assertEqual([reading.move.uci() for reading in readings if reading], ["g1g5"])
 
     def test_a_move_back_and_forth_lights_the_same_squares(self):
         table = Table()
@@ -216,10 +317,16 @@ class TestMovesOfTheApp(unittest.TestCase):
         self.assertEqual([reading.move.uci() for reading in table.wait(3)], ["g8f6"])
 
     def test_the_first_move_is_shown_before_the_pieces_are_set_up(self):
-        table = Table("4k3/8/8/8/8/8/4R3/4K3 w - - 0 1")
-        self.assertEqual(table.light("e2 e4").move.uci(), "e2e4")  # a rook, as far as one can tell
-        self.assertIs(table.put(chess.STARTING_BOARD_FEN), Pieces.NEW_GAME)
-        self.assertEqual([reading.board.piece_type_at(chess.E2) for reading in table.wait(3)], [chess.PAWN])
+        for king in ("3k4", "4k3"):
+            with self.subTest(king=king):
+                table = Table(king + "/8/8/8/8/8/4R3/4K3 w - - 0 1")
+                reading = table.light("e2 e4")
+                if king == "3k4":
+                    self.assertEqual(reading.move.uci(), "e2e4")  # a rook, as far as one can tell
+                else:
+                    self.assertIsNone(reading)  # with the king in check the rook cannot be to move
+                self.assertIs(table.put(chess.STARTING_BOARD_FEN), Pieces.NEW_GAME)
+                self.assertEqual([reading.board.piece_type_at(chess.E2) for reading in table.wait(3)], [chess.PAWN])
 
     def test_black_does_not_begin(self):
         """Lamps of the game before are still on when the pieces are set up for the next one."""
@@ -348,10 +455,10 @@ class TestLampsThatAreNoMove(unittest.TestCase):
         """The queen stops beside the rook that it takes. The lamps now show where it stands and where it belongs."""
         legal, illegal = "4k3/8/8/8/8/8/5q2/K4R2", "4k3/8/8/8/8/8/8/K3qR2"
         for corners in (False, True):
-            for placement, what, lamps in (
-                (legal, Pieces.OWN_MOVE, "f1 f2"),
-                (legal, Pieces.OWN_MOVE, "f3 f1"),
-                (illegal, Pieces.OTHER, "f1 e1"),
+            for placement, what, lamps, shown in (
+                (legal, Pieces.OWN_MOVE, "f1 f2", "f1 f2"),
+                (legal, Pieces.OWN_MOVE, "f3 f1", "f1 f2" if corners else "f1 f3"),  # the corners are those of f2 too
+                (illegal, Pieces.OTHER, "f1 e1", "e1 f1"),
             ):
                 with self.subTest(corners=corners, what=what, lamps=lamps):
                     table = Table("4k3/8/8/8/8/5q2/8/K4R2 b - - 0 1", corners)
@@ -360,9 +467,7 @@ class TestLampsThatAreNoMove(unittest.TestCase):
                     table.light("")
                     table.wait(1)
                     self.assertIsNone(table.light(lamps))  # nobody takes anything
-                    (reading,) = table.wait(5)
-                    self.assertIsNone(reading.move)
-                    self.assertLessEqual(set(squares(lamps)), set(reading.squares) | set(squares("f2")))
+                    self.assertEqual(table.wait(5), [Reading(squares=squares(shown))])
                     self.assertEqual(table.put("4k3/8/8/8/8/8/8/K4q2"), Pieces.APP_MOVE)
 
     def test_lamps_that_stay_on_after_a_wrong_move(self):
@@ -512,6 +617,13 @@ class TestLampsThatAreNoMove(unittest.TestCase):
         table.lift("d7")
         self.assertEqual(table.light("g1 f3").move, chess.Move.from_uci("g1f3"))
 
+    def test_nobody_takes_a_king(self):
+        """An app may mark the piece that gives check as well. The other side could go from there to the king."""
+        table = Table("rnbqkbnr/pppp2pp/8/4pp2/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 3")
+        table.make("d1h5")
+        table.light("h5 e8")
+        self.assertEqual([reading.move for reading in table.wait(5)], [None])
+
     def test_a_king_in_check(self):
         """Some apps mark it until the next move. The clock keeps the move that gives check."""
         for corners in (False, True):
@@ -593,6 +705,23 @@ class TestPieces(unittest.TestCase):
         table.make("e2e4")
         self.assertIs(table.put(chess.STARTING_BOARD_FEN), Pieces.NEW_GAME)
         self.assertEqual(table.board, chess.Board())
+
+    def test_the_first_move_goes_wrong(self):
+        """An app that leaves it to a Pegasus to switch the lamps off does not light them again."""
+        table = Table(pegasus=True)
+        self.assertEqual(table.light("e2 e4").move.uci(), "e2e4")
+        self.assertIs(table.put("rnbqkbnr/pppppppp/8/3P4/8/8/PPPP1PPP/RNBQKBNR"), Pieces.OTHER)
+        table.wait(3)
+        self.assertIs(table.put(chess.STARTING_BOARD_FEN), Pieces.NOTHING)
+        self.assertEqual(table.make("e2e4"), [Pieces.APP_MOVE])
+
+    def test_the_first_move_is_not_wanted_any_more(self):
+        """The app has switched its lamps off, so the pieces are set up for another game."""
+        table = Table()
+        table.light("e2 e4")
+        table.light("")
+        self.assertIs(table.put("rnbqkbnr/pppppppp/8/3P4/8/8/PPPP1PPP/RNBQKBNR"), Pieces.OTHER)
+        self.assertIs(table.put(chess.STARTING_BOARD_FEN), Pieces.NEW_GAME)
 
     def test_a_new_game_after_a_position_that_led_nowhere(self):
         """The pieces are set up one by one, from a position nobody knows."""
