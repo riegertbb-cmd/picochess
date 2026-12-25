@@ -3108,7 +3108,7 @@ class LichessRefusedChoiceTest(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(self.engine, self.menu.get_engine()["file"])
                 self.host.get_engine_level_dict.assert_awaited_once_with("Elo@1800")
                 self.assertEqual(2, self.menu.get_engine_level())
-                self.assertEqual("Elo@1800", self.ini["engine-level"])
+                self.assertNotIn("engine-level", self.ini)  # nothing saved it, nothing to put back
 
     async def test_time(self):
         self.menu.menu_time_mode = TimeMode.FIXED

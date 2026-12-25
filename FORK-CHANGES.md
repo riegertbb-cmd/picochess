@@ -466,3 +466,16 @@ Modified files of the original program:
 - `AGENTS.md`: rules.
 
 Modified file of this fork: `appliance/common.py` (type of a parameter).
+
+## 2026-12-25: Gespeicherte Spielstärke / the saved engine level
+
+A level chosen with a queen on the board was written to `picochess.ini` before
+PicoChess had looked at it. The saved engine could get the level of another one:
+while a second engine played for a saved one that was missing, after a failed
+change of the engine, and an engine without levels kept the level of the one
+before. Now only the main loop saves the level, and only for the engine that
+`picochess.ini` names.
+
+Modified files of the original program: `mainloop.py`, `dgt/display.py`,
+`dgt/api.py` (`Event.LEVEL` has `save`). Also `lichess/host.py`, the tests and
+the new `tests/test_engine_level.py`.

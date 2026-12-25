@@ -736,6 +736,15 @@ is to retain the existing behavior and document it, with no code change.
 - The `best_sent_depth` optimization must be reset on engine switch so the new
   engine can send fresh depth updates immediately.
 
+## Saved Engine Level (Fork)
+
+`picochess.ini` keeps `engine` and `engine-level` as a pair. Only the main loop
+writes them: both after a successful engine change, the level alone for
+`Event.LEVEL(save=True)`, which a queen on the board sends. Nothing writes the
+level beforehand, so a failed change leaves the file as it was. While another
+engine stands in for the saved one (`MainLoop._engine_stands_in`), or a remote,
+online or PGN engine runs, no level is saved on its own.
+
 ## Engine Manufacturer Menus
 
 - Parse strict `; Manufacturer: <name>` directives in every engine INI, not
