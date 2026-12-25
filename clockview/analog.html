@@ -9,9 +9,7 @@
 <style>
 #wood { flex: 1; display: flex; gap: 2vmin; margin: 0 1.5vmin 1.5vmin; padding: 1vmin 2vmin 1.5vmin; min-height: 0;
         border-radius: 3vmin; border: .5vmin solid #3d2312; color: #20160a;
-        background: repeating-linear-gradient(93deg, rgba(0,0,0,.16) 0 .35vmin, rgba(0,0,0,0) .35vmin 1.7vmin,
-                    rgba(255,220,170,.07) 1.7vmin 2.1vmin, rgba(0,0,0,0) 2.1vmin 3.9vmin),
-                    linear-gradient(#8a5a30, #6b4122 55%, #55321a); }
+        background: #7a4b27; }
 .half { flex: 1; display: flex; flex-direction: column; align-items: center; min-width: 0; min-height: 0; gap: 1vmin;
         touch-action: none; cursor: pointer; }
 .pusher { flex: none; width: 24vmin; height: 6vmin; display: flex; align-items: flex-end; justify-content: center; }
@@ -22,7 +20,8 @@
 .room { flex: 1; min-height: 0; width: 100%; container-type: size; display: flex; align-items: center; justify-content: center; }
 .dial { position: relative; width: 100cqmin; height: 100cqmin; border-radius: 50%; }
 .dial svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.dial svg.star { inset: auto; left: 57%; top: 30%; width: 13%; height: 13%; transition: transform .25s ease-out; }
+/* At 3 o'clock, inside the numeral: wider than both hands, so that they never hide it. */
+.dial svg.star { inset: auto; left: 66%; top: 44%; width: 12%; height: 12%; transition: transform .25s ease-out; }
 .hand { transform: rotate(0deg); }
 .sweep .hand { transition: transform .8s ease-in-out; }
 .half.alarm .dial { box-shadow: 0 0 0 1.4vmin #e0301e, 0 0 4vmin 2vmin rgba(255, 70, 40, .7); }
@@ -44,16 +43,15 @@ function AnalogClock(box, send, t) {
     'use strict';
     var NS = 'http://www.w3.org/2000/svg';
     var halves = {}, state = null, setting = false, drag = null, last = 'left';
-    // The flag hangs from a pivot left of the 12, above the circle the tip of the minute hand runs on.
-    var TIP = 93, PIVOT_Y = -99;
-
-    /* Where the pivot sits and how long the flag is, for a hand that starts to lift it so many minutes before the hour.
-       The pivot stands right above the place where the tip reaches the hanging flag; the flag is just so long that its
-       free end lies on the tip when that is at the 12. */
-    function flagShape(minutes) {
-        var x = -TIP * Math.sin(minutes * Math.PI / 30);
-        return { x: x, y: PIVOT_Y, length: Math.hypot(x, -TIP - PIVOT_Y) };
-    }
+    // The flag hangs straight down from a pivot at the outer edge of the white dial, left of the 12, right above the
+    // place where the tip of the minute hand is 5 minutes before the hour: there the tip catches it. The catching edge
+    // is just so long that its lower end, a step in the flag, is at the tip when that is at the 12: there the tip slips
+    // out.
+    var TIP = 90, LIFT = 5 * 60;  // the radius of the tip; seconds before the hour
+    var PIVOT_X = -TIP * Math.sin(LIFT * Math.PI / 1800);
+    var PIVOT = { x: PIVOT_X, y: -Math.sqrt(96.5 * 96.5 - PIVOT_X * PIVOT_X) };
+    var EDGE = Math.hypot(PIVOT.x, -TIP - PIVOT.y);
+    var TAIL = 8;  // the narrower end below the step
 
     function svg(parent, name, attributes, text) {
         var node = document.createElementNS(NS, name);
@@ -75,15 +73,16 @@ function AnalogClock(box, send, t) {
     function drawFace(dial) {
         var face = sheet(dial);
         svg(face, 'circle', { r: 108, fill: '#c3a056', stroke: '#5c4318', 'stroke-width': 1.5 });
-        svg(face, 'circle', { r: 101, fill: '#f7f1df', stroke: '#7d5f25', 'stroke-width': 1.5 });
+        svg(face, 'circle', { r: 101, fill: '#ffffff', stroke: '#7d5f25', 'stroke-width': 1.5 });
         for (var i = 0; i < 60; i++) {
             svg(face, 'line', { x1: 0, x2: 0, y1: i % 5 ? -93 : -89, y2: -98, stroke: '#1d1a14',
                                 'stroke-width': i % 5 ? .8 : 2.4, transform: 'rotate(' + i * 6 + ')' });
         }
         for (var hour = 1; hour <= 12; hour++) {
             var angle = hour * Math.PI / 6;
-            svg(face, 'text', { x: (71 * Math.sin(angle)).toFixed(2), y: (-71 * Math.cos(angle) + 7).toFixed(2), 'text-anchor': 'middle',
-                                'font-size': 20, 'font-weight': 700, fill: '#1d1a14',
+            var radius = hour === 11 || hour === 1 ? 61 : 68;  // the hanging flag leaves the 11 readable
+            svg(face, 'text', { x: (radius * Math.sin(angle)).toFixed(2), y: (-radius * Math.cos(angle) + 6.3).toFixed(2), 'text-anchor': 'middle',
+                                'font-size': 18, 'font-weight': 700, fill: '#1d1a14',
                                 'font-family': 'Georgia, "DejaVu Serif", serif' }, String(hour));
         }
     }
@@ -91,26 +90,29 @@ function AnalogClock(box, send, t) {
     /* The sign that a clock runs: a star that steps on to the right with every second of that clock. */
     function drawStar(dial) {
         var star = svg(dial, 'svg', { viewBox: '-10 -10 20 20', class: 'star' });
-        var corners = [];
-        for (var i = 0; i < 10; i++) {
-            var angle = i * Math.PI / 5, radius = i % 2 ? 4 : 9.8;
-            corners.push((radius * Math.sin(angle)).toFixed(2) + ',' + (-radius * Math.cos(angle)).toFixed(2));
+        for (var i = 0; i < 4; i++) {  // the four points of a compass rose
+            svg(star, 'path', { d: 'M0,-9.6 L2.3,-2.3 L0,0 L-2.3,-2.3Z', fill: '#b3121f',
+                                transform: 'rotate(' + i * 90 + ')' });
         }
-        svg(star, 'polygon', { points: corners.join(' '), fill: '#9c0f45' });  // a deeper red than the flag's
         return star;
     }
 
     function drawHands(dial, half) {
         var top = sheet(dial);
-        half.hang = svg(top, 'g', {});
-        half.flag = svg(half.hang, 'g', {});
-        half.cloth = svg(half.flag, 'path', { fill: '#d8261b', stroke: '#6d0f08', 'stroke-width': .6,
-                                              'stroke-linejoin': 'round' });
-        svg(half.hang, 'circle', { r: 2.8, fill: '#5c4318' });
         half.hour = svg(top, 'g', { class: 'hand' });
         svg(half.hour, 'path', { d: 'M-3,13 L-5,-34 L0,-55 L5,-34 L3,13Z', fill: '#14110c' });
         half.minute = svg(top, 'g', { class: 'hand' });
-        svg(half.minute, 'path', { d: 'M-2.4,18 L-2.8,-20 L-.7,-93 L.7,-93 L2.8,-20 L2.4,18Z', fill: '#14110c' });
+        svg(half.minute, 'path', { d: 'M-2.4,18 L-2.8,-20 L0,-90 L2.8,-20 L2.4,18Z', fill: '#14110c' });
+        // The flag lies in front of the hands: before the tip catches it, the minute hand passes behind it. The
+        // underside (the left edge while it hangs) is straight from the pivot down, with the pennant above the
+        // numerals; at the step the broad strip ends and its left half goes on. The .3 keeps the outline off the tip.
+        var hang = svg(top, 'g', { transform: 'translate(' + PIVOT.x.toFixed(3) + ',' + PIVOT.y + ')' });
+        half.flag = svg(hang, 'g', {});
+        var step = EDGE.toFixed(3), end = (EDGE + TAIL).toFixed(3);
+        svg(half.flag, 'path', { d: 'M.3,0 L.3,' + end + ' L1.8,' + end + ' L1.8,' + step + ' L3.2,' + step +
+                                    ' L3.2,22 L8,18 L8,10 L2.8,6 L2.8,0Z',
+                                 fill: '#d8261b', stroke: '#6d0f08', 'stroke-width': .6, 'stroke-linejoin': 'round' });
+        svg(hang, 'circle', { r: 2.8, fill: '#5c4318' });
         svg(top, 'circle', { r: 5.5, fill: '#c3a056', stroke: '#14110c', 'stroke-width': 1.5 });
     }
 
@@ -128,19 +130,23 @@ function AnalogClock(box, send, t) {
             var button = html(turns, 'button');
             button.textContent = step[1];
             button.addEventListener('click', function () {
-                var now = minutes(at);
-                var next = Math.min(600, Math.max(1, now + step[0]));
-                if (step[0] < 0 && next >= now) { return; }
                 last = at;
-                set(at, next);
+                change(at, step[0]);
             });
         });
         half.dial.addEventListener('pointerdown', function (event) { grab(at, event); });
         halves[at] = half;
     }
 
-    function minutes(at) { return Math.round(state.sides[at].left_s / 60); }
-    function set(at, value) { send({ cmd: 'hands', at: at, minutes: value }); }
+    /* The server adds to the time as it is, seconds and all, and keeps it within 1..600 minutes. */
+    function change(at, minutes) { send({ cmd: 'hands', at: at, by: minutes }); }
+
+    /* The time of a side after such a change, for the hands under the finger. */
+    function after(side, minutes) {
+        if (!minutes) { return side.left_s; }
+        var left = side.left_s + minutes * 60;
+        return minutes > 0 ? Math.min(left, Math.max(side.left_s, 36000)) : Math.max(left, Math.min(side.left_s, 60));
+    }
 
     function howLong(seconds) {
         var h = Math.floor(seconds / 3600), m = Math.floor(seconds % 3600 / 60), s = seconds % 60, parts = [];
@@ -157,23 +163,15 @@ function AnalogClock(box, send, t) {
         swing(half, dial);
     }
 
-    /* The flag lies on the tip of the minute hand as long as it reaches it: before every full hour the tip catches the
-       hanging flag from the left and lifts it, and at the 12 it slips off the free end and the flag falls, as in a
-       mechanical clock. Its angle follows from where the tip is, not from a curve of its own. */
+    /* Before every full hour the tip of the minute hand catches the flag from the left and lifts it; the flag lies on
+       the tip, which slips out at the step at the 12, as in a mechanical clock. Its angle, from hanging straight down,
+       follows from where the tip is, not from a curve of its own. */
     function swing(half, dial) {
-        var minutes = state.lift || 3, shape = flagShape(minutes), length = shape.length.toFixed(3);
-        if (half.made !== minutes) {
-            half.made = minutes;
-            half.hang.setAttribute('transform', 'translate(' + shape.x.toFixed(3) + ',' + shape.y + ')');
-            // The left edge is straight from the pivot to the free end: that is where the tip touches.
-            half.cloth.setAttribute('d', 'M0,0 L0,' + length + ' L8,' + (length - 9).toFixed(3) + ' L8,' +
-                                         (length - 16).toFixed(3) + ' L2.4,7 L2.4,0Z');
-        }
         var left = 3600 - (((dial % 3600) + 3600) % 3600);  // seconds of the dial to the next full hour
         var angle = 0;
-        if (left < 3600 && left <= minutes * 60) {
+        if (left <= LIFT) {
             var turn = -left * Math.PI / 1800;  // the minute hand before the 12
-            angle = Math.atan2(TIP * Math.sin(turn) - shape.x, -TIP * Math.cos(turn) - shape.y) * 180 / Math.PI;
+            angle = Math.atan2(TIP * Math.sin(turn) - PIVOT.x, -TIP * Math.cos(turn) - PIVOT.y) * 180 / Math.PI;
         }
         half.flag.style.transition = angle < half.angle - 10 ? 'transform .22s cubic-bezier(.5,0,1,.6)' : 'none';
         half.flag.style.transform = 'rotate(' + (-angle).toFixed(3) + 'deg)';
@@ -188,10 +186,10 @@ function AnalogClock(box, send, t) {
         ['left', 'right'].forEach(function (at) {
             var side = state.sides[at], half = halves[at];
             var mine = side.to_move && state.phase !== 'idle';
-            var fallen = side.flag === 'fallen', period = side.flag === 'period';
+            var fallen = side.flag === 'fallen', period = side.flag === 'period' && side.passed;
             half.node.className = 'half' + (mine ? ' active' : '') + (fallen || period ? ' alarm' : '') +
                 (state.phase === 'running' ? (side.to_move ? ' up' : ' down') : '') +
-                (state.phase === 'idle' || setting ? ' sweep' : '');
+                ((state.phase === 'idle' || setting) && !(drag && drag.at === at) ? ' sweep' : '');
             if (!drag || drag.at !== at) { place(half, side.dial); }
             // One step for every second the server reports; the page counts no time of its own.
             if (state.phase === 'running' && side.to_move && half.shown !== null && side.dial > half.shown) {
@@ -203,7 +201,8 @@ function AnalogClock(box, send, t) {
             if (setting) {
                 text = t(side.color) + ': ' + t('remaining') + ' ' + howLong(side.left_s);
             } else if (fallen || period) {
-                text = t('flag') + ' ' + t(side.color) + ': ' + t('fallen') + (side.over ? '  ' + side.over : '');
+                text = t('flag') + ' ' + t(side.color) + ': ' + t('fallen') + (side.over ? '  ' + side.over : '') +
+                    (mine ? ' \u00b7 ' + t('tomove') : '') + (state.digits && !side.over ? ' \u00b7 ' + side.time : '');
             } else {
                 text = t(side.color) + (mine ? ' \u00b7 ' + t('tomove') : '') + ' \u00b7 ' + t('moves') + ' ' + side.moves +
                     (side.period ? ' \u00b7 ' + t('period') + ' ' + side.period : '') +
@@ -225,7 +224,7 @@ function AnalogClock(box, send, t) {
         event.preventDefault();
         var dial = halves[at].dial;
         last = at;
-        drag = { at: at, id: event.pointerId, angle: angleAt(dial, event), turned: 0, from: minutes(at), to: minutes(at) };
+        drag = { at: at, id: event.pointerId, angle: angleAt(dial, event), turned: 0, by: 0 };
         halves[at].node.classList.remove('sweep');
         dial.setPointerCapture(event.pointerId);
         dial.onpointermove = turn;
@@ -237,13 +236,14 @@ function AnalogClock(box, send, t) {
         var angle = angleAt(halves[drag.at].dial, event);
         drag.turned += ((angle - drag.angle + 540) % 360) - 180;
         drag.angle = angle;
-        var steps = Math.round(drag.turned / 6);  // full minutes; clockwise takes time away
-        drag.to = steps ? Math.min(600, Math.max(1, drag.from - steps)) : drag.from;
-        if (steps > 0 && drag.to >= drag.from) { drag.to = drag.from; steps = 0; }  // no time left to take away
-        drag.changed = steps !== 0;
         var side = state.sides[drag.at];
-        var left = steps ? drag.to * 60 : side.left_s;
-        place(halves[drag.at], side.dial + side.left_s - left);
+        var by = -Math.round(drag.turned / 6);  // full minutes; clockwise takes time away
+        var left = after(side, by);
+        // Turning on beyond an end stop does not have to be turned back.
+        if (left !== side.left_s + by * 60) { drag.turned = (side.left_s - left) / 10; }
+        drag.by = left === side.left_s ? 0 : by;
+        // The hands after the change: a time that is set anew has not run over.
+        place(halves[drag.at], drag.by ? side.dial - side.over_s + side.left_s - left : side.dial);
         halves[drag.at].plate.textContent = t(side.color) + ': ' + t('remaining') + ' ' + howLong(left);
     }
 
@@ -251,7 +251,7 @@ function AnalogClock(box, send, t) {
         if (!drag || event.pointerId !== drag.id) { return; }
         var done = drag;
         drag = null;
-        if (event.type === 'pointerup' && done.changed) { set(done.at, done.to); }
+        if (event.type === 'pointerup' && done.by) { change(done.at, done.by); }
         // The answer redraws. Without one (refused, or nothing changed) the hands go back.
         setTimeout(function () { if (state && !drag) { draw(state, setting); } }, 600);
     }

@@ -56,17 +56,19 @@ cut the clock comes back paused.
 ## Classic clock with hands
 
 "Sound & look" (German: "Ton & Aussehen") offers a second look beside the
-digital one: a wooden case with two dials, pushers on top, a red star that
-steps on to the right with every second of the running side, and a red flag at the 12 of each dial. It is drawn by the
-page itself; it carries no name and no mark of a real clock.
+digital one: a wooden case with two dials, pushers on top, a red compass star
+at 3 o'clock of each dial that steps on to the right with every second of the
+running side (large enough that the hands never hide it), and a red flag. It is
+drawn by the page itself; it carries no name and no mark of a real clock.
 
 - **The time is up at 6 o'clock.** 5 minutes start at 5:55, 1 h 30 at 4:30.
   The hands of a side go on after its flag, as on a mechanical clock.
-- **Flag**: it hangs from a pivot left of the 12. Before every full hour the
-  tip of the minute hand catches it from the left and lifts it, 3 minutes before
-  (factory setting) or 2; the flag lies on the tip all the time and slips off
-  its free end exactly at the 12. Pivot and length follow from those minutes
-  (`flagShape()` in `analog.html`), the angle from where the hand is. Only a fall
+- **Flag**: it hangs from a pivot on the rim, left of the 12, beside the 11.
+  5 minutes before every full hour the tip of the minute hand catches it from
+  the left and lifts it; until then, and for the first moments, the hand passes
+  behind it. Then the flag lies on the tip, which slips out at the step in the
+  flag exactly at the 12. Pivot and length follow from those 5 minutes, the angle from where the
+  hand is (`swing()` in `analog.html`). Only a fall
   that ends a time is marked: red ring and red plate, and the gong. The fall of
   the other side's flag, if its time is up too, gets neither, so it stays clear
   who was first.
@@ -77,7 +79,8 @@ page itself; it carries no name and no mark of a real clock.
   its end lies that much later on the dial (7 o'clock after a further hour).
 - **Set hands** (German: "Zeiger stellen"), before the start or in a pause
   (then after a question): turn a minute hand with a finger, in full minutes,
-  or use the buttons -10, -1, +1, +10, the quick times, or "Both like White".
+  or use the buttons -10, -1, +1, +10 (exactly so many minutes more or less),
+  the quick times (before the start only), or "Both like White".
   While turning, the plate shows how much time that is. A time set by hand
   before the start is a setting of one period; in a pause it is a correction
   like any other. Never while the clock runs.

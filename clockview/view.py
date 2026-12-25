@@ -68,8 +68,9 @@ def format_overtime(ns: int) -> str:
     return f"+{minutes}:{seconds:02d}"
 
 
-def display_wait_ns(snapshot: ClockSnapshot) -> Optional[int]:
-    """Nanoseconds until what is shown changes by itself, or None."""
+def display_wait_ns(snapshot: ClockSnapshot, tenths: bool = True) -> Optional[int]:
+    """Nanoseconds until what is shown changes by itself, or None. Without
+    ``tenths`` only whole seconds are shown, as by hands."""
     if snapshot.phase is not Phase.RUNNING:
         return None
     side = snapshot.side(snapshot.turn)
@@ -80,7 +81,7 @@ def display_wait_ns(snapshot: ClockSnapshot) -> Optional[int]:
         left = side.delay_ns
     else:
         left = side.display_ns
-    step = TENTH_NS if left <= TENTHS_BELOW_NS else NS_PER_SECOND
+    step = TENTH_NS if tenths and left <= TENTHS_BELOW_NS else NS_PER_SECOND
     return left % step or step
 
 
@@ -103,6 +104,14 @@ def dial_seconds(settings: ClockSettings, side: Side, state: SideSnapshot) -> in
     # Rounded up as the remaining time is: 6 o'clock only when nothing is left.
     remaining = -(-state.main_ns // NS_PER_SECOND)
     return SIX_OCLOCK + later - remaining + state.overtime_ns // NS_PER_SECOND
+
+
+def passed_control(settings: ClockSettings, side: Side, state: SideSnapshot) -> bool:
+    """Whether the hands stand at or beyond the control that was passed last.
+    Time given back afterwards moves them before it again."""
+    periods = settings.periods
+    control = SIX_OCLOCK + sum(period.time[side] for period in periods[1:][: max(state.period - 1, 0)])
+    return dial_seconds(settings, side, state) >= control
 
 
 def view_of(snapshot: ClockSnapshot, white_left: bool, language: str) -> Dict[str, Any]:
@@ -134,6 +143,8 @@ def view_of(snapshot: ClockSnapshot, white_left: bool, language: str) -> Dict[st
             "period": f"{side.period + 1}/{len(periods)}" if len(periods) > 1 else "",
             "dial": dial_seconds(snapshot.settings, side_name, side),
             "left_s": -(-side.main_ns // NS_PER_SECOND),
+            "over_s": side.overtime_ns // NS_PER_SECOND,
+            "passed": passed_control(snapshot.settings, side_name, side),
         }
     return {
         "phase": snapshot.phase.value,

@@ -49,7 +49,7 @@ S = NS_PER_SECOND
 TENTH = S // 10
 W, B = Side.WHITE, Side.BLACK
 #: Factory settings of the look of the clock.
-FACE = {"face": "digital", "gong": "gong3", "digits": False, "lift": 3}
+FACE = {"face": "digital", "gong": "gong3", "digits": False}
 H = 3600
 
 
@@ -611,6 +611,96 @@ class AnalogControllerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(controller.view()["sides"]["left"]["flag"], "")
         await controller.close()
 
+    async def test_a_change_by_minutes_is_exactly_that(self):
+        controller = self._controller(simple(Method.TIME, 5 * 60))
+        controller.command({"cmd": "hands", "at": "left", "by": 1})  # before the start
+        self.assertEqual(self._times(controller), (6 * 60, 5 * 60))
+        controller.command({"cmd": "start"})
+        self.now += 90 * S + S // 2  # 4:29.5 left
+        controller.command({"cmd": "pause"})
+
+        def left():
+            return controller.service.snapshot().sides[Side.WHITE].main_ns
+
+        before = 6 * 60 * S - (90 * S + S // 2)
+        controller.command({"cmd": "hands", "at": "left", "by": 1})
+        self.assertEqual(left(), before + 60 * S)
+        controller.command({"cmd": "hands", "at": "left", "by": -1})
+        controller.command({"cmd": "hands", "at": "left", "by": -1})  # two quick taps both count
+        self.assertEqual(left(), before - 60 * S)
+        controller.command({"cmd": "hands", "at": "left", "by": -600})  # down to one minute
+        self.assertEqual(left(), 60 * S)
+        controller.command({"cmd": "hands", "at": "left", "by": 600})
+        self.assertEqual(left(), 600 * 60 * S)
+        controller.command({"cmd": "time", "at": "left", "seconds": 90})  # beyond the hands' limit
+        controller.command({"cmd": "hands", "at": "left", "by": 1})
+        self.assertEqual(left(), (600 * 60 + 90) * S)  # "+1" does not take time away
+        controller.command({"cmd": "time", "at": "left", "seconds": -3600})
+        for message in ({"cmd": "hands", "at": "left", "by": 1.0}, {"cmd": "hands", "at": "left", "by": 601},
+                        {"cmd": "hands", "at": "left", "by": 1, "both": True},
+                        {"cmd": "hands", "at": "left", "by": 1, "minutes": 1}):  # fmt: skip
+            with self.assertRaises(ValueError, msg=repr(message)):
+                controller.command(message)
+        await controller.close()
+
+    async def test_after_the_flag_the_change_counts_from_zero(self):
+        controller = self._controller()
+        controller.command({"cmd": "start"})
+        self.now += 21 * 60 * S  # twenty minutes over
+        controller.command({"cmd": "pause"})
+        side = controller.view()["sides"]["left"]
+        self.assertEqual((side["dial"], side["over_s"], side["left_s"]), (6 * H + 1200, 1200, 0))
+        controller.command({"cmd": "hands", "at": "left", "by": 25})
+        side = controller.view()["sides"]["left"]
+        self.assertEqual((side["dial"], side["over_s"], side["flag"]), (6 * H - 25 * 60, 0, ""))
+        await controller.close()
+
+    async def test_a_time_that_is_up_is_not_handed_on(self):
+        controller = self._controller()
+        controller.command({"cmd": "start"})
+        self.now += 90 * S
+        controller.command({"cmd": "pause"})
+        controller.command({"cmd": "equal", "at": "left"})
+        self.assertEqual(self._times(controller), (0, 60))
+        await controller.close()
+
+    async def test_the_hands_leave_a_setting_without_hands_alone(self):
+        controller = self._controller(preset("dgt-10").settings)  # chosen on another device meanwhile
+        for message in ({"cmd": "hands", "at": "left", "minutes": 7}, {"cmd": "hands", "at": "left", "by": 1}):
+            controller.command(message)
+        self.assertEqual(controller.service.snapshot().settings, preset("dgt-10").settings)
+        await controller.close()
+
+    async def test_the_mark_of_a_control_goes_when_the_time_is_given_back(self):
+        controller = self._controller(ClockSettings((Period(Method.TIME, 60), Period(Method.TIME, H))))
+        controller.command({"cmd": "start"})
+        self.now += 61 * S
+        controller.command({"cmd": "pause"})
+        side = controller.view()["sides"]["left"]
+        self.assertEqual((side["flag"], side["passed"]), ("period", True))
+        controller.command({"cmd": "hands", "at": "left", "by": 10})
+        side = controller.view()["sides"]["left"]
+        self.assertEqual((side["flag"], side["passed"]), ("period", False))  # the hands stand before it again
+        await controller.close()
+
+    async def test_listen_gives_the_tone_of_the_clock_on_the_display(self):
+        controller = self._controller()
+        controller.command({"cmd": "try_sound"})
+        controller.command({"cmd": "face", "face": "digital"})
+        controller.command({"cmd": "try_sound"})
+        controller.command({"cmd": "face", "face": "analog"})
+        controller.command({"cmd": "gong", "mode": "off"})
+        controller.command({"cmd": "try_sound"})
+        self.assertEqual(self.player.played, ["gong3", "end", "end"])
+        await controller.close()
+
+    async def test_hands_without_figures_are_sent_once_a_second(self):
+        clock = ChessClock(simple(Method.TIME, 8))
+        clock.start(0)
+        snapshot = clock.snapshot(S // 4)
+        self.assertEqual(display_wait_ns(snapshot), S // 20)  # to the next tenth
+        self.assertEqual(display_wait_ns(snapshot, tenths=False), 3 * S // 4)
+
     async def test_the_gong_and_no_warnings(self):
         controller = self._controller()
         controller.command({"cmd": "sound", "mode": "dgt"})  # of the digital clock only
@@ -647,14 +737,13 @@ class AnalogControllerTest(unittest.IsolatedAsyncioTestCase):
     async def test_the_look_is_kept_and_nonsense_refused(self):
         controller = self._controller()
         controller.command({"cmd": "digits", "on": True})
-        controller.command({"cmd": "lift", "minutes": 2})
         controller.command({"cmd": "gong", "mode": "gong3"})
         controller.command({"cmd": "try_sound", "tone": "gong1"})
         controller.command({"cmd": "try_sound", "tone": "gong2"})  # takes the place of the first
         self.assertEqual(self.player.played, ["gong1", "gong2"])
         for message in (
             {"cmd": "face", "face": "sand"}, {"cmd": "gong", "mode": True}, {"cmd": "digits", "on": 1},
-            {"cmd": "lift", "minutes": 4}, {"cmd": "lift", "minutes": True}, {"cmd": "try_sound", "tone": "../x"},
+            {"cmd": "try_sound", "tone": "../x"},
             {"cmd": "hands", "at": "left", "minutes": 0}, {"cmd": "hands", "at": "left", "minutes": 601},
             {"cmd": "hands", "at": "left", "minutes": 1.5}, {"cmd": "hands", "at": "up", "minutes": 1},
             {"cmd": "hands", "at": "left", "minutes": 1, "both": 1}, {"cmd": "equal"},
@@ -664,9 +753,7 @@ class AnalogControllerTest(unittest.IsolatedAsyncioTestCase):
         await controller.close()
         preferences = Preferences(Path(self.folder.name) / "view.json")
         preferences.load()
-        self.assertEqual(
-            (preferences.face, preferences.gong, preferences.digits, preferences.lift), ("analog", "gong3", True, 2)
-        )
+        self.assertEqual((preferences.face, preferences.gong, preferences.digits), ("analog", "gong3", True))
 
     async def test_a_file_of_before_keeps_its_settings(self):
         path = Path(self.folder.name) / "old.json"
@@ -676,7 +763,7 @@ class AnalogControllerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(preferences.to_dict(), {"white_left": False, "sound": "dgt", "volume": 1, **FACE})
 
     async def test_these_commands_need_the_password_from_other_devices(self):
-        self.assertFalse(PLAYING & {"hands", "equal", "face", "gong", "digits", "lift"})
+        self.assertFalse(PLAYING & {"hands", "equal", "face", "gong", "digits"})
 
 
 class SoundFilesTest(unittest.TestCase):
