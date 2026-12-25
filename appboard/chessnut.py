@@ -93,6 +93,7 @@ class ChessnutBoard(EmulatedBoard):
         self._live = False
         self._rest = b""
         self._rest_since = 0.0
+        self._lamps_said: bytes | None = None  # the lamps that were reported as a command last
 
     def services(self) -> tuple[Service, ...]:
         write = ("write", "write-without-response")
@@ -120,6 +121,7 @@ class ChessnutBoard(EmulatedBoard):
         super().connected()
         self._live = False
         self._rest = b""
+        self._lamps_said = None
 
     # ------------------------------------------------------------- commands
 
@@ -144,7 +146,12 @@ class ChessnutBoard(EmulatedBoard):
 
     def _command(self, command: int, content: bytes) -> None:
         name = COMMANDS.get(command, f"unknown command 0x{command:02x}")
-        self.on_command(f"{name}: {hex_text(content)}")
+        # The app of the maker sets its lamps five times a second, changed or not. Said every time, that
+        # fills the page and the log in less than a minute, and nothing else can be found there.
+        if command != LAMPS or content != self._lamps_said:
+            self.on_command(f"{name}: {hex_text(content)}")
+        if command == LAMPS:
+            self._lamps_said = content
         if command == MODE:
             self._live = content[:1] == bytes((LIVE_MODE,))
             self.send(COMMAND_NOTIFY, READY)

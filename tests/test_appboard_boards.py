@@ -464,6 +464,28 @@ class TestChessnut(unittest.TestCase):
         self.assertEqual(heard.type, BoardType.CHESSNUT_REGULAR)
         self.assertEqual(heard.percent, 100)
 
+    def test_lamps_that_are_set_again_and_again_are_said_once(self):
+        """The app of the maker repeats its lamps five times a second (seen with a real phone)."""
+        bench = Bench("chessnut")
+        dark, shown, other = (bytes((0x0A, 0x08, *rows)) for rows in ([0] * 8, [0, 8, 0, 8, 0, 0, 0, 0], [0] * 7 + [1]))
+        writes = [dark] * 40 + [shown] * 25 + [dark] * 3 + [shown, other, other, shown]
+        before = len(bench.lights)
+        for lamps in writes:
+            self.assertEqual(bench.say(chessnut.COMMAND_WRITE, lamps), [chessnut.READY])  # every one is answered
+        said = [text for text in bench.commands if text.startswith("lamps")]
+        self.assertEqual([text.split(": ")[1] for text in said], [
+            "00 00 00 00 00 00 00 00",
+            "00 08 00 08 00 00 00 00",
+            "00 00 00 00 00 00 00 00",
+            "00 08 00 08 00 00 00 00",
+            "00 00 00 00 00 00 00 01",
+            "00 08 00 08 00 00 00 00",
+        ])
+        self.assertEqual(len(bench.lights) - before, len(writes))  # the lamp reader still gets every one, as before
+        bench.board.connected()  # another phone, or the same one again
+        bench.say(chessnut.COMMAND_WRITE, shown, shown)
+        self.assertEqual(len([text for text in bench.commands if text.startswith("lamps")]), len(said) + 1)
+
     def test_lamps_as_the_client_of_picochess_sets_them(self):
         bench = Bench("chessnut")
         for names in ("e2 e4", "a1 h8", "g8 f6", "h1 h2", "a7 a8"):
