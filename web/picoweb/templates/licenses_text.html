@@ -1,0 +1,19 @@
+<!doctype html>
+<!-- Part of the riegertbb-cmd/picochess fork of PicoChess, licence GPL-3.0-or-later. -->
+<html lang="{{ language }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ heading }}</title>
+    <link rel="shortcut icon" type="image/x-icon" href="/static/img/favicon.ico">
+    {% include "licenses_style.html" %}
+</head>
+<body>
+<nav>
+    <a href="/">{{ text("back") }}</a>
+    <a href="/licenses?lang={{ language }}">{{ text("list") }}</a>
+</nav>
+<h1>{{ heading }}</h1>
+<pre>{{ content }}</pre>
+</body>
+</html>

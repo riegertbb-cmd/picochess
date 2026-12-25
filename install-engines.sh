@@ -37,6 +37,9 @@ case "$1" in
         ;;
 esac
 
+# The folder of this script, for the source notes and licence texts that come with it.
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+
 ENGINE_VARIANT=$1
 ENGINE_VARIANT=$(printf "%s" "$ENGINE_VARIANT" | tr '[:upper:]' '[:lower:]')
 if [ "$ENGINE_VARIANT" = "lite" ]; then
@@ -474,6 +477,18 @@ if [ "$ENGINE_VARIANT" = "large" ]; then
     fi
 else
     echo "Skipping pgn_audio files for small variant."
+fi
+
+# --- Source notes and licence texts beside the engines -----------------------
+if [ -f "$SCRIPT_DIR/licenses/engine_notes.py" ]; then
+    python3 "$SCRIPT_DIR/licenses/engine_notes.py" "$ENGINES_DIR" ||
+        echo "Warning: the source notes beside the engines could not be written." >&2
+fi
+if [ "$ENGINE_VARIANT" = "large" ] && [ -f "$SCRIPT_DIR/licenses/notice.en.txt" ]; then
+    echo
+    cat "$SCRIPT_DIR/licenses/notice.de.txt"
+    echo
+    cat "$SCRIPT_DIR/licenses/notice.en.txt"
 fi
 
 exit 0
