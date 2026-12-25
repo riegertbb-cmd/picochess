@@ -2142,10 +2142,12 @@
                     items: [
                         ['Retro touch display', 'retro'],
                         ['DGT 3000 Original', 'original'],
-                        ['DGT 3000 Limited Edition', 'limited']
+                        ['DGT 3000 Limited Edition', 'limited'],
+                        ['Chess clock for two players', 'chessclock']
                     ],
                     getCurrent: function() { return null; },
                     apply: function(val) {
+                        if (val === 'chessclock') { window.location.assign('/chessclock'); return; }
                         window.location.assign(val === 'retro' ? '/clock' : '/clock?artwork=' + val);
                     }
                 },
@@ -3229,6 +3231,7 @@
                 { label:'📝 Picochess.ini',  value:'raw-settings' },
                 { label:'♞ Lichess',        value:'lichess' },
                 { label:'📱 App Board',      value:'appboard' },
+                { label:'⏱ Chess Clock',    value:'chessclock' },
                 { label:'🔇 Phone Speaker',  value:'phone-speaker' },
                 { label:'🛠 Audio Backend',  value:'audio-backend' },
                 { label:'🔔 DGT Beep',       value:'sound' },
@@ -3271,6 +3274,10 @@
                     }
                     if (item.value === 'lichess' || item.value === 'appboard') {
                         window.location.href = '/' + item.value;
+                        return;
+                    }
+                    if (item.value === 'chessclock') {
+                        window.location.href = '/chessclock';
                         return;
                     }
                     navigateTo(function() { showSysCat(item.value); });

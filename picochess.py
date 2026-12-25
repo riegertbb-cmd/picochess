@@ -43,6 +43,7 @@ from utilities import update_pico_v4
 from utilities import AsyncRepeatingTimer, DisplayMsg, Observable, version, set_window_control_backend_preference
 from pgn import Emailer, PgnDisplay, ModeInfo
 from server import WebDisplay, WebServer, WebVr, EventHandler
+from clockview.controller import ClockController  # fork: chess clock, see docs/chessclock.md
 from picotalker import PicoTalkerDisplay
 from dispatcher import Dispatcher
 
@@ -396,8 +397,16 @@ async def main() -> None:
 
     non_main_tasks.add(asyncio.create_task(pico_talker.message_consumer()))
 
+    chess_clock = None  # fork: the chess clock of the display, see docs/chessclock.md
+
     # Launch web server
     if args.web_server_port:
+        try:
+            chess_clock = ClockController.create(os.path.dirname(os.path.abspath(__file__)), args.language)
+            chess_clock.run()
+            shared["chess_clock"] = chess_clock
+        except Exception:  # PicoChess plays without it
+            logger.exception("the chess clock cannot be used")
         my_web_server = WebServer()
         shared["dgtmenu"] = state.dgtmenu
         shared["tutor_watch_active"] = bool(
@@ -544,8 +553,12 @@ async def main() -> None:
     non_main_tasks.add(board_wait_task)  # ensure it gets cancelled on shutdown if still waiting
     all_tasks = set(non_main_tasks)
     all_tasks.add(main_task)
-    await gather_main_tasks(all_tasks, shutdown_requested)
-    await wait_for_shutdown_cleanup(shutdown_requested, shutdown_complete)
+    try:
+        await gather_main_tasks(all_tasks, shutdown_requested)
+        await wait_for_shutdown_cleanup(shutdown_requested, shutdown_complete)
+    finally:
+        if chess_clock is not None:
+            await chess_clock.close()  # fork: saves the times
     logger.debug("all tasks done, exiting main loop and picochess program")
     # await asyncio.Event().wait()  # wait forever
 

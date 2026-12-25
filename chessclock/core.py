@@ -593,16 +593,17 @@ class ChessClock:
         state.moves[side] = min(MAX_COUNTED_MOVES, state.moves[side] + 1)
         state.period_moves[side] = min(MAX_COUNTED_MOVES, state.period_moves[side] + 1)
         state.delay[side] = 0
-        entered: Optional[int] = None
+        entered: List[int] = []
         if not state.expired[side]:
-            index = state.period[side]
-            period = self._settings.periods[index]
-            if 0 < period.moves <= state.period_moves[side]:
-                # The last period has moves == 0, so there is a next one.
-                entered = index + 1
-                state.period[side] = entered
-                state.period_moves[side] = 0
-                state.main[side] += _ns(self._settings.periods[entered].time[side])
+            # The last period has moves == 0, so there is always a next one.
+            while 0 < self._period_of(state, side).moves <= state.period_moves[side]:
+                # Moves beyond the end of the period (the counter was corrected
+                # upwards) belong to the next one.
+                beyond = state.period_moves[side] - self._period_of(state, side).moves
+                state.period_moves[side] = beyond
+                state.period[side] += 1
+                entered.append(state.period[side])
+                state.main[side] += _ns(self._settings.periods[state.period[side]].time[side])
             current = self._period_of(state, side)
             if current.method is Method.FISCHER:
                 state.main[side] += _ns(current.bonus[side])
@@ -612,8 +613,8 @@ class ChessClock:
         events.append(
             ClockEvent(EventKind.PRESSED, now_ns, side, {"move": state.moves[side], "used_ns": move_used})
         )
-        if entered is not None:
-            events.append(ClockEvent(EventKind.PERIOD, now_ns, side, {"period": entered, "by": "moves"}))
+        for index in entered:
+            events.append(ClockEvent(EventKind.PERIOD, now_ns, side, {"period": index, "by": "moves"}))
         return events
 
     @_all_or_nothing
@@ -747,7 +748,7 @@ class ChessClock:
 
         A period that ends after a number of moves is not left by a
         correction: the next press of the side does that if the number is
-        reached.
+        reached. Moves counted beyond that number count for the period after.
         """
         now_ns = self._moment(now_ns)
         side = _side(side)
