@@ -27,13 +27,16 @@ never part of an exception text.
 import asyncio
 import json
 import logging
+import socket
 import ssl
-from typing import Any, AsyncIterator
+from typing import Any, AsyncIterator, Callable
 from urllib.parse import urlencode, urlsplit
 
 logger = logging.getLogger(__name__)
 
-CONNECT_TIMEOUT = 15.0
+# The system repeats a request for a connection after 1, 3 and 7 seconds and then not before
+# 15. A new attempt after 8 seconds reaches a network that has just come back sooner.
+CONNECT_TIMEOUT = 8.0
 NEXT_ADDRESS_AFTER = 0.3
 REQUEST_TIMEOUT = 20.0
 MAX_BODY_BYTES = 4 * 1024 * 1024
@@ -48,6 +51,11 @@ class LichessHttpError(Exception):
         super().__init__(message)
         self.status = status
         self.message = message
+
+    @property
+    def reason(self) -> str:
+        """The reason as the player gets it; how a connection broke belongs in the log."""
+        return self.message if self.status else "not connected"
 
 
 class _Response:
@@ -141,25 +149,56 @@ class LichessHttp:
         self._host = parts.hostname
         self._port = parts.port or (443 if self._secure else 80)
         self._ssl = ssl.create_default_context() if self._secure else None
+        self._address = ""  # the address that answered last
+        self._lookup: asyncio.Future | None = None
 
     def __repr__(self) -> str:  # keep the token out of any debug output
         return f"LichessHttp(host={self._host!r})"
 
-    async def _open(self, method: str, path: str, form: dict | None) -> _Response:
+    async def _connect(self) -> tuple[asyncio.StreamReader, asyncio.StreamWriter]:
+        """Connect to the address that answered last, or else find the server by its name.
+
+        Without a network a lookup can hang for half a minute. It occupies one of the few
+        worker threads which the board, its clock and the voice need as well, so all
+        attempts wait for the same lookup. An address that has just worked needs none.
+        """
+        address, self._address = self._address, ""  # given up as soon as it does not answer
+        if not address:
+            if self._lookup is None or self._lookup.done():
+                lookup = asyncio.get_running_loop().getaddrinfo(self._host, self._port, type=socket.SOCK_STREAM)
+                self._lookup = asyncio.ensure_future(lookup)
+            await asyncio.shield(self._lookup)
+        # Try the next address soon when one does not answer: a home network with a
+        # dead IPv6 route must not keep the board from reaching Lichess over IPv4.
+        reader, writer = await asyncio.open_connection(
+            address or self._host,
+            self._port,
+            ssl=self._ssl,
+            server_hostname=self._host if self._secure else None,
+            limit=MAX_LINE_BYTES,
+            happy_eyeballs_delay=NEXT_ADDRESS_AFTER,
+        )
+        peer = writer.get_extra_info("peername")
+        self._address = str(peer[0]) if peer else ""
+        return reader, writer
+
+    async def _open(
+        self,
+        method: str,
+        path: str,
+        form: dict | None,
+        accept: str = "application/json",
+        answer_within: float = REQUEST_TIMEOUT,
+    ) -> _Response:
+        """Send one request and read the head of the answer.
+
+        ``accept`` names exactly one format. Lichess compares the whole header: with a
+        list of formats it answers HTTP 406 where it would have given the reason for a
+        refusal, and HTTP 406 instead of HTTP 429 when it wants fewer requests.
+        """
         body = urlencode(form).encode("ascii") if form else b""
         try:
-            # Try the next address soon when one does not answer: a home network with a
-            # dead IPv6 route must not keep the board from reaching Lichess over IPv4.
-            reader, writer = await asyncio.wait_for(
-                asyncio.open_connection(
-                    self._host,
-                    self._port,
-                    ssl=self._ssl,
-                    limit=MAX_LINE_BYTES,
-                    happy_eyeballs_delay=NEXT_ADDRESS_AFTER,
-                ),
-                timeout=CONNECT_TIMEOUT,
-            )
+            reader, writer = await asyncio.wait_for(self._connect(), timeout=CONNECT_TIMEOUT)
         except (OSError, asyncio.TimeoutError, ssl.SSLError) as exc:
             raise LichessHttpError(0, f"no connection to {self._host}: {type(exc).__name__}") from None
         try:
@@ -169,7 +208,7 @@ class LichessHttp:
                 f"Host: {host_header}",
                 f"Authorization: Bearer {self._token}",
                 f"User-Agent: {USER_AGENT}",
-                "Accept: application/x-ndjson, application/json",
+                f"Accept: {accept}",
                 "Connection: close",
             ]
             if method != "GET":
@@ -177,7 +216,7 @@ class LichessHttp:
                 lines.append(f"Content-Length: {len(body)}")
             writer.write(("\r\n".join(lines) + "\r\n\r\n").encode("ascii") + body)
             await asyncio.wait_for(writer.drain(), timeout=REQUEST_TIMEOUT)
-            status_line = await asyncio.wait_for(reader.readline(), timeout=REQUEST_TIMEOUT)
+            status_line = await asyncio.wait_for(reader.readline(), timeout=answer_within)
             fields = status_line.decode("latin-1").split(" ", 2)
             if len(fields) < 2 or not fields[1].isdigit():
                 raise LichessHttpError(0, "malformed answer")
@@ -209,9 +248,11 @@ class LichessHttp:
             pass
         return f"HTTP {status}"
 
-    async def request(self, method: str, path: str, form: dict | None = None) -> Any:
+    async def request(
+        self, method: str, path: str, form: dict | None = None, answer_within: float = REQUEST_TIMEOUT
+    ) -> Any:
         """Run one request and return its decoded JSON answer."""
-        response = await self._open(method, path, form)
+        response = await self._open(method, path, form, answer_within=answer_within)
         try:
             raw = await asyncio.wait_for(response.read_all(), timeout=REQUEST_TIMEOUT)
         except (OSError, asyncio.TimeoutError, ssl.SSLError, ValueError) as exc:
@@ -227,15 +268,21 @@ class LichessHttp:
             return {}
 
     async def stream(
-        self, method: str, path: str, form: dict | None = None, idle_timeout: float = 45.0
+        self,
+        method: str,
+        path: str,
+        form: dict | None = None,
+        idle_timeout: float = 45.0,
+        on_open: Callable[[], None] | None = None,
     ) -> AsyncIterator[dict | None]:
         """Yield the JSON objects of an ndjson stream; ``None`` is a keep-alive line.
 
-        The stream ends when the server closes it. If nothing at all arrives for
-        ``idle_timeout`` seconds the connection is treated as dead. Closing the
-        generator closes the connection.
+        ``on_open`` is called when the server has accepted the request, which can be
+        seconds before the first line. The stream ends when the server closes it. If
+        nothing at all arrives for ``idle_timeout`` seconds the connection is treated
+        as dead. Closing the generator closes the connection.
         """
-        response = await self._open(method, path, form)
+        response = await self._open(method, path, form, accept="application/x-ndjson")
         try:
             if not 200 <= response.status < 300:
                 try:
@@ -243,6 +290,8 @@ class LichessHttp:
                 except (OSError, asyncio.TimeoutError, ssl.SSLError, ValueError):
                     raw = b""  # the status alone says enough
                 raise LichessHttpError(response.status, self._error_text(response.status, raw))
+            if on_open is not None:
+                on_open()
             buffer = b""
             while True:
                 try:

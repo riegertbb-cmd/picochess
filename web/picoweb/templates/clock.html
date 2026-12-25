@@ -856,8 +856,9 @@
             window.picoWebConfig.webAudioBackend = {{ "true" if web_audio_backend else "false" }};
             window.picoWebConfig.tutorWatchActive = {{ "true" if tutor_watch_active else "false" }};
             window.picoWebConfig.tutorSettings = {% raw tutor_settings_json %};
+            window.picoWebConfig.lichessLock = {{ "true" if lichess_lock else "false" }};
         </script>
-        <script type="text/javascript" src="/static/js/app.js?v=28"></script>
+        <script type="text/javascript" src="/static/js/app.js?v=28-lichess2"></script>
         <script>
             document.addEventListener('DOMContentLoaded', function () {
                 // Script del input de movimientos

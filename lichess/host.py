@@ -36,14 +36,21 @@ import chess
 
 from board_position import boards_match_position_and_history, compute_legal_fens
 from dgt.api import Event, Message
-from dgt.util import EBoard, GameResult, Mode, PlayMode, TimeMode
+from dgt.util import EBoard, GameResult, Mode, PicoCoach, PicoComment, PlayMode, TimeMode
 from lichess.http import LichessHttp
 from lichess.session import LichessGame, LichessSession, read_token_file
-from lichess.texts import NOTICE_TEXT_IDS, expect_correction, set_menu_context
+from lichess.texts import (
+    NOTICE_TEXT_IDS,
+    expect_correction,
+    login_text_is_over,
+    login_text_shown,
+    set_clock_correction,
+    set_menu_context,
+)
 from uci.engine import FairPlayLock
 from pgn import ModeInfo
 from timecontrol import TimeControl
-from utilities import DisplayMsg, Observable
+from utilities import DisplayMsg, Observable, write_picochess_ini
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +60,18 @@ LICHESS_EVENT_MARK = "_lichess_internal"
 # is stopped first); the announced move of the opponent is taken at once.
 OWN_MOVE_REST = 1.5
 ANNOUNCED_MOVE_REST = 0.5
+RESULT_WITHIN = 5  # seconds in which the end of a game at the server is always declared here
+RESULT_SHOWN_FOR = 2.0  # before a new game takes the result off the clock
+
+# how picochess.ini names the settings of coach and comments
+COACH_IN_INI = {
+    PicoCoach.COACH_OFF: "off",
+    PicoCoach.COACH_ON: "on",
+    PicoCoach.COACH_LIFT: "lift",
+    PicoCoach.COACH_BRAIN: "brain",
+    PicoCoach.COACH_HAND: "hand",
+}
+COMMENT_IN_INI = {PicoComment.COM_OFF: "off", PicoComment.COM_ON_ENG: "single", PicoComment.COM_ON_ALL: "all"}
 
 NOTICE_MESSAGES = {
     "no opponent": Message.ONLINE_NO_OPPONENT,
@@ -68,6 +87,11 @@ def lichess_token_path(args: Any) -> str:
     return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "lichess.token")
 
 
+# These only prepare the change of the engine or of the mode that follows at once, and that
+# is refused and answered. A level with options of its own is one for the present engine.
+LICHESS_FORERUNNERS = (Event.LEVEL, Event.SET_PGN_REPLAY_TUTOR_REGENERATION)
+
+
 def lichess_blocks_event(event: Any, game_in_progress: bool) -> bool:
     """Return whether an event must be refused while Lichess is switched on.
 
@@ -80,15 +104,19 @@ def lichess_blocks_event(event: Any, game_in_progress: bool) -> bool:
         return False
     if isinstance(event, (Event.NEW_ENGINE, Event.ALTERNATIVE_MOVE, Event.SWITCH_SIDES, Event.READ_GAME)):
         return True
-    if isinstance(event, Event.CONTLAST):
+    if isinstance(event, (Event.PICOWATCHER, Event.PICOCOACH, Event.PICOEXPLORER)):
+        # tutor, coach and opening explorer are help from the machine
         return True
-    if isinstance(event, (Event.PICOWATCHER, Event.PICOCOACH, Event.PICOEXPLORER, Event.PICOCOMMENT)):
-        # tutor, coach, opening explorer and comments are help from the machine
+    if isinstance(event, Event.PICOCOMMENT):
+        # The same goes for its comments. Without a setting the event only makes the
+        # voice say "ok" to something harmless, such as another side for the clock.
+        return isinstance(event.picocomment, PicoComment)
+    if isinstance(event, (Event.SET_INTERACTION_MODE, Event.SETUP_POSITION)):
+        # Not even the normal mode, which it is already: PicoChess would stop the clock
+        # and give the player the colour of the side to move.
         return True
-    if isinstance(event, Event.SET_INTERACTION_MODE):
-        return event.mode != Mode.NORMAL
-    if isinstance(event, Event.SETUP_POSITION):
-        return True
+    if isinstance(event, LICHESS_FORERUNNERS):
+        return not getattr(event, "options", None)
     if game_in_progress and isinstance(
         event, (Event.NEW_GAME, Event.TAKE_BACK, Event.PAUSE_RESUME, Event.SET_TIME_CONTROL)
     ):
@@ -106,12 +134,16 @@ class LichessHostMixin:
     """Lichess support for MainLoop. See the module text."""
 
     lichess: LichessSession | None = None
-    _lichess_message = ""
+    _lichess_message = ""  # why the last command did not work, for the page
+    _lichess_message_state = "off"  # the state in which that was so
     _lichess_board_game = ""  # id of the Lichess game whose position the board holds
     _lichess_own_time_control: dict | None = None  # the player's own setting, for after Lichess
     _lichess_clock_taken = False  # a Lichess game has replaced that setting
+    # what was set for tutor, coach, opening explorer and comments when Lichess was switched on
+    _lichess_tutor_settings: tuple[bool, PicoCoach, bool, PicoComment] | None = None
     # a game that ended at the server with a move that is announced but not yet made on the board
     _lichess_open_end: LichessGame | None = None
+    _lichess_ended_game = ""  # id of the last game whose end was taken over here
     # a move that stands on the board without PicoChess having acted on it: what was
     # seen, since when, and whether the board was looked at again for it
     _lichess_unnoticed: tuple[tuple, float, bool] | None = None
@@ -135,16 +167,79 @@ class LichessHostMixin:
     async def lichess_gate_event(self, event: Any) -> bool:
         """What MainLoop asks for every event while Lichess is on. True: the event was refused."""
         if isinstance(event, Event.NEW_GAME):
+            if self._lichess_end_is_due() and not getattr(event, LICHESS_EVENT_MARK, False):
+                # The result comes first, else the game would be announced and saved as
+                # aborted. lichess_game_finished() looks at the pieces after it.
+                return True
             # The pieces are set up again or the next game begins: the last game gets its result first.
             await self._lichess_close_open_end()
         if not self.lichess_filter_event(event):
             return False
         logger.info("refusing %s while Lichess is switched on", type(event).__name__)
-        await DisplayMsg.show(Message.SHOW_TEXT(text_string="Lichess"))
+        if isinstance(event, LICHESS_FORERUNNERS):
+            return True
+        await self._lichess_forget_choice(event)
+        if isinstance(event, Event.NEW_GAME) and self._lichess_pieces_set_up():
+            # The player has set the pieces up for the game that has just begun.
+            await DisplayMsg.show(Message.PICOTUTOR_MSG(eval_str="POSOK"))
+        else:
+            await DisplayMsg.show(Message.SHOW_TEXT(text_string="Lichess"))
         # Then back to what the clock showed: an announced move or the times. A clock that
         # stands keeps its last text, and the player would look for the move in vain.
         await DisplayMsg.show(Message.EXIT_MENU())
         return True
+
+    async def _lichess_forget_choice(self, event: Any) -> None:
+        """Take a refused choice out of the clock menu again.
+
+        The clock menu, a queen put on the board and the web page note a choice before the
+        main loop is asked. Left there it takes effect all the same: after a change of the
+        engine all buttons of the clock would wait for the new engine, and after a change of
+        the mode the clock would show evaluations, of which there are none, but no times.
+        """
+        menu = self.state.dgtmenu
+        if isinstance(event, Event.SET_INTERACTION_MODE):
+            menu.set_mode(self.state.interaction_mode)
+        elif isinstance(event, Event.NEW_ENGINE):
+            menu.set_state_current_engine(self.state.engine_file)
+            _options, level = await self.get_engine_level_dict(self.state.engine_level)  # type: ignore[attr-defined]
+            menu.set_engine_level(level)
+            write_picochess_ini("engine-level", self.state.engine_level or "")
+            menu.exit_menu()
+            menu.set_engine_restart(False)
+        elif isinstance(event, Event.SET_TIME_CONTROL):
+            if self._lichess_own_time_control is not None:
+                menu.set_time_control(self._lichess_own_time_control)
+        elif isinstance(event, (Event.PICOWATCHER, Event.PICOCOACH, Event.PICOEXPLORER, Event.PICOCOMMENT)):
+            if self._lichess_tutor_settings is not None:
+                watcher, coach, explorer, comment = self._lichess_tutor_settings
+                menu.set_picowatcher(watcher)
+                menu.set_picocoach(coach)
+                menu.set_picoexplorer(explorer)
+                menu.set_picocomment(comment)
+                write_picochess_ini("tutor-watcher", watcher)
+                write_picochess_ini("tutor-coach", COACH_IN_INI[coach])
+                write_picochess_ini("tutor-explorer", explorer)
+                write_picochess_ini("tutor-comment", COMMENT_IN_INI[comment])
+
+    def _lichess_end_is_due(self) -> bool:
+        """Return whether the game on the board is over at the server and that was not declared here yet."""
+        game = self.lichess.game if self.lichess is not None else None
+        return (
+            game is not None
+            and game.finished
+            and self._lichess_board_game == game.game_id
+            and self._lichess_ended_game != game.game_id
+        )
+
+    def _lichess_pieces_set_up(self) -> bool:
+        """Return whether the pieces show the start of a Lichess game without a move on the board."""
+        state = self.state
+        return (
+            not state.game.move_stack
+            and state.dgtmenu is not None
+            and state.dgtmenu.get_dgt_fen() == state.game.board_fen()
+        )
 
     def lichess_filter_event(self, event: Any) -> bool:
         """Return whether MainLoop must drop this event while Lichess is on."""
@@ -160,6 +255,8 @@ class LichessHostMixin:
             # chosen by the player between two games: this is what stays after Lichess
             self._lichess_own_time_control = self._lichess_fresh_clock(event.tc_init)
             self._lichess_clock_taken = False
+        elif isinstance(event, Event.SAVE_GAME) and self.lichess is not None:
+            self.lichess.clock_stopped()  # PicoChess stops it for that, and Lichess does not
         return False
 
     @staticmethod
@@ -231,9 +328,9 @@ class LichessHostMixin:
             or self.legacy_online_engine()  # type: ignore[attr-defined]
         ):
             return "select a normal chess engine first"
-        token = read_token_file(lichess_token_path(self.args))
+        token, problem = read_token_file(lichess_token_path(self.args))
         if not token:
-            return "no Lichess token found"
+            return problem
         base_url = str(getattr(self.args, "lichess_url", "") or "https://lichess.org")
         try:
             http = LichessHttp(token, base_url)
@@ -247,23 +344,33 @@ class LichessHostMixin:
         await self.stop_search_and_clock()  # type: ignore[attr-defined]
         if self.state.picotutor is not None:
             await self.state.picotutor.set_analysis_enabled(False)
-        self.cancel_brain_hint_timer()  # type: ignore[attr-defined]
+        # A hint of the coach may have paused the clock. It must not go on now: this game waits.
+        self.cancel_brain_hint_timer(resume_paused_clock=False)  # type: ignore[attr-defined]
         self.state.best_sent_depth.reset()
         self.state.pb_move = chess.Move.null()
         await DisplayMsg.show(Message.WEB_ANALYSIS(analysis={"source": "engine", "clear": True}))
         await DisplayMsg.show(Message.WEB_ANALYSIS(analysis={"source": "tutor", "clear": True}))
 
         ModeInfo.set_online_mode(mode=True)
-        self._lichess_board_game = ""
+        self._lichess_board_game = self._lichess_ended_game = ""
         self._lichess_remember_time_control()
+        menu = self.state.dgtmenu
+        self._lichess_tutor_settings = (
+            menu.get_picowatcher(),
+            menu.get_picocoach(),
+            menu.get_picoexplorer(),
+            menu.get_picocomment(),
+        )
         self.state.server_clock_provider = self._lichess_clock
         self.lichess = LichessSession(http, self)  # type: ignore[arg-type]
+        await DisplayMsg.show(Message.SHOW_TEXT(text_string="Lichess"))
+        await DisplayMsg.show(Message.ONLINE_LOGIN())  # before the connection can take it off again
+        login_text_shown()
         self.lichess.start()
+        await self._lichess_uncover_clock_menu()  # switched on from the page while the menu was open
         # online_mode() is true from here on: this stops a still running analysis at once
         await self._start_or_stop_analysis_as_needed()  # type: ignore[attr-defined]
         logger.info("lichess switched on; all engines are locked")
-        await DisplayMsg.show(Message.SHOW_TEXT(text_string="Lichess"))
-        await DisplayMsg.show(Message.ONLINE_LOGIN())
         return ""
 
     async def lichess_disable(self) -> str:
@@ -273,6 +380,10 @@ class LichessHostMixin:
             return ""
         if session.game_in_progress:
             return "finish the Lichess game first"
+        for _tenth in range(RESULT_WITHIN * 10):
+            if not self._lichess_end_is_due():
+                break
+            await asyncio.sleep(0.1)  # the result of the game that has just ended comes first
         await self._lichess_close_open_end()
         await session.stop()
         self.lichess = None
@@ -295,12 +406,15 @@ class LichessHostMixin:
         self.lichess_status_changed()
         logger.info("lichess switched off")
         await self.lichess_notice("Lichess off")
+        await self._lichess_begin_new_game()
         return ""
 
     async def lichess_handle_action(self, event: Any) -> None:
         """Run a command from the web page and remember why it was refused, if it was."""
         action = str(getattr(event, "action", "") or "")
         session = self.lichess
+        if session is not None:
+            session.seek_error = ""  # with the next command the last search is old news
         error = ""
         if action == "on":
             error = await self.lichess_enable()
@@ -317,10 +431,15 @@ class LichessHostMixin:
             error = await session.seek(minutes, increment, bool(getattr(event, "rated", False)))
             if not error:
                 await DisplayMsg.show(Message.SEEKING())
+                await self._lichess_uncover_clock_menu()
         elif action == "cancel_seek":
             await session.cancel_seek()
+            if not session.game_in_progress:
+                await self.lichess_text_over()
         elif action == "resign":
             error = await session.resign()
+        elif action == "abort":
+            error = await session.abort()
         elif action == "draw":
             error = await session.offer_or_accept_draw()
         elif action == "draw_no":
@@ -337,6 +456,7 @@ class LichessHostMixin:
             error = "unknown command"
         self._lichess_message = error
         if error:
+            self._lichess_message_state = self.lichess_status()["state"]
             logger.info("lichess command %s refused: %s", action, error)
             if getattr(event, "from_clock", False):
                 await self.lichess_notice("refused")  # the clock has no page that shows the reason
@@ -353,14 +473,25 @@ class LichessHostMixin:
     def _lichess_clock(self) -> tuple[float, float, chess.Color | None] | None:
         """The server's clock, for PicochessState.start_clock()."""
         session = self.lichess
-        if session is None or session.game is None or session.game.finished:
+        if session is None:
             return None
+        if session.game is None or session.game.finished:
+            # No game, no clock. The board may still finish the last move of the engine game
+            # that ended when Lichess was switched on.
+            left = self.state.time_control.internal_time
+            return left[chess.WHITE], left[chess.BLACK], None
         reading = session.game.clock_now()
         if reading[2] is not None and reading[2] == self.state.game.turn:
             # start_clock() starts the clock on these times: it is up to date, and the
-            # session need not stop and start it again for the same reading.
-            session.clock_shown()
+            # session need not stop and start it again for the same reading. A text on the
+            # clock comes first, though: the clock then starts seconds later on old times.
+            session.clock_shown(at_once=not self._lichess_text_is_shown())
         return reading
+
+    def _lichess_text_is_shown(self) -> bool:
+        """Return whether a text stays on the clock for some seconds. The clock can only start after it."""
+        dispatcher = getattr(self, "dgtdispatcher", None)
+        return dispatcher is not None and any(dispatcher.maxtimer_running.values())
 
     def lichess_position_changed(self) -> None:
         if self.lichess is not None:
@@ -542,15 +673,27 @@ class LichessHostMixin:
         return True
 
     def _lichess_unnoticed_move(self, game: LichessGame) -> tuple | None:
-        """What the pieces show, if that is a move PicoChess should have acted on."""
+        """The position PicoChess has to look at again, if the pieces show a move it should have acted on."""
         state = self.state
         if getattr(self, "board_type", None) == EBoard.NOEBOARD or state.dgtmenu is None:
             return None  # no pieces: the page makes its moves itself
-        if state.game_declared or state.set_position_ack_pending or state.interaction_mode != Mode.NORMAL:
+        if state.game_declared or state.interaction_mode != Mode.NORMAL:
             return None
         if self._lichess_board_game != game.game_id:
             return None  # the board holds another game; this one is set up first
         placement = state.dgtmenu.get_dgt_fen()
+        if state.set_position_ack_pending:
+            # After a takeback the position is to be set up. If the opponent has moved on and
+            # the pieces show that move as well, the board never reported the position itself.
+            # PicoChess is told that it was there; the move is announced and taken after that.
+            overtaken = (
+                state.set_position_ack_ready
+                and len(game.moves) == len(state.game.move_stack) + 1
+                and game.moves[:-1] == state.game.move_stack
+                and game.board.turn == game.color
+                and placement == game.board.board_fen()
+            )
+            return (state.game.board_fen(), len(state.game.move_stack), placement) if overtaken else None
         if not placement or placement == state.game.board_fen():
             return None  # the pieces show the position of the game
         if state.done_computer_fen:
@@ -608,18 +751,69 @@ class LichessHostMixin:
         if state.done_computer_fen or state.set_position_ack_pending:
             # The clock stands while a move or a position waits to be made on the board.
             return False
+        if self._lichess_clock_menu_is_open() or self._lichess_text_is_shown():
+            return False  # the times would cover the entry that the player is reading, or start late
         _white, _black, running = game.clock_now()
         if running is None and not state.time_control.internal_running():
             return True  # it stands at the server and here
-        await state.stop_clock()
-        if state.game_declared or state.done_computer_fen or state.set_position_ack_pending:
-            return True  # something happened on the board meanwhile; that code owns the clock now
-        _white, _black, running = game.clock_now()
-        if running is not None and running == state.game.turn:
-            await state.start_clock()
+        set_clock_correction(True)
+        try:
+            await state.stop_clock()
+            if state.game_declared or state.done_computer_fen or state.set_position_ack_pending:
+                return True  # something happened on the board meanwhile; that code owns the clock now
+            _white, _black, running = game.clock_now()
+            if running is not None and running == state.game.turn:
+                await state.start_clock()
+            else:
+                await self._lichess_uncover_clock_menu()
+        finally:
+            set_clock_correction(False)
         return True
 
+    def _lichess_clock_menu_is_open(self) -> bool:
+        menu = getattr(self.state, "dgtmenu", None)
+        return menu is not None and menu.inside_main_menu()
+
+    async def _lichess_uncover_clock_menu(self) -> None:
+        """Show the entry of an open clock menu again after a text or the times covered it.
+
+        The menu stays open underneath, and the next button would act on an entry that
+        the player does not see any more.
+        """
+        if self._lichess_clock_menu_is_open() and not self.state.done_computer_fen:
+            await DisplayMsg.show(Message.EXIT_MENU())
+
     async def lichess_game_finished(self, game: LichessGame) -> None:
+        try:
+            await self._lichess_take_over_end(game)
+        finally:
+            self._lichess_ended_game = game.game_id
+        if self._lichess_pieces_wait_for_new_game():
+            await asyncio.sleep(RESULT_SHOWN_FOR)
+            if not self._lichess_clock_menu_is_open():  # else the next search is being chosen there already
+                await self._lichess_begin_new_game()
+
+    def _lichess_pieces_wait_for_new_game(self) -> bool:
+        """Return whether the pieces show the starting position while PicoChess holds a finished game.
+
+        They were set up before the end was known here, or the player never made the
+        first move. A DGT board reports a position once, so nothing would begin a new
+        game, and the first move against the engine would be taken for a wrong one.
+        """
+        menu = getattr(self.state, "dgtmenu", None)
+        return (
+            getattr(self, "board_type", None) != EBoard.NOEBOARD
+            and menu is not None
+            and menu.get_dgt_fen() == chess.STARTING_BOARD_FEN
+            and bool(self.state.game.move_stack)
+        )
+
+    async def _lichess_begin_new_game(self) -> None:
+        if self._lichess_pieces_wait_for_new_game():
+            await Observable.fire(Event.NEW_GAME(pos960=518))
+
+    async def _lichess_take_over_end(self, game: LichessGame) -> None:
+        """Declare the result of the game that is over at the server."""
         state = self.state
         logger.info("lichess game finished: %s", game.status)
         self.lichess_status_changed()
@@ -650,11 +844,15 @@ class LichessHostMixin:
             return
         self._clear_pending_engine_move()  # type: ignore[attr-defined]
         # The saved game is the game that was played: add what never reached the
-        # board, such as an opponent's move that was announced but not yet made.
+        # board, such as an opponent's move that was announced but not yet made, and
+        # leave out an own move that reached the server after the end.
         played = len(state.game.move_stack)
         if game.moves[:played] == state.game.move_stack:
             for move in game.moves[played:]:
                 state.game.push(move)
+        elif state.game.move_stack[: len(game.moves)] == game.moves:
+            for _late in range(played - len(game.moves)):
+                state.game.pop()
         if game.status == "outoftime":
             await DisplayMsg.show(Message.LOST_ON_TIME())
             await asyncio.sleep(1.5)
@@ -671,10 +869,20 @@ class LichessHostMixin:
         message = NOTICE_MESSAGES.get(text)
         if message is not None:
             await DisplayMsg.show(message())
-            return
-        text_id = NOTICE_TEXT_IDS.get(text)
-        # DgtDisplay translates a text that carries a "K20_" text id
-        await DisplayMsg.show(Message.SHOW_TEXT(text_string="K20_" + text_id if text_id else text))
+        else:
+            text_id = NOTICE_TEXT_IDS.get(text)
+            # DgtDisplay translates a text that carries a "K20_" text id
+            await DisplayMsg.show(Message.SHOW_TEXT(text_string="K20_" + text_id if text_id else text))
+        await self._lichess_uncover_clock_menu()
+
+    async def lichess_connected(self) -> None:
+        """Take "login..." off the clock, but not the result of a game that ended during an outage."""
+        if login_text_is_over():
+            await self.lichess_text_over()
+
+    async def lichess_text_over(self) -> None:
+        """Take "login...", "seeking" or a challenge off the clock: one that stands keeps its last text."""
+        await DisplayMsg.show(Message.EXIT_MENU())
 
     @staticmethod
     def _lichess_position_before_last_move(board: chess.Board) -> str:
@@ -713,9 +921,11 @@ class LichessHostMixin:
         from server import EventHandler  # local import: server imports the main loop's helpers
 
         status = self.lichess_status()
-        status["message"] = self._lichess_message
+        if status["state"] != self._lichess_message_state:
+            self._lichess_message = ""  # old news: the connection is back, or the game is over
+        status["message"] = self._lichess_message or status.get("seek_error", "")
         # while Lichess is on, the token was found; do not read the secret again for every move
-        status["token_file"] = self.lichess_online() or bool(read_token_file(lichess_token_path(self.args)))
+        status["token_problem"] = "" if self.lichess_online() else read_token_file(lichess_token_path(self.args))[1]
         set_menu_context(status)
         menu = getattr(self.state, "dgtmenu", None)
         if status.get("enabled") and menu is not None:

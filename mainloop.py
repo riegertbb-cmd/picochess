@@ -2032,7 +2032,7 @@ class MainLoop(LichessHostMixin):
                 await self.think(msg)
 
         else:
-            ModeInfo.set_online_mode(mode=False)
+            ModeInfo.set_online_mode(mode=lichess_online(self))
 
         if self.pgn_mode():
             ModeInfo.set_pgn_mode(mode=True)
@@ -5779,7 +5779,7 @@ class MainLoop(LichessHostMixin):
                 self.state.flag_last_engine_online = True
             else:
                 self.state.flag_last_engine_online = False
-                ModeInfo.set_online_mode(mode=False)
+                ModeInfo.set_online_mode(mode=lichess_online(self))
 
             if self.pgn_mode():
                 ModeInfo.set_pgn_mode(mode=True)

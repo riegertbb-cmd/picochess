@@ -35,6 +35,11 @@ Lichess-Server.
    chmod 600 lichess.token
    ```
 
+Kann PicoChess mit der Datei nichts anfangen, sagt die Lichess-Seite, warum. Darf
+es sie nicht lesen, gehört sie einem anderen Benutzer, zum Beispiel nach
+`sudo nano`; dann hilft `sudo chown $USER lichess.token`. In der Datei darf nur
+das Token stehen, als einfacher Text.
+
 Das Token ist ein Passwort für dein Konto. Es gehört nur in diese Datei, nicht
 in `picochess.ini`, nicht in ein Git-Repository und nicht in einen Chat.
 PicoChess schreibt es in kein Protokoll und zeigt es auf keiner Seite an. Die
@@ -57,7 +62,9 @@ Ein anderer Ablageort geht mit `lichess-token-file = /pfad/zur/datei` in
 
 Einschalten geht nur im normalen Spielmodus mit einer gewöhnlichen
 Schach-Engine (nicht mit einer Retro-Emulation, nicht im PGN-Modus und nicht
-mit der alten „Online"-Engine). Die Uhr zeigt „Lichess".
+mit der alten „Online"-Engine). Die Uhr zeigt „Lichess" und „login...", bis die
+Verbindung steht; dann erscheinen wieder die Zeiten. Bleibt „login..." stehen,
+hat der Pi keine Verbindung zu Lichess. Er versucht es von selbst weiter.
 
 Eine angefangene Partie gegen die Engine ist mit dem Einschalten zu Ende: Die
 Engine zieht nicht mehr, und sobald eine Lichess-Partie beginnt, speichert
@@ -68,17 +75,29 @@ Engine-Partien bleibt erhalten und gilt nach dem Ausschalten wieder.
 
 - **Gegner suchen:** auf der Seite oder im Uhrmenü eine Bedenkzeit wählen
   (10+0, 10+5, 15+10, 30+0, 30+20). Gewertete Partien gibt es nur über die
-  Seite; von der Uhr aus sucht PicoChess immer ungewertet.
+  Seite; von der Uhr aus sucht PicoChess immer ungewertet. Solange die Suche
+  läuft, zeigt die Uhr „Suche...". Lehnt Lichess sie ab, zum Beispiel wegen einer
+  Spielsperre, meldet die Uhr „Suchfehler", und die Seite nennt den Grund.
 - **Herausforderung annehmen:** Fordert dich jemand heraus, meldet die Uhr
   „Herausforderung", und die Seite zeigt, wer es ist und mit welcher
-  Bedenkzeit. Annehmen oder ablehnen geht auf der Seite und im Uhrmenü.
-  PicoChess nimmt nie von selbst an.
+  Bedenkzeit. Annehmen oder ablehnen geht auf der Seite und im Uhrmenü. Auch
+  die Bitte um eine Revanche nach der Partie kommt so an. Zieht der andere sie
+  zurück, sagt Lichess das nicht immer weiter; dann heißt es erst beim Annehmen,
+  dass es sie nicht mehr gibt. PicoChess nimmt nie von selbst an.
 - **Oder in der Lichess-App:** dort eine Partie starten. PicoChess übernimmt
   jede laufende Partie des Kontos von selbst.
+- **Zum Ausprobieren gegen den Lichess-Computer:** im Browser auf
+  [lichess.org](https://lichess.org) mit demselben Konto „Gegen den Computer
+  spielen" wählen. Dabei wartet kein Mensch, und die Partie zählt nicht für die
+  Wertung. Stell die Bedenkzeit dort von „Unbegrenzt" auf „Normale Bedenkzeit"
+  um, zum Beispiel 10+5: Eine Partie ohne Uhr übernimmt PicoChess nicht. Der
+  Computergegner in der Lichess-App taugt dafür nicht. Er rechnet auf dem Handy,
+  und PicoChess erfährt nichts von dieser Partie.
 - Lichess erlaubt elektronischen Brettern nur Rapid, klassische Partien und
   Fernschach. Blitz geht nur bei direkten Herausforderungen und gegen den
   Lichess-Computer. Schnellere Partien übernimmt PicoChess nicht
-  ([Regel bei Lichess](https://lichess.org/page/eboards)).
+  ([Regel bei Lichess](https://lichess.org/page/eboards)), Fernschach und Partien
+  ohne Uhr auch nicht.
 - Zu Partiebeginn meldet PicoChess „Gegner gefunden", zeigt den Namen des
   Gegners auf der Uhr und sagt bei jeder Partie deine Farbe an. Hast du
   Schwarz, kommt der erste Zug des Gegners von selbst.
@@ -119,31 +138,47 @@ Engine-Partien bleibt erhalten und gilt nach dem Ausschalten wieder.
   Angebot nicht immer weiter: nicht vor dem zweiten Zug, nicht innerhalb von
   20 Halbzügen nach deinem letzten Angebot und nicht gegen den
   Lichess-Computer. „angeboten" zeigt die Uhr nur, wenn das Angebot wirklich
-  beim Gegner steht, sonst „geht nicht".
+  beim Gegner steht, sonst „geht nicht". Steht dieselbe Stellung zum dritten
+  Mal auf dem Brett, beendet Lichess die Partie von selbst mit Remis, wenn du
+  oder dein Gegner das in den Lichess-Einstellungen so stehen hat (das ist die
+  Voreinstellung); sonst genügt dann der Befehl „Remis". Nach 50 Zügen ohne
+  Bauernzug und Schlagen ist die Partie immer remis.
 - **Zugrücknahme:** Eine Bitte des Gegners meldet die Uhr und zeigt die Seite;
   erlauben oder ablehnen geht auf der Seite und im Uhrmenü. „Rücknahme ja" im
   Uhrmenü ohne Bitte des Gegners bittet selbst um Rücknahme. Nach einer
   Rücknahme läuft die Partie weiter: Die Uhr zeigt „neue Stellung" und
   „Figuren aufstellen", bis das Brett wieder die Stellung des Servers zeigt.
+  Stell zuerst diese Stellung auf und zieh erst nach „Position ok".
 - **Gegner weg:** Verlässt der Gegner die Partie, meldet die Uhr einmal
   „Gegner weg", und die Seite zeigt es an, bis er zurück ist. Die Partie läuft
   weiter, bis er wiederkommt oder seine Zeit abgelaufen ist.
 - **Aufgabe:** über den Knopf auf der Seite (vor dem zweiten Zug heißt er
   „Partie abbrechen") oder im Lichess-Menü der Uhr mit dem letzten Eintrag
   „Aufgeben". Beide fragen nach; an der Uhr steht zuerst „nein", mit einer
-  Pfeiltaste wechselst du auf „ja" und bestätigst. Andere Wege sind gesperrt,
-  damit keine Partie aus Versehen verloren geht: Beide Könige in der
-  Brettmitte, „Partie beenden" an der Uhr und das Aufgeben auf der
-  PicoChess-Hauptseite wirken in einer Lichess-Partie nicht, die Uhr zeigt dann
-  „geht nicht". Das Zeichen für Remis (beide Könige nebeneinander in der
+  Pfeiltaste wechselst du auf „ja" und bestätigst. Aus „Partie abbrechen"
+  wird nie eine Aufgabe, auch wenn der Gegner zieht, während die Frage noch
+  offen ist: Die Seite meldet dann, dass Abbrechen nicht mehr geht. Andere
+  Wege sind gesperrt, damit keine Partie aus Versehen verloren geht: Beide
+  Könige in der Brettmitte, „Partie beenden" an der Uhr und das Aufgeben auf
+  der PicoChess-Hauptseite wirken in einer Lichess-Partie nicht, die Uhr zeigt
+  dann „geht nicht". Das Zeichen für Remis (beide Könige nebeneinander in der
   Brettmitte) bietet weiterhin Remis an.
+- **Einstellungen:** Engine, Modus, Stellung und Trainer lassen sich erst
+  ändern, wenn Lichess ausgeschaltet ist, die Bedenkzeit für Engine-Partien nur
+  zwischen zwei Partien. Sonst antwortet die Uhr mit „Lichess", und alles
+  bleibt, wie es war. Töne, Sprache, Stimme und Anzeige darfst du jederzeit
+  umstellen. „Sichern" geht auch mitten in der Partie: Die Uhr auf dem Tisch
+  steht dabei kurz und läuft nach wenigen Sekunden mit der Zeit des Servers
+  weiter.
 - Das Partieende meldet PicoChess wie gewohnt; die Seite zeigt das Ergebnis
   in Worten („Gewonnen (Aufgabe)"). Die Partie wird als PGN mit den Namen
   beider Spieler und dem Link zur Lichess-Partie gespeichert, vollständig auch
   dann, wenn der letzte Zug des Gegners nicht mehr auf dem Brett ausgeführt
   wurde. Das gilt auch für ein Matt: Setzt dich der Gegner matt und du baust
   die Figuren gleich neu auf, meldet PicoChess dabei das Matt und speichert
-  die Partie mit dem Mattzug.
+  die Partie mit dem Mattzug. Stehen die Figuren am Ende schon in der
+  Grundstellung (etwa weil die Partie vor deinem ersten Zug abgebrochen wurde),
+  meldet PicoChess erst das Ergebnis und dann von selbst „neues Spiel".
 
 Zum normalen Spiel gegen die Engine zurück: auf der Seite „Ausschalten" oder
 im Uhrmenü „Lichess aus". Das geht erst, wenn die Lichess-Partie beendet ist.
@@ -165,8 +200,13 @@ drücken wählt den jeweils naheliegenden Schritt aus und führt ihn aus.
 
 Mit den Pfeiltasten erreichst du alle Einträge: Lichess ein, die fünf
 Bedenkzeiten, Suche stopp, Annehmen, Ablehnen, Remis, Rücknahme ja, Rücknahme
-nein, Lichess aus, Aufgeben (mit Rückfrage). Geht ein Befehl gerade nicht, zeigt die Uhr „geht nicht";
-den Grund nennt die Seite.
+nein, Lichess aus, Aufgeben (mit Rückfrage). Geht ein Befehl gerade nicht, zeigt
+die Uhr „geht nicht"; den Grund nennt die Seite.
+
+Ein offenes Menü bleibt sichtbar, auch wenn zwischendurch eine Meldung kommt
+oder Lichess neue Zeiten schickt. Ein Zug (deiner oder der des Gegners), das
+Ende der Partie und eine neue Partie schließen es; die Menütaste beginnt danach
+wieder bei „Partie".
 
 Die Texte der Uhr gibt es auf Deutsch und Englisch, je nach eingestellter
 Sprache.
@@ -218,8 +258,8 @@ Die Sperre gilt ab dem Einschalten, auch wenn gerade keine Partie läuft.
 
 ## Grenzen dieser Fassung
 
-- Nur Standardschach. Varianten und Partien, die nicht aus der Grundstellung
-  beginnen, werden nicht übernommen.
+- Nur Standardschach mit Uhr. Varianten, Partien ohne Uhr, Fernschach und
+  Partien, die nicht aus der Grundstellung beginnen, werden nicht übernommen.
 - Selbst jemanden herausfordern geht nur in der Lichess-App. PicoChess zeigt
   nur Herausforderungen an, die am Brett spielbar sind (Standardschach mit
   Uhr); andere bleiben für die App liegen.
@@ -228,27 +268,32 @@ Die Sperre gilt ab dem Einschalten, auch wenn gerade keine Partie läuft.
 - Die Seite `/lichess` ist wie die übrige Weboberfläche von PicoChess für alle
   Geräte im Heimnetz ohne Anmeldung bedienbar. Befehle, die ein Browser von
   einer fremden Webseite aus schickt, nimmt sie nicht an.
-- Geprüft wurde gegen einen nachgebauten Lichess-Server: mit Zügen über die
-  Weboberfläche und mit einem nachgebauten DGT-Brett samt DGT 3000, das
-  dieselben Daten schickt wie die Geräte über das Kabel. Am echten DGT-Brett
-  mit DGT 3000 und gegen den echten Lichess-Server ist diese Fassung noch
-  nicht erprobt. Für den ersten Versuch empfiehlt sich eine ungewertete Partie.
+- Geprüft wurde mit einem nachgebauten DGT-Brett samt DGT 3000, das dieselben
+  Daten schickt wie die Geräte über das Kabel, gegen einen nachgebauten Server
+  und gegen die echte Lichess-Server-Software auf einem eigenen Rechner. Am
+  echten DGT-Brett mit DGT 3000 und gegen lichess.org selbst ist diese Fassung
+  noch nicht erprobt. Für den ersten Versuch empfiehlt sich eine Partie gegen
+  den Lichess-Computer (siehe „Spielen"), danach eine ungewertete Partie.
 
 ## Wenn etwas nicht geht
 
 | Anzeige | Bedeutung |
 | --- | --- |
-| „kein Lichess-Token hinterlegt" (Seite) | Die Datei `lichess.token` fehlt, ist leer oder für PicoChess nicht lesbar. |
+| „kein Lichess-Token hinterlegt" (Seite) | Die Datei `lichess.token` fehlt. |
+| „darf die Datei mit dem Lichess-Token nicht lesen" (Seite) | Sie gehört einem anderen Benutzer: `sudo chown $USER lichess.token`. |
+| „kein gültiges Token" (Seite) | Die Datei ist leer, enthält noch etwas anderes oder ist nicht als einfacher Text gespeichert. Das Token neu hineinschreiben. |
+| „login..." bleibt stehen (Uhr) / „Verbinde…" (Seite) | Der Pi erreicht Lichess nicht. WLAN und Internet prüfen; er versucht es von selbst weiter. |
 | „login error" (Uhr) / „Lichess lehnt das Token ab" (Seite) | Neues Token mit dem Recht `board:play` anlegen. |
 | „zu schnell" | Die Partie ist für die Brett-Schnittstelle zu schnell (Blitz oder Bullet). |
-| „nur Standard" | Keine Standardpartie aus der Grundstellung mit Uhr. |
+| „nur Standard" | Keine Standardpartie aus der Grundstellung mit Uhr. Oft ist es die Bedenkzeit „Unbegrenzt", die Lichess gegen den Computer und gegen Freunde vorschlägt. |
 | „Zug Fehler" | Lichess hat einen Zug abgelehnt; PicoChess stellt die Stellung des Servers wieder her. |
 | „geht nicht" | Der Befehl passt gerade nicht, zum Beispiel Annehmen ohne Herausforderung oder ein Remisangebot, das Lichess nicht weitergibt. Den Grund nennt die Seite. |
 | „Ausschalten geht erst, wenn die Lichess-Partie beendet ist" (Seite) | Lichess lässt sich während einer Partie nicht ausschalten. |
 | „Partie abgebrochen" gleich zu Beginn | Lichess hat die Partie beendet, weil ein erster Zug zu spät kam (siehe „Der erste Zug eilt"). |
 
 Die Seite nennt die Gründe auf Deutsch, wenn der Browser auf Deutsch
-eingestellt ist. Antworten des Lichess-Servers selbst erscheinen auf Englisch.
+eingestellt ist. Antworten des Lichess-Servers selbst erscheinen auf Englisch,
+bis auf die wichtigsten (Spielsperre, zu viele Anfragen).
 
 Bei Verbindungsabbrüchen versucht PicoChess es von selbst erneut, während
 einer Partie spätestens alle vier Sekunden, und gleicht danach Stellung und
