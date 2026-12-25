@@ -20,7 +20,7 @@ from collections.abc import Iterable
 import chess
 
 from appboard.emulation import Lights
-from appboard.moves import LampReader, Pieces, Reading, changed_squares, lamps_of, placements_during
+from appboard.moves import LampReader, Pieces, Reading, changed_squares, lamps_of, placements_during, same_squares
 
 
 def squares(text: str) -> tuple[int, ...]:
@@ -136,12 +136,19 @@ class Mirror:
         steps = [self.put(placement) for placement in placements_during(self.table.board, chess.Move.from_uci(uci))]
         return [step for step in steps if step is not Pieces.NOTHING]
 
+    def announced(self) -> chess.Move | None:
+        """Return the move that was said. What a pawn becomes, the player sees on the phone."""
+        said = self.table.reader.announced
+        if said is not None and said.promotion:
+            return next((move for move in reversed(self.game.move_stack) if same_squares(said, [move])), said)
+        return said
+
     def make_all(self, most: int = 100) -> list[str]:
         """The hand makes one move after the other, as they are said. Returns them."""
         made: list[str] = []
         while len(made) < most:
             self.wait(1)
-            move = self.table.reader.announced
+            move = self.announced()
             if move is None:
                 break
             made.append(move.uci())

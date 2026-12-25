@@ -114,6 +114,11 @@ Chessnut Air die beste erste Wahl.
 | Millennium ChessLink | `MILLENNIUM CHESS` | jede Figur auf jedem Feld |
 | DGT Pegasus | `DGT_PEGASUS_…` | nur, welche Felder besetzt sind |
 
+Das Millennium-Brett hat Lampen nur an den Ecken der Felder. Ist die App dem Brett
+mehrere Züge voraus, lässt sich daran manchmal nicht erkennen, welcher Zug der
+nächste ist. Die Uhr zeigt dann nur die Felder, die in Frage kommen, und du schaust
+aufs Handy. Bei den anderen beiden Brettern kommt das so gut wie nie vor.
+
 Bei Chess.com stehen die Bretter unter „Mehr", „Einstellungen", „Connected
 Boards" (oder „Verbundene Bretter"). Ein echtes Pegasus verbindet sich laut
 Berichten im Forum 2026 oft nicht mit der Chess.com-App; nimm dort eines der
@@ -154,9 +159,12 @@ die anderen noch nicht.
   nächste. Das gilt auch, wenn der Gegner schneller ist als du.
 - **Die Bedenkzeit läuft in der App,** nicht auf der DGT-Uhr. Keines der drei
   Bretter bekommt sie von der App mitgeteilt.
-- **Umwandlung:** Lampen zeigen nur Felder. Zieht der Gegner einen Bauern auf
-  die letzte Reihe, nimmt PicoChess eine Dame an. Welche Figur es wirklich ist,
-  siehst du in der App.
+- **Umwandlung:** Lampen zeigen nur Felder. Zieht ein Bauer in der App auf die
+  letzte Reihe, nimmt PicoChess eine Dame an. Welche Figur es wirklich ist, siehst
+  du in der App: Stell diese aufs Brett. Ist an den nächsten Zügen zu erkennen, dass
+  es keine Dame sein kann, wird der Zug mit der anderen Figur noch einmal angesagt.
+- **In der App Züge zurückgenommen?** Stell die Figuren so zurück, wie die App sie
+  zeigt, in beliebiger Reihenfolge. Erst wenn alle stehen, zeigt die Uhr „zurueck".
 - **Lampen, die kein Zug sind** (ein Fehler auf dem Brett, eine Meldung der
   App): Nach zwei Sekunden zeigt die Uhr die Felder, zum Beispiel „e2 e4 g1".
 - **„Stellung?" auf der Uhr:** Die App hat eine ganz andere Stellung als das Brett,

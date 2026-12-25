@@ -1224,8 +1224,8 @@ Behaviour inside PicoChess (`appboard/host.py`, mixed into `MainLoop`):
 - A DGT board has no lamps. `appboard/moves.py` reads the move of the opponent
   from the lamps of the emulated board, because that is all an app tells a board,
   and `Message.APPBOARD` brings it to the clock and the voice. Lamps that are not
-  a move are shown as squares after a short wait. A promotion is taken as a
-  queen, because lamps show only squares.
+  a move are shown as squares after a short wait. Lamps show only squares, so a pawn
+  is taken to have become a queen, unless the moves after it are not possible then.
 - Lamps whose move was made on the board mean nothing more until the app changes
   them. Not every app switches them off, and nearly every piece could go back the
   way it came, so reading them again would announce moves that nobody has made.
@@ -1239,6 +1239,11 @@ Behaviour inside PicoChess (`appboard/host.py`, mixed into `MainLoop`):
   stands on a square, so there can be several ways to understand them. Only what all
   ways have in common is said, and every new picture has to fit the line with a few
   moves more or less; otherwise the squares are shown.
+- Such an app also lights the squares of moves that it has taken back. They would pass
+  for its last move and a piece that goes back to where it was. `LampReader` remembers
+  the position that the app is at then (`_earlier`), and says nothing until the pieces
+  have followed. What the hand does meanwhile is no move either: taken for one, it would
+  cost the right to castle.
 - What such an app shows may be about pieces as they stood up to `LATENCY` ago. That
   value was found by measuring: with a longer one, late lamps of an app that blinks
   pass for new moves when somebody plays blitz. Both apps need up to 1.2 seconds to

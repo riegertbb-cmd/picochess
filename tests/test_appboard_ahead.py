@@ -15,6 +15,7 @@
 
 import random
 import unittest
+from unittest import mock
 
 import chess
 
@@ -210,6 +211,44 @@ class TestAnAppThatIsAhead(AheadTestCase):
         self.assertEqual(app.make("c7c5"), [Pieces.APP_MOVE])
         self.assert_caught_up(table, app)
 
+    def test_two_moves_are_taken_back_after_they_were_made(self):
+        """The player's own and the answer. That is no move of a piece that goes back to where it was."""
+        pieces = CASTLING.split()[0]
+        for name, first in (
+            ("the own piece is put back first", pieces.replace("r3k2r/", "1r2k2r/")),
+            ("the other piece first", pieces.replace("/R3K2R", "/R3K1R1")),
+        ):
+            for corners in (False, True):
+                with self.subTest(name, corners=corners):
+                    table, app = self.table_and_app(fen=CASTLING, corners=corners)
+                    app.make("h1g1")
+                    self.assertEqual(app.play("h1g1 a8b8"), ["a8b8"])
+                    app.make("a8b8")
+                    app.game.pop()
+                    app.game.pop()
+                    self.assertEqual(app.play(""), [])
+                    app.wait(3)
+                    self.assertEqual([set(squares(words)) for words in app.new_words()], [set(squares("a8 b8 g1 h1"))])
+                    self.assertIs(app.put(first), Pieces.NOTHING)
+                    app.wait(1)
+                    self.assertEqual(app.new_words(), [])
+                    self.assertIs(app.put(pieces), Pieces.TAKEBACK)
+                    app.wait(3)
+                    self.assertEqual(app.new_words(), [])
+                    self.assertEqual(app.make("e1g1")[0], Pieces.OWN_MOVE)  # the rook has never moved
+                    self.assertEqual(app.play("e1g1 e8c8"), ["e8c8"])
+                    app.make("e8c8")
+                    self.assert_caught_up(table, app)
+
+    def test_a_piece_that_goes_back_to_where_it_was(self):
+        """The same lamps are a move of the app if it is the app's turn and it lights the last move as well."""
+        table, app = self.table_and_app("g1f3")
+        self.assertEqual(app.play("g8f6"), ["g8f6"])
+        app.make("g8f6")
+        table.make("b1c3")
+        app.hear([table.light("b1 c3 f6 g8")])
+        self.assertEqual(app.new_words(), ["f6g8"])
+
     def test_an_app_that_has_another_game_when_it_connects(self):
         """Nobody can tell the moves that have led there. So only the squares are shown."""
         for corners in (False, True):
@@ -227,6 +266,54 @@ class TestAnAppThatIsAhead(AheadTestCase):
         table = Table("4k3/8/8/8/8/8/8/4K3 w - - 0 1")
         table.light(names_of(chess.SQUARES))
         self.assertEqual([reading.move for reading in table.wait(5)], [None])
+
+    def test_a_certain_move_before_uncertain_ones(self):
+        """Lamps on the corners do not tell if a pawn went one step or two when the squares around are lit as well."""
+        for most_ways in (1, MOST_WAYS):
+            with self.subTest(most_ways=most_ways), mock.patch("appboard.moves.MOST_WAYS", most_ways):
+                table, app = self.table_and_app("a2a3 g8f6", corners=True)
+                self.assertEqual([app.play(uci) for uci in ("b2b3", "e7e5", "e2e4")], [["b2b3"], [], []])
+                self.assertEqual(len(table.reader.wanted.ways), min(most_ways, 2))
+                self.assertEqual(app.make("b2b3"), [Pieces.APP_MOVE])
+                self.assertEqual(app.new_words(), ["e7e5"])
+
+    def test_an_uncertain_move(self):
+        """The clock shows the squares of the moves that may be meant. The player sees on the phone which one it is."""
+        table, app = self.table_and_app("a2a3 g8f6 b2b3", corners=True)
+        for uci in ("e7e5", "e2e4", "f6e4"):
+            app.play(uci)
+        app.make("e7e5")
+        app.wait(3)
+        self.assertEqual(app.new_words(), ["e2 e3 e4"])
+        self.assertIsNone(table.reader.announced)
+        self.assertEqual(app.make("e2e4"), [Pieces.APP_MOVE])
+        self.assertEqual(app.new_words(), ["e2e4", "f6e4"])  # the first when the pawn was lifted, that made it clear
+        self.assertEqual(app.make_all(), ["f6e4"])
+        self.assert_caught_up(table, app)
+
+    def test_what_a_pawn_has_become(self):
+        """It is said to be a queen, until the moves after it tell that it is not. The player sees on the phone what it is."""
+        for name, fen, pictures, said in (
+            ("a queen would give check", "7k/P7/8/8/8/8/8/K7 w - - 0 1", "a7a8n/h8g8", "a7a8q a7a8n h8g8"),
+            ("a queen does not jump", "8/P6k/8/8/8/8/8/K7 w - - 0 1", "a7a8n/h7g6/a8b6", "a7a8q a7a8n h7g6 a8b6"),
+            ("a queen would be stalemate", "8/k1P5/2K5/8/8/8/8/8 w - - 0 1", "c7c8r/a7a6", "c7c8q c7c8r a7a6"),
+            ("both moves at once", "8/k1P5/2K5/8/8/8/8/8 w - - 0 1", "c7c8r a7a6/c8b8", "c7c8r a7a6 c8b8"),
+            ("nothing tells", "7k/P7/8/8/8/8/8/K7 w - - 0 1", "a7a8r/h8g7/a8a7/g7f6", "a7a8q h8g7 a8a7 g7f6"),
+            (
+                "the moves after it would be others with a queen",
+                "1rb3nr/Rppk1p1p/4p1pQ/8/8/2p1BPPP/1P2P2R/4KBN1 b - - 3 13",
+                "c3b2/a7b7/b2b1n/b7b8",
+                "c3b2 a7b7 b2b1q b7b8",
+            ),
+        ):
+            with self.subTest(name):
+                table, app = self.table_and_app(fen=fen)
+                words = [word for moves in pictures.split("/") for word in app.play(moves)]
+                for uci in pictures.replace("/", " ").split():
+                    app.make(uci)
+                    app.wait(1)
+                self.assertEqual(words + app.new_words(), said.split())
+                self.assert_caught_up(table, app)
 
     def test_the_line_as_text(self):
         def line(*ways: str) -> Line:
@@ -450,15 +537,14 @@ class TestAppsThatOnlyLightTheLatestMove(unittest.TestCase):
 class TestWholeGames(AheadTestCase):
     """An app plays on while a hand makes the moves that were said, not always at once and not always rightly."""
 
-    def play(self, seed: int, corners: bool, most: int) -> None:
+    def play(self, seed: int, corners: bool, most: int, fen: str = "") -> None:
         """One game with 60 moves. The app is ahead by so many moves at most."""
         chance = random.Random(seed)
-        table, app = self.table_and_app(corners=corners)
+        table, app = self.table_and_app(fen=fen, corners=corners)
         waited = 0
         while len(app.game.move_stack) < 60 and not app.game.is_game_over():
             if len(app.game.move_stack) - len(table.board.move_stack) < most:
-                moves = [move for move in app.game.legal_moves if move.promotion in (None, chess.QUEEN)]
-                app.game.push(chance.choice(moves))
+                app.game.push(chance.choice(list(app.game.legal_moves)))
                 app.look()
                 app.wait(chance.uniform(0.1, 1.5))
             else:
@@ -469,7 +555,9 @@ class TestWholeGames(AheadTestCase):
                 continue
             if chance.random() < 0.1:
                 self.slip(table, app, chance)
-            app.make(table.reader.announced.uci())
+            move = app.announced()
+            assert move is not None
+            app.make(move.uci())
             waited = 0
         app.make_all()
         self.assert_caught_up(table, app)
@@ -496,6 +584,14 @@ class TestWholeGames(AheadTestCase):
             for seed in range(8):
                 with self.subTest(seed=seed, corners=corners):
                     self.play(seed, corners, most)
+
+    def test_games_with_many_promotions(self):
+        """And with pieces that go to and fro."""
+        for corners in (False, True):
+            for most in (1, 2):
+                for seed in range(4):
+                    with self.subTest(seed=seed, corners=corners, most=most):
+                        self.play(seed, corners, most, "r3k2r/PP4PP/8/8/8/8/pp4pp/R3K2R w KQkq - 0 1")
 
 
 if __name__ == "__main__":
