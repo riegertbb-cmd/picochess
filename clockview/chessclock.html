@@ -355,6 +355,7 @@ nav.behind { visibility: hidden; }
 
     function connect() {
         again = null;
+        told = false;  // the server forgot it with the old connection
         heard = performance.now();
         socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/chessclock/ws');
         socket.onmessage = function (event) {

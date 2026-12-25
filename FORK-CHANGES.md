@@ -385,7 +385,8 @@ Switched off until it is switched on in the page of the clock. Guide:
 [`docs/chessclock.md`](docs/chessclock.md).
 
 New files (each carries a GPL-3.0-or-later header): `clockview/lever.py`,
-`clockview/lever_check.py`, `tests/test_lever.py`.
+`clockview/lever_check.py`, `tests/test_lever.py`,
+`tests/clock_page_test.js`.
 
 Modified files of the original program:
 

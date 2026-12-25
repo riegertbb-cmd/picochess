@@ -272,7 +272,8 @@ class ClockController:
     def hands_being_set(self, view: View, on: bool) -> None:
         """A page says, and repeats every second, whether the hands are being
         set on it. A page that fell silent does not hold the lever for long."""
-        self.lever_pins.catch_up()  # what the lever did before counts as before
+        if on != (view in self._setting):  # not every second: a touch that is no press yet would count
+            self.lever_pins.catch_up()  # what the lever did before counts as before
         if on and view in self._views:
             self._setting[view] = self.service.now_ns() + SETTING_NS
         else:

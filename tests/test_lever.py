@@ -531,6 +531,32 @@ class ControllerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(controller.view()["phase"], "running")
         await controller.close()
 
+    async def test_a_short_touch_during_the_report_of_a_page_starts_no_game(self):
+        for setting in (False, True):
+            controller = self._controller()
+            pins = self._with_pins(controller, LEFT)
+            page = self.seen.append
+            controller.hands_being_set(page, setting)
+            pins.set(UP, self.now)
+            self.now += 20 * MS
+            pins.set(RIGHT, self.now)
+            self.now += 1 * MS
+            controller.hands_being_set(page, setting)  # as every second
+            self.now += 1 * MS
+            pins.set(UP, self.now)
+            self.now += 18 * MS
+            pins.set(LEFT, self.now)
+            self.now += 10 * MS
+            controller.lever_pins._read()
+            controller.hands_being_set(page, setting)
+            self.assertEqual(controller.view()["phase"], "idle")
+            controller.hands_being_set(page, False)
+            pins.set(RIGHT, self.now)  # and the next real press counts
+            self.now += 10 * MS
+            controller.lever_pins._read()
+            self.assertTrue(controller.view()["sides"]["left"]["to_move"])
+            await controller.close()
+
     async def test_in_a_pause_it_chooses_who_is_on_the_move(self):
         controller = self._controller()
         controller.rocker("right", self.now)

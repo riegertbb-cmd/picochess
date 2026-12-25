@@ -625,6 +625,15 @@ class AnalogPageTest(unittest.TestCase):
         )
         self.assertEqual(run.returncode, 0, run.stderr)
 
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_a_new_connection_says_at_once_that_the_hands_are_being_set(self):
+        folder = Path(__file__).parent
+        page = folder.parent / "clockview" / "chessclock.html"
+        run = subprocess.run(
+            ["node", str(folder / "clock_page_test.js"), str(page)], capture_output=True, text=True, timeout=60
+        )
+        self.assertEqual(run.returncode, 0, run.stderr)
+
 
 class AnalogControllerTest(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
