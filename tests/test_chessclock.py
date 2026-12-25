@@ -178,10 +178,11 @@ class TimeTest(unittest.TestCase):
         self.assertEqual(times(clock, 5 * S), (300 * S, 295 * S))
         clock = ChessClock(simple(Method.TIME, 300), first=B)
         self.assertEqual(clock.snapshot(0).turn, B)
-        clock.set_first(0, W)
+        self.assertEqual(clock.set_turn(0, W), [])
         clock.start(0)
         self.assertEqual(clock.snapshot(0).running, W)
-        self.assertEqual(kinds(clock.set_first(1, B)), [EventKind.IGNORED])
+        self.assertEqual(kinds(clock.set_turn(1, B)), [EventKind.IGNORED])
+        self.assertEqual(clock.corrections, [])  # choosing who begins corrects nothing
 
     def test_time_is_up_at_zero_and_not_before(self):
         clock = ChessClock(simple(Method.TIME, 300))
@@ -529,6 +530,7 @@ class PauseAndCorrectionTest(unittest.TestCase):
             lambda: clock.add_time(1 * S, W, 5 * S),
             lambda: clock.set_moves(1 * S, W, 5),
             lambda: clock.set_period(1 * S, W, 0),
+            lambda: clock.set_turn(1 * S, B),
         ):
             self.assertEqual(kinds(command()), [EventKind.IGNORED])
         self.assertEqual(times(clock, 2 * S), (298 * S, 300 * S))
@@ -655,6 +657,33 @@ class PauseAndCorrectionTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             clock.set_time(4 * S, B, 200 * S, delay_ns=1)  # Black is not on the move
 
+    def test_the_move_can_be_given_to_the_other_side(self):
+        """A press was forgotten: the arbiter stops the clock and puts it right."""
+        clock = ChessClock(simple(Method.FISCHER, 300, bonus=5))
+        clock.start(0)
+        clock.pause(20 * S)
+        events = clock.set_turn(21 * S, B)
+        self.assertEqual(kinds(events), [EventKind.ADJUSTED])
+        self.assertEqual(clock.set_turn(21 * S, B), [])
+        snapshot = clock.snapshot(21 * S)
+        self.assertEqual(snapshot.turn, B)
+        self.assertEqual(snapshot.side(W).moves, 0)  # no move counted
+        self.assertEqual(snapshot.side(W).main_ns, 285 * S)  # and no bonus
+        self.assertEqual(clock.corrections, [{"side": "black", "what": "turn", "before": "white", "after": "black"}])
+        clock.resume(30 * S)
+        self.assertEqual(times(clock, 40 * S), (285 * S, 295 * S))
+
+    def test_a_move_given_to_the_other_side_starts_with_its_delay(self):
+        clock = ChessClock(simple(Method.DELAY, 300, bonus=10))
+        clock.start(0)
+        clock.pause(4 * S)
+        clock.set_turn(4 * S, B)
+        snapshot = clock.snapshot(4 * S)
+        self.assertEqual((snapshot.side(W).delay_ns, snapshot.side(B).delay_ns), (0, 10 * S))
+        self.assertEqual(snapshot.side(B).move_used_ns, 0)
+        clock.set_turn(5 * S, W)
+        self.assertEqual(clock.snapshot(5 * S).side(W).delay_ns, 10 * S)
+
     def test_the_limits_of_a_correction_are_allowed(self):
         clock = ChessClock(simple(Method.DELAY, 300, bonus=10))
         clock.start(0)
@@ -775,6 +804,8 @@ class MomentsTest(unittest.TestCase):
             lambda clock, now: clock.set_moves(now, W, 0),  # no change
             lambda clock, now: clock.set_period(now, B, 1),
             lambda clock, now: clock.set_period(now, B, 0),  # no change
+            lambda clock, now: clock.set_turn(now, B),
+            lambda clock, now: clock.set_turn(now, W),  # no change
             lambda clock, now: clock.poll(now),
         ]
         for number, command in enumerate(commands):
@@ -784,7 +815,7 @@ class MomentsTest(unittest.TestCase):
             command(clock, 200 * S)
             self.assertEqual(clock.resume(100 * S)[0].at_ns, 200 * S, number)
         clock = ChessClock(settings)
-        clock.set_first(200 * S, B)
+        clock.set_turn(200 * S, B)
         self.assertEqual(clock.start(100 * S)[0].at_ns, 200 * S)
         clock.reset(300 * S)
         self.assertEqual(clock.start(100 * S)[0].at_ns, 300 * S)
@@ -959,7 +990,7 @@ class AgainstTheTickClockTest(unittest.TestCase):
             action = rng.choice(
                 ["turn"] * 8
                 + ["other", "pause", "resume", "resume", "start", "start", "poll", "look"]
-                + ["time", "add", "moves", "period", "restart"]
+                + ["time", "add", "moves", "period", "side", "restart"]
             )
             trail.append((ticks, action))
             turn = clock.snapshot(now).turn
@@ -1004,6 +1035,11 @@ class AgainstTheTickClockTest(unittest.TestCase):
                 trail.append((int(side), number))
                 told(clock.set_period(now, side, number))
                 reference.set_period(int(side), number)
+            elif action == "side":
+                side = rng.choice(list(Side))
+                trail.append(int(side))
+                told(clock.set_turn(now, side))
+                reference.set_turn(int(side))
             elif action == "restart":
                 # Power cut: what was saved comes back, paused.
                 told(clock.poll(now))

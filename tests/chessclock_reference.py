@@ -171,6 +171,13 @@ class TickClock:
         if self.phase == "frozen" and self.flag is None:
             self.phase = "paused"
 
+    def set_turn(self, side: int) -> None:
+        if self.phase == "running" or side == self.turn:
+            return
+        self.delay[self.turn] = 0
+        self.turn = side
+        self._new_move(side)
+
     def set_moves(self, side: int, moves: int) -> None:
         if self.phase == "running":
             return

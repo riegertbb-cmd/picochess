@@ -490,29 +490,40 @@ class ChessClock:
         if state.phase is not Phase.IDLE:
             return self._ignored(now_ns, "already started")
         if first is not None and Side(first) is not state.turn:
-            self._s = state = self._first_to_move(Side(first))
+            self._give_the_move_to(Side(first))
         state.phase = Phase.RUNNING
         state.anchor_ns = now_ns
         self._last_ns = now_ns
         return [ClockEvent(EventKind.STARTED, now_ns, state.turn)]
 
-    def _first_to_move(self, first: Side) -> _State:
-        """The state before the start with another side to move. Corrections
-        made before the start are kept."""
+    def _give_the_move_to(self, side: Side) -> None:
+        """Another side is on the move, without a move having been made."""
         state = self._s
         state.delay[state.turn] = 0
-        state.turn = first
-        self._begin_move(state, first)
-        return state
+        state.turn = side
+        self._begin_move(state, side)
 
-    def set_first(self, now_ns: int, first: Side) -> List[ClockEvent]:
-        """Choose the side that moves first. Only before the start."""
+    def set_turn(self, now_ns: int, side: Side) -> List[ClockEvent]:
+        """Say which side is on the move. Not while the clock runs.
+
+        Before the start this chooses who begins. In a pause it is a
+        correction, for a press that was forgotten or made by mistake: no move
+        is counted and no bonus given, and the delay of the move begins anew.
+        """
         now_ns = self._moment(now_ns)
-        if self._s.phase is not Phase.IDLE:
-            return self._ignored(now_ns, "already started")
-        self._first_to_move(Side(first))
+        side = Side(side)
+        events: List[ClockEvent] = []
+        if not self._correctable(now_ns, events):
+            return events
+        state = self._s
+        before = state.turn
         self._last_ns = now_ns
-        return []
+        if before is side:
+            return events
+        self._give_the_move_to(side)
+        if state.phase is Phase.IDLE:
+            return events  # nothing has happened yet that could be corrected
+        return events + self._corrected(now_ns, side, "turn", before.name.lower(), side.name.lower())
 
     def press(self, now_ns: int, side: Side) -> List[ClockEvent]:
         """``side`` has completed its move: its clock stops, the other starts.

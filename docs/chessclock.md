@@ -73,8 +73,10 @@ As on the DGT 3000 (manual 1.0, July 2014) unless said otherwise.
   and `overtime_ns` counts what it goes over. Factory setting as on the DGT
   3000: on for FISCHER and DELAY, off for TIME and US_DELAY.
 - **Pause, corrections**: `pause`/`resume`; in a pause `set_time`, `add_time`,
-  `set_moves`, `set_period`. Each correction is kept in `corrections` for the
-  game record. Time given to a side whose time was up takes its flag back.
+  `set_moves`, `set_period` and `set_turn` (a press was forgotten: the move goes
+  to the other side without a move being counted). Each correction is kept in
+  `corrections` for the game record. Time given to a side whose time was up
+  takes its flag back.
 - **Move counter**: one press is one move. With a board the caller presses for
   real moves only.
 - The clock never decides a game.

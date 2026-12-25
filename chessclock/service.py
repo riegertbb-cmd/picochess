@@ -126,8 +126,8 @@ class ClockService:
     def reset(self, settings: Optional[ClockSettings] = None, first: Optional[Side] = None) -> List[ClockEvent]:
         return self._tell(self.clock.reset(self._now_ns(), settings, first))
 
-    def set_first(self, first: Side) -> List[ClockEvent]:
-        return self._tell(self.clock.set_first(self._now_ns(), first))
+    def set_turn(self, side: Side) -> List[ClockEvent]:
+        return self._tell(self.clock.set_turn(self._now_ns(), side))
 
     def set_time(self, side: Side, main_ns: int, delay_ns: Optional[int] = None) -> List[ClockEvent]:
         return self._tell(self.clock.set_time(self._now_ns(), side, main_ns, delay_ns))
