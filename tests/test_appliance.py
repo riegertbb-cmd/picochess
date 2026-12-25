@@ -922,7 +922,7 @@ class InstallerTest(unittest.TestCase):
             "df": 'echo Avail; echo "${TEST_FREE:-20000}"',
             "sleep": "",
             **{name: 'exit 1' for name in ("apt-get", "systemctl", "visudo", "sh", "apt", "loginctl")},
-            "sudo": 'exit 1',
+            "sudo": 'exit "${TEST_SUDO:-1}"',
             "curl": 'exit "${TEST_CURL:-0}"',
         }.items():
             path = self.bin / name
@@ -1000,6 +1000,19 @@ class InstallerTest(unittest.TestCase):
         self.assertEqual(2, result.returncode)
         self.assertIn("ROMs", result.stderr)
         self.assertNotIn("large", self.run_script("--help").stdout)
+
+    def test_a_user_who_may_do_everything_hears_that_the_narrow_rights_are_no_limit(self):
+        script = (ROOT / "install-appliance.sh").read_text(encoding="utf-8")
+        part = script[script.index("# The narrow rights of the kiosk"):script.index('say "FERTIG.')]
+        for answer, told in (("0", True), ("1", False)):
+            with self.subTest(sudo=answer):
+                result = subprocess.run(
+                    ["/bin/bash", "-c", f'as_user() {{ "$@"; }}\nsay() {{ printf "%s\\n" "$2"; }}\nINSTALL_USER=tester\n{part}'],
+                    env={"PATH": f"{self.bin}:{os.environ['PATH']}", "TEST_SUDO": answer},
+                    capture_output=True, text=True, check=False, timeout=30,
+                )
+                self.assertEqual(told, "tester may do everything" in result.stdout, result.stdout + result.stderr)
+        self.assertIn("sudo -k -n true", self.calls.read_text())  # -k: the password just typed does not count
 
     def engines(self, broken_part: str, present: tuple = ()) -> tuple[int, set]:
         """Run the part of the script that fetches the engines, with a stand-in for install-engines.sh."""
