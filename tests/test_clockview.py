@@ -28,6 +28,7 @@ import wave
 from pathlib import Path
 from unittest.mock import patch
 
+import chess
 import tornado.httpclient
 import tornado.testing
 import tornado.web
@@ -44,6 +45,8 @@ from clockview.rocker import Rocker
 from clockview.sounds import Player, Ticker, Warnings
 from clockview.view import dial_seconds, display_wait_ns, format_overtime, format_time, side_at, suits_analog, view_of
 from clockview.web import handlers
+from twoplayers.feed import Feed
+from twoplayers.table import Host
 from web.menu_translate import SUPPORTED_LANGUAGES, get_menu_source_map
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -52,6 +55,7 @@ TENTH = S // 10
 W, B = Side.WHITE, Side.BLACK
 #: Factory settings of the look of the clock.
 FACE = {"face": "digital", "gong": "gong3", "digits": False, "tick": True, "red": True, "tick_delay": 100}
+FACE.update(board="write", remind=False)
 H = 3600
 
 
@@ -440,6 +444,179 @@ class ControllerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([group["name"] for group in groups], ["Blitz", "Schnellschach", "Turnier"])
         for item in (item for group in groups for item in group["presets"]):
             self.assertEqual(preset(item["key"]).dgt_number, item["dgt"])
+
+
+class BoardTest(unittest.IsolatedAsyncioTestCase):
+    """The electronic board works the clock (the rest is in test_twoplayers.py)."""
+
+    START = chess.STARTING_BOARD_FEN
+    AFTER_E4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR"
+
+    def setUp(self):
+        self.now = 1000 * S
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        feed = Feed(lambda: self.now)
+        patcher = patch("clockview.controller.board_feed", feed)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.feed = feed
+
+        class Board(Host):
+            why = ""
+
+            def why_not(self):
+                return self.why
+
+            def placement(self):
+                return feed.last()[0]
+
+        self.host = Board()
+        self.controller = self._controller()
+
+    def _controller(self):
+        controller = ClockController.create(self.folder.name, "de")
+        controller.service._now_ns = lambda: self.now
+        controller.player = FakePlayer()
+        controller.table.host = self.host
+        controller.service.reset(simple(Method.TIME, 300))
+        controller.table.set_mode("switch")
+        return controller
+
+    def _shows(self, placement):
+        self.feed.note(placement)
+        self.now += S
+        self.controller.table.takes_position(placement)
+
+    def _turn(self):
+        return self.controller.service.snapshot().turn
+
+    async def test_a_game_with_board_taps_and_lever(self):
+        controller = self.controller
+        self._shows(self.START)
+        views = []
+        controller.subscribe(views.append)
+        controller.command({"cmd": "start"})
+        self.assertEqual(controller.view()["game"]["stage"], "playing")
+        self.now += 2 * S
+        controller.command({"cmd": "tap", "at": "left"})  # nothing has moved on the board
+        self.assertEqual(self._turn(), W)
+        self._shows(self.AFTER_E4)
+        self.assertEqual(self._turn(), B)
+        self.assertEqual(controller.service.snapshot().side(W).used_ns, 2 * S)  # the board took a second
+        self.assertEqual(views[-1]["game"]["last"], ["e4"])
+        # A press out of habit, of the player who has just moved, does nothing.
+        controller.command({"cmd": "tap", "at": "left"})
+        controller.rocker("left", self.now)
+        self.assertEqual(self._turn(), B)
+        # The lever without a move, twice: the clock goes on by hand.
+        controller.rocker("right", self.now)
+        self.assertEqual(self._turn(), B)
+        self.now += 2 * S
+        controller.table.look()
+        self.assertEqual(controller.view()["game"]["notice"], "no_move")
+        controller.rocker("right", self.now)
+        self.assertEqual(self._turn(), W)
+        self.assertTrue(controller.view()["game"]["by_hand"])
+        controller.command({"cmd": "tap", "at": "left"})
+        self.assertEqual(self._turn(), B)
+        await controller.close()
+
+    async def test_commands(self):
+        controller = self.controller
+        self._shows(self.START)
+        controller.command({"cmd": "start"})
+        self._shows(self.AFTER_E4)
+        controller.command({"cmd": "names", "white": "Anna", "black": "Bert"})
+        for wrong in (
+            {"cmd": "board", "mode": "on"},
+            {"cmd": "board"},
+            {"cmd": "remind", "on": 1},
+            {"cmd": "remind"},
+            {"cmd": "names", "white": "Anna"},
+            {"cmd": "names", "white": 3, "black": ""},
+            {"cmd": "result", "result": "2-0"},
+            {"cmd": "result", "result": []},
+            {"cmd": "result"},
+            {"cmd": "promote", "piece": "k"},
+            {"cmd": "promote", "piece": None},
+        ):
+            with self.assertRaises(ValueError, msg=str(wrong)):
+                controller.command(wrong)
+        self.assertEqual(controller.service.snapshot().phase, Phase.RUNNING)
+        controller.command({"cmd": "result", "result": "0-1"})
+        state = controller.view()
+        self.assertEqual((state["phase"], state["game"]["result"], state["game"]["white"]), ("paused", "0-1", "Anna"))
+        self.assertEqual(state["game"]["moves"], ["e4"])
+        controller.command({"cmd": "show"})
+        controller.command({"cmd": "board", "mode": "write"})
+        await controller.close()
+        self.assertEqual(ClockController.create(self.folder.name, "de").view()["game"]["mode"], "write")
+        self.assertIn("1. e4", (Path(self.folder.name) / "games" / "last_clock_game.pgn").read_text())
+        self.assertFalse(PLAYING & {"board", "remind", "names", "result", "show"})
+
+    async def test_which_commands_count_a_move_that_does_not_stand_long_yet(self):
+        """Only those that stop the clock. A piece may be on its way when somebody sets the volume."""
+        for command, counts in (
+            ({"cmd": "volume", "level": 3}, False),
+            ({"cmd": "sound", "mode": "never"}, False),
+            ({"cmd": "names", "white": "Anna", "black": "Bert"}, False),
+            ({"cmd": "tap", "at": "right"}, False),
+            ({"cmd": "tap", "at": "left"}, False),
+            ({"cmd": "result", "result": "3-0"}, False),
+            ({"cmd": "board", "mode": "often"}, False),
+            ({"cmd": "board", "mode": "switch"}, False),
+            ({"cmd": "pause"}, True),
+            ({"cmd": "result", "result": "1-0"}, True),
+            ({"cmd": "board", "mode": "off"}, True),
+        ):
+            self.controller.command({"cmd": "again"})
+            self.controller.command({"cmd": "board", "mode": "switch"})
+            self._shows(self.START)
+            self.controller.command({"cmd": "start"})
+            self.now += 2 * S
+            self.feed.note(self.AFTER_E4)
+            self.now += S // 10
+            try:
+                self.controller.command(command)
+            except ValueError:
+                pass
+            self.assertEqual(self.controller.table.game is not None and len(self.controller.table.game), counts, command)
+            self.assertEqual(self._turn(), B if counts else W, command)
+        await self.controller.close()
+
+    async def test_without_a_board_nothing_changes(self):
+        self.host.why = "no_board"
+        self.controller.command({"cmd": "start"})
+        self.controller.command({"cmd": "tap", "at": "left"})
+        self.assertEqual(self._turn(), B)
+        self.assertEqual(self.controller.view()["game"]["board"], "none")
+        for command in ({"cmd": "names", "white": "A", "black": "B"}, {"cmd": "result", "result": "1-0"}):
+            self.controller.command(command)
+        self.controller.command({"cmd": "promote", "piece": "q"})
+        self.assertEqual(self.controller.service.snapshot().phase, Phase.RUNNING)
+        await self.controller.close()
+        self.assertFalse((Path(self.folder.name) / "games").exists())
+
+    async def test_an_unknown_setting(self):
+        path = Path(self.folder.name) / "chessclock-view.json"
+        preferences = Preferences(path)
+        path.write_text(json.dumps({**preferences.to_dict(), "board": "often"}), encoding="utf-8")
+        with self.assertLogs("clockview.controller", "WARNING"):
+            preferences.load()
+        self.assertEqual(preferences.board, "write")
+
+    async def test_from_the_factory_the_players_press_the_clock(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        controller = ClockController.create(folder.name, "de")
+        game = controller.view()["game"]
+        self.assertEqual((controller.table.mode, game["mode"], game["remind"]), ("write", "write", False))
+        controller.command({"cmd": "board", "mode": "switch"})
+        controller.command({"cmd": "remind", "on": True})
+        await controller.close()
+        game = ClockController.create(folder.name, "de").view()["game"]
+        self.assertEqual((game["mode"], game["remind"]), ("switch", True))
 
 
 class PlayerTest(unittest.IsolatedAsyncioTestCase):

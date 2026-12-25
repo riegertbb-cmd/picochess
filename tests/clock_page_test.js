@@ -45,7 +45,8 @@ new Function(source.replace(/\{% raw choices %\}/, '[]'))();
 
 var side = { color: 'white', time: '5:00', moves: 0, seen: 'idle 0' };
 var state = JSON.stringify({ phase: 'idle', face: 'analog', face_chosen: 'analog', setting: '5 min', periods: 1,
-                             sides: { left: side, right: side } });
+                             sides: { left: side, right: side },
+                             game: { mode: 'switch', remind: false, stage: 'off', board: 'none', notice: '', squares: '', promotion: false, plies: 0 } });
 assert.strictEqual(sockets.length, 1);
 sockets[0].onmessage({ data: state });
 assert.deepStrictEqual(sockets[0].sent, []);

@@ -36,6 +36,7 @@ from eboard.eboard import EBoard
 from dgt.util import DgtAck, DgtClk, DgtCmd, DgtMsg, ClockIcons, ClockSide, enum
 from dgt.api import Message, Dgt, Event as PicoEvent
 from utilities import AsyncRepeatingTimer, DisplayMsg, Observable, hms_time
+from twoplayers.feed import feed as board_feed  # fork
 
 O_NONBLOCK = getattr(os, "O_NONBLOCK", 0)
 
@@ -539,11 +540,14 @@ class DgtBoard(EBoard):
 
             # Attention! This fen is NOT flipped
             logger.debug("raw fen [%s]", fen)
+            board_feed.dgt_dump(fen)  # fork: when a move was made, for the chess clock
             self._queue_display(Message.DGT_FEN(fen=fen, raw=True))
 
         elif message_id == DgtMsg.DGT_MSG_FIELD_UPDATE:
             if message_length != 2:
                 logger.warning("illegal length in data")
+            else:
+                board_feed.dgt_square(message[0], message[1])  # fork
             if self.field_timer_running:
                 self.stop_field_timer()
             self.start_field_timer()
