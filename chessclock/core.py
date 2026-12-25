@@ -494,7 +494,6 @@ class ChessClock:
         state.phase = Phase.RUNNING
         state.anchor_ns = now_ns
         self._last_ns = now_ns
-        self._restored = False
         return [ClockEvent(EventKind.STARTED, now_ns, state.turn)]
 
     def _first_to_move(self, first: Side) -> _State:
@@ -638,8 +637,8 @@ class ChessClock:
         events: List[ClockEvent] = []
         if not self._correctable(now_ns, events):
             return events
-        for value in (main_ns, delay_ns):
-            if value is not None and (isinstance(value, bool) or not isinstance(value, int)):
+        for value in (main_ns,) if delay_ns is None else (main_ns, delay_ns):
+            if isinstance(value, bool) or not isinstance(value, int):
                 raise ValueError(f"a time is a whole number of nanoseconds, not {value!r}")
         if not 0 <= main_ns <= MAX_NS:
             raise ValueError(f"the time has to be within 0..{MAX_NS} ns")

@@ -622,8 +622,26 @@ class PauseAndCorrectionTest(unittest.TestCase):
             clock.set_time(7 * S, W, -1)
         with self.assertRaises(ValueError):
             clock.set_time(7 * S, W, MAX_NS + 1)
+        for wrong in (1.5, "1", True, None):
+            with self.assertRaises(ValueError, msg=repr(wrong)):
+                clock.set_time(7 * S, W, wrong)
+            with self.assertRaises(ValueError, msg=repr(wrong)):
+                clock.add_time(7 * S, W, wrong)
+            with self.assertRaises(ValueError, msg=repr(wrong)):
+                clock.set_moves(7 * S, W, wrong)
+            with self.assertRaises(ValueError, msg=repr(wrong)):
+                clock.set_period(7 * S, W, wrong)
         with self.assertRaises(ValueError):
-            clock.set_time(7 * S, W, 1.5)
+            clock.set_time(7 * S, W, 5 * S, delay_ns=1.5)
+        with self.assertRaises(ValueError):
+            clock.set_moves(7 * S, W, MAX_COUNTED_MOVES + 1)
+        with self.assertRaises(ValueError):
+            clock.set_period(7 * S, W, -1)
+        with self.assertRaises(ValueError):
+            clock.reset(8 * S, settings="blitz")
+        with self.assertRaises(ValueError):
+            ChessClock("blitz")
+        self.assertEqual([entry["what"] for entry in clock.corrections], ["moves", "period"])  # nothing was changed
 
     def test_the_rest_of_a_delay_can_be_set_within_its_limit(self):
         clock = ChessClock(simple(Method.DELAY, 300, bonus=10))
@@ -676,6 +694,41 @@ class MomentsTest(unittest.TestCase):
         self.assertEqual(times(clock, 110 * S), (290 * S, 300 * S))
         self.assertEqual(clock.snapshot(50 * S).side(W).main_ns, 290 * S)
         self.assertEqual(clock.snapshot(110 * S).turn, W)
+
+    def test_an_earlier_moment_counts_as_the_last_one(self):
+        clock = ChessClock(simple(Method.TIME, 300))
+        clock.start(100 * S)
+        clock.pause(110 * S)
+        events = clock.resume(105 * S)
+        self.assertEqual(events[0].at_ns, 110 * S)
+        self.assertEqual(times(clock, 115 * S), (285 * S, 300 * S))
+        events = clock.press(90 * S, W)
+        self.assertEqual(events[0].at_ns, 110 * S)
+        self.assertEqual(times(clock, 115 * S), (290 * S, 295 * S))
+
+    def test_every_command_moves_the_last_moment_on(self):
+        settings = ClockSettings((Period(Method.TIME, 300), Period(Method.TIME, 300)))
+        commands = [
+            lambda clock, now: clock.set_time(now, W, 100 * S),
+            lambda clock, now: clock.set_time(now, W, 290 * S),  # no change
+            lambda clock, now: clock.add_time(now, B, S),
+            lambda clock, now: clock.set_moves(now, W, 3),
+            lambda clock, now: clock.set_moves(now, W, 0),  # no change
+            lambda clock, now: clock.set_period(now, B, 1),
+            lambda clock, now: clock.set_period(now, B, 0),  # no change
+            lambda clock, now: clock.poll(now),
+        ]
+        for number, command in enumerate(commands):
+            clock = ChessClock(settings)
+            clock.start(0)
+            clock.pause(10 * S)
+            command(clock, 200 * S)
+            self.assertEqual(clock.resume(100 * S)[0].at_ns, 200 * S, number)
+        clock = ChessClock(settings)
+        clock.set_first(200 * S, B)
+        self.assertEqual(clock.start(100 * S)[0].at_ns, 200 * S)
+        clock.reset(300 * S)
+        self.assertEqual(clock.start(100 * S)[0].at_ns, 300 * S)
 
     def test_a_press_can_count_from_an_earlier_moment(self):
         """A board that needed 2 s to be sure of the move gives them back."""
@@ -910,6 +963,66 @@ class AgainstTheTickClockTest(unittest.TestCase):
             self._game(seed, 1500)
 
 
+class ForViewsTest(unittest.TestCase):
+    """What a view gets has to go through JSON as it is."""
+
+    def test_a_snapshot_in_plain_values(self):
+        clock = ChessClock(ClockSettings((Period(Method.TIME, 10), Period(Method.US_DELAY, 60, 5))))
+        self.assertEqual(clock.snapshot(0).to_dict()["running"], None)
+        clock.start(0)
+        clock.poll(12 * S)
+        clock.press(13 * S, W)
+        plain = json.loads(json.dumps(clock.snapshot(14 * S).to_dict()))
+        self.assertEqual(plain["phase"], "running")
+        self.assertEqual(plain["turn"], "black")
+        self.assertEqual(plain["running"], "black")
+        self.assertIsNone(plain["flag"])
+        self.assertEqual(plain["period_flag"], {"side": "white", "period": 0})
+        self.assertEqual(plain["period_flag_age_ns"], 4 * S)
+        self.assertEqual(plain["next_event_in_ns"], 74 * S)
+        self.assertIs(plain["restored"], False)
+        self.assertEqual(
+            plain["sides"]["black"],
+            {
+                "main_ns": 70 * S,
+                "delay_ns": 4 * S,
+                "display_ns": 74 * S,
+                "period": 1,
+                "method": "us-delay",
+                "moves": 0,
+                "period_moves": 0,
+                "expired": False,
+                "overtime_ns": 0,
+                "used_ns": 1 * S,
+                "move_used_ns": 1 * S,
+            },
+        )
+        self.assertEqual(plain["sides"]["white"]["main_ns"], 60 * S)  # the 3 s came out of the delay
+        self.assertEqual(plain["sides"]["white"]["moves"], 1)
+        clock.poll(500 * S)
+        plain = clock.snapshot(500 * S).to_dict()
+        self.assertEqual((plain["flag"], plain["running"], plain["next_event_in_ns"]), ("black", "black", None))
+        self.assertIs(plain["sides"]["black"]["expired"], True)
+
+    def test_events_in_plain_values(self):
+        clock = ChessClock(simple(Method.TIME, 10, 5))
+        clock.start(0)
+        events = clock.poll(10 * S) + clock.press(11 * S, W) + clock.press(12 * S, W) + clock.pause(13 * S)
+        plain = json.loads(json.dumps([event.to_dict() for event in events]))
+        entered = {"period": 1, "by": "zero", "reached_zero": "white", "moves": 0}
+        self.assertEqual(
+            plain,
+            [
+                {"kind": "period", "side": "white", "data": entered},
+                {"kind": "period", "side": "black", "data": entered},
+                {"kind": "pressed", "side": "white", "data": {"move": 1, "used_ns": 11 * S}},
+                {"kind": "ignored", "side": "white", "data": {"reason": "not on the move"}},
+                {"kind": "paused", "side": "black", "data": {}},
+            ],
+        )
+        self.assertEqual(clock.reset(14 * S)[0].to_dict(), {"kind": "reset", "side": None, "data": {}})
+
+
 class SavedStateTest(unittest.TestCase):
     def _played(self):
         settings = ClockSettings(
@@ -1002,6 +1115,23 @@ class SavedStateTest(unittest.TestCase):
             {"turn": 2},
             {"version": 99},
             {"main": [MAX_NS + 1, 0]},
+            {"main": [-1, 0]},
+            {"moves": [0, -1]},
+            {"moves": [MAX_COUNTED_MOVES + 1, 0]},
+            {"period_moves": [-1, 0]},
+            {"used": [-1, 0]},
+            {"overtime": [0, -5]},
+            {"period_flag_age": -1},
+            {"period": [-1, 0]},
+            {"expired": [False]},
+            {"expired": [0, 0]},
+            {"expired": [False, False, False]},
+            {"period_flag": [0, 5]},
+            {"period_flag": [2, 0]},
+            {"period_flag": [0]},
+            {"corrections": [1]},
+            {"corrections": {}},
+            {"turn": True},
         ):
             data = copy.deepcopy(good)
             data.update(change)
