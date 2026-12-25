@@ -1,0 +1,486 @@
+<!doctype html>
+<!--
+  Chess clock page of the PicoChess fork.
+  Copyright (C) 2026 Andreas Rieger and Claude (AI by Anthropic).
+  This file is part of PicoChess and is licensed under the GNU General Public
+  License, version 3 or (at your option) any later version. See LICENSE.
+-->
+<html lang="{{ language }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>PicoChess Chess Clock</title>
+<link rel="shortcut icon" type="image/x-icon" href="/static/img/favicon.ico">
+<style>
+:root {
+    --bg: {% if theme == 'light' %}#e9e9e4{% else %}#101214{% end %};
+    --card: {% if theme == 'light' %}#ffffff{% else %}#22262a{% end %};
+    --text: {% if theme == 'light' %}#16181a{% else %}#f1efec{% end %};
+    --muted: {% if theme == 'light' %}#585d62{% else %}#a7adb3{% end %};
+    --line: {% if theme == 'light' %}#c9c9c3{% else %}#454b51{% end %};
+    --active-bg: #1668b8;
+    --active-text: #ffffff;
+    --low-bg: #a8321f;
+    --accent: #3692e7;
+}
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text);
+             font-family: system-ui, -apple-system, "Segoe UI", Roboto, "DejaVu Sans", sans-serif;
+             user-select: none; overscroll-behavior: none; touch-action: manipulation; }
+.pa-home { display: none !important; }  /* the page of the appliance's button; this page has its own */
+#app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+header { display: flex; gap: 2vmin; align-items: center; padding: 1vmin 2vmin; font-size: 2.6vmin; color: var(--muted); }
+header .name { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+main { flex: 1; display: flex; gap: 1.5vmin; padding: 0 1.5vmin 1.5vmin; min-height: 0; }
+.field { flex: 1; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
+         background: var(--card); border: 1.2vmin solid var(--line); border-radius: 3vmin; min-width: 0; cursor: pointer;
+         touch-action: none; }
+.field.active { background: var(--active-bg); border-color: #7cc0ff; color: var(--active-text); }
+.field.active.low { background: var(--low-bg); border-color: #ff9a85; }
+.field.expired { background: var(--low-bg); color: #fff; }
+.color { position: absolute; top: 2vmin; left: 0; right: 0; display: flex; justify-content: center; align-items: center;
+         gap: 1.5vmin; font-size: 4vmin; font-weight: 600; }
+.chip { width: 4vmin; height: 4vmin; border-radius: .8vmin; border: .4vmin solid #888; }
+.white .chip { background: #fff; }
+.black .chip { background: #000; }
+.time { font-size: min(29vh, 13.5vw); font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.time.long { font-size: min(22vh, 10.5vw); }
+.delay { font-size: 8vmin; font-variant-numeric: tabular-nums; min-height: 1.2em; opacity: .85; }
+.flag { min-height: 1.3em; font-size: 7vmin; font-weight: 700; }
+.info { position: absolute; bottom: 2vmin; font-size: 3.5vmin; opacity: .85; white-space: nowrap; }
+nav { display: flex; gap: 1.5vmin; justify-content: center; padding: 0 1.5vmin 1.5vmin; flex-wrap: wrap; }
+button, a.button { font: inherit; font-size: 3.6vmin; min-height: 10vmin; min-width: 14vmin; padding: 1vmin 3vmin;
+         border-radius: 2vmin; border: .35vmin solid var(--line); background: var(--card); color: var(--text);
+         cursor: pointer; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.on { border-color: var(--accent); box-shadow: inset 0 0 0 .5vmin var(--accent); }
+button.big { font-size: 6vmin; min-height: 17vmin; min-width: 40vmin; }
+.hidden { display: none !important; }
+.cover { position: fixed; inset: 0; background: rgba(0, 0, 0, .78); color: #f1efec; display: flex; align-items: center;
+         justify-content: center; z-index: 10; padding: 2vmin; }
+.cover .box { display: flex; flex-direction: column; align-items: center; gap: 2.5vmin; text-align: center; }
+.cover h2 { margin: 0; font-size: 7vmin; }
+.cover button, .cover a.button { background: #22262a; color: #f1efec; border-color: #59616a; }
+.cover button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+/* The players read their times and moves in a pause: the box stands below them and covers neither. */
+#paused { align-items: flex-end; background: rgba(0, 0, 0, .35); }
+#paused .box { gap: 1.5vmin; }
+#paused h2, #paused .note { margin: 0; padding: .4vmin 2.5vmin; border-radius: 1.5vmin; background: #101214; color: #fff; }
+#paused h2 { font-size: 5vmin; }
+#paused .note { max-width: 160vmin; font-size: 3.4vmin; }
+nav.behind { visibility: hidden; }
+#btn-pause { min-width: 40vmin; }
+#told { position: fixed; left: 50%; bottom: 3vmin; transform: translateX(-50%); z-index: 35; padding: 2vmin 3vmin; max-width: 94vw;
+        border-radius: 2vmin; background: #a8321f; color: #fff; font-size: 3.6vmin; text-align: center; }
+#confirm { z-index: 30; }  /* above the sheets */
+#offline { z-index: 40; }  /* above everything */
+.row { display: flex; gap: 1.5vmin; flex-wrap: wrap; justify-content: center; align-items: center; }
+.note { font-size: 3.2vmin; color: #c5cad0; max-width: 90vmin; }
+.sheet { position: fixed; inset: 0; z-index: 20; background: var(--bg); display: flex; flex-direction: column; }
+.sheet .head { display: flex; gap: 1.5vmin; padding: 1.5vmin; align-items: center; flex-wrap: wrap; }
+.sheet .head h2 { flex: 1; margin: 0; font-size: 5vmin; }
+.sheet .body { flex: 1; overflow-y: auto; padding: 0 1.5vmin 3vmin; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 45vmin), 1fr)); gap: 1.5vmin; }
+.grid button small { margin-left: 1.5vmin; color: var(--muted); font-size: 2.6vmin; }
+.sheet h3 { font-size: 3.8vmin; color: var(--muted); margin: 3vmin 0 1.5vmin; }
+.stepper { display: flex; align-items: center; gap: 1.5vmin; font-size: 4vmin; }
+.stepper b { min-width: 14vmin; text-align: center; font-variant-numeric: tabular-nums; }
+.stepper span { min-width: 30vmin; }
+.sides { display: flex; gap: 2vmin; flex-wrap: wrap; }
+.sides > div { flex: 1; min-width: 60vmin; background: var(--card); border-radius: 2vmin; padding: 2vmin;
+               display: flex; flex-direction: column; gap: 1.5vmin; align-items: center; }
+.sides .who { font-size: 4.5vmin; font-weight: 600; }
+.sides .now { font-size: 8vmin; font-weight: 700; font-variant-numeric: tabular-nums; }
+@media (orientation: portrait) {
+    main { flex-direction: column; }
+    .time { font-size: min(17vh, 24vw); }
+    .time.long { font-size: min(13vh, 18vw); }
+}
+</style>
+</head>
+<body>
+<div id="app">
+    <header>
+        <span class="name" id="setting"></span>
+        <span id="indicators"></span>
+    </header>
+    <main>
+        <div class="field" id="left" data-at="left"></div>
+        <div class="field" id="right" data-at="right"></div>
+    </main>
+    <nav>
+        <a class="button" href="/" data-t="back" id="btn-back"></a>
+        <button data-open="choose" data-t="choose" id="btn-choose"></button>
+        <button data-cmd="swap" data-t="swap" id="btn-swap"></button>
+        <button data-open="correct" data-t="correct" id="btn-correct"></button>
+        <button data-open="settings" data-t="sound"></button>
+        <button data-cmd="start" data-t="start" id="btn-start" class="primary"></button>
+        <button data-cmd="pause" data-t="pause" id="btn-pause" class="primary"></button>
+        <button data-cmd="again" data-t="again" id="btn-again"></button>
+    </nav>
+</div>
+
+<div class="cover hidden" id="paused">
+    <div class="box">
+        <h2 id="paused-title"></h2>
+        <p class="note hidden" id="restored" data-t="restored"></p>
+        <button class="big primary" data-cmd="resume" data-t="resume" id="btn-resume"></button>
+        <div class="row">
+            <button data-open="correct" data-t="correct"></button>
+            <button data-ask="again" data-t="again"></button>
+            <button data-open="choose" data-t="choose"></button>
+            <button data-open="settings" data-t="sound"></button>
+            <a class="button" href="/" data-t="back"></a>
+        </div>
+    </div>
+</div>
+
+<div class="cover hidden" id="confirm">
+    <div class="box">
+        <h2 data-t="sure"></h2>
+        <div class="row">
+            <button class="big" id="confirm-no" data-t="no"></button>
+            <button class="big primary" id="confirm-yes" data-t="yes"></button>
+        </div>
+    </div>
+</div>
+
+<div class="cover hidden" id="offline">
+    <div class="box">
+        <h2 data-t="offline"></h2>
+        <p class="note" data-t="offlinenote"></p>
+        <a class="button" href="/" data-t="back"></a>
+    </div>
+</div>
+
+<div class="hidden" id="told" role="status"></div>
+
+<div class="sheet hidden" id="choose">
+    <div class="head"><h2 data-t="choose"></h2><button data-close data-t="close"></button></div>
+    <div class="body">
+        <div id="presets"></div>
+        <h3 data-t="own"></h3>
+        <div class="row" style="justify-content:flex-start" id="methods">
+            <button data-method="time" data-t="m_time"></button>
+            <button data-method="fischer" data-t="m_fischer"></button>
+            <button data-method="delay" data-t="m_delay"></button>
+            <button data-method="us-delay" data-t="m_us"></button>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:1.5vmin;margin:2vmin 0">
+            <div class="stepper" data-own="white"><span data-t="ownwhite"></span><button data-step="-1">&minus;</button><b></b><button data-step="1">+</button></div>
+            <div class="stepper" data-own="black"><span data-t="ownblack"></span><button data-step="-1">&minus;</button><b></b><button data-step="1">+</button></div>
+            <div class="stepper" data-own="bonus"><span data-t="ownbonus"></span><button data-step="-1">&minus;</button><b></b><button data-step="1">+</button></div>
+        </div>
+        <button class="primary" id="btn-own" data-t="take"></button>
+    </div>
+</div>
+
+<div class="sheet hidden" id="correct">
+    <div class="head"><h2 data-t="correct"></h2><button class="primary" data-close data-t="done"></button></div>
+    <div class="body"><div class="sides" id="correct-sides"></div></div>
+</div>
+
+<div class="sheet hidden" id="settings">
+    <div class="head"><h2 data-t="sound"></h2><button class="primary" data-close data-t="done"></button></div>
+    <div class="body">
+        <h3 data-t="when"></h3>
+        <div class="row" style="justify-content:flex-start">
+            <button data-sound="off" data-t="s_off"></button>
+            <button data-sound="flag" data-t="s_flag"></button>
+            <button data-sound="dgt" data-t="s_dgt"></button>
+        </div>
+        <h3 data-t="volume"></h3>
+        <div class="row" style="justify-content:flex-start">
+            <button data-volume="1" data-t="quiet"></button>
+            <button data-volume="2" data-t="medium"></button>
+            <button data-volume="3" data-t="loud"></button>
+            <button data-cmd="try_sound" data-t="listen"></button>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    'use strict';
+    var LANG = '{{ language }}' === 'de' ? 'de' : 'en';
+    var CHOICES = {% raw choices %};
+    var TEXT = {
+        en: { back: '\u265f Board', choose: 'Time control', swap: 'Swap sides', sound: 'Sound', start: 'Start', pause: 'Pause',
+              again: 'New game', resume: 'Continue', correct: 'Correct', close: 'Close', done: 'Done', paused: 'Pause',
+              over: 'Time is up', restored: 'Restored after a restart. Check the times before you go on.',
+              sure: 'Drop this game and set the clock anew?', yes: 'Yes', no: 'No',
+              offline: 'No connection', offlinenote: 'The clock goes on in PicoChess. The page tries again by itself.',
+              hint: 'Black taps their own side to start the clock of White', white: 'White', black: 'Black',
+              moves: 'Move', period: 'Period', tomove: 'To move', setmove: 'Is to move', freeze: 'Freeze',
+              own: 'Own times', ownwhite: 'White: minutes', ownblack: 'Black: minutes', ownbonus: 'Bonus or delay: seconds',
+              take: 'Use these times', m_time: 'Time', m_fischer: 'Fischer', m_delay: 'Delay', m_us: 'US delay',
+              when: 'When does the clock sound?', s_off: 'Never', s_flag: 'When a time is up', s_dgt: 'Like the DGT 3000',
+              volume: 'Volume', quiet: 'Quiet', medium: 'Medium', loud: 'Loud', listen: 'Listen',
+              password: 'From another device this needs the password of the computer.',
+              mute: 'Sound off', flag: '\u2691', movecount: 'moves' },
+        de: { back: '\u265f Zum Brett', choose: 'Bedenkzeit', swap: 'Seiten tauschen', sound: 'Ton', start: 'Start', pause: 'Pause',
+              again: 'Neue Partie', resume: 'Weiter', correct: 'Korrigieren', close: 'Schlie\u00dfen', done: 'Fertig', paused: 'Pause',
+              over: 'Zeit abgelaufen', restored: 'Nach einem Neustart wiederhergestellt. Pr\u00fcfe die Zeiten, bevor es weitergeht.',
+              sure: 'Diese Partie verwerfen und die Uhr neu stellen?', yes: 'Ja', no: 'Nein',
+              offline: 'Keine Verbindung', offlinenote: 'Die Uhr l\u00e4uft in PicoChess weiter. Die Seite versucht es von selbst wieder.',
+              hint: 'Schwarz tippt auf seine Seite und startet damit die Uhr von Wei\u00df', white: 'Wei\u00df', black: 'Schwarz',
+              moves: 'Zug', period: 'Phase', tomove: 'Am Zug', setmove: 'Ist am Zug', freeze: 'Freeze',
+              own: 'Eigene Zeiten', ownwhite: 'Wei\u00df: Minuten', ownblack: 'Schwarz: Minuten', ownbonus: 'Zuschlag oder Aufschub: Sekunden',
+              take: 'Diese Zeiten nehmen', m_time: 'Zeit', m_fischer: 'Fischer', m_delay: 'Aufschub', m_us: 'US-Aufschub',
+              when: 'Wann gibt die Uhr Ton?', s_off: 'Nie', s_flag: 'Bei Zeitablauf', s_dgt: 'Wie DGT 3000',
+              volume: 'Lautst\u00e4rke', quiet: 'Leise', medium: 'Mittel', loud: 'Laut', listen: 'Probe h\u00f6ren',
+              password: 'Von einem anderen Ger\u00e4t aus braucht das die Anmeldung am Schachcomputer.',
+              mute: 'Ton aus', flag: '\u2691', movecount: 'Z\u00fcge' }
+    };
+    function t(key) { return TEXT[LANG][key] || TEXT.en[key] || key; }
+    function byId(id) { return document.getElementById(id); }
+    function all(selector) { return Array.prototype.slice.call(document.querySelectorAll(selector)); }
+    function show(id, on) { byId(id).classList.toggle('hidden', !on); }
+    function el(tag, className, text) {
+        var node = document.createElement(tag);
+        if (className) { node.className = className; }
+        if (text !== undefined) { node.textContent = text; }
+        return node;
+    }
+    all('[data-t]').forEach(function (node) { node.textContent = t(node.getAttribute('data-t')); });
+
+    var state = null, socket = null, open = null, asked = null, heard = 0, last = null, again = null;
+    var own = { method: 'fischer', white: 5, black: 5, bonus: 3 };
+
+    var PLAYING = ['here', 'tap', 'start', 'pause', 'resume'];
+
+    // What belongs to playing goes the short way. The rest asks another device for the password of PicoChess.
+    function send(message) {
+        if (PLAYING.indexOf(message.cmd) >= 0) {
+            if (socket && socket.readyState === WebSocket.OPEN) { socket.send(JSON.stringify(message)); }
+            return;
+        }
+        fetch('/chessclock/command', { method: 'POST', body: JSON.stringify(message) }).then(function (answer) {
+            if (answer.status === 401 || answer.status === 503) { tell(t('password')); }
+        }).catch(function () {});  // "No connection" shows by itself
+    }
+
+    var telling = null;
+    function tell(text) {
+        byId('told').textContent = text;
+        show('told', true);
+        clearTimeout(telling);
+        telling = setTimeout(function () { show('told', false); }, 5000);
+    }
+
+    function connect() {
+        again = null;
+        heard = performance.now();
+        socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/chessclock/ws');
+        socket.onmessage = function (event) {
+            heard = performance.now();
+            if (state && event.data === last) { return; }  // an answer to "here": drawing anew could swallow a tap
+            last = event.data;
+            state = JSON.parse(last);
+            show('offline', false);
+            draw();
+        };
+        socket.onclose = lost;
+    }
+
+    function lost() {
+        if (again) { return; }
+        socket.onmessage = socket.onclose = null;
+        socket.close();
+        state = null;
+        show('offline', true);
+        again = setTimeout(connect, 1000);
+    }
+
+    // A running clock is heard from every second, a standing one answers "here". A connection that died without a
+    // word (a phone that slept) would otherwise leave old times standing as if they were the present ones, and
+    // "Continue" tapped on such a page would start the clock whenever the network is back.
+    setInterval(function () {
+        if (performance.now() - heard > (state && state.phase === 'running' ? 3000 : 5000)) { lost(); }
+        else if (state && state.phase !== 'running') { send({ cmd: 'here' }); }
+    }, 1000);
+
+    /* -- drawing -- */
+
+    function drawField(at, side) {
+        var field = byId(at);
+        field.className = 'field ' + side.color + (side.to_move && state.phase !== 'idle' ? ' active' : '') +
+            (side.low && state.phase === 'running' ? ' low' : '') + (side.expired ? ' expired' : '');
+        field.textContent = '';
+        var color = el('div', 'color');
+        color.appendChild(el('span', 'chip'));
+        color.appendChild(el('span', '', t(side.color) + (side.to_move && state.phase !== 'idle' ? ' \u00b7 ' + t('tomove') : '')));
+        var time = el('div', 'time' + (side.time.length >= 7 ? ' long' : ''), side.time);
+        var flag = el('div', 'flag', side.flag === 'fallen' ? t('flag') + ' ' + t('over') : (side.flag === 'period' ? t('flag') : ''));
+        var parts = [t('moves') + ': ' + side.moves];
+        if (side.period) { parts.push(t('period') + ' ' + side.period); }
+        if (side.over) { parts.push(side.over); }
+        var delay = el('div', 'delay', side.delay);
+        [color, time, delay, flag, el('div', 'info', parts.join('   \u00b7   '))].forEach(function (n) { field.appendChild(n); });
+    }
+
+    function draw() {
+        if (!state) { return; }
+        drawField('left', state.sides.left);
+        drawField('right', state.sides.right);
+        var idle = state.phase === 'idle';
+        byId('setting').textContent = idle ? state.setting + ' \u00b7 ' + t('hint') : state.setting;
+        var marks = [];
+        if (state.freeze) { marks.push(t('freeze')); }
+        if (state.sound === 'off') { marks.push(t('mute')); }
+        byId('indicators').textContent = marks.join(' \u00b7 ');
+        show('btn-back', state.phase !== 'running');  // a hand that slips must not leave the clock
+        show('btn-start', idle);
+        show('btn-choose', idle || state.phase === 'frozen');
+        show('btn-swap', idle);
+        show('btn-pause', state.phase === 'running');
+        show('btn-again', state.phase === 'frozen');
+        show('btn-correct', state.phase === 'frozen');
+        show('paused', state.phase === 'paused' && !open && !asked);
+        document.querySelector('nav').classList.toggle('behind', state.phase === 'paused');
+        byId('paused-title').textContent = t('paused');
+        show('restored', state.restored);
+        if (open === 'correct') {
+            if (state.phase === 'paused' || state.phase === 'frozen') { drawCorrect(); } else { close(); }
+        }
+        if (open === 'settings') { drawSettings(); }
+    }
+
+    function drawCorrect() {
+        var box = byId('correct-sides');
+        box.textContent = '';
+        ['left', 'right'].forEach(function (at) {
+            var side = state.sides[at];
+            var card = el('div', '');
+            card.appendChild(el('div', 'who', t(side.color)));
+            card.appendChild(el('div', 'now', side.time));
+            var times = el('div', 'row');
+            [[-60, '\u22121 min'], [-10, '\u221210 s'], [-1, '\u22121 s'], [1, '+1 s'], [10, '+10 s'], [60, '+1 min'], [120, '+2 min']].forEach(function (step) {
+                var button = el('button', '', step[1]);
+                button.onclick = function () { send({ cmd: 'time', at: at, seconds: step[0] }); };
+                times.appendChild(button);
+            });
+            var moves = el('div', 'stepper');
+            var minus = el('button', '', '\u2212'), plus = el('button', '', '+');
+            minus.onclick = function () { send({ cmd: 'moves', at: at, step: -1 }); };
+            plus.onclick = function () { send({ cmd: 'moves', at: at, step: 1 }); };
+            moves.append(el('span', '', t('moves')), minus, el('b', '', String(side.moves)), plus);
+            var turn = el('button', side.to_move ? 'on' : '', t('setmove'));
+            turn.onclick = function () { send({ cmd: 'turn', at: at }); };
+            card.append(times, moves, turn);
+            box.appendChild(card);
+        });
+    }
+
+    function drawSettings() {
+        all('[data-sound]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-sound') === state.sound); });
+        all('[data-volume]').forEach(function (b) { b.classList.toggle('on', Number(b.getAttribute('data-volume')) === state.volume); });
+    }
+
+    /* -- sheets and questions -- */
+
+    function openSheet(name) { open = name; show(name, true); draw(); }
+    function close() {
+        if (open) { show(open, false); }
+        open = null;
+        draw();
+    }
+    function ask(then) { asked = then; show('confirm', true); draw(); }
+    function answer(yes) {
+        var then = asked;
+        asked = null;
+        show('confirm', false);
+        if (yes && then) { then(); }
+        draw();
+    }
+    function underWay() { return state && state.phase !== 'idle'; }
+    function setAnew(message) {
+        var go = function () { send(message); close(); };
+        if (underWay() && state.phase !== 'frozen') { ask(go); } else { go(); }
+    }
+
+    function buildPresets() {
+        var box = byId('presets');
+        CHOICES.forEach(function (group) {
+            box.appendChild(el('h3', '', group.name));
+            var grid = el('div', 'grid');
+            group.presets.forEach(function (item) {
+                var button = el('button', '', item.label);
+                if (item.dgt) { button.appendChild(el('small', '', 'DGT ' + (item.dgt < 10 ? '0' : '') + item.dgt)); }
+                button.onclick = function () { setAnew({ cmd: 'preset', key: item.key }); };
+                grid.appendChild(button);
+            });
+            box.appendChild(grid);
+        });
+    }
+
+    function drawOwn() {
+        all('[data-own]').forEach(function (row) { row.querySelector('b').textContent = own[row.getAttribute('data-own')]; });
+        all('[data-method]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-method') === own.method); });
+        document.querySelector('[data-own=bonus]').classList.toggle('hidden', own.method === 'time');
+    }
+
+    function stepOwn(name, direction) {
+        var value = own[name];
+        var step = name === 'bonus' ? (value > 10 || (value === 10 && direction > 0) ? 5 : 1)
+                                    : (value > 30 || (value === 30 && direction > 0) ? 15 : (value > 10 || (value === 10 && direction > 0) ? 5 : 1));
+        own[name] = Math.min(name === 'bonus' ? 180 : 600, Math.max(name === 'bonus' ? 0 : 1, value + direction * step));
+        drawOwn();
+    }
+
+    /* -- input -- */
+
+    function tap(at, event) {
+        if (!state) { return; }
+        send({ cmd: 'tap', at: at, seen: state.sides[at].seen, age_ms: event ? Math.max(0, performance.now() - event.timeStamp) : 0 });
+    }
+
+    ['left', 'right'].forEach(function (at) {
+        byId(at).addEventListener('pointerdown', function (event) {
+            event.preventDefault();  // a press counts when the finger touches, not when it leaves
+            tap(at, event);
+        });
+    });
+
+    document.addEventListener('click', function (event) {
+        var node = event.target.closest('button');
+        if (!node) { return; }
+        if (node.hasAttribute('data-cmd')) { send({ cmd: node.getAttribute('data-cmd') }); }
+        else if (node.hasAttribute('data-open')) { openSheet(node.getAttribute('data-open')); }
+        else if (node.hasAttribute('data-close')) { close(); }
+        else if (node.hasAttribute('data-ask')) { setAnew({ cmd: node.getAttribute('data-ask') }); }
+        else if (node.hasAttribute('data-sound')) { send({ cmd: 'sound', mode: node.getAttribute('data-sound') }); }
+        else if (node.hasAttribute('data-volume')) { send({ cmd: 'volume', level: Number(node.getAttribute('data-volume')) }); }
+        else if (node.hasAttribute('data-method')) { own.method = node.getAttribute('data-method'); drawOwn(); }
+        else if (node.hasAttribute('data-step')) { stepOwn(node.parentElement.getAttribute('data-own'), Number(node.getAttribute('data-step'))); }
+    });
+    byId('btn-own').onclick = function () {
+        setAnew({ cmd: 'own', method: own.method, white: own.white, black: own.black, bonus: own.bonus });
+    };
+    byId('confirm-yes').onclick = function () { answer(true); };
+    byId('confirm-no').onclick = function () { answer(false); };
+
+    var KEYS = { ShiftLeft: 'left', ArrowLeft: 'left', KeyA: 'left', ShiftRight: 'right', ArrowRight: 'right', KeyL: 'right' };
+
+    document.addEventListener('keydown', function (event) {
+        if (event.ctrlKey || event.altKey || event.metaKey) { return; }
+        if (event.code === 'Space' || event.code === 'Enter' || KEYS[event.code]) { event.preventDefault(); }
+        if (event.repeat || !state) { return; }
+        if (event.code === 'Escape') { if (asked) { answer(false); } else { close(); } return; }
+        if (open || asked) { return; }
+        if (KEYS[event.code]) { tap(KEYS[event.code], event); }
+        else if (event.code === 'Space') {
+            if (state.phase === 'running') { send({ cmd: 'pause' }); } else if (state.phase === 'paused') { send({ cmd: 'resume' }); }
+        } else if (event.code === 'Enter' && state.phase === 'idle') { send({ cmd: 'start' }); }
+    });
+    document.addEventListener('keyup', function (event) {
+        if (event.code === 'Space' || event.code === 'Enter') { event.preventDefault(); }  // no click of a button with focus
+    });
+
+    buildPresets();
+    drawOwn();
+    connect();
+}());
+</script>
+</body>
+</html>
