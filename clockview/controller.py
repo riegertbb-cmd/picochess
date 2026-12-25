@@ -35,8 +35,8 @@ from chessclock.service import ClockService
 from chessclock.settings import NS_PER_SECOND, ClockSettings, Method, Period, Side
 from chessclock.store import ClockStore
 from clockview.lever import LeverPins
-from clockview.sounds import MODES, VOLUMES, Player, Warnings
-from clockview.view import POSITIONS, RIGHT, display_wait_ns, side_at, view_of
+from clockview.sounds import GONGS, MODES, VOLUMES, Player, Ticker, Warnings
+from clockview.view import LEFT, POSITIONS, RIGHT, dial_seconds, display_wait_ns, side_at, suits_analog, view_of
 
 logger = logging.getLogger(__name__)
 
@@ -44,7 +44,15 @@ logger = logging.getLogger(__name__)
 FIRST_PRESET = "pico-fischer-5-3"
 CLOCK_FILE = "chessclock.json"
 PREFERENCES_FILE = "chessclock-view.json"
+#: The two looks of the clock.
+FACES = ("digital", "analog")
+#: The gong of the clock with hands: one of the recordings, or none.
+GONG_MODES = ("off",) + GONGS
 #: A press is taken to have happened at most this long before it arrived.
+#: How long the star of the clock with hands waits for the sound of its tick: a
+#: player takes a moment until it is heard. To be adjusted on the device.
+TICK_DELAY_MS = 100
+MAX_TICK_DELAY_MS = 300
 MAX_AGE_MS = 500
 #: A time corrected by hand moves by no more than this at once, in seconds.
 MAX_STEP = 3600
@@ -54,6 +62,8 @@ MAX_BONUS = 180
 #: A clock in a pause without a command, or one that runs on after the time of
 #: the side to move was up, was left behind by its players after this long.
 LEFT_BEHIND_NS = 30 * 60 * NS_PER_SECOND
+#: So long a page is believed that its hands are being set; it says so every second.
+SETTING_NS = 3 * NS_PER_SECOND
 #: Commands that belong to playing. From another device they need no password;
 #: all others do, like the settings of PicoChess.
 PLAYING = frozenset({"tap", "start", "pause", "resume"})
@@ -69,6 +79,12 @@ def _whole(value: Any, low: int, high: int) -> int:
     return value
 
 
+def _one_of(value: Any, allowed: tuple) -> Any:
+    if type(value) is not type(allowed[0]) or value not in allowed:
+        raise ValueError(f"{value!r} is not one of {allowed}")
+    return value
+
+
 class Preferences:
     """What the view remembers beside the clock itself."""
 
@@ -80,6 +96,15 @@ class Preferences:
         #: Read the lever of the case. Off from the factory: on a computer
         #: without a lever the two pins may serve something else.
         self.lever = False
+        #: The look that was chosen; a setting with a bonus is always digital.
+        self.face = "digital"
+        self.gong = "gong3"  # the bright one
+        self.digits = False  # the remaining time in figures beside the hands
+        #: The clock with hands ticks, and shows red when a time is up.
+        self.tick = True
+        self.red = True
+        #: Milliseconds the star waits for the sound of its tick to come out.
+        self.tick_delay = TICK_DELAY_MS
         self._unsaved = False
         self._saving: Optional["asyncio.Task[None]"] = None
 
@@ -94,13 +119,36 @@ class Preferences:
             self.volume = _whole(volume, 1, len(VOLUMES))
             self.white_left, self.sound = white_left, sound
             self.lever = data.get("lever") is True
+            # Added later: a file without them keeps the factory settings.
+            face, gong = data.get("face", self.face), data.get("gong", self.gong)
+            digits = data.get("digits", self.digits)
+            tick, red = data.get("tick", self.tick), data.get("red", self.red)
+            if (
+                face not in FACES
+                or gong not in GONG_MODES
+                or not all(isinstance(value, bool) for value in (digits, tick, red))
+            ):
+                raise ValueError("unknown values")
+            self.face, self.gong, self.digits = face, gong, digits
+            self.tick, self.red = tick, red
+            self.tick_delay = _whole(data.get("tick_delay", self.tick_delay), 0, MAX_TICK_DELAY_MS)
         except FileNotFoundError:
             pass
         except (OSError, ValueError, KeyError, TypeError) as error:
             logger.warning("the settings of the clock view are not usable: %s", error)
 
     def to_dict(self) -> Dict[str, Any]:
-        values = {"white_left": self.white_left, "sound": self.sound, "volume": self.volume}
+        values = {
+            "white_left": self.white_left,
+            "sound": self.sound,
+            "volume": self.volume,
+            "face": self.face,
+            "gong": self.gong,
+            "digits": self.digits,
+            "tick": self.tick,
+            "red": self.red,
+            "tick_delay": self.tick_delay,
+        }
         return {**values, "lever": True} if self.lever else values
 
     def save(self) -> None:
@@ -142,12 +190,17 @@ class ClockController:
         preferences: Optional[Preferences] = None,
         player: Optional[Player] = None,
         language: str = "en",
+        ticker: Optional[Player] = None,
     ) -> None:
         self.service = service
         self.preferences = preferences or Preferences()
         self.player = player or Player()
+        self.ticker = ticker or Ticker()
+        self._ticked: Optional[tuple] = None  # whose second the hands showed last
         self.set_language(language)
         self._views: List[View] = []
+        #: The pages on which the hands are being set, and until when to believe it.
+        self._setting: Dict[View, int] = {}
         self._warnings = Warnings()
         self._generation = 0
         self._last_command_ns = 0
@@ -177,6 +230,13 @@ class ClockController:
         state["sound"] = self.preferences.sound
         state["volume"] = self.preferences.volume
         state["lever"] = self.lever_pins.state
+        state["face_chosen"] = self.preferences.face
+        state["face"] = self.preferences.face if state["suits_analog"] else "digital"
+        state["gong"] = self.preferences.gong
+        state["digits"] = self.preferences.digits
+        state["tick"] = self.preferences.tick
+        state["red"] = self.preferences.red
+        state["tick_delay"] = self.preferences.tick_delay
         return state
 
     def choices(self) -> List[Dict[str, Any]]:
@@ -186,7 +246,12 @@ class ClockController:
             {
                 "name": GROUP_NAMES[self.language][group],
                 "presets": [
-                    {"key": item.key, "label": item.label(self.language), "dgt": item.dgt_number}
+                    {
+                        "key": item.key,
+                        "label": item.label(self.language),
+                        "dgt": item.dgt_number,
+                        "analog": suits_analog(item.settings),
+                    }
                     for item in groups[group]
                 ],
             }
@@ -202,6 +267,16 @@ class ClockController:
     def unsubscribe(self, view: View) -> None:
         if view in self._views:
             self._views.remove(view)
+        self._setting.pop(view, None)
+
+    def hands_being_set(self, view: View, on: bool) -> None:
+        """A page says, and repeats every second, whether the hands are being
+        set on it. A page that fell silent does not hold the lever for long."""
+        self.lever_pins.catch_up()  # what the lever did before counts as before
+        if on and view in self._views:
+            self._setting[view] = self.service.now_ns() + SETTING_NS
+        else:
+            self._setting.pop(view, None)
 
     def in_use(self) -> bool:
         """Whether a game is under way on this clock. A clock that was brought
@@ -283,10 +358,13 @@ class ClockController:
         - in a pause it chooses who is on the move, without counting a move.
 
         In both cases only while a page shows the clock, so that a lever moved
-        in passing does not start a clock that nobody sees."""
+        in passing does not start a clock that nobody sees. Nor does it start a
+        game while the hands are being set."""
         side = side_at(position, self.preferences.white_left)
         snapshot = self.service.snapshot()
         if snapshot.phase in (Phase.IDLE, Phase.PAUSED) and not self._views:
+            return
+        if snapshot.phase is Phase.IDLE and any(until > self.service.now_ns() for until in self._setting.values()):
             return
         self._last_command_ns = now = self.service.now_ns()
         if snapshot.phase is Phase.IDLE:
@@ -369,6 +447,88 @@ class ClockController:
     def _do_turn(self, message: Dict[str, Any]) -> None:
         self.service.set_turn(self._side(message))
 
+    def _do_hands(self, message: Dict[str, Any]) -> None:
+        """Set the hands of one side, or of both: to full ``minutes`` before 6
+        o'clock, or ``by`` so many minutes more or less than now, seconds and
+        all. Before the start this is a new setting of one period, in a pause a
+        correction. Not while the clock runs."""
+        side = self._side(message)
+        both = message.get("both", False)
+        if not isinstance(both, bool):
+            raise ValueError("both is yes or no")
+        if "by" not in message:
+            minutes = _whole(message["minutes"], 1, MAX_MINUTES)
+            value = minutes * 60 * NS_PER_SECOND
+            self._set_hands({member: value for member in ((side, side.other) if both else (side,))})
+            return
+        if both or "minutes" in message:
+            raise ValueError("a change by so many minutes is for one side")
+        step = _whole(message["by"], -MAX_MINUTES, MAX_MINUTES) * 60 * NS_PER_SECOND
+        snapshot = self.service.snapshot()
+        if snapshot.phase is Phase.IDLE:
+            now = snapshot.settings.periods[0].time[side] * NS_PER_SECOND
+        else:
+            now = snapshot.side(side).main_ns
+        # The limits of the hands, 1..600 minutes, do not move a time that is
+        # already beyond them the other way.
+        if step > 0:
+            value = min(now + step, max(now, MAX_MINUTES * 60 * NS_PER_SECOND))
+        else:
+            value = max(now + step, min(now, 60 * NS_PER_SECOND))
+        if value != now:
+            self._set_hands({side: value})
+
+    def _do_equal(self, message: Dict[str, Any]) -> None:
+        """Give the other side the time of the side at ``at``."""
+        side = self._side(message)
+        snapshot = self.service.snapshot()
+        if snapshot.phase is Phase.IDLE:
+            self._set_hands({side.other: snapshot.settings.periods[0].time[side] * NS_PER_SECOND})
+        elif snapshot.phase is not Phase.RUNNING and snapshot.side(side).main_ns:
+            # A time that is up is not handed on: the other side would have lost.
+            self.service.set_time(side.other, snapshot.side(side).main_ns)
+
+    def _set_hands(self, times_ns: Dict[Side, int]) -> None:
+        snapshot = self.service.snapshot()
+        if snapshot.phase is Phase.RUNNING:
+            return  # not under the hands of the players
+        if not suits_analog(snapshot.settings):
+            return  # another device has chosen a setting without hands meanwhile
+        if snapshot.phase is not Phase.IDLE:
+            for side, value in times_ns.items():
+                self.service.set_time(side, value)
+            return
+        first = snapshot.settings.periods[0]
+        seconds = {side: value // NS_PER_SECOND for side, value in times_ns.items()}
+        times = tuple(seconds.get(side, first.time[side]) for side in Side)
+        # A touch that changes nothing keeps the further periods of the setting.
+        if any(value != first.time[side] for side, value in seconds.items()):
+            self.service.reset(ClockSettings((Period(Method.TIME, (times[0], times[1])),)))
+
+    def _do_face(self, message: Dict[str, Any]) -> None:
+        self.preferences.face = _one_of(message["face"], FACES)
+        self.preferences.save()
+
+    def _do_gong(self, message: Dict[str, Any]) -> None:
+        self.preferences.gong = _one_of(message["mode"], GONG_MODES)
+        self.preferences.save()
+
+    def _do_digits(self, message: Dict[str, Any]) -> None:
+        self.preferences.digits = _one_of(message["on"], (False, True))
+        self.preferences.save()
+
+    def _do_tick(self, message: Dict[str, Any]) -> None:
+        self.preferences.tick = _one_of(message["on"], (False, True))
+        self.preferences.save()
+
+    def _do_tick_delay(self, message: Dict[str, Any]) -> None:
+        self.preferences.tick_delay = _whole(message["ms"], 0, MAX_TICK_DELAY_MS)
+        self.preferences.save()
+
+    def _do_red(self, message: Dict[str, Any]) -> None:
+        self.preferences.red = _one_of(message["on"], (False, True))
+        self.preferences.save()
+
     def _do_sound(self, message: Dict[str, Any]) -> None:
         mode = message["mode"]
         if mode not in MODES:
@@ -395,29 +555,68 @@ class ClockController:
             self.preferences.save()
 
     def _do_try_sound(self, message: Dict[str, Any]) -> None:
-        if not self.player.busy:
-            self.player.play("end", self.preferences.volume)
+        # Without a name: the tone that this clock gives when a time is up.
+        gong = self.preferences.gong
+        usual = gong if gong != "off" and self._analog(self.service.snapshot()) else "end"
+        tone = _one_of(message.get("tone", usual), ("end",) + GONGS)
+        # A gong takes the place of the one that is still sounding.
+        if tone != "end" or not self.player.busy:
+            self.player.play(tone, self.preferences.volume)
 
     # ------------------------------------------------------------------ tones
 
+    def _analog(self, snapshot: ClockSnapshot) -> bool:
+        return self.preferences.face == "analog" and suits_analog(snapshot.settings)
+
     def _heard(self, event: ClockEvent, snapshot: ClockSnapshot) -> None:
-        """A listener of the clock: the long tone at the end of a time."""
+        """A listener of the clock: the long tone, or the gong, when a time is
+        up. The clock with hands gives it for that only, not at a control."""
         mode = self.preferences.sound
+        analog = self._analog(snapshot)
         if event.kind in ANEW:
             self._generation += 1
+        ended = False
         if event.kind is EventKind.FLAG:
-            if mode != "off" and event.data.get("first"):
-                self.player.play("end", self.preferences.volume)
+            ended = bool(event.data.get("first")) and (analog or mode != "off")
         elif event.kind is EventKind.PERIOD and event.data.get("by") == "zero":
             side = "" if event.side is None else event.side.name.lower()
-            if mode == "dgt" and event.data.get("reached_zero") == side:
-                self.player.play("end", self.preferences.volume)
+            # The game goes on: only the digital clock sounds here, as the DGT 3000 does.
+            ended = event.data.get("reached_zero") == side and not analog and mode == "dgt"
+        if ended:
+            tone = self.preferences.gong if analog else "end"
+            if tone != "off":
+                self.player.play(tone, self.preferences.volume)
         self._wake.set()
 
     def _warn(self, snapshot: ClockSnapshot) -> None:
         tone = self._warnings.check(snapshot, self._generation)
-        if tone and self.preferences.sound == "dgt":
+        # The clock with hands gives no warnings: it has its gong only.
+        if tone and self.preferences.sound == "dgt" and not self._analog(snapshot):
             self.player.play(tone, self.preferences.volume)
+
+    def _ticking(self, snapshot: ClockSnapshot) -> bool:
+        """Whether the clock ticks: with hands, while it runs and no time is up."""
+        running = snapshot.phase is Phase.RUNNING and snapshot.flag is None
+        return running and self.preferences.tick and self._analog(snapshot)
+
+    def _tick(self, snapshot: ClockSnapshot) -> None:
+        """A tick with every step of the star, out of the speaker at the seat
+        of the running clock."""
+        if not self._ticking(snapshot):
+            self._ticked = None
+            return
+        turn = snapshot.turn
+        second = dial_seconds(snapshot.settings, turn, snapshot.side(turn))
+        move = (self._generation, turn, snapshot.side(turn).moves)
+        before, self._ticked = self._ticked, (move, second)
+        # A press and a start begin no new second: the side goes on with what was
+        # left of the one it was in, and ticks when that is full. The gong has
+        # the sound to itself.
+        if before is None or before[0] != move or before[1] == second or self.player.busy:
+            return
+        seat = "left" if side_at(LEFT, self.preferences.white_left) is turn else "right"
+        # Tick and tock take turns, each a little different.
+        self.ticker.play(f"tick-{seat}-{second % 4 + 1}", self.preferences.volume)
 
     # ---------------------------------------------------------------- running
 
@@ -438,6 +637,7 @@ class ClockController:
         await self.service.close()
         await self.preferences.close()
         await self.player.close()
+        await self.ticker.close()
 
     async def _watch(self) -> None:
         """Send the views what changes by itself and sound the warnings."""
@@ -447,8 +647,13 @@ class ClockController:
                 self._wake.clear()
                 snapshot = self.service.snapshot()
                 self._warn(snapshot)
+                self._tick(snapshot)
                 self._publish()
-                waits = [self._warnings.wait_ns(snapshot), display_wait_ns(snapshot) if self._views else None]
+                # Hands without figures move once a second, also in the last ten.
+                tenths = self.preferences.digits or not self._analog(snapshot)
+                waits = [self._warnings.wait_ns(snapshot), display_wait_ns(snapshot, tenths) if self._views else None]
+                if self._ticking(snapshot):
+                    waits.append(display_wait_ns(snapshot, tenths=False))
                 due = [wait for wait in waits if wait is not None]
                 # A millisecond late, so that the moment has passed for sure.
                 alarm = loop.call_later(min(due) / NS_PER_SECOND + 0.001, self._wake.set) if due else None

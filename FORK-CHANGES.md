@@ -363,6 +363,21 @@ Modified files of the original program:
 - `appliance/web.py`, `appliance/update.html` (fork files): no update while a game
   runs on the clock.
 
+## 2026-12-25: Klassische Analoguhr mit Gong / classic clock with hands
+
+A second look of the page `/chessclock`: two dials with hands and flags, the
+hands can be set by finger, a gong when a time is up, a quiet tick from the
+side of the running clock. Guide:
+[`docs/chessclock.md`](docs/chessclock.md).
+
+New files (GPL-3.0-or-later): `clockview/analog.html` (drawing made here) and
+`clockview/sounds/gong1.wav` to `gong3.wav`, `tick-left-1-1.wav` to `tick-right-4-3.wav`
+and `tests/analog_page_test.js`; the sounds are made by `clockview/make_sounds.py`;
+own work, nothing taken from elsewhere.
+
+Modified files are those of the clock itself and `AGENTS.md`; no file of the
+original program besides.
+
 ## 2026-12-25: Uhrwippe am Raspberry Pi / the lever of the clock
 
 The chess clock reads the lever of the case: two Hall sensors at GPIO 5 and 6.
@@ -382,4 +397,5 @@ Modified files of the original program:
 Modified files of this fork: `clockview/controller.py`, `clockview/rocker.py`,
 `clockview/chessclock.html`, `docs/chessclock.md`, `chessclock/service.py` (a
 press made before a flag is read first), `appliance/system.py` (the user may
-read the pins), `tests/test_appliance.py`, `tests/test_clockview.py`.
+read the pins), `clockview/web.py` (the page says that its hands are being set),
+`tests/test_appliance.py`, `tests/test_clockview.py`.

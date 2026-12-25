@@ -384,7 +384,7 @@ class ControllerTest(unittest.IsolatedAsyncioTestCase):
         service = ClockService(ChessClock(settings or simple(Method.TIME, 300)), now_ns=lambda: self.now)
         preferences = Preferences(self.file)
         preferences.load()
-        controller = ClockController(service, preferences, SilentPlayer(), "de")
+        controller = ClockController(service, preferences, SilentPlayer(), "de", SilentPlayer())
         if page:
             controller.subscribe(self.seen.append)
         return controller
@@ -487,6 +487,49 @@ class ControllerTest(unittest.IsolatedAsyncioTestCase):
     @staticmethod
     def _used(controller):
         return controller.service.snapshot().side(W).used_ns
+
+    async def test_it_starts_no_game_while_the_hands_are_being_set(self):
+        controller = self._controller()
+        page = self.seen.append  # not the same object, but equal: as for the page
+        controller.hands_being_set(page, True)
+        controller.rocker("left", self.now)
+        self.assertEqual(controller.view()["phase"], "idle")
+        controller.hands_being_set(page, False)
+        controller.rocker("right", self.now)
+        self.assertTrue(controller.view()["sides"]["left"]["to_move"])
+        # In the game and in a pause it works as ever.
+        controller.hands_being_set(page, True)
+        self.now += 1 * S
+        controller.rocker("left", self.now)
+        self.assertTrue(controller.view()["sides"]["right"]["to_move"])
+        controller.command({"cmd": "pause"})
+        controller.rocker("right", self.now)
+        self.assertTrue(controller.view()["sides"]["left"]["to_move"])
+        await controller.close()
+
+    async def test_a_page_that_is_gone_or_silent_does_not_hold_the_lever(self):
+        for gone in (True, False):
+            controller = self._controller()
+            page = lambda state: None  # noqa: E731
+            controller.subscribe(page)
+            controller.hands_being_set(page, True)
+            if gone:
+                controller.unsubscribe(page)
+                controller.hands_being_set(page, True)  # too late
+            else:
+                self.now += 3 * S
+            controller.rocker("left", self.now)
+            self.assertEqual(controller.view()["phase"], "running")
+            await controller.close()
+
+    async def test_a_press_just_before_the_hands_are_set_starts_the_game(self):
+        controller = self._controller()
+        pins = self._with_pins(controller, LEFT)
+        pins.set(RIGHT, self.now)
+        self.now += 1 * MS
+        controller.hands_being_set(self.seen.append, True)
+        self.assertEqual(controller.view()["phase"], "running")
+        await controller.close()
 
     async def test_in_a_pause_it_chooses_who_is_on_the_move(self):
         controller = self._controller()

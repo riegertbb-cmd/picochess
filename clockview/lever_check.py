@@ -52,7 +52,7 @@ TEXT: Dict[str, Dict[str, str]] = {
         "hint_right": "Only the right sensor answered.",
         "hint_good": "Both sensors answer.",
         "error": "The lever cannot be read: {0}",
-        "busy": "Switch the lever off in PicoChess first (chess clock, Sound).",
+        "busy": "Switch the lever off in PicoChess first (chess clock, Sound & look).",
     },
     "de": {
         "title": "Wippe der Schachuhr. Langsam und schnell nach beiden Seiten kippen. Strg+C beendet.",
@@ -70,7 +70,7 @@ TEXT: Dict[str, Dict[str, str]] = {
         "hint_right": "Nur der rechte Sensor hat sich gemeldet.",
         "hint_good": "Beide Sensoren melden sich.",
         "error": "Die Wippe lässt sich nicht lesen: {0}",
-        "busy": "Zuerst die Wippe in PicoChess ausschalten (Schachuhr, Ton).",
+        "busy": "Zuerst die Wippe in PicoChess ausschalten (Schachuhr, Ton & Aussehen).",
     },
 }
 

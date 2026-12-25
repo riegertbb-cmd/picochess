@@ -38,6 +38,10 @@ FOLDER = Path(__file__).parent / "sounds"
 
 #: Off, only when a time is up, or as the DGT 3000 does it.
 MODES = ("off", "flag", "dgt")
+#: The gongs of the clock with hands, to choose from.
+GONGS = ("gong1", "gong2", "gong3")
+#: Tones that mark the end of a time.
+END_TONES = ("end",) + GONGS
 #: Volume levels as a factor for the player, quiet to loud.
 VOLUMES = (0.2, 0.5, 1.0)
 #: A player that takes longer than this is stopped, in seconds.
@@ -99,10 +103,10 @@ class Player:
         return bool(self._running)
 
     def play(self, tone: str, volume: int) -> None:
-        """Start the tone and return at once. ``volume`` counts from 1. The
-        tone of the end always sounds and silences the others; another one is
-        left out when too many are playing already."""
-        if tone == "end":
+        """Start the tone and return at once. ``volume`` counts from 1. A tone
+        of the end (or a gong) always sounds and silences the others; another
+        one is left out when too many are playing already."""
+        if tone in END_TONES:
             for running in list(self._running):
                 running.cancel()
         elif len(self._running) >= MAX_AT_ONCE:
@@ -124,7 +128,13 @@ class Player:
                 )
             except OSError:
                 continue
-            if await self._finished(process):
+            done = await self._finished(process)
+            if done is None:  # it hung; said once until a tone plays again
+                if not self._complained:
+                    self._complained = True
+                    logger.warning("a player of the clock's tones hung and is stopped")
+                return
+            if done:
                 self._complained = False
                 return
         if not self._complained:
@@ -132,15 +142,15 @@ class Player:
             logger.warning("the clock cannot play its tones: neither SoX nor ALSA works")
 
     @staticmethod
-    async def _finished(process: "asyncio.subprocess.Process") -> bool:
-        """Whether nothing is left to do. A player that hung counts as well:
-        its moment is over, and another program would only sound too late."""
+    async def _finished(process: "asyncio.subprocess.Process") -> Optional[bool]:
+        """Whether the tone was played, or None if the player hung. Then nothing
+        is left to do either: the moment is over, and another program would
+        only sound too late."""
         waiting = asyncio.ensure_future(process.wait())
         try:
             done, _ = await asyncio.wait([waiting], timeout=PLAY_TIMEOUT)
             if not done:
-                logger.warning("a player of the clock's tones hung and is stopped")
-                return True
+                return None
             return waiting.result() == 0
         finally:
             if process.returncode is None:
@@ -153,3 +163,20 @@ class Player:
             task.cancel()
         if self._running:
             await asyncio.wait(list(self._running))
+
+
+class Ticker(Player):
+    """The quiet tick of a running clock, out of the speaker on its side.
+
+    It has a player of its own, so that it never takes one of the places of the
+    tones. ALSA comes first here: it starts much faster than SoX, which matters
+    once a second. It takes no volume, so there is a file for each level. A tick
+    that is still sounding is not joined by another."""
+
+    def __init__(self, commands: Sequence[Tuple[str, bool]] = (("aplay", False), ("play", True))) -> None:
+        super().__init__(commands)
+
+    def play(self, tone: str, volume: int) -> None:
+        if not self.busy:
+            level = min(max(volume, 1), len(VOLUMES))
+            super().play(f"{tone}-{level}", len(VOLUMES))  # SoX, the second choice, changes nothing more
