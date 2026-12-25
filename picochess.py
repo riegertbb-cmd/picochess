@@ -59,7 +59,7 @@ from eboard.eboard import EBoard
 from eboard.chesslink.board import ChessLinkBoard
 from eboard.chessnut.board import ChessnutBoard
 from eboard.ichessone.board import IChessOneBoard
-from eboard.certabo.board import CertaboBoard
+from eboard.certabo.board import CertaboBoard, CertaboDisplay
 from appliance.web import game_running as appliance_game_running
 import pairing_ipc
 from mainloop import MainLoop
@@ -173,7 +173,7 @@ async def main() -> None:
         board_type = dgt.util.EBoard.DGT
     ModeInfo.set_eboard_type(board_type)
 
-    eboard_display_consumer_cls = None
+    eboard_display_consumer_cls: Any = None
     eboard_connect_coro = None
     eboard_start_error = None
 
@@ -186,6 +186,7 @@ async def main() -> None:
         dgtboard = IChessOneBoard(main_loop)
     elif board_type == dgt.util.EBoard.CERTABO:
         dgtboard = CertaboBoard(main_loop)
+        eboard_display_consumer_cls = CertaboDisplay
     elif board_type == dgt.util.EBoard.CITRINE:
         try:
             from eboard.citrine.board import NovagBoard, NovagDisplay
@@ -211,9 +212,7 @@ async def main() -> None:
             eboard_display_consumer_cls = NovagDisplay
             if args.dgt_port:
                 async def connect_citrine_board():
-                    connected = await dgtboard.connect(args.dgt_port)
-                    if not connected:
-                        logger.error("NovagBoard: cannot connect on %s", args.dgt_port)
+                    await dgtboard.keep_connected(args.dgt_port)
 
                 eboard_connect_coro = connect_citrine_board
             else:

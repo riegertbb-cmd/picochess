@@ -77,6 +77,10 @@ After=user@@UID@.service
 [Service]
 Restart=always
 RestartSec=3
+# Some boards speak Bluetooth, and Raspberry Pi OS may start with the radio switched off. The settings are only
+# searched for the name of such a board here.
+ExecStartPre=+-/bin/sh -c 'if grep -Eq "^ *board-type *= *(chessnut|chesslink|ichessone)" @REPO@/picochess.ini; \
+then rfkill unblock bluetooth; fi'
 """
 
 # Chromium shows PicoChess and nothing else: no other address, no files, no tools.
@@ -205,15 +209,16 @@ def allow_bluetooth_helper(config: Config) -> None:
         subprocess.run(["setcap", "cap_net_raw,cap_net_admin+eip", str(helper)], check=False)
 
 
-def allow_pins(user: str) -> None:
-    """Let PicoChess read the lever of the chess clock at the GPIO pins (docs/chessclock.md). The first user of
-    Raspberry Pi OS may do so from the start."""
-    try:
-        members = grp.getgrnam("gpio").gr_mem
-    except KeyError:
-        return  # not a Raspberry Pi OS
-    if user not in members:
-        subprocess.run(["usermod", "-aG", "gpio", user], check=False)
+def allow_devices(user: str) -> None:
+    """Let PicoChess read the lever of the chess clock at the GPIO pins (docs/chessclock.md), and boards with a
+    cable. The first user of Raspberry Pi OS may do so from the start."""
+    for group in ("gpio", "dialout"):
+        try:
+            members = grp.getgrnam(group).gr_mem
+        except KeyError:
+            continue  # not a Raspberry Pi OS
+        if user not in members:
+            subprocess.run(["usermod", "-aG", group, user], check=False)
 
 
 def note_engine_sources(config: Config) -> None:
@@ -256,7 +261,7 @@ def refresh(source: Path, config: Config) -> None:
         (ROOT / POLICY).unlink(missing_ok=True)
     install_sudoers(config)
     allow_bluetooth_helper(config)
-    allow_pins(config.user)
+    allow_devices(config.user)
     note_engine_sources(config)
     systemctl("daemon-reload")
     systemctl("enable", *ALWAYS)

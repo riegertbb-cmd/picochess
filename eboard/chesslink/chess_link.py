@@ -203,6 +203,7 @@ class ChessLink:
 
     def _search_board(self):
         if self.mill_config is None or "autodetect" not in self.mill_config or self.mill_config["autodetect"] is True:
+            address = None
             tr = tri.Transport(self.trque)
             logger.debug("created obj")
             if tr.is_init() is True:
@@ -219,6 +220,20 @@ class ChessLink:
                     self.write_configuration()
             else:
                 logger.warning(f"Transport {tr.get_name()} failed to initialize")
+            if address is None:
+                self._search_usb()
+
+    def _search_usb(self):
+        """The board has a cable as well. Looked for only when none was found by Bluetooth."""
+        tr = self._open_transport("eboard.chesslink.chess_link_usb", False)
+        if tr is None:
+            return
+        address = tr.search_board()
+        if address is not None:
+            btle = (self.mill_config or {}).get("btle_iface", 0)
+            self.mill_config = {"transport": tr.get_name(), "address": address, "btle_iface": btle}
+            self.trans = tr
+            self.write_configuration()
 
     def _connect(self):
         address = self.mill_config["address"]

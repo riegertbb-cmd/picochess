@@ -8,6 +8,7 @@ libcap2-bin
 alsa-utils
 build-essential
 python3-dev
+rfkill
 
 # only when PicoChess has a display of its own
 [display]

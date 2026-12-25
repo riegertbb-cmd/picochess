@@ -155,7 +155,8 @@ class Transport:
         :returns: array of usb port names with valid ChessLink boards, an empty array
                   if none is found.
         """
-        ports = list([port.device for port in serial.tools.list_ports.comports(True)])
+        # only plugs of USB devices: the others (/dev/ttyS0 ...) may be in use, and each one takes two seconds
+        ports = [port.device for port in serial.tools.list_ports.comports(True) if port.vid is not None]
         vports = []
         for port in ports:
             if self.usb_port_check(port):
@@ -318,9 +319,9 @@ class Transport:
         """
         Get name of this transport.
 
-        :returns: 'chess_link_usb'
+        :returns: 'eboard.chesslink.chess_link_usb'
         """
-        return "chesslink.chess_link_usb"
+        return "eboard.chesslink.chess_link_usb"
 
     def is_init(self):
         """

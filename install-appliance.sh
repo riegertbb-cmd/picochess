@@ -36,7 +36,9 @@ Usage: sudo ./install-appliance.sh [option=value ...]
 Installs PicoChess if it is missing, and makes the computer an appliance. Running it again
 is safe: it goes on where it stopped, and changes only the options that are named.
 
-  board=noeboard    board: noeboard (none yet), dgt, certabo, chesslink, chessnut, ichessone
+  board=noeboard    board: noeboard (none yet), dgt, certabo, chesslink, chessnut, ichessone, citrine
+  port=             serial port of the board, e.g. port=/dev/ttyUSB0; only a Novag Citrine needs it,
+                    the others are found. Empty: look for the board
   clock=none        clock: none, dgt3000 (connected to the board), dgtpi (built into a DGT Pi)
   engines=small     chess engines: small (Stockfish and Lc0), none; engines that are already
                     there always stay as they are
@@ -87,7 +89,7 @@ retry() {
 }
 
 ACTION=install
-BOARD="" CLOCK="" ENGINES="" LANGUAGE="" VOICE=""
+BOARD="" PORT="" PORT_NAMED="" CLOCK="" ENGINES="" LANGUAGE="" VOICE=""
 APPLIANCE_OPTIONS=()
 one_of() { # one_of name value allowed...
     local name="$1" value="$2" allowed
@@ -100,7 +102,9 @@ for word in "$@"; do
     case "$word" in
         -h|--help|help) usage; exit 0 ;;
         check|remove) ACTION="$word" ;;
-        board=*) BOARD="${word#*=}"; one_of board "$BOARD" dgt certabo chesslink chessnut ichessone noeboard ;;
+        board=*) BOARD="${word#*=}"; one_of board "$BOARD" dgt certabo chesslink chessnut ichessone citrine noeboard ;;
+        port=*) PORT="${word#*=}" PORT_NAMED=yes
+            [[ "$PORT" =~ ^(/dev/[A-Za-z0-9_./:+-]+)?$ ]] || { echo "port: /dev/..." >&2; exit 2; } ;;
         clock=*) CLOCK="${word#*=}"; one_of clock "$CLOCK" dgt3000 dgtpi none ;;
         engines=large) # contains ROMs that are not free software, the guide says how to get them
             echo "engines: small none (the large package contains ROMs, see docs/appliance.md)" >&2; exit 2 ;;
@@ -198,6 +202,13 @@ needed=3000
 [ "$PRESENT" = true ] || needed=6000
 [ "$free" -ge "$needed" ] || fail "Es sind $needed MB freier Platz nötig, frei sind $free MB." \
     "$needed MB of free space are needed, $free MB are free."
+if [ "$BOARD" = citrine ]; then
+    [ -n "$PORT_NAMED" ] ||
+        PORT=$(sed -n 's/^[[:space:]]*dgt-port[[:space:]]*=[[:space:]]*//p' "$REPO_DIR/picochess.ini" 2>/dev/null | tail -n 1)
+    ports=$(ls /dev/serial/by-id/* /dev/ttyUSB* 2>/dev/null | paste -sd ' ')
+    [ -n "$PORT" ] || fail "Der Novag Citrine braucht die Angabe port=..., an der sein Kabel steckt. Gefunden: ${ports:-nichts}" \
+        "The Novag Citrine needs port=..., where its cable is plugged in. Found: ${ports:-nothing}"
+fi
 export APT_CONFIG=/run/picochess-appliance-apt.conf  # for every apt that is started from here
 printf '%s\n' 'DPkg::Lock::Timeout "600";' 'Acquire::Retries "3";' > "$APT_CONFIG"
 command -v curl >/dev/null || { apt-get -q update; retry apt-get -y -q install curl; } ||
@@ -318,6 +329,7 @@ as_user rm -rf "$INCOMING"
 as_user mkdir -p "$REPO_DIR/logs"  # PicoChess does not start without it
 ini=()
 [ -n "$BOARD" ] && ini+=("board-type=$BOARD")
+[ -n "$PORT_NAMED" ] && ini+=("dgt-port=$PORT")
 [ -n "$LANGUAGE" ] && ini+=("language=$LANGUAGE")
 case "$CLOCK" in dgtpi) ini+=("dgtpi=True") ;; dgt3000|none) ini+=("dgtpi=False") ;; esac
 if [ -n "$VOICE" ]; then

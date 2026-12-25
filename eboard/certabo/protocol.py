@@ -22,6 +22,8 @@ import time
 import threading
 import typing
 
+import chess  # type: ignore
+
 from eboard.move_debouncer import MoveDebouncer
 from eboard.certabo import command
 from eboard.certabo.parser import (
@@ -69,7 +71,11 @@ class Protocol(ParserCallback, CalibrationCallback):
         self.calibrator = CertaboCalibrator(self)
         self.calibrated = False
         self.initial_position_received = False  # initial position after calibration is complete
+        self.calibration_from_config = False  # the pieces were known from an earlier calibration
+        self.colours_open = False  # the next move from the starting position tells which side is White
+        self.colours_exchanged = False
         self.brd_reversed = False
+        self.sentio = None
         self.device_in_config = False
         self.debouncer = MoveDebouncer(
             350, lambda fen: self.appque.put({"cmd": "raw_board_position", "fen": fen, "actor": self.name})
@@ -86,6 +92,9 @@ class Protocol(ParserCallback, CalibrationCallback):
             logger.debug(f"No valid default configuration, starting board-scan: {e}")
 
         self.parser = CertaboBoardMessageParser(self, self.low_gain)
+        self.calibrator.known_stones = self._saved_stones()
+        # Which side sits at the board: can be seen only while most pieces are left, not in an endgame.
+        self.brd_reversed = self.parser.reversed = bool((self.config or {}).get("reversed", False))
 
         while True:
             if not self.device_in_config:
@@ -124,7 +133,7 @@ class Protocol(ParserCallback, CalibrationCallback):
             address = tr.search_board()
             if address is not None:
                 logger.debug(f"Found board at address {address}")
-                self.config = {"address": address, "low_gain": self.low_gain}
+                self.config = {**(self.config or {}), "address": address, "low_gain": self.low_gain}
                 self.trans = tr
                 self.write_configuration()
         else:
@@ -139,6 +148,7 @@ class Protocol(ParserCallback, CalibrationCallback):
             logger.info(f"Connected to Certabo at {address}")
             self.led_control = CertaboLedControl(self.trans)
             self.sentio = Sentio(self, self.led_control)
+            self.sentio.is_reversed = self.brd_reversed
             self.error_condition = False
         else:
             self.trans.quit()
@@ -163,7 +173,7 @@ class Protocol(ParserCallback, CalibrationCallback):
         if self.connected:
             with self.board_mutex:
                 fen = self.last_fen
-            if fen is not None:
+            if fen is not None or self.initial_position_received:
                 return True
         return False
 
@@ -218,24 +228,80 @@ class Protocol(ParserCallback, CalibrationCallback):
         self.led_control.leds_detected(rgb_leds)
 
     def occupied_squares(self, board: List[int]):
+        self.initial_position_received = True  # nothing is calibrated, so there are no additional queens
         if self.sentio is not None:
             self.sentio.occupied_squares(board)
 
     def board_update(self, short_fen: str):
-        if not self.initial_position_received and short_fen == "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR":
+        if self.piece_recognition and not (self.config or {}).get("colours_confirmed"):
+            if short_fen == chess.STARTING_BOARD_FEN:
+                self.colours_open = True
+            elif self.colours_open and self._colours_are_wrong(short_fen):
+                self._exchange_colours()
+                return
+        if not self.initial_position_received and short_fen == chess.STARTING_BOARD_FEN:
             self.initial_position_received = True
-        if self.initial_position_received:
+        if self.initial_position_received or (self.calibration_from_config and not self._has_extra_queens(short_fen)):
             # only forward the fen if the initial position has been received at least once
             # to prevent additional queens on the board from changing settings
             self.debouncer.update(short_fen)
         with self.board_mutex:
             self.last_fen = short_fen
 
+    def _colours_are_wrong(self, short_fen: str) -> bool:
+        """
+        The first move tells: when Black seems to begin, the board was turned for the calibration.
+
+        From the starting position alone this cannot be seen, because the chips do not tell their colour.
+        As soon as White began with the colours that were found, they are taken for certain. So a black
+        piece that is moved first by mistake means nothing any more once the board was used.
+        """
+        for turn in (chess.WHITE, chess.BLACK):
+            board = chess.Board()
+            board.turn = turn
+            for move in board.legal_moves:
+                board.push(move)
+                found = board.board_fen() == short_fen
+                board.pop()
+                if found:
+                    self.colours_open = False
+                    if turn == chess.WHITE and not self.colours_exchanged and self.config is not None:
+                        self.config["colours_confirmed"] = True
+                        self.write_configuration()
+                    return turn == chess.BLACK
+        return False
+
+    def _exchange_colours(self):
+        """White is Black, and because the board was turned, the king was taken for the queen."""
+        logger.info("Certabo was calibrated the wrong way round")
+        self.colours_exchanged = True
+        other = {"K": "q", "Q": "k", "k": "Q", "q": "K"}
+        stones = {piece: other.get(stone, stone.swapcase()) for piece, stone in self.parser.stones.items()}
+        self.parser.update_stones(stones)
+        self.parser.last_board, self.parser.board_history = [], []
+        self._save_stones(stones)
+
+    @staticmethod
+    def _has_extra_queens(short_fen: str) -> bool:
+        """Do the queens for the calibration stand in the starting position, one of them or both?"""
+        board = chess.Board(f"{short_fen} w - - 0 1")
+        queens = chess.SquareSet([chess.D3, chess.D6]) & chess.SquareSet(board.queens)
+        for square in queens:
+            board.remove_piece_at(square)
+        return bool(queens) and board.board_fen() == chess.STARTING_BOARD_FEN
+
     def request_promotion_dialog(self, move: str):
         self.appque.put({"cmd": "request_promotion_dialog", "move": move, "actor": self.name})
 
     def reversed(self, value: bool):
         self.brd_reversed = value
+        if self.config is not None:
+            self.config["reversed"] = value
+            self.write_configuration()
+
+    def expect_position(self, board: chess.Board):
+        if self.sentio is not None:
+            self.sentio.expect_position(board)
 
     def set_led(self, pos):
         """
@@ -243,12 +309,17 @@ class Protocol(ParserCallback, CalibrationCallback):
 
         :param pos: `position` array, field != 0 indicates a LED that should be on
         """
-        if self.connected and self.led_control is not None:
+        if self.connected and self.led_control is not None and not self._is_calibrating():
             cmd = command.set_leds(pos, self.brd_reversed)
             self.led_control.write_led_command(cmd)
 
+    def _is_calibrating(self) -> bool:
+        """The lamps go out when the pieces are known. Nothing else may touch them before, because then the
+        player takes the additional queens away."""
+        return self.piece_recognition and not self.calibrated
+
     def set_led_off(self):
-        if self.connected and self.led_control is not None:
+        if self.connected and self.led_control is not None and not self._is_calibrating():
             self.led_control.write_led_command(command.set_leds_off())
 
     def uci_move(self, move: str):
@@ -270,13 +341,37 @@ class Protocol(ParserCallback, CalibrationCallback):
         self.parser.update_stones(stones)
         self.calibrated = True
         self.set_led_off()
+        if not self.calibration_from_config:
+            if self.config is not None and not any(piece in self.calibrator.known_stones for piece in stones):
+                self.config["colours_confirmed"] = False  # other pieces than before
+            if self.config is not None and self.calibrator.extra_queens:
+                self.config["colours_confirmed"] = True  # these stood on their squares
+            self._save_stones(stones)
+
+    def _save_stones(self, stones: typing.Dict[CertaboPiece, typing.Optional[str]]):
+        if self.config is not None:
+            self.config["stones"] = {piece.piece_id.hex(): stone for piece, stone in stones.items() if stone}
+            self.write_configuration()
+
+    def _saved_stones(self) -> typing.Dict[CertaboPiece, str]:
+        stones = (self.config or {}).get("stones") or {}
+        return {CertaboPiece(bytearray.fromhex(chip)): stone for chip, stone in stones.items() if stone.strip()}
 
     def calibration_complete_square(self, square: int):
         # can be used to clear LED of square during calibration, not implemented
         pass
 
     def calibration_error(self):
-        pass
+        """
+        The pieces do not stand in the starting position.
+
+        PicoChess was started in the middle of a game: go on with what the last calibration found.
+        """
+        stones = self._saved_stones()
+        if not stones:
+            return
+        self.calibration_from_config = True
+        self.calibration_complete(stones)
 
     def _open_transport(self):
         tr = Transport(self.trque)

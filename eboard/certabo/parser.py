@@ -315,6 +315,8 @@ class CertaboCalibrator(BoardTranslator):
         self.calibrationSquares = []
         self.receivedBoards: List = []
         self.calibrationComplete = False
+        self.known_stones: Dict[CertaboPiece, str] = {}  # what an earlier calibration has found
+        self.extra_queens = False  # they are among the pieces of this calibration
         self.parser = Parser(self)
         for i in range(16):
             # black squares
@@ -329,7 +331,9 @@ class CertaboCalibrator(BoardTranslator):
         self.parser.parse(calib_input)
 
     def translate(self, board: List[CertaboPiece]):
-        self.receivedBoards.append(board)
+        if self.calibrationComplete:
+            return
+        self.receivedBoards.append(board[::-1] if self._is_turned(board) else board)
         if len(self.receivedBoards) >= 7 and not self.calibrationComplete:
             if self.check_pieces():
                 stones: Dict[CertaboPiece, Optional[str]] = {}
@@ -338,10 +342,29 @@ class CertaboCalibrator(BoardTranslator):
                     if stone is not None and square.pieceId is not None:
                         stones[square.pieceId] = stone
                 self.calibrationComplete = True
+                self.extra_queens = self._has_extra_queens(self.receivedBoards[-1])
                 self.callback.calibration_complete(stones)
             elif len(self.receivedBoards) > 15:
                 self.receivedBoards = self.receivedBoards[-10:]
                 self.callback.calibration_error()
+
+    @staticmethod
+    def _has_extra_queens(board: List[CertaboPiece]) -> bool:
+        return board[BLACK_EXTRA_QUEEN_SQUARE] != NO_PIECE and board[WHITE_EXTRA_QUEEN_SQUARE] != NO_PIECE
+
+    def _is_turned(self, board: List[CertaboPiece]) -> bool:
+        """
+        Does Black sit where the board has White?
+
+        The chips do not tell their colour. The additional queens stand on other squares then, and pieces that
+        an earlier calibration knows are on the other side.
+        """
+        if self._has_extra_queens(board):
+            return False
+        if self._has_extra_queens(board[::-1]):
+            return True
+        stones = [self.known_stones.get(piece, NO_STONE) for piece in board[48:]]
+        return sum(stone.islower() for stone in stones) > sum(stone.isupper() for stone in stones)
 
     def check_pieces(self) -> bool:
         all_calibrated = True
