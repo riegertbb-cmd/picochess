@@ -120,7 +120,7 @@ def boards() -> dict[str, str]:
 
 def icon() -> None:
     """A pawn on the four squares of a board."""
-    from PIL import Image, ImageDraw
+    from PIL import Image, ImageDraw  # type: ignore[import-not-found]  # for --icon only, not a requirement
 
     size = 256
     image = Image.new("RGBA", (size, size), "#8a5a33")
