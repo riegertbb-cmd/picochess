@@ -60,7 +60,9 @@ cut the clock comes back paused.
 | `clockview/controller.py` | `ClockController`: commands, the lever, tones, what the views are told |
 | `clockview/view.py` | The strings of the display and when they change next |
 | `clockview/sounds.py` | When a tone is due; playing it with SoX (`play`), else ALSA (`aplay`) |
+| `clockview/lever.py` | Reads the two pins of the lever and dates its presses |
 | `clockview/rocker.py` | Two levels of the Hall sensors to "this end went down" |
+| `clockview/lever_check.py` | Shows live what the sensors report, to check the wiring |
 | `clockview/web.py`, `chessclock.html` | The page and its WebSocket `/chessclock/ws` |
 | `clockview/make_sounds.py` | Makes the WAV files (own work, nothing taken from elsewhere) |
 
@@ -81,9 +83,69 @@ A clock in a pause without a command for 30 min, or one that has run on for
 30 min after the time of the side to move was up, was left behind and no longer
 holds back updates of the appliance.
 
-**The lever of the case** (GPIO 5 left, GPIO 6 right, pressed is 0) is not
-read yet. What is missing is the reading of the pins: every edge goes to
-`Rocker.levels()`, a position it returns to `ClockController.lever()`.
+## The lever of the case
+
+Two Hall sensors report which end of the lever is down. Switch it on once in the
+sheet of the sound settings, under "Lever of the case". The sheet then shows
+live which end is down, or why the lever cannot be read. It is off from the
+factory, because on a computer without a lever the pins may serve something
+else. Another device needs the password to switch it.
+
+The lever works the clock with figures and the one with hands alike. Its end
+stays down, so the clock of the end that is up runs next:
+
+- **Before the start** the first press starts the clock of the other end, whose
+  player becomes White. Both keep the times of their seats. If the lever is
+  already down at the end of Black, tap "Start" instead.
+- **In the game** every press ends the move of that end. A press out of turn
+  changes nothing.
+- **In a pause** the lever chooses who is on the move, which the page shows at
+  once. No move is counted.
+- Before the start and in a pause it works only while a page shows the clock, so
+  that a lever moved in passing does not start a clock that nobody sees.
+- Where the lever stands when PicoChess starts is not a press. When it does not
+  fit the side to move (after a restart, or a correction on the page), press it
+  once in the pause. In a running game move it away and back.
+
+| Pin | GPIO | Use |
+|---|---|---|
+| 29 | 5 | left sensor, pressed is 0 |
+| 31 | 6 | right sensor, pressed is 0 |
+
+Each signal has 10 kOhm to 3.3 V, never to 5 V. The internal pull-up is switched
+on as well, so a cable that is off reads as "no end is down". No other part of
+the device uses these pins: the WM8960 Audio HAT takes GPIO 2, 3, 17, 18, 19, 20
+and 21 ([Waveshare](https://www.waveshare.com/wiki/WM8960_Audio_HAT)), the Touch
+Display 2 takes only 5 V and ground
+([Raspberry Pi](https://www.raspberrypi.com/documentation/accessories/touch-display-2.html)),
+the fan GPIO 14.
+
+To check the wiring and the adjusting screws, watch the sheet of the page, or
+switch the lever off there and run in the folder of PicoChess:
+
+```
+venv/bin/python -m clockview.lever_check en
+```
+
+It prints every change with its time, counts the presses and names what looks
+wrong (`de` for German).
+
+`clockview/lever.py` asks the kernel for the edges with the library
+[gpiod](https://pypi.org/project/gpiod/) (LGPL-2.1-or-later). They arrive in the
+event loop, without a thread, and carry their moment on the clock of
+`time.monotonic_ns()`. A press counts when the position has held for 5 ms and is
+dated back to its edge, so neither this nor a busy PicoChess takes time from a
+player. Only a flag that falls within these milliseconds stays fallen. Both
+sensors at once are a fault and no press.
+
+The user of PicoChess has to be in the group `gpio`. The first user of Raspberry
+Pi OS is; the appliance adds its user. The library is installed on 64-bit Linux
+(`requirements.txt`). Without it, on a 32-bit system, a PC, a Mac or Windows,
+the sheet says that there is no lever and the clock works as before. The pins of
+the Raspberry Pi 5 are known to the program, but were never tried.
+
+Tested with pins simulated by the Linux kernel (`gpio-sim`), not yet with real
+sensors.
 
 ## How the time is calculated
 
@@ -219,7 +281,7 @@ logged).
 
 ## Tests
 
-`venv/bin/python -m unittest tests.test_chessclock tests.test_clockview`
+`venv/bin/python -m unittest tests.test_chessclock tests.test_clockview tests.test_lever`
 
 The tests need the standard library only and were also run with Python 3.11
 and 3.12 (`python3.11 -m unittest tests.test_chessclock`); the automatic checks

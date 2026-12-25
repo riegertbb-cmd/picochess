@@ -15,9 +15,9 @@
 
 """The lever of the case: two Hall sensors, pressed is 0.
 
-This is the logic only. Reading the pins (GPIO 5 left, GPIO 6 right) comes with
-the hardware; it calls ``Rocker.levels`` for every edge and hands a position it
-returns to ``ClockController.lever``.
+This is the logic only. ``clockview/lever.py`` reads the pins and calls
+``Rocker.levels`` for every position that has held; an end it returns goes to
+``ClockController.rocker``.
 """
 
 from __future__ import annotations

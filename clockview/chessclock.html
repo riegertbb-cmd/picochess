@@ -196,6 +196,12 @@ nav.behind { visibility: hidden; }
             <button data-volume="3" data-t="loud"></button>
             <button data-cmd="try_sound" data-t="listen"></button>
         </div>
+        <h3 data-t="lever"></h3>
+        <div class="row" style="justify-content:flex-start">
+            <button data-lever="0" data-t="l_off"></button>
+            <button data-lever="1" data-t="l_on"></button>
+            <span class="note" id="lever-state" style="color:var(--text)"></span>
+        </div>
     </div>
 </div>
 
@@ -216,6 +222,11 @@ nav.behind { visibility: hidden; }
               take: 'Use these times', m_time: 'Time', m_fischer: 'Fischer', m_delay: 'Delay', m_us: 'US delay',
               when: 'When does the clock sound?', s_off: 'Never', s_flag: 'When a time is up', s_dgt: 'Like the DGT 3000',
               volume: 'Volume', quiet: 'Quiet', medium: 'Medium', loud: 'Loud', listen: 'Listen',
+              lever: 'Lever of the case', l_off: 'Off', l_on: 'On', l_left: 'Left end is down', l_right: 'Right end is down',
+              l_middle: 'No end is down, or the cable is off', l_fault: 'Fault: both ends at once. Check the wiring.',
+              l_no_pins: 'This computer has no pins for it.', l_no_library: 'The program "gpiod" is missing.',
+              l_denied: 'PicoChess may not use the pins (group "gpio").', l_busy: 'Another program uses the pins.',
+              l_failed: 'The pins cannot be read. The log says why.',
               password: 'From another device this needs the password of the computer.',
               mute: 'Sound off', flag: '\u2691', movecount: 'moves' },
         de: { back: '\u265f Zum Brett', choose: 'Bedenkzeit', swap: 'Seiten tauschen', sound: 'Ton', start: 'Start', pause: 'Pause',
@@ -229,6 +240,11 @@ nav.behind { visibility: hidden; }
               take: 'Diese Zeiten nehmen', m_time: 'Zeit', m_fischer: 'Fischer', m_delay: 'Aufschub', m_us: 'US-Aufschub',
               when: 'Wann gibt die Uhr Ton?', s_off: 'Nie', s_flag: 'Bei Zeitablauf', s_dgt: 'Wie DGT 3000',
               volume: 'Lautst\u00e4rke', quiet: 'Leise', medium: 'Mittel', loud: 'Laut', listen: 'Probe h\u00f6ren',
+              lever: 'Wippe im Geh\u00e4use', l_off: 'Aus', l_on: 'Ein', l_left: 'Links ist unten', l_right: 'Rechts ist unten',
+              l_middle: 'Keine Seite ist unten, oder das Kabel ist ab', l_fault: 'Fehler: beide Seiten zugleich. Verdrahtung pr\u00fcfen.',
+              l_no_pins: 'Dieser Computer hat keine Anschl\u00fcsse daf\u00fcr.', l_no_library: 'Das Programm \u201egpiod\u201c fehlt.',
+              l_denied: 'PicoChess darf die Anschl\u00fcsse nicht benutzen (Gruppe \u201egpio\u201c).', l_busy: 'Ein anderes Programm benutzt die Anschl\u00fcsse.',
+              l_failed: 'Die Anschl\u00fcsse lassen sich nicht lesen. Der Grund steht im Protokoll.',
               password: 'Von einem anderen Ger\u00e4t aus braucht das die Anmeldung am Schachcomputer.',
               mute: 'Ton aus', flag: '\u2691', movecount: 'Z\u00fcge' }
     };
@@ -375,6 +391,8 @@ nav.behind { visibility: hidden; }
     function drawSettings() {
         all('[data-sound]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-sound') === state.sound); });
         all('[data-volume]').forEach(function (b) { b.classList.toggle('on', Number(b.getAttribute('data-volume')) === state.volume); });
+        all('[data-lever]').forEach(function (b) { b.classList.toggle('on', (b.getAttribute('data-lever') === '1') === (state.lever !== 'off')); });
+        byId('lever-state').textContent = state.lever === 'off' ? '' : t('l_' + state.lever);
     }
 
     /* -- sheets and questions -- */
@@ -451,6 +469,7 @@ nav.behind { visibility: hidden; }
         else if (node.hasAttribute('data-ask')) { setAnew({ cmd: node.getAttribute('data-ask') }); }
         else if (node.hasAttribute('data-sound')) { send({ cmd: 'sound', mode: node.getAttribute('data-sound') }); }
         else if (node.hasAttribute('data-volume')) { send({ cmd: 'volume', level: Number(node.getAttribute('data-volume')) }); }
+        else if (node.hasAttribute('data-lever')) { send({ cmd: 'lever', on: node.getAttribute('data-lever') === '1' }); }
         else if (node.hasAttribute('data-method')) { own.method = node.getAttribute('data-method'); drawOwn(); }
         else if (node.hasAttribute('data-step')) { stepOwn(node.parentElement.getAttribute('data-own'), Number(node.getAttribute('data-step'))); }
     });

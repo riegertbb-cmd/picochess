@@ -22,6 +22,7 @@ the display leaves it out.
 """
 
 import argparse
+import grp
 import json
 import os
 import pwd
@@ -204,6 +205,17 @@ def allow_bluetooth_helper(config: Config) -> None:
         subprocess.run(["setcap", "cap_net_raw,cap_net_admin+eip", str(helper)], check=False)
 
 
+def allow_pins(user: str) -> None:
+    """Let PicoChess read the lever of the chess clock at the GPIO pins (docs/chessclock.md). The first user of
+    Raspberry Pi OS may do so from the start."""
+    try:
+        members = grp.getgrnam("gpio").gr_mem
+    except KeyError:
+        return  # not a Raspberry Pi OS
+    if user not in members:
+        subprocess.run(["usermod", "-aG", "gpio", user], check=False)
+
+
 def refresh(source: Path, config: Config) -> None:
     """Bring everything the appliance has in the system up to the version in ``source``."""
     install_library(source)
@@ -225,6 +237,7 @@ def refresh(source: Path, config: Config) -> None:
         (ROOT / POLICY).unlink(missing_ok=True)
     install_sudoers(config)
     allow_bluetooth_helper(config)
+    allow_pins(config.user)
     systemctl("daemon-reload")
     systemctl("enable", *ALWAYS)
     set_linger(config.user, True)

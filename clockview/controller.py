@@ -34,6 +34,7 @@ from chessclock.presets import by_group, preset, GROUPS, GROUP_NAMES
 from chessclock.service import ClockService
 from chessclock.settings import NS_PER_SECOND, ClockSettings, Method, Period, Side
 from chessclock.store import ClockStore
+from clockview.lever import LeverPins
 from clockview.sounds import MODES, VOLUMES, Player, Warnings
 from clockview.view import POSITIONS, RIGHT, display_wait_ns, side_at, view_of
 
@@ -76,6 +77,9 @@ class Preferences:
         self.white_left = True
         self.sound = "flag"
         self.volume = 2
+        #: Read the lever of the case. Off from the factory: on a computer
+        #: without a lever the two pins may serve something else.
+        self.lever = False
         self._unsaved = False
         self._saving: Optional["asyncio.Task[None]"] = None
 
@@ -89,13 +93,15 @@ class Preferences:
                 raise ValueError("unknown values")
             self.volume = _whole(volume, 1, len(VOLUMES))
             self.white_left, self.sound = white_left, sound
+            self.lever = data.get("lever") is True
         except FileNotFoundError:
             pass
         except (OSError, ValueError, KeyError, TypeError) as error:
             logger.warning("the settings of the clock view are not usable: %s", error)
 
     def to_dict(self) -> Dict[str, Any]:
-        return {"white_left": self.white_left, "sound": self.sound, "volume": self.volume}
+        values = {"white_left": self.white_left, "sound": self.sound, "volume": self.volume}
+        return {**values, "lever": True} if self.lever else values
 
     def save(self) -> None:
         """Write them soon, without holding up the loop. Changes made while
@@ -148,6 +154,7 @@ class ClockController:
         self._wake = asyncio.Event()
         self._task: Optional["asyncio.Task[None]"] = None
         self._sent: Optional[Dict[str, Any]] = None
+        self.lever_pins = LeverPins(self.rocker, self._publish)
         service.subscribe(self._heard)
 
     @classmethod
@@ -168,6 +175,7 @@ class ClockController:
         state = view_of(self.service.snapshot(), self.preferences.white_left, self.language)
         state["sound"] = self.preferences.sound
         state["volume"] = self.preferences.volume
+        state["lever"] = self.lever_pins.state
         return state
 
     def choices(self) -> List[Dict[str, Any]]:
@@ -263,6 +271,36 @@ class ClockController:
         self._publish()
         self._wake.set()
 
+    def rocker(self, position: str, moment_ns: int) -> None:
+        """The end of the real lever at ``position`` went down at ``moment_ns``
+        (of ``time.monotonic_ns``). Unlike a field of the page it stays down,
+        so the clock of the end that is up is the one that runs next:
+
+        - before the start this end becomes White and its clock starts; both
+          players keep the times of their seats,
+        - in a pause it chooses who is on the move, without counting a move.
+
+        In both cases only while a page shows the clock, so that a lever moved
+        in passing does not start a clock that nobody sees."""
+        side = side_at(position, self.preferences.white_left)
+        snapshot = self.service.snapshot()
+        if snapshot.phase in (Phase.IDLE, Phase.PAUSED) and not self._views:
+            return
+        self._last_command_ns = self.service.now_ns()
+        if snapshot.phase is Phase.IDLE:
+            if side is Side.WHITE:
+                if snapshot.settings.swapped() != snapshot.settings:
+                    self.service.reset(snapshot.settings.swapped())
+                self.preferences.white_left = not self.preferences.white_left
+                self.preferences.save()
+            self.service.start(Side.WHITE)
+        elif snapshot.phase is Phase.PAUSED:
+            self.service.set_turn(side.other)
+        else:
+            self.service.press(side, earlier_ns=self.service.now_ns() - moment_ns)
+        self._publish()
+        self._wake.set()
+
     @staticmethod
     def _position(message: Dict[str, Any]) -> str:
         if message["at"] not in POSITIONS:
@@ -340,6 +378,20 @@ class ClockController:
         self.preferences.volume = _whole(message["level"], 1, len(VOLUMES))
         self.preferences.save()
 
+    def _do_lever(self, message: Dict[str, Any]) -> None:
+        """Read the lever of the case, or leave its pins alone. Switching it on
+        again tries once more to take the pins."""
+        wanted = message["on"]
+        if not isinstance(wanted, bool):
+            raise ValueError("on is yes or no")
+        if wanted:
+            self.lever_pins.start()
+        else:
+            self.lever_pins.stop()
+        if wanted != self.preferences.lever:
+            self.preferences.lever = wanted
+            self.preferences.save()
+
     def _do_try_sound(self, message: Dict[str, Any]) -> None:
         if not self.player.busy:
             self.player.play("end", self.preferences.volume)
@@ -370,10 +422,13 @@ class ClockController:
     def run(self) -> None:
         """Start watching the clock. Needs the running loop."""
         self.service.run()
+        if self.preferences.lever:
+            self.lever_pins.start()
         if self._task is None or self._task.done():
             self._task = asyncio.get_running_loop().create_task(self._watch())
 
     async def close(self) -> None:
+        self.lever_pins.stop()
         task, self._task = self._task, None
         if task is not None:
             task.cancel()
