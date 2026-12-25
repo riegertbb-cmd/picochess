@@ -77,7 +77,7 @@ class Protocol(ParserCallback):
             if not self.device_in_config:
                 self._search_board()
 
-            if self.config is None or self.trans is None:
+            if self.config is None or self.trans is None or "address" not in self.config:
                 logger.error("Cannot connect.")
                 if self.config is None:
                     self.config = {}
@@ -97,6 +97,8 @@ class Protocol(ParserCallback):
             if "btle_iface" not in self.config:
                 self.config["btle_iface"] = 0
                 self.write_configuration()
+            # Which side sits at the board: can be seen only while most pieces are left, not in an endgame.
+            self.brd_reversed = self.parser.reversed = bool(self.config.get("reversed", False))
             if "address" in self.config:
                 logger.debug(f"Checking default configuration for board at {self.config['address']}")
                 trans = self._open_transport()
@@ -117,7 +119,7 @@ class Protocol(ParserCallback):
                 address = tr.search_board("iChessOne", btle)
                 if address is not None:
                     logger.debug(f"Found board at address {address}")
-                    self.config = {"address": address}
+                    self.config = {"address": address, "reversed": self.brd_reversed}
                     self.trans = tr
                     self.write_configuration()
             else:
@@ -135,7 +137,7 @@ class Protocol(ParserCallback):
         else:
             self.trans.quit()
             logger.error(f"Connection to iChessOne at {address} FAILED.")
-            self.config = {}
+            self.config = {"reversed": self.brd_reversed}
             self.write_configuration()
             self.error_condition = True
 
@@ -218,6 +220,9 @@ class Protocol(ParserCallback):
 
     def reversed(self, value: bool):
         self.brd_reversed = value
+        if self.config is not None:
+            self.config["reversed"] = value
+            self.write_configuration()
 
     def set_led(self, pos):
         """

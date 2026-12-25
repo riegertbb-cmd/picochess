@@ -2987,6 +2987,17 @@ class LichessClockButtonsTest(unittest.IsolatedAsyncioTestCase):
         fire.assert_awaited_once()  # the text
         self.assertFalse(self.display.play_move)
 
+    async def test_announced_move_stays_on_the_display_without_a_clock(self):
+        """A DGT clock keeps the text, the display goes back to the times when the text has a time of its own."""
+        self.display.dgttranslate.bl = Mock(return_value=False)
+        self.display.dgttranslate.notation = self.display.dgttranslate.capital = False
+        for state, seconds in (("playing", 0), ("off", 1)):
+            set_menu_context({"state": state, "game": {}})
+            with patch("dgt.display.DispatchDgt.fire", new=AsyncMock()) as fire:
+                await DgtDisplay._exit_display(self.display)
+            told = [call.args[0] for call in fire.await_args_list if isinstance(call.args[0], Dgt.DISPLAY_MOVE)]
+            self.assertEqual([seconds], [text.maxtime for text in told], state)
+
     async def test_clock_tells_what_it_waits_for(self):
         """Without a game: "login..." without a connection and "seeking" as long as that lasts, else the times."""
         menu = self.display.dgtmenu

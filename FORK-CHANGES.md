@@ -482,6 +482,43 @@ Modified files of the original program: `mainloop.py`, `dgt/display.py`,
 `dgt/api.py` (`Event.LEVEL` has `save`). Also `lichess/host.py`, the tests and
 the new `tests/test_engine_level.py`.
 
+## 2026-12-25: Andere Bretter / the other boards
+
+Lichess, the appliance and the other additions of this fork were built with a DGT board in mind.
+They were now checked with emulations of the boards of Chessnut, Millennium, Certabo (also Sentio),
+iChessOne and with the Novag Citrine, and what did not work was corrected. The real devices are
+still to be tried. Guide: [`docs/boards.md`](docs/boards.md).
+
+New files: `docs/boards.md` and, with a GPL-3.0-or-later header, `tests/test_other_eboards.py`.
+
+Modified files of the original program:
+
+- `eboard/ble_transport.py`, `eboard/chessnut/protocol.py`: the Chessnut is told its type through the
+  second characteristic; without the type its lamps stayed dark.
+- `eboard/ichessone/protocol.py`: a board that was switched on after PicoChess is found.
+- `eboard/chesslink/chess_link.py`, `eboard/chesslink/chess_link_usb.py`: a Millennium board with
+  a USB cable is found when there is none with Bluetooth, and connects again after a restart.
+- `eboard/certabo/protocol.py`, `eboard/certabo/parser.py`: the pieces that were learned are kept
+  for a start in the middle of a game; a board that was turned while it learned is recognized;
+  the lamps stay on until the pieces are known; other pieces than those of the last time are
+  learned whenever they come to stand in the starting position.
+- `eboard/certabo/sentio.py`, `eboard/certabo/certabo_agent.py`, `eboard/certabo/board.py`: the
+  Sentio works turned round, follows a restart in the middle of a game and several moves taken back
+  at once, and recognizes quick castling and announced captures in one grip; promotion by
+  capture is asked once, and a move of the player is never guessed.
+- `eboard/citrine/board.py`: the colour of a move is read from its line, positions are reported while
+  Lichess is on, and the Citrine is found when it is switched on later or its cable was out.
+- Chessnut, iChessOne and Certabo remember which way round they stand.
+- `dgt/display.py`: on Lichess the middle button keeps the announced move in sight. Without a DGT
+  clock it was gone after a second; with one it stays as well.
+- `picochess.py`: passes the positions to the Sentio and keeps the Citrine connected.
+- `tools/known-type-errors.txt`: one message less.
+- the five `picochess.ini.example-*`: name all boards. `README.md`, `AGENTS.md`: documentation.
+
+Modified files of this fork: `install-appliance.sh` (`board=citrine`, `port=`), `appliance/system.py`
+(Bluetooth is switched on for boards that need it, access to serial ports), `appliance/packages.txt`
+(`rfkill`), `docs/appliance.md`, `docs/lichess.md`, `tests/test_appliance.py`, `tests/test_lichess.py`.
+
 ## 2026-12-25: Das Brett schaltet die Schachuhr / the board works the chess clock
 
 The electronic board writes down the game of two players beside the chess clock on

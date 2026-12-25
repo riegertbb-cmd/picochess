@@ -400,7 +400,7 @@ tutor-engine = /opt/picochess/engines/x86_64/a-stockf
 ## Optional: use a tutor engine on a remote machine; falls back to tutor-engine if not found
 #tutor-remote-engine = remote_stockfish
 
-## Type of e-Board. Supported values: 'certabo', 'chesslink', 'chessnut', 'dgt' (default), 'ichessone', 'noeboard' (play against
+## Type of e-Board. Supported values: 'certabo', 'chesslink', 'chessnut', 'citrine' (needs dgt-port), 'dgt' (default), 'ichessone', 'noeboard' (play against
 ## engine using web server interface).
 #board-type = chesslink
 #board-type = dgt

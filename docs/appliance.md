@@ -51,7 +51,8 @@ neuen Installation.
 
 | Option | Neu | Bedeutung |
 | --- | --- | --- |
-| `board=` | `noeboard` | Brett: `noeboard` (noch keines), `dgt`, `certabo`, `chesslink`, `chessnut`, `ichessone` |
+| `board=` | `noeboard` | Brett: `noeboard` (noch keines), `dgt`, `certabo`, `chesslink`, `chessnut`, `ichessone`, `citrine` |
+| `port=` | leer | Serieller Anschluss des Bretts, zum Beispiel `/dev/ttyUSB0`. Nur der Novag Citrine braucht ihn, die anderen Bretter findet PicoChess selbst. Mehr dazu in [boards.md](boards.md). |
 | `clock=` | `none` | Uhr: `none`, `dgt3000` (steckt am Brett), `dgtpi` (eingebaut in einen DGT Pi) |
 | `engines=` | `small` | Schachprogramme: `small` (Stockfish und Lc0), `none`. Vorhandene bleiben immer, wie sie sind. |
 | `language=` | `en` | Sprache: `en`, `de`, `nl`, `fr`, `es`, `it` |

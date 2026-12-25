@@ -61,6 +61,7 @@ import chess
 import serial_asyncio  # type: ignore  (pip install pyserial-asyncio)
 
 from dgt.api import Event, Message
+from lichess.texts import lichess_is_on
 from utilities import Observable, DisplayMsg
 
 logger = logging.getLogger(__name__)
@@ -74,6 +75,7 @@ _PARITY   = "N"      # none
 _STOPBITS = 1
 _XONXOFF  = False    # ← must be False  (Citrine has no flow control)
 _RTSCTS   = False    # ← must be False
+_RETRY_AFTER = 3     # seconds until the next attempt to reach the Citrine
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Promotion letter -> chess piece type
@@ -143,8 +145,12 @@ def _novag_to_move(body: str, turn: chess.Color) -> Optional[chess.Move]:
     s = body.strip()
 
     # ── Strip optional move-number prefix  e.g. "4   O-O", "10,  O-O" → "O-O"
-    # The Citrine sometimes prepends the half-move count with spaces or ", ".
-    s = re.sub(r"^\d+[,\s]\s*", "", s)
+    # Fork: the comma marks a move of Black. That is more reliable than counting the
+    # moves here: take-backs are not counted, and an echo may come late.
+    number = re.match(r"^\d+(,?)\s*", s)
+    if number:
+        turn = chess.BLACK if number.group(1) else chess.WHITE
+        s = s[number.end():]
 
     # ── Castling (Citrine always sends "O-O" / "O-O-O" with letter O) ─────────
     if s.upper() == "O-O":
@@ -246,12 +252,19 @@ class NovagBoard:
         self._writer: Optional[asyncio.StreamWriter] = None
         self._connected  = False
         self._read_task: Optional[asyncio.Task] = None
+        self._heard = False  # Fork: the Citrine has sent something since the port was opened
+        self._failed = False  # Fork: the last attempt to open the port failed, which is in the log
+        self._missed: Optional[tuple[chess.Move, chess.Board]] = None  # Fork: a move for a Citrine that was away
 
         # Last computer move sent (normalised), used to suppress echo
         self._last_sent: Optional[str] = None
+        self._last_sent_move: Optional[chess.Move] = None
 
         # Current side to move – maintained externally via set_turn()
         self._turn = chess.WHITE
+
+        # Fork: the game as the Citrine has it, from the lines it sends
+        self._game = chess.Board()
 
         # Referee-mode orientation: False = computer plays Black (default after N),
         # True = computer plays White. Flipped with the 'F' command via
@@ -281,34 +294,38 @@ class NovagBoard:
     # Public interface
     # ─────────────────────────────────────────────────────────────────────────
 
-    async def connect(self, port: str) -> bool:
+    async def keep_connected(self, port: str) -> None:
         """
-        Open the serial port and initialise the Citrine for external play.
+        Fork: connect, and again when the cable was out or the Citrine is switched on later than PicoChess.
 
-        Returns True on success, False on failure.
+        The port exists without a Citrine behind it, so an open port says nothing. A Citrine that is
+        there answers every greeting; as long as nothing at all was heard, it is greeted again.
         """
-        self._port = port
-        logger.info("NovagBoard: opening %s …", port)
-        try:
-            self._reader, self._writer = await serial_asyncio.open_serial_connection(
-                url=port,
-                baudrate=_BAUD,
-                bytesize=_BYTESIZE,
-                parity=_PARITY,
-                stopbits=_STOPBITS,
-                xonxoff=_XONXOFF,
-                rtscts=_RTSCTS,
-            )
-        except Exception as exc:
-            logger.error("NovagBoard: cannot open %s: %s", port, exc)
-            return False
+        while True:
+            if not self._connected:
+                await self._close()
+                await self.connect(port)
+            elif not self._heard:
+                await self._greet()
+            elif self._missed:
+                move, board = self._missed
+                self._missed = None
+                if board.board_fen() == self._game.board_fen():
+                    await self.send_move(move, board)
+            await asyncio.sleep(_RETRY_AFTER)
 
-        self._connected = True
-        logger.info("NovagBoard: serial port %s opened", port)
+    async def _close(self) -> None:
+        """Give up the port of a connection that is lost."""
+        if self._read_task:
+            self._read_task.cancel()
+            await asyncio.gather(self._read_task, return_exceptions=True)
+            self._read_task = None
+        if self._writer:
+            self._writer.close()
+            self._writer = None
 
-        # Short pause to let the hardware settle
-        await asyncio.sleep(0.05)
-
+    async def _greet(self) -> None:
+        """Make the Citrine report moves and play none of its own."""
         # Enable move-echo (sent twice, as in citinter.py)
         await self._send("Xon")
         await asyncio.sleep(0.1)
@@ -320,13 +337,49 @@ class NovagBoard:
         await asyncio.sleep(0.3)
 
         # Start fresh game first, THEN disable Citrine engine
-        # (N resets Referee mode, so Uon must come after N)
-        await self._send("N")
-        await asyncio.sleep(0.3)
+        # (N resets Referee mode, so Uon must come after N).
+        # Fork: not in the middle of a game, when only the cable was out.
+        if not self._game.move_stack:
+            await self._send("N")
+            await asyncio.sleep(0.3)
         await self._send("Uon")
         await asyncio.sleep(0.3)
         await self._send("Uon")   # sent twice to ensure Referee mode is active
         await asyncio.sleep(0.1)
+
+    async def connect(self, port: str) -> bool:
+        """
+        Open the serial port and initialise the Citrine for external play.
+
+        Returns True on success, False on failure.
+        """
+        self._port = port
+        logger.debug("NovagBoard: opening %s …", port)
+        try:
+            self._reader, self._writer = await serial_asyncio.open_serial_connection(
+                url=port,
+                baudrate=_BAUD,
+                bytesize=_BYTESIZE,
+                parity=_PARITY,
+                stopbits=_STOPBITS,
+                xonxoff=_XONXOFF,
+                rtscts=_RTSCTS,
+            )
+        except Exception as exc:
+            if not self._failed:
+                logger.error("NovagBoard: cannot open %s: %s", port, exc)
+            self._failed = True
+            return False
+
+        self._failed = False
+        self._connected = True
+        logger.info("NovagBoard: serial port %s opened", port)
+
+        # Short pause to let the hardware settle
+        await asyncio.sleep(0.05)
+
+        self._heard = False
+        await self._greet()
 
         # Launch background reader
         self._read_task = self._loop.create_task(self._read_loop())
@@ -424,16 +477,21 @@ class NovagBoard:
         board : the chess.Board position *before* the move is pushed
         """
         if not self._connected:
+            self._missed = (move, board.copy())
             return
+        self._missed = None
         payload = _uci_to_novag(move, board)
         # Store normalised version for echo suppression
         self._last_sent = _normalise_for_echo(payload)
+        self._last_sent_move = move
         cmd = "m" + payload
         logger.info("NovagBoard → move %s  (cmd %r)", move.uci(), cmd)
         await self._send(cmd)
         await asyncio.sleep(0.15)
         await self._send(cmd)          # second send — Citrine needs it to light LEDs
         self._turn = not board.turn    # next to move is the opponent
+        if not self._connected and self._game.board_fen() == board.board_fen():
+            self._missed = (move, board.copy())  # Fork: the cable was pulled out just now
 
     def set_turn(self, turn: chess.Color) -> None:
         """
@@ -529,10 +587,14 @@ class NovagBoard:
                 break
 
         self._connected = False
+        await DisplayMsg.show(Message.EBOARD_CONNECTION(connected=False))
 
     async def _handle_line(self, line: str) -> None:
         """Route one decoded line to the appropriate handler."""
         logger.debug("NovagBoard ← %r", line)
+        if not self._heard:
+            self._heard = True
+            await DisplayMsg.show(Message.EBOARD_CONNECTION(connected=True))
 
         # ── Board identification ──────────────────────────────────────────────
         if "UCB" in line or line.upper().startswith("CITRINE"):
@@ -551,9 +613,13 @@ class NovagBoard:
             # The board's own N resets it to the default orientation
             # (computer=Black). Resync our trackers WITHOUT sending 'F'.
             self._turn = chess.WHITE
+            self._game = chess.Board()
             self._computer_is_white = False
             self._orientation_locked = False
-            await Observable.fire(Event.NEW_GAME(pos960=518))
+            if lichess_is_on():
+                await self._show_position()
+            else:
+                await Observable.fire(Event.NEW_GAME(pos960=518))
             # Re-enable Referee mode — N resets it on the Citrine
             await asyncio.sleep(0.2)
             await self._send("Uon")
@@ -567,7 +633,19 @@ class NovagBoard:
         # Les deux sont de vrais takebacks — la virgule indique juste la couleur
         if line.startswith("T ") and len(line) >= 4:
             logger.info("NovagBoard: take-back received: %r", line)
-            await Observable.fire(Event.TAKE_BACK(take_back="TAKEBACK"))
+            # Fork: a move that was made while the cable was out is not known here, and PicoChess keeps its last one.
+            taken = _novag_to_move(line[2:], self._turn)
+            unknown = bool(self._game.move_stack and taken and taken in self._game.legal_moves)
+            if unknown and not lichess_is_on():
+                return
+            if self._game.move_stack and not unknown:
+                self._game.pop()
+                self._turn = self._game.turn
+            if lichess_is_on():
+                # There the server takes moves back. This is the player who sets the pieces up for it.
+                await self._show_position()
+            else:
+                await Observable.fire(Event.TAKE_BACK(take_back="TAKEBACK"))
             return
 
         # ── Game-over  "# N <info>" ───────────────────────────────────────────
@@ -611,12 +689,22 @@ class NovagBoard:
         The Citrine echoes every computer move we sent via 'm…' back as
         'M …'.  We detect and discard that echo; real human moves are
         forwarded as KEYBOARD_MOVE events.
+
+        Fork: the echo has a move number like every other line, says
+        https://empiricalrabbit.blogspot.com/p/updated-novag-citrine-interface.html
+        (its program compares number and colour of the echo with its own board).
+        Such an echo is not discarded, and PicoChess takes the move as made. An
+        echo without a number is noted, so that the game here stays complete.
         """
         # ── Echo suppression ─────────────────────────────────────────────────
         if self._last_sent is not None:
             if _normalise_for_echo(body) == self._last_sent:
                 logger.debug("NovagBoard: suppressed echo of %r", body)
                 self._last_sent = None   # consume the echo
+                if self._last_sent_move and self._last_sent_move in self._game.legal_moves:
+                    self._game.push(self._last_sent_move)
+                    if lichess_is_on():
+                        await self._show_position()
                 return
 
         # ── Parse human move ─────────────────────────────────────────────────
@@ -624,6 +712,12 @@ class NovagBoard:
         if move is None:
             logger.warning("NovagBoard: cannot parse move body %r", body)
             return
+
+        # Fork: every move is sent twice. A second echo is no move.
+        if self._game.move_stack and move == self._game.peek() == self._last_sent_move:
+            if move not in self._game.legal_moves:
+                logger.debug("NovagBoard: the move is known already: %r", body)
+                return
 
         logger.info("NovagBoard: human move %s", move.uci())
 
@@ -634,5 +728,16 @@ class NovagBoard:
         # Flip turn tracker
         self._turn = not self._turn
 
+        if move in self._game.legal_moves:
+            self._game.push(move)
+            if lichess_is_on():
+                # Like the other boards: PicoChess compares it with the position that it waits for.
+                await self._show_position()
+                return
+
         # Dispatch the event – identical to what DGT/Chessnut/etc. drivers do
         await Observable.fire(Event.KEYBOARD_MOVE(move=move))
+
+    async def _show_position(self) -> None:
+        """Report the position that the Citrine has now."""
+        await DisplayMsg.show(Message.DGT_FEN(fen=self._game.board_fen(), raw=False))

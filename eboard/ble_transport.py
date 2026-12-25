@@ -34,9 +34,12 @@ logger = logging.getLogger(__name__)
 
 class Transport(object):
 
-    def __init__(self, que: queue.Queue, read_characteristic: str, write_characteristic: str):
+    def __init__(
+        self, que: queue.Queue, read_characteristic: str, write_characteristic: str, answer_characteristic: str = ""
+    ):
         """
         :param que: Queue that will receive events from chess board
+        :param answer_characteristic: a second characteristic that notifies, if the board has one
         """
         if not bluepy_ble_support:
             self.init = False
@@ -45,6 +48,7 @@ class Transport(object):
         self.que = que
         self._read_characteristic = read_characteristic
         self._write_characteristic = write_characteristic
+        self._answer_characteristic = answer_characteristic
         self.init = True
         logger.debug("bluepy_ble init ok")
         self.scan_timeout = 10
@@ -203,11 +207,22 @@ class Transport(object):
                     )
                 elif chri.uuid == self._write_characteristic:
                     tx = chri
+                elif chri.uuid == self._answer_characteristic:
+                    self._enable_answers(device, chri)
                 if chri.supportsRead():
                     logger.debug(f"  {chri} UUID={chri.uuid} {chri.propertiesToString()} -> {chri.read()}")
                 else:
                     logger.debug(f"  {chri} UUID={chri.uuid} {chri.propertiesToString()}")
         return rx, tx
+
+    def _enable_answers(self, device, characteristic):
+        """Ask for the notifications of the second characteristic. The board works without them, so a refusal is no error."""
+        try:
+            device.writeCharacteristic(
+                handle=characteristic.getHandle() + 1, val=(1).to_bytes(2, byteorder="little"), withResponse=True
+            )
+        except Exception as e:
+            logger.warning(f"no notifications of {characteristic.uuid}: {e}")
 
     def _worker_thread(self, address, wrque, que):
         """
