@@ -296,6 +296,11 @@ Screenshots
 
 **Note**
 
+PicoChess is free software (GPL-3.0-or-later). What it brings and downloads, with licence and
+source, is listed in [THIRD-PARTY.md](THIRD-PARTY.md) and in the web client under "Licenses".
+Some of it has unclear or restricted rights, and is marked so. What you add yourself is not part
+of this project; it is your own responsibility that you may use it.
+
 This repository does not contain all engines, books or voice samples the
 community has built over the years. Unfortunately, a lot of those files cannot
 be easily hosted in this repository. You can find additional content for your

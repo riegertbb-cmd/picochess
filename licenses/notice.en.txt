@@ -1,0 +1,4 @@
+A note on licences: what you add yourself (for example voices, chess pieces,
+opening books, nets, chess engines or ROMs, also with the "large" package) is not
+part of this project. The rights to it may be unclear or restricted. It is your
+own responsibility that you may use it.

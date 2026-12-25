@@ -318,3 +318,24 @@ New files (each carries a GPL-3.0-or-later header): `chessclock/__init__.py`,
 `tests/chessclock_reference.py`, `docs/chessclock.md`.
 
 Modified files of the original program: `AGENTS.md` (rules for the new package).
+
+## 2026-12-25: Lizenzen und Quellen / licences and sources
+
+A list of the third-party components with licence and source
+([`THIRD-PARTY.md`](THIRD-PARTY.md), licence texts in `licenses/texts/`), a page "Licences and
+sources" in German and English in the web client, a source note and licence text beside the
+chess engines, a note on the rights to content that the user adds, and `python-pam` 2.1.3
+instead of `pam` (an empty package without a licence that only pulled in `python-pam`).
+Nothing was removed.
+
+New files (the code files carry a GPL-3.0-or-later header): `licenses/__init__.py`,
+`licenses/__main__.py`, `licenses/engine_notes.py`, `licenses/components.json`,
+`licenses/notice.de.txt`, `licenses/notice.en.txt`, `licenses/texts/` (the licence texts of
+their owners), `THIRD-PARTY.md`, `web/picoweb/templates/licenses.html`,
+`tests/test_licenses.py`.
+
+Modified files of the original program: `server.py` (pages `/licenses` and
+`/licenses/text/...`), `web/picoweb/templates/clock.html`, `help.html`, `settings.html`
+(links and the note), `install-engines.sh`, `install-picochess.sh` (source notes and the note),
+`requirements.txt`, `README.md`, `install-engines.md`, `AGENTS.md`.
+

@@ -1285,6 +1285,13 @@ PicoChess does not use it yet, and no file of the original was changed for it.
 - The existing `timecontrol.py` stays the clock of engine and Lichess games
   until a later step replaces or connects it on purpose.
 
+## Third-Party Components (Fork Feature)
+
+`licenses/components.json` is the only list of third-party components. Whoever adds, updates
+or removes a library, font, image, voice, book, engine or net changes it too and runs
+`python3 -m licenses`, which writes `THIRD-PARTY.md` (a test compares them). Record unclear
+rights as `unclear`; do not guess a licence.
+
 ## Reference Branches
 
 - `web-client-424` is a permanent side branch for accessibility reference

@@ -559,6 +559,12 @@ else
     echo "install-engines.sh missing — cannot install engines."
 fi
 
+# Source notes beside engines that were installed earlier, too
+if [ -d "$REPO_DIR/engines" ] && [ -f "$REPO_DIR/licenses/engine_notes.py" ]; then
+    sudo -u "$INSTALL_USER" python3 "$REPO_DIR/licenses/engine_notes.py" "$REPO_DIR/engines" ||
+        echo "Warning: the source notes beside the engines could not be written." >&2
+fi
+
 # Remove empty gamesdb placeholder (only tcscid symlink) to allow reinstall
 if [ -d "$REPO_DIR/gamesdb" ]; then
     GAMESDB_ENTRY_COUNT=$(find "$REPO_DIR/gamesdb" -mindepth 1 -maxdepth 1 -print | wc -l)
@@ -910,5 +916,11 @@ echo " ------- "
 echo "In case of problems have a look in the log $REPO_DIR/logs/picochess.log"
 echo "You can rerun this installation whenever you want to update your system"
 echo "Use the parameter pico if you want to skip system update"
+if [ "$ENGINE_VARIANT" = "large" ] && [ -f "$REPO_DIR/licenses/notice.en.txt" ]; then
+    echo " ------- "
+    cat "$REPO_DIR/licenses/notice.de.txt"
+    echo
+    cat "$REPO_DIR/licenses/notice.en.txt"
+fi
 
 exit 0

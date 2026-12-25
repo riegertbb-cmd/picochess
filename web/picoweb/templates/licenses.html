@@ -1,0 +1,59 @@
+<!doctype html>
+<!-- Part of the riegertbb-cmd/picochess fork of PicoChess, licence GPL-3.0-or-later. -->
+<html lang="{{ language }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ text("title") }}</title>
+    <link rel="shortcut icon" type="image/x-icon" href="/static/img/favicon.ico">
+    <style>
+        :root { color-scheme: {{ "light" if theme == "light" else "dark" }}; }
+        body { font: 16px/1.5 system-ui, sans-serif; max-width: 60rem; margin: 0 auto; padding: 1rem 1rem 6rem; }
+        nav { display: flex; justify-content: space-between; gap: 1rem; }
+        nav a { padding: .6rem .9rem; border: 1px solid #7f8c99; border-radius: .5rem; text-decoration: none; color: inherit; }
+        h1 { font-size: 1.6rem; }
+        h2 { font-size: 1.15rem; margin: 0; }
+        summary { cursor: pointer; padding: .8rem 0; }
+        summary h2 { display: inline; }
+        .notice { border-left: .3rem solid #e0a030; padding-left: .8rem; }
+        ul.parts { list-style: none; padding: 0; margin: 0; }
+        ul.parts > li { border-top: 1px solid #7f8c9966; padding: .6rem 0; overflow-wrap: anywhere; }
+        .unclear, .restricted { color: #e0a030; font-weight: 600; }
+        .texts a { display: inline-block; padding: .3rem .6rem .3rem 0; color: inherit; }
+    </style>
+</head>
+<body>
+<nav>
+    <a href="/">{{ text("back") }}</a>
+    <a href="/licenses?lang={{ 'en' if language == 'de' else 'de' }}">{{ 'English' if language == 'de' else 'Deutsch' }}</a>
+</nav>
+<h1>{{ text("title") }}</h1>
+<p>{{ text("intro") }}</p>
+<p>{{ text("honest") }}</p>
+<p class="notice">{{ notice }}</p>
+{% for key, entries in sections %}
+<details>
+    <summary><h2>{{ pick(names[key], language) }} ({{ len(entries) }})</h2></summary>
+    <ul class="parts">
+    {% for entry in entries %}
+        <li>
+            <strong>{{ entry["name"] }}</strong>{% if entry["version"] %} {{ entry["version"] }}{% end %}<br>
+            {{ text("author") }}: {{ entry["author"] or text("unknown") }}<br>
+            {{ text("license") }}: {{ entry["license"] or text("unknown") }}<br>
+            {% if entry["source"] %}{{ text("source") }}: {{ entry["source"] }}<br>{% end %}
+            {{ text("status") }}: <span class="{{ entry['status'] }}">{{ pick(statuses[entry["status"]], language) }}</span>
+            {% if "note" in entry %}<br>{{ entry["note"][language] }}{% end %}
+            {% if "texts" in entry %}
+            <span class="texts"><br>{% for name in entry["texts"] %}<a href="/licenses/text/{{ name }}">{{ name }}</a>{% end %}</span>
+            {% end %}
+        </li>
+    {% end %}
+    </ul>
+</details>
+{% end %}
+<details>
+    <summary><h2>{{ text("texts") }}</h2></summary>
+    <p class="texts">{% for name in all_texts %}<a href="/licenses/text/{{ name }}">{{ name }}</a> {% end %}</p>
+</details>
+</body>
+</html>

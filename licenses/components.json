@@ -1,0 +1,1835 @@
+{
+ "components": [
+  {
+   "section": "program",
+   "id": "picochess",
+   "name": "PicoChess (with the changes of this fork)",
+   "version": "4.4.1",
+   "author": "J.-F. Romang, Johan Sjöblom and contributors; fork: Andreas Rieger and Claude (AI by Anthropic)",
+   "license": "GPL-3.0-or-later",
+   "source": "https://github.com/riegertbb-cmd/picochess",
+   "status": "clear",
+   "note": {
+    "de": "Die Änderungen des Forks stehen in FORK-CHANGES.md.",
+    "en": "The changes of the fork are listed in FORK-CHANGES.md."
+   },
+   "texts": [
+    "GPL-3.0"
+   ]
+  },
+  {
+   "section": "program",
+   "id": "chesslink-code",
+   "name": "Certabo and ChessLink drivers (parts)",
+   "version": "2018",
+   "author": "Dominik Schlösser",
+   "license": "MIT",
+   "source": "eboard/certabo, eboard/chesslink",
+   "status": "clear",
+   "texts": [
+    "MIT-Schloesser"
+   ]
+  },
+  {
+   "section": "program",
+   "id": "citrine-osa",
+   "name": "Citrine and OSA drivers",
+   "version": "",
+   "author": "contributed by \"Etienne\" (Git history)",
+   "license": "",
+   "source": "eboard/citrine, eboard/osa",
+   "status": "unclear",
+   "note": {
+    "de": "Keine Lizenz genannt.",
+    "en": "No licence stated."
+   }
+  },
+  {
+   "section": "program",
+   "id": "pgn-engine",
+   "name": "PGN engine",
+   "version": "",
+   "author": "PicoChess (\"molli\")",
+   "license": "GPL-3.0-or-later (project licence)",
+   "source": "engines/pgn_engine",
+   "status": "likely",
+   "texts": [
+    "GPL-3.0"
+   ],
+   "engine_files": [
+    "pgn_engine",
+    "extra/pgn_engine"
+   ]
+  },
+  {
+   "section": "program",
+   "id": "dgtpicom",
+   "name": "dgtpicom, dgtpicom.so",
+   "version": "",
+   "author": "Lucas van der Ploeg (AUTHORS)",
+   "license": "",
+   "source": "https://github.com/lucasvdp/dgtpi",
+   "status": "unclear",
+   "note": {
+    "de": "Zwei Programmdateien für die DGT Pi. Der Quelltext dort steht unter GPL-3.0-or-later. Nicht belegt ist, dass die Dateien daraus gebaut sind.",
+    "en": "Two binaries for the DGT Pi. The source there is under GPL-3.0-or-later. It is not proven that the files were built from it."
+   },
+   "texts": [
+    "GPL-3.0"
+   ]
+  },
+  {
+   "section": "web",
+   "id": "stockfish-js",
+   "name": "Stockfish.js (WASM, lite single)",
+   "version": "18",
+   "author": "Chess.com LLC and the Stockfish developers; nets: Linmiao Xu",
+   "license": "GPL-3.0",
+   "source": "https://github.com/nmrugg/stockfish.js",
+   "status": "clear",
+   "note": {
+    "de": "stockfish.wasm ist bytegleich mit dem npm-Paket stockfish 18.0.x. stockfish.js weicht davon ab. Die Lizenz des Netzes nn-9067e33176e ist nicht genannt.",
+    "en": "stockfish.wasm is identical to the one in the npm package stockfish 18.0.x. stockfish.js differs from it. No licence is stated for the net nn-9067e33176e."
+   },
+   "texts": [
+    "GPL-3.0"
+   ]
+  },
+  {
+   "section": "web",
+   "id": "jquery",
+   "name": "jQuery",
+   "version": "3.6.1",
+   "author": "OpenJS Foundation and contributors",
+   "license": "MIT",
+   "source": "https://github.com/jquery/jquery",
+   "status": "clear",
+   "texts": [
+    "MIT-jQuery"
+   ]
+  },
+  {
+   "section": "web",
+   "id": "bootstrap",
+   "name": "Bootstrap",
+   "version": "5.2.2",
+   "author": "The Bootstrap Authors",
+   "license": "MIT",
+   "source": "https://github.com/twbs/bootstrap",
+   "status": "clear",
+   "note": {
+    "de": "Der Dateiname nennt 5.5.2, der Inhalt ist 5.2.2.",
+    "en": "The file name says 5.5.2, the content is 5.2.2."
+   },
+   "texts": [
+    "MIT-Bootstrap"
+   ]
+  },
+  {
+   "section": "web",
+   "id": "datatables",
+   "name": "DataTables with Bootstrap 5 and Select",
+   "version": "1.12.1",
+   "author": "SpryMedia Ltd.",
+   "license": "MIT",
+   "source": "https://datatables.net",
+   "status": "clear",
+   "texts": [
+    "MIT-DataTables"
+   ]
+  },
+  {
+   "section": "web",
+   "id": "mdb",
+   "name": "MDB UI Kit (free)",
+   "version": "6.0.0",
+   "author": "MDBootstrap",
+   "license": "MIT",
+   "source": "https://github.com/mdbootstrap/mdb-ui-kit",
+   "status": "likely",
+   "note": {
+    "de": "mdb.min.js ist bytegleich mit dem npm-Paket mdb-ui-kit 6.0.0.",
+    "en": "mdb.min.js is identical to the one in the npm package mdb-ui-kit 6.0.0."
+   },
+   "texts": [
+    "MIT-MDB"
+   ]
+  },
+  {
+   "section": "web",
+   "id": "chessground",
+   "name": "chessground",
+   "version": "7.1.3",
+   "author": "lichess.org (Thibault Duplessis and contributors)",
+   "license": "GPL-3.0-or-later",
+   "source": "https://github.com/lichess-org/chessground",
+   "status": "likely",
+   "texts": [
+    "GPL-3.0"
+   ]
+  },
+  {
+   "section": "web",
+   "id": "chess960",
+   "name": "chess960.min.js",
+   "version": "",
+   "author": "",
+   "license": "",
+   "source": "",
+   "status": "unclear",
+   "note": {
+    "de": "Vermutlich aus chess.js abgeleitet (BSD-Lizenz), ohne Vermerk. Nicht belegt.",
+    "en": "Probably derived from chess.js (BSD licence), without a notice. Not proven."
+   }
+  },
+  {
+   "section": "web",
+   "id": "app-js",
+   "name": "Web client (app.js, style sheets)",
+   "version": "",
+   "author": "PicoChess and this fork",
+   "license": "GPL-3.0-or-later (project licence)",
+   "source": "web/picoweb/static",
+   "status": "likely",
+   "texts": [
+    "GPL-3.0"
+   ]
+  },
+  {
+   "section": "web",
+   "id": "fontawesome",
+   "name": "Font Awesome",
+   "version": "4.1.0",
+   "author": "Dave Gandy",
+   "license": "OFL-1.1 (fonts), MIT (CSS)",
+   "source": "https://fontawesome.com",
+   "status": "clear",
+   "texts": [
+    "OFL-1.1",
+    "MIT"
+   ]
+  },
+  {
+   "section": "web",
+   "id": "freeserif",
+   "name": "FreeSerif",
+   "version": "",
+   "author": "GNU FreeFont",
+   "license": "GPL-3.0-or-later",
+   "source": "https://www.gnu.org/software/freefont/",
+   "status": "clear",
+   "note": {
+    "de": "Ob die Schriftausnahme gilt, wurde nicht geprüft.",
+    "en": "Whether the font exception applies was not checked."
+   },
+   "texts": [
+    "GPL-3.0"
+   ]
+  },
+  {
+   "section": "web",
+   "id": "roboto",
+   "name": "Roboto",
+   "version": "",
+   "author": "Google",
+   "license": "Apache-2.0",
+   "source": "https://github.com/googlefonts/roboto",
+   "status": "clear",
+   "texts": [
+    "Apache-2.0"
+   ]
+  },
+  {
+   "section": "web",
+   "id": "merida",
+   "name": "Chess pieces \"merida\"",
+   "version": "",
+   "author": "Armando Hernandez Marroquin",
+   "license": "GPL-2.0-or-later",
+   "source": "https://github.com/lichess-org/lila",
+   "status": "clear",
+   "texts": [
+    "GPL-2.0"
+   ]
+  },
+  {
+   "section": "web",
+   "id": "alpha",
+   "name": "Chess pieces \"alpha\"",
+   "version": "",
+   "author": "Eric Bentzen",
+   "license": "free for personal, non-commercial use",
+   "source": "https://github.com/lichess-org/lila/blob/master/COPYING.md",
+   "status": "restricted",
+   "note": {
+    "de": "Keine freie Lizenz. Soll ersetzt werden.",
+    "en": "Not a free licence. To be replaced."
+   }
+  },
+  {
+   "section": "web",
+   "id": "leipzig",
+   "name": "Chess pieces \"leipzig\"",
+   "version": "",
+   "author": "Armando Hernandez Marroquin",
+   "license": "\"freeware\"",
+   "source": "https://github.com/lichess-org/lila/blob/master/COPYING.md",
+   "status": "restricted",
+   "note": {
+    "de": "Kein Recht zum Ändern genannt. Soll ersetzt werden.",
+    "en": "No right to modify is stated. To be replaced."
+   }
+  },
+  {
+   "section": "web",
+   "id": "pieces-unknown",
+   "name": "Chess pieces \"berlin\", \"neo\", \"uscf\"",
+   "version": "",
+   "author": "",
+   "license": "",
+   "source": "",
+   "status": "unclear",
+   "note": {
+    "de": "Herkunft unbekannt. Sollen ersetzt werden.",
+    "en": "Origin unknown. To be replaced."
+   }
+  },
+  {
+   "section": "web",
+   "id": "boards",
+   "name": "Board images (blue, green, metal, newspaper, soft, wood, chess_com)",
+   "version": "",
+   "author": "",
+   "license": "",
+   "source": "",
+   "status": "unclear",
+   "note": {
+    "de": "Herkunft unbekannt.",
+    "en": "Origin unknown."
+   }
+  },
+  {
+   "section": "web",
+   "id": "dgt-photos",
+   "name": "Photos of the DGT 3000",
+   "version": "",
+   "author": "",
+   "license": "",
+   "source": "web/picoweb/static/img",
+   "status": "unclear",
+   "note": {
+    "de": "Keine Erlaubnis belegt. Marke und Gestaltung gehören DGT. Sollen entfernt werden.",
+    "en": "No permission on record. Brand and design belong to DGT. To be removed."
+   }
+  },
+  {
+   "section": "web",
+   "id": "favicon",
+   "name": "favicon.ico",
+   "version": "",
+   "author": "",
+   "license": "",
+   "source": "",
+   "status": "unclear"
+  },
+  {
+   "section": "data",
+   "id": "dgt-protocol",
+   "name": "DGT Electronic Board protocol (PDF)",
+   "version": "",
+   "author": "probably DGT",
+   "license": "",
+   "source": "manual/",
+   "status": "unclear"
+  },
+  {
+   "section": "data",
+   "id": "short-manual",
+   "name": "ShortManual.pdf",
+   "version": "",
+   "author": "",
+   "license": "",
+   "source": "web/picoweb/static/manual",
+   "status": "unclear"
+  },
+  {
+   "section": "data",
+   "id": "pgn-games",
+   "name": "24 PGN files of the PGN engine",
+   "version": "",
+   "author": "various",
+   "license": "",
+   "source": "engines/pgn_engine/pgn_games",
+   "status": "unclear",
+   "note": {
+    "de": "Kommentare Dritter wurden nicht geprüft.",
+    "en": "Comments by third parties were not checked."
+   }
+  },
+  {
+   "section": "data",
+   "id": "eco",
+   "name": "chess-eco_pos.txt",
+   "version": "",
+   "author": "",
+   "license": "GPL-2.0-or-later (notice of the Free Software Foundation in the file)",
+   "source": "repository",
+   "status": "likely",
+   "texts": [
+    "GPL-2.0"
+   ]
+  },
+  {
+   "section": "data",
+   "id": "opening-names",
+   "name": "opening_name_fen.txt, online_game.txt",
+   "version": "",
+   "author": "",
+   "license": "",
+   "source": "repository",
+   "status": "unclear"
+  },
+  {
+   "section": "data",
+   "id": "books-scid",
+   "name": "Opening books h-varied, j-performance, w-elo2400, x-gm2600",
+   "version": "",
+   "author": "Marc Lacrosse, Pascal Georges",
+   "license": "ask the authors before reuse (Scid)",
+   "source": "Release v4.2.0, https://github.com/JohanSjoblom/picochess/releases",
+   "status": "restricted",
+   "note": {
+    "de": "Bytegleich mit den Büchern von Scid. h-varied ist voreingestellt.",
+    "en": "Identical to the books of Scid. h-varied is the default."
+   }
+  },
+  {
+   "section": "data",
+   "id": "books-other",
+   "name": "All other opening books",
+   "version": "",
+   "author": "Leperlier, Deville, Dekker, \"Shivaji\", unknown",
+   "license": "",
+   "source": "Release v4.2.0, https://github.com/JohanSjoblom/picochess/releases",
+   "status": "unclear"
+  },
+  {
+   "section": "data",
+   "id": "gamesdb",
+   "name": "Games database",
+   "version": "",
+   "author": "",
+   "license": "",
+   "source": "Release v4.2.0, https://github.com/JohanSjoblom/picochess/releases",
+   "status": "unclear",
+   "note": {
+    "de": "Quelle der Partien unbekannt.",
+    "en": "Source of the games unknown."
+   }
+  },
+  {
+   "section": "data",
+   "id": "tcscid",
+   "name": "tcscid",
+   "version": "",
+   "author": "Scid",
+   "license": "GPL-2.0",
+   "source": "https://github.com/benini/scid",
+   "status": "likely",
+   "note": {
+    "de": "Der Quellstand der Datei ist nicht bekannt.",
+    "en": "The source revision of the binary is not known."
+   },
+   "texts": [
+    "GPL-2.0"
+   ]
+  },
+  {
+   "section": "data",
+   "id": "gamesdb-tools",
+   "name": "Tcl json package and wapp.tcl",
+   "version": "",
+   "author": "Andreas Kupries (Tcllib); D. Richard Hipp",
+   "license": "Tcllib licence; BSD-2-Clause",
+   "source": "https://github.com/tcltk/tcllib",
+   "status": "likely",
+   "texts": [
+    "BSD-2-Clause"
+   ]
+  },
+  {
+   "section": "data",
+   "id": "opening-data",
+   "name": "Opening statistics (opening.data)",
+   "version": "",
+   "author": "",
+   "license": "",
+   "source": "Release v4.2.0, https://github.com/JohanSjoblom/picochess/releases",
+   "status": "unclear"
+  },
+  {
+   "section": "voices",
+   "id": "thorsten",
+   "name": "de: thorsten (computer voice)",
+   "version": "",
+   "author": "made for this fork with Piper; voice after Thorsten-Voice by Thorsten Müller",
+   "license": "GPL-3.0-or-later (recordings CC0)",
+   "source": "talker/voices/de/thorsten",
+   "status": "clear",
+   "texts": [
+    "GPL-3.0",
+    "CC0-1.0"
+   ]
+  },
+  {
+   "section": "voices",
+   "id": "de-christina",
+   "name": "de: christina",
+   "version": "",
+   "author": "Christina ten Thij-Mucciaccio",
+   "license": "",
+   "source": "talker/voices",
+   "status": "unclear"
+  },
+  {
+   "section": "voices",
+   "id": "de-gust",
+   "name": "de: gust",
+   "version": "",
+   "author": "",
+   "license": "",
+   "source": "talker/voices",
+   "status": "unclear"
+  },
+  {
+   "section": "voices",
+   "id": "de-janniclas",
+   "name": "de: janniclas",
+   "version": "",
+   "author": "Jan-Niclas Hartl",
+   "license": "",
+   "source": "talker/voices",
+   "status": "unclear"
+  },
+  {
+   "section": "voices",
+   "id": "de-young_man",
+   "name": "de: young_man",
+   "version": "",
+   "author": "",
+   "license": "",
+   "source": "talker/voices",
+   "status": "unclear"
+  },
+  {
+   "section": "voices",
+   "id": "en-al",
+   "name": "en: al",
+   "version": "",
+   "author": "",
+   "license": "",
+   "source": "talker/voices",
+   "status": "unclear"
+  },
+  {
+   "section": "voices",
+   "id": "en-beeper",
+   "name": "en: beeper",
+   "version": "",
+   "author": "Dirk M.",
+   "license": "",
+   "source": "talker/voices",
+   "status": "unclear"
+  },
+  {
+   "section": "voices",
+   "id": "en-boris",
+   "name": "en: boris",
+   "version": "",
+   "author": "",
+   "license": "",
+   "source": "talker/voices",
+   "status": "unclear",
+   "note": {
+    "de": "Name einer Figur oder eines Geräts; Namensrechte sind möglich.",
+    "en": "Name of a character or a device; rights to the name are possible."
+   }
+  },
+  {
+   "section": "voices",
+   "id": "en-christina",
+   "name": "en: christina",
+   "version": "",
+   "author": "Christina ten Thij-Mucciaccio",
+   "license": "",
+   "source": "talker/voices",
+   "status": "unclear"
+  },
+  {
+   "section": "voices",
+   "id": "en-daniel",
+   "name": "en: daniel",
+   "version": "",
+   "author": "",
+   "license": "",
+   "source": "talker/voices",
+   "status": "unclear"
+  },
+  {
+   "section": "voices",
+   "id": "en-dmitri",
+   "name": "en: dmitri",
+   "version": "",
+   "author": "",
+   "license": "",
+   "source": "talker/voices",
+   "status": "unclear"
+  },
+  {
+   "section": "voices",
+   "id": "en-dmitri_pico",
+   "name": "en: dmitri_pico",
+   "version": "",
+   "author": "",
+   "license": "",
+   "source": "talker/voices",
+   "status": "unclear"
+  },
+  {
+   "section": "voices",
+   "id": "en-glados",
+   "name": "en: glados",
+   "version": "",
+   "author": "",
+   "license": "",
+   "source": "talker/voices",
+   "status": "unclear",
+   "note": {
+    "de": "Name einer Figur oder eines Geräts; Namensrechte sind möglich.",
+    "en": "Name of a character or a device; rights to the name are possible."
+   }
+  },
+  {
+   "section": "voices",
+   "id": "en-hal9000",
+   "name": "en: hal9000",
+   "version": "",
+   "author": "",
+   "license": "",
+   "source": "talker/voices",
+   "status": "unclear",
+   "note": {
+    "de": "Name einer Figur oder eines Geräts; Namensrechte sind möglich.",
+    "en": "Name of a character or a device; rights to the name are possible."
+   }
+  },
+  {
+   "section": "voices",
+   "id": "en-james",
+   "name": "en: james",
+   "version": "",
+   "author": "",
+   "license": "",
+   "source": "talker/voices",
+   "status": "unclear"
+  },
+  {
+   "section": "voices",
+   "id": "en-maurice",
+   "name": "en: maurice",
+   "version": "",
+   "author": "",
+   "license": "",
+   "source": "talker/voices",
+   "status": "unclear"
+  },
+  {
+   "section": "voices",
+   "id": "en-maurice_pico",
+   "name": "en: maurice_pico",
+   "version": "",
+   "author": "",
+   "license": "",
+   "source": "talker/voices",
+   "status": "unclear"
+  },
+  {
+   "section": "voices",
+   "id": "en-oldman",
+   "name": "en: oldman",
+   "version": "",
+   "author": "",
+   "license": "",
+   "source": "talker/voices",
+   "status": "unclear"
+  },
+  {
+   "section": "voices",
+   "id": "es-christina",
+   "name": "es: christina",
+   "version": "",
+   "author": "Christina ten Thij-Mucciaccio",
+   "license": "",
+   "source": "talker/voices",
+   "status": "unclear"
+  },
+  {
+   "section": "voices",
+   "id": "es-santiago",
+   "name": "es: santiago",
+   "version": "",
+   "author": "Santiago Torres",
+   "license": "",
+   "source": "talker/voices",
+   "status": "unclear"
+  },
+  {
+   "section": "voices",
+   "id": "fr-christina",
+   "name": "fr: christina",
+   "version": "",
+   "author": "Christina ten Thij-Mucciaccio",
+   "license": "",
+   "source": "talker/voices",
+   "status": "unclear"
+  },
+  {
+   "section": "voices",
+   "id": "it-christina",
+   "name": "it: christina",
+   "version": "",
+   "author": "Christina ten Thij-Mucciaccio",
+   "license": "",
+   "source": "talker/voices",
+   "status": "unclear"
+  },
+  {
+   "section": "voices",
+   "id": "it-luigi",
+   "name": "it: luigi",
+   "version": "",
+   "author": "Luigi Vogliobene",
+   "license": "",
+   "source": "talker/voices",
+   "status": "unclear"
+  },
+  {
+   "section": "voices",
+   "id": "nl-christina",
+   "name": "nl: christina",
+   "version": "",
+   "author": "Christina ten Thij-Mucciaccio",
+   "license": "",
+   "source": "talker/voices",
+   "status": "unclear"
+  },
+  {
+   "section": "voices",
+   "id": "nl-dirkjan",
+   "name": "nl: dirkjan",
+   "version": "",
+   "author": "DirkJan Dekker",
+   "license": "",
+   "source": "talker/voices",
+   "status": "unclear"
+  },
+  {
+   "section": "voices",
+   "id": "nl-henri",
+   "name": "nl: henri",
+   "version": "",
+   "author": "",
+   "license": "",
+   "source": "talker/voices",
+   "status": "unclear"
+  },
+  {
+   "section": "engines",
+   "id": "stockfish16",
+   "name": "Stockfish (a-stockf)",
+   "version": "16",
+   "author": "The Stockfish developers",
+   "license": "GPL-3.0",
+   "source": "https://github.com/official-stockfish/Stockfish",
+   "status": "clear",
+   "note": {
+    "de": "Aus dem Paket des Originalprojekts. Ob die Datei unverändert gebaut wurde, ist nicht geprüft. Quelltext: Marke sf_16.",
+    "en": "From the package of the original project. Whether the binary was built unmodified is not checked. Source: tag sf_16."
+   },
+   "texts": [
+    "GPL-3.0"
+   ],
+   "engine_files": [
+    "a-stockf"
+   ]
+  },
+  {
+   "section": "engines",
+   "id": "stockfish19",
+   "name": "Stockfish (NNUE/StockfishNN)",
+   "version": "19",
+   "author": "The Stockfish developers",
+   "license": "GPL-3.0",
+   "source": "https://github.com/official-stockfish/Stockfish",
+   "status": "clear",
+   "note": {
+    "de": "Aus dem Paket des Originalprojekts. Ob die Datei unverändert gebaut wurde, ist nicht geprüft. Quelltext: Marke sf_19.",
+    "en": "From the package of the original project. Whether the binary was built unmodified is not checked. Source: tag sf_19."
+   },
+   "texts": [
+    "GPL-3.0"
+   ],
+   "engine_files": [
+    "NNUE/StockfishNN"
+   ]
+  },
+  {
+   "section": "engines",
+   "id": "stockfish-net",
+   "name": "Stockfish net nn-5af11540bbfe.nnue",
+   "version": "",
+   "author": "Stockfish",
+   "license": "CC0-1.0",
+   "source": "https://github.com/official-stockfish/networks",
+   "status": "clear",
+   "texts": [
+    "CC0-1.0"
+   ],
+   "engine_files": [
+    "NNUE/nn-5af11540bbfe.nnue"
+   ]
+  },
+  {
+   "section": "engines",
+   "id": "lc0",
+   "name": "Leela Chess Zero (lc0)",
+   "version": "0.32.1",
+   "author": "The LCZero authors",
+   "license": "GPL-3.0",
+   "source": "https://github.com/LeelaChessZero/lc0",
+   "status": "likely",
+   "note": {
+    "de": "Quelltext: Marke v0.32.1. Die Einstellungen beim Bauen sind nicht bekannt.",
+    "en": "Source: tag v0.32.1. The build settings are not known."
+   },
+   "texts": [
+    "GPL-3.0"
+   ],
+   "engine_files": [
+    "lc0v0321"
+   ]
+  },
+  {
+   "section": "nets",
+   "id": "maia",
+   "name": "Maia 1100–1900",
+   "version": "",
+   "author": "CSSLab (University of Toronto)",
+   "license": "GPL-3.0",
+   "source": "https://github.com/CSSLab/maia-chess",
+   "status": "likely",
+   "texts": [
+    "GPL-3.0"
+   ],
+   "engine_files": [
+    "maia-1100.pb.gz",
+    "maia-1200.pb.gz",
+    "maia-1300.pb.gz",
+    "maia-1400.pb.gz",
+    "maia-1500.pb.gz",
+    "maia-1600.pb.gz",
+    "maia-1700.pb.gz",
+    "maia-1800.pb.gz",
+    "maia-1900.pb.gz"
+   ]
+  },
+  {
+   "section": "nets",
+   "id": "badgyal",
+   "name": "BadGyal 8",
+   "version": "",
+   "author": "dkappe",
+   "license": "GPL-3.0",
+   "source": "https://github.com/dkappe/badgyal",
+   "status": "likely",
+   "texts": [
+    "GPL-3.0"
+   ],
+   "engine_files": [
+    "badgyal-8.pb.gz"
+   ]
+  },
+  {
+   "section": "nets",
+   "id": "maia3",
+   "name": "Maia3",
+   "version": "",
+   "author": "CSSLab",
+   "license": "AGPL-3.0",
+   "source": "https://github.com/CSSLab/maia3",
+   "status": "likely",
+   "texts": [
+    "AGPL-3.0"
+   ],
+   "engine_files": [
+    "maia3.pb.gz"
+   ]
+  },
+  {
+   "section": "nets",
+   "id": "nets-other",
+   "name": "Other Lc0 nets (Maia 2200/2500, GoodGyal, EvilGyal, TinyGyal, MeanGirl, LD2, classic, elite_v2, 792013-192x15)",
+   "version": "",
+   "author": "",
+   "license": "",
+   "source": "Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases",
+   "status": "unclear",
+   "note": {
+    "de": "792013-192x15 ist voreingestellt.",
+    "en": "792013-192x15 is the default."
+   }
+  },
+  {
+   "section": "scripts",
+   "id": "pyturochamp",
+   "name": "PyTuroChamp (adapt, bernstein, turing and others)",
+   "version": "",
+   "author": "Martin Doege and contributors",
+   "license": "public domain",
+   "source": "https://github.com/mdoege/PyTuroChamp",
+   "status": "likely",
+   "note": {
+    "de": "Schrift, Bilder und Partien im Ordner sind ohne Lizenz. Das beigelegte Buch Elo2400.bin stammt von Pascal Georges (Scid: Autor fragen).",
+    "en": "Font, pictures and games in the folder have no licence. The book Elo2400.bin in it is by Pascal Georges (Scid: ask the author)."
+   },
+   "engine_files": [
+    "PyTuroChamp"
+   ]
+  },
+  {
+   "section": "scripts",
+   "id": "sunfish",
+   "name": "Sunfish",
+   "version": "",
+   "author": "Thomas Ahle and contributors",
+   "license": "GPL-3.0",
+   "source": "https://github.com/thomasahle/sunfish",
+   "status": "clear",
+   "texts": [
+    "GPL-3.0"
+   ],
+   "engine_files": [
+    "sunfish"
+   ]
+  },
+  {
+   "section": "scripts",
+   "id": "feeks",
+   "name": "Feeks",
+   "version": "",
+   "author": "Folkert van Heusden",
+   "license": "Apache-2.0",
+   "source": "https://github.com/folkertvanheusden/Feeks",
+   "status": "clear",
+   "texts": [
+    "Apache-2.0"
+   ],
+   "engine_files": [
+    "feeks"
+   ]
+  },
+  {
+   "section": "scripts",
+   "id": "lua4chess",
+   "name": "Lua4chess (Sargon, GarboChess and others)",
+   "version": "",
+   "author": "chessforeva and others",
+   "license": "",
+   "source": "Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases",
+   "status": "unclear",
+   "engine_files": [
+    "Lua4chess"
+   ]
+  },
+  {
+   "section": "scripts",
+   "id": "machack",
+   "name": "MacHack VI (Python), chess05",
+   "version": "",
+   "author": "",
+   "license": "",
+   "source": "Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases",
+   "status": "unclear",
+   "engine_files": [
+    "machack",
+    "chess05"
+   ]
+  },
+  {
+   "section": "large",
+   "id": "texel",
+   "name": "Texel",
+   "version": "1.12",
+   "author": "Peter Österlund",
+   "license": "GPL-3.0",
+   "source": "https://github.com/peterosterlund2/texel",
+   "status": "likely",
+   "texts": [
+    "GPL-3.0"
+   ],
+   "engine_files": [
+    "b-texel"
+   ]
+  },
+  {
+   "section": "large",
+   "id": "patricia",
+   "name": "Patricia",
+   "version": "5.1",
+   "author": "Adam Kulju",
+   "license": "MIT",
+   "source": "Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases",
+   "status": "likely",
+   "texts": [
+    "MIT"
+   ],
+   "engine_files": [
+    "c-patricia"
+   ]
+  },
+  {
+   "section": "large",
+   "id": "ct800",
+   "name": "CT800",
+   "version": "1.46",
+   "author": "Rasmus Althoff",
+   "license": "GPL-3.0-or-later",
+   "source": "Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases",
+   "status": "clear",
+   "texts": [
+    "GPL-3.0"
+   ],
+   "engine_files": [
+    "ct800"
+   ]
+  },
+  {
+   "section": "large",
+   "id": "dragontooth",
+   "name": "Dragontooth",
+   "version": "0.3",
+   "author": "Dylan Hunn",
+   "license": "GPL-3.0",
+   "source": "Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases",
+   "status": "likely",
+   "texts": [
+    "GPL-3.0"
+   ],
+   "engine_files": [
+    "dragontooth"
+   ]
+  },
+  {
+   "section": "large",
+   "id": "rodent4",
+   "name": "Rodent IV",
+   "version": "0.33",
+   "author": "Koziol, Maerz; Pablo Vazquez (Sungorus)",
+   "license": "GPL-3.0",
+   "source": "Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases",
+   "status": "likely",
+   "texts": [
+    "GPL-3.0"
+   ],
+   "engine_files": [
+    "d-rodent4"
+   ]
+  },
+  {
+   "section": "large",
+   "id": "fairy",
+   "name": "Fairy-Stockfish",
+   "version": "14",
+   "author": "Fabian Fichter",
+   "license": "GPL-3.0",
+   "source": "https://github.com/fairy-stockfish/Fairy-Stockfish",
+   "status": "likely",
+   "texts": [
+    "GPL-3.0"
+   ],
+   "engine_files": [
+    "fairy"
+   ]
+  },
+  {
+   "section": "large",
+   "id": "wyld",
+   "name": "WyldChess",
+   "version": "20171120",
+   "author": "Manik Charan",
+   "license": "GPL-3.0",
+   "source": "Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases",
+   "status": "likely",
+   "texts": [
+    "GPL-3.0"
+   ],
+   "engine_files": [
+    "f-wyld"
+   ]
+  },
+  {
+   "section": "large",
+   "id": "sayuri",
+   "name": "Sayuri",
+   "version": "2018.05.23",
+   "author": "Hironori Ishibashi",
+   "license": "MIT",
+   "source": "https://github.com/MetalPhaeton/sayuri",
+   "status": "clear",
+   "texts": [
+    "MIT"
+   ],
+   "engine_files": [
+    "h-sayuri"
+   ]
+  },
+  {
+   "section": "large",
+   "id": "floyd",
+   "name": "Floyd",
+   "version": "0.9",
+   "author": "Marcel van Kervinck",
+   "license": "BSD-2-Clause",
+   "source": "Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases",
+   "status": "likely",
+   "texts": [
+    "BSD-2-Clause"
+   ],
+   "engine_files": [
+    "i-floyd"
+   ]
+  },
+  {
+   "section": "large",
+   "id": "igel",
+   "name": "Igel",
+   "version": "3.8.0",
+   "author": "Shcherbyna, Medvedev",
+   "license": "GPL-3.0",
+   "source": "Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases",
+   "status": "likely",
+   "texts": [
+    "GPL-3.0"
+   ],
+   "engine_files": [
+    "igel",
+    "NNUE/IgelNN"
+   ]
+  },
+  {
+   "section": "large",
+   "id": "laser",
+   "name": "Laser",
+   "version": "1.8 beta",
+   "author": "Jeffrey and Michael An",
+   "license": "GPL-3.0",
+   "source": "Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases",
+   "status": "likely",
+   "texts": [
+    "GPL-3.0"
+   ],
+   "engine_files": [
+    "l-laser"
+   ]
+  },
+  {
+   "section": "large",
+   "id": "mcbrain",
+   "name": "McBrain",
+   "version": "9.9",
+   "author": "M. Byrne and others",
+   "license": "GPL-3.0",
+   "source": "https://github.com/MichaelB7/Stockfish",
+   "status": "likely",
+   "texts": [
+    "GPL-3.0"
+   ],
+   "engine_files": [
+    "McBrain"
+   ]
+  },
+  {
+   "section": "large",
+   "id": "robocide",
+   "name": "robocide",
+   "version": "0.4",
+   "author": "Daniel White",
+   "license": "GPL-3.0",
+   "source": "Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases",
+   "status": "likely",
+   "texts": [
+    "GPL-3.0"
+   ],
+   "engine_files": [
+    "r-roboci"
+   ]
+  },
+  {
+   "section": "large",
+   "id": "shashchess",
+   "name": "ShashChess",
+   "version": "42.1",
+   "author": "Andrea Manzo and others",
+   "license": "GPL-3.0",
+   "source": "https://github.com/amchess/ShashChess",
+   "status": "clear",
+   "texts": [
+    "GPL-3.0"
+   ],
+   "engine_files": [
+    "shashchess"
+   ]
+  },
+  {
+   "section": "large",
+   "id": "stash",
+   "name": "Stash",
+   "version": "37.22",
+   "author": "Morgan Houppin",
+   "license": "GPL-3.0",
+   "source": "Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases",
+   "status": "likely",
+   "texts": [
+    "GPL-3.0"
+   ],
+   "engine_files": [
+    "stash"
+   ]
+  },
+  {
+   "section": "large",
+   "id": "vajolet",
+   "name": "Vajolet2",
+   "version": "3.2.0",
+   "author": "Marco Belli",
+   "license": "GPL-3.0",
+   "source": "Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases",
+   "status": "likely",
+   "texts": [
+    "GPL-3.0"
+   ],
+   "engine_files": [
+    "v-vajole"
+   ]
+  },
+  {
+   "section": "large",
+   "id": "crystal",
+   "name": "Crystal",
+   "version": "dev-20260226",
+   "author": "Stockfish derivative",
+   "license": "GPL-3.0",
+   "source": "Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases",
+   "status": "clear",
+   "texts": [
+    "GPL-3.0"
+   ],
+   "engine_files": [
+    "NNUE/CrystalNN"
+   ]
+  },
+  {
+   "section": "large",
+   "id": "arasan",
+   "name": "Arasan",
+   "version": "26.1",
+   "author": "Jon Dart",
+   "license": "MIT",
+   "source": "https://github.com/jdart1/arasan-chess",
+   "status": "likely",
+   "texts": [
+    "MIT"
+   ],
+   "engine_files": [
+    "NNUE/ArasanNN",
+    "NNUE/arasanv8-20261005.nnue"
+   ]
+  },
+  {
+   "section": "large",
+   "id": "wasp",
+   "name": "Wasp",
+   "version": "7.16",
+   "author": "John Stanback",
+   "license": "MIT-style permission text",
+   "source": "Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases",
+   "status": "clear",
+   "engine_files": [
+    "NNUE/WaspNN"
+   ]
+  },
+  {
+   "section": "large",
+   "id": "sf-derivatives",
+   "name": "BlackDiamondNN, BluefishNN, HarmonNN, Honey, Oki-MaguroNN",
+   "version": "",
+   "author": "Stockfish derivatives",
+   "license": "",
+   "source": "Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases",
+   "status": "unclear",
+   "note": {
+    "de": "Ableger von Stockfish (GPL) ohne Lizenzangabe und ohne Quelltext.",
+    "en": "Derivatives of Stockfish (GPL) without a licence statement and without source."
+   },
+   "engine_files": [
+    "NNUE/BlackDiamondNN",
+    "NNUE/BluefishNN",
+    "NNUE/HarmonNN",
+    "NNUE/HoneyNN",
+    "NNUE/Oki-MaguroNN"
+   ]
+  },
+  {
+   "section": "large",
+   "id": "engines-unknown",
+   "name": "zurichess, Galjoen, Rodent III, Saruman, RubiChess, Stockfish DD, fics",
+   "version": "",
+   "author": "various",
+   "license": "",
+   "source": "Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases",
+   "status": "unclear",
+   "engine_files": [
+    "e-zurich",
+    "g-galjoe",
+    "rodent3",
+    "saruman",
+    "NNUE/RubiChessNN",
+    "extra/centaur_stfdd",
+    "extra/fics"
+   ]
+  },
+  {
+   "section": "large",
+   "id": "mame",
+   "name": "MAME for PicoChess (mess), plugins, artwork",
+   "version": "0.289",
+   "author": "MAMEdev; build: RandyR99; artwork: various",
+   "license": "GPL (program); artwork mostly unstated",
+   "source": "https://github.com/RandyR99/mame_for_picochess",
+   "status": "unclear",
+   "note": {
+    "de": "Nur 83 von 304 Layoutdateien tragen CC0.",
+    "en": "Only 83 of 304 layout files are marked CC0."
+   },
+   "engine_files": [
+    "mame_emulation"
+   ]
+  },
+  {
+   "section": "large",
+   "id": "roms",
+   "name": "ROMs of historic chess computers (10 in the package)",
+   "version": "",
+   "author": "Richard Lang, Ed Schröder",
+   "license": "not free software",
+   "source": "Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases",
+   "status": "restricted",
+   "note": {
+    "de": "Die dokumentierte Erlaubnis der Autoren galt einem anderen Angebot.",
+    "en": "The permission on record of the authors was given for a different offer."
+   }
+  },
+  {
+   "section": "large",
+   "id": "rodent-data",
+   "name": "Rodent personalities, books and manuals",
+   "version": "",
+   "author": "various; partly names of real players",
+   "license": "",
+   "source": "Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases",
+   "status": "unclear"
+  },
+  {
+   "section": "large",
+   "id": "large-other",
+   "name": "Comments, PGN audio, sounds, fonts and other files of the large package",
+   "version": "",
+   "author": "",
+   "license": "",
+   "source": "Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases",
+   "status": "unclear"
+  },
+  {
+   "section": "python",
+   "id": "py-astral",
+   "name": "astral",
+   "version": "3.2",
+   "author": "",
+   "license": "Apache-2.0",
+   "source": "https://pypi.org/project/astral/",
+   "status": "clear",
+   "texts": [
+    "Apache-2.0"
+   ]
+  },
+  {
+   "section": "python",
+   "id": "py-asyncssh",
+   "name": "asyncssh",
+   "version": "2.21.1",
+   "author": "",
+   "license": "EPL-2.0 OR GPL-2.0-or-later",
+   "source": "https://pypi.org/project/asyncssh/",
+   "status": "clear",
+   "texts": [
+    "EPL-2.0",
+    "GPL-2.0"
+   ]
+  },
+  {
+   "section": "python",
+   "id": "py-audiotsm",
+   "name": "audiotsm",
+   "version": "0.1.2",
+   "author": "",
+   "license": "MIT",
+   "source": "https://pypi.org/project/audiotsm/",
+   "status": "clear",
+   "texts": [
+    "MIT"
+   ]
+  },
+  {
+   "section": "python",
+   "id": "py-blinker",
+   "name": "blinker",
+   "version": "1.9.0",
+   "author": "",
+   "license": "MIT",
+   "source": "https://pypi.org/project/blinker/",
+   "status": "clear",
+   "texts": [
+    "MIT"
+   ]
+  },
+  {
+   "section": "python",
+   "id": "py-bluepy",
+   "name": "bluepy",
+   "version": "1.3.0",
+   "author": "",
+   "license": "public domain; bluepy-helper (BlueZ) GPL-2.0-or-later",
+   "source": "https://pypi.org/project/bluepy/",
+   "status": "clear",
+   "texts": [
+    "GPL-2.0"
+   ]
+  },
+  {
+   "section": "python",
+   "id": "py-certifi",
+   "name": "certifi",
+   "version": "2026.11.20",
+   "author": "",
+   "license": "MPL-2.0",
+   "source": "https://pypi.org/project/certifi/",
+   "status": "clear",
+   "texts": [
+    "MPL-2.0"
+   ]
+  },
+  {
+   "section": "python",
+   "id": "py-cffi",
+   "name": "cffi",
+   "version": "2.1.1",
+   "author": "",
+   "license": "MIT-0",
+   "source": "https://pypi.org/project/cffi/",
+   "status": "clear",
+   "texts": [
+    "MIT-0"
+   ]
+  },
+  {
+   "section": "python",
+   "id": "py-charset-normalizer",
+   "name": "charset-normalizer",
+   "version": "3.5.3",
+   "author": "",
+   "license": "MIT",
+   "source": "https://pypi.org/project/charset-normalizer/",
+   "status": "clear",
+   "texts": [
+    "MIT"
+   ]
+  },
+  {
+   "section": "python",
+   "id": "py-chess",
+   "name": "chess",
+   "version": "1.11.2",
+   "author": "",
+   "license": "GPL-3.0-or-later",
+   "source": "https://pypi.org/project/chess/",
+   "status": "clear",
+   "texts": [
+    "GPL-3.0"
+   ]
+  },
+  {
+   "section": "python",
+   "id": "py-click",
+   "name": "click",
+   "version": "8.5.1",
+   "author": "",
+   "license": "BSD-3-Clause",
+   "source": "https://pypi.org/project/click/",
+   "status": "clear",
+   "texts": [
+    "BSD-3-Clause"
+   ]
+  },
+  {
+   "section": "python",
+   "id": "py-configargparse",
+   "name": "ConfigArgParse",
+   "version": "1.7.1",
+   "author": "",
+   "license": "MIT",
+   "source": "https://pypi.org/project/ConfigArgParse/",
+   "status": "clear",
+   "texts": [
+    "MIT"
+   ]
+  },
+  {
+   "section": "python",
+   "id": "py-configobj",
+   "name": "configobj",
+   "version": "5.0.9",
+   "author": "",
+   "license": "BSD-3-Clause",
+   "source": "https://pypi.org/project/configobj/",
+   "status": "clear",
+   "texts": [
+    "BSD-3-Clause"
+   ]
+  },
+  {
+   "section": "python",
+   "id": "py-cryptography",
+   "name": "cryptography",
+   "version": "51.0.1",
+   "author": "",
+   "license": "Apache-2.0 OR BSD-3-Clause",
+   "source": "https://pypi.org/project/cryptography/",
+   "status": "clear",
+   "texts": [
+    "Apache-2.0",
+    "BSD-3-Clause"
+   ]
+  },
+  {
+   "section": "python",
+   "id": "py-flask",
+   "name": "Flask",
+   "version": "3.1.2",
+   "author": "",
+   "license": "BSD-3-Clause",
+   "source": "https://pypi.org/project/Flask/",
+   "status": "clear",
+   "texts": [
+    "BSD-3-Clause"
+   ]
+  },
+  {
+   "section": "python",
+   "id": "py-geographiclib",
+   "name": "geographiclib",
+   "version": "2.1",
+   "author": "",
+   "license": "MIT",
+   "source": "https://pypi.org/project/geographiclib/",
+   "status": "clear",
+   "texts": [
+    "MIT"
+   ]
+  },
+  {
+   "section": "python",
+   "id": "py-geopy",
+   "name": "geopy",
+   "version": "2.4.1",
+   "author": "",
+   "license": "MIT",
+   "source": "https://pypi.org/project/geopy/",
+   "status": "clear",
+   "texts": [
+    "MIT"
+   ]
+  },
+  {
+   "section": "python",
+   "id": "py-idna",
+   "name": "idna",
+   "version": "3.22",
+   "author": "",
+   "license": "BSD-3-Clause",
+   "source": "https://pypi.org/project/idna/",
+   "status": "clear",
+   "texts": [
+    "BSD-3-Clause"
+   ]
+  },
+  {
+   "section": "python",
+   "id": "py-itsdangerous",
+   "name": "itsdangerous",
+   "version": "2.2.0",
+   "author": "",
+   "license": "BSD",
+   "source": "https://pypi.org/project/itsdangerous/",
+   "status": "clear",
+   "texts": [
+    "BSD-3-Clause"
+   ]
+  },
+  {
+   "section": "python",
+   "id": "py-jinja2",
+   "name": "Jinja2",
+   "version": "3.1.6",
+   "author": "",
+   "license": "BSD",
+   "source": "https://pypi.org/project/Jinja2/",
+   "status": "clear",
+   "texts": [
+    "BSD-3-Clause"
+   ]
+  },
+  {
+   "section": "python",
+   "id": "py-markupsafe",
+   "name": "MarkupSafe",
+   "version": "3.0.4",
+   "author": "",
+   "license": "BSD-3-Clause",
+   "source": "https://pypi.org/project/MarkupSafe/",
+   "status": "clear",
+   "texts": [
+    "BSD-3-Clause"
+   ]
+  },
+  {
+   "section": "python",
+   "id": "py-numpy",
+   "name": "numpy",
+   "version": "2.3.5",
+   "author": "",
+   "license": "BSD",
+   "source": "https://pypi.org/project/numpy/",
+   "status": "clear",
+   "texts": [
+    "BSD-3-Clause"
+   ]
+  },
+  {
+   "section": "python",
+   "id": "py-pip",
+   "name": "pip",
+   "version": "26.3.1",
+   "author": "",
+   "license": "MIT",
+   "source": "https://pypi.org/project/pip/",
+   "status": "clear",
+   "texts": [
+    "MIT"
+   ]
+  },
+  {
+   "section": "python",
+   "id": "py-pycparser",
+   "name": "pycparser",
+   "version": "3.12",
+   "author": "",
+   "license": "BSD-3-Clause",
+   "source": "https://pypi.org/project/pycparser/",
+   "status": "clear",
+   "texts": [
+    "BSD-3-Clause"
+   ]
+  },
+  {
+   "section": "python",
+   "id": "py-pygame",
+   "name": "pygame",
+   "version": "2.6.1",
+   "author": "",
+   "license": "LGPL",
+   "source": "https://pypi.org/project/pygame/",
+   "status": "clear",
+   "texts": [
+    "LGPL-2.1"
+   ]
+  },
+  {
+   "section": "python",
+   "id": "py-pyserial",
+   "name": "pyserial",
+   "version": "3.5",
+   "author": "",
+   "license": "BSD",
+   "source": "https://pypi.org/project/pyserial/",
+   "status": "clear",
+   "texts": [
+    "BSD-3-Clause"
+   ]
+  },
+  {
+   "section": "python",
+   "id": "py-pyserial-asyncio",
+   "name": "pyserial-asyncio",
+   "version": "0.6",
+   "author": "",
+   "license": "BSD",
+   "source": "https://pypi.org/project/pyserial-asyncio/",
+   "status": "clear",
+   "texts": [
+    "BSD-3-Clause"
+   ]
+  },
+  {
+   "section": "python",
+   "id": "py-python-pam",
+   "name": "python-pam",
+   "version": "2.1.3",
+   "author": "",
+   "license": "MIT",
+   "source": "https://pypi.org/project/python-pam/",
+   "status": "clear",
+   "texts": [
+    "MIT"
+   ]
+  },
+  {
+   "section": "python",
+   "id": "py-requests",
+   "name": "requests",
+   "version": "2.32.5",
+   "author": "",
+   "license": "Apache-2.0",
+   "source": "https://pypi.org/project/requests/",
+   "status": "clear",
+   "texts": [
+    "Apache-2.0"
+   ]
+  },
+  {
+   "section": "python",
+   "id": "py-sounddevice",
+   "name": "sounddevice",
+   "version": "0.5.3",
+   "author": "",
+   "license": "MIT",
+   "source": "https://pypi.org/project/sounddevice/",
+   "status": "clear",
+   "texts": [
+    "MIT"
+   ]
+  },
+  {
+   "section": "python",
+   "id": "py-soundfile",
+   "name": "soundfile",
+   "version": "0.13.1",
+   "author": "",
+   "license": "BSD-3-Clause",
+   "source": "https://pypi.org/project/soundfile/",
+   "status": "clear",
+   "texts": [
+    "BSD-3-Clause"
+   ]
+  },
+  {
+   "section": "python",
+   "id": "py-tornado",
+   "name": "tornado",
+   "version": "6.5.3",
+   "author": "",
+   "license": "Apache-2.0",
+   "source": "https://pypi.org/project/tornado/",
+   "status": "clear",
+   "texts": [
+    "Apache-2.0"
+   ]
+  },
+  {
+   "section": "python",
+   "id": "py-typing_extensions",
+   "name": "typing_extensions",
+   "version": "4.15.0",
+   "author": "",
+   "license": "PSF-2.0",
+   "source": "https://pypi.org/project/typing_extensions/",
+   "status": "clear",
+   "texts": [
+    "PSF-2.0"
+   ]
+  },
+  {
+   "section": "python",
+   "id": "py-urllib3",
+   "name": "urllib3",
+   "version": "2.8.1",
+   "author": "",
+   "license": "MIT",
+   "source": "https://pypi.org/project/urllib3/",
+   "status": "clear",
+   "texts": [
+    "MIT"
+   ]
+  },
+  {
+   "section": "python",
+   "id": "py-werkzeug",
+   "name": "Werkzeug",
+   "version": "3.1.9",
+   "author": "",
+   "license": "BSD-3-Clause",
+   "source": "https://pypi.org/project/Werkzeug/",
+   "status": "clear",
+   "texts": [
+    "BSD-3-Clause"
+   ]
+  },
+  {
+   "section": "system",
+   "id": "debian",
+   "name": "Debian and Raspberry Pi OS packages installed by the scripts",
+   "version": "",
+   "author": "the respective authors",
+   "license": "various free licences; on the device: /usr/share/doc/<package>/copyright",
+   "source": "https://www.debian.org, https://archive.raspberrypi.com",
+   "status": "likely",
+   "note": {
+    "de": "git, sox, unzip, wget, tcl/tk, telnet, i2c-tools, avahi, vorbis-tools, Python, PortAudio, libsndfile, SDL, PipeWire, labwc, Chromium, Schriften und weitere. Nicht für jedes Paket wurde die Lizenz erhoben; auch die Firmware des Raspberry Pi nicht.",
+    "en": "git, sox, unzip, wget, tcl/tk, telnet, i2c-tools, avahi, vorbis-tools, Python, PortAudio, libsndfile, SDL, PipeWire, labwc, Chromium, fonts and others. Not every package's licence was looked up, nor that of the Raspberry Pi firmware."
+   }
+  },
+  {
+   "section": "system",
+   "id": "other-platforms",
+   "name": "Engine packs and libraries for x86_64, Windows and macOS",
+   "version": "",
+   "author": "various",
+   "license": "",
+   "source": "see the install scripts",
+   "status": "unclear",
+   "note": {
+    "de": "Nicht erhoben. macOS lädt Stockfish 19 vom Hersteller mit Lizenz und Quellhinweis.",
+    "en": "Not surveyed. macOS fetches Stockfish 19 from its makers with licence and source note."
+   }
+  }
+ ]
+}

@@ -3228,6 +3228,7 @@
                 { label:'ℹ️ Info',           value:'info'  },
                 { label:'📝 Picochess.ini',  value:'raw-settings' },
                 { label:'♞ Lichess',        value:'lichess' },
+                { label:'⚖️ Licenses',       value:'licenses' },
                 { label:'🔇 Phone Speaker',  value:'phone-speaker' },
                 { label:'🛠 Audio Backend',  value:'audio-backend' },
                 { label:'🔔 DGT Beep',       value:'sound' },
@@ -3270,6 +3271,10 @@
                     }
                     if (item.value === 'lichess') {
                         window.location.href = '/lichess';
+                        return;
+                    }
+                    if (item.value === 'licenses') {
+                        window.location.href = '/licenses';
                         return;
                     }
                     navigateTo(function() { showSysCat(item.value); });

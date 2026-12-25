@@ -1,0 +1,4 @@
+Hinweis zu den Lizenzen: Was du selbst nachinstallierst (zum Beispiel Stimmen,
+Figuren, Eröffnungsbücher, Netze, Schachprogramme oder ROMs, auch mit dem Paket
+"large"), gehört nicht zu diesem Projekt. Die Rechte daran können ungeklärt oder
+eingeschränkt sein. Du bist selbst dafür verantwortlich, dass du es nutzen darfst.

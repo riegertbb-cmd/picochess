@@ -49,6 +49,18 @@ restoration of ROMs and custom menus.
 
 ---
 
+## Licences and sources
+
+[THIRD-PARTY.md](THIRD-PARTY.md) lists what PicoChess brings and downloads, with licence and
+source. `install-engines.sh` puts a source note (`<engine>.source.txt`, for the Lc0 nets
+`SOURCES.txt`) and the licence text beside the engines.
+
+What you add yourself (for example voices, chess pieces, opening books, nets, chess engines or
+ROMs, also with the `large` package) is not part of this project. The rights to it may be
+unclear or restricted. It is your own responsibility that you may use it.
+
+---
+
 ## ▶️ Usage
 
 `install-engines.sh` now requires an explicit package selection:
