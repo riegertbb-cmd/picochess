@@ -474,6 +474,15 @@ class UpdaterTest(ApplianceTestCase):
         self.assertLess(time.monotonic() - before, 5)
 
 
+class SystemFilesLogTest(unittest.TestCase):
+    def test_what_the_new_system_files_report_is_kept_in_the_log(self):
+        updater = Updater.__new__(Updater)
+        updater.run = Mock(return_value="Source notes of the engines were not written: no space\n")
+        with self.assertLogs("picochess-appliance", "INFO") as logs:
+            updater.apply_system_files(Path("/nowhere"))
+        self.assertIn("no space", logs.output[0])
+
+
 class SystemTest(ApplianceTestCase):
     """What the appliance writes into the system, here into a folder."""
 

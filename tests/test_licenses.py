@@ -22,6 +22,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -64,6 +65,14 @@ class ComponentsTest(unittest.TestCase):
                     content = (licenses.TEXTS / f"{name}.txt").read_text(encoding="utf-8")
                     self.assertNotRegex(content, r"<(year|owner|copyright holders)>")
                     self.assertIn("opyright", content)
+
+    def test_every_licence_text_has_the_licence_and_not_only_names(self):
+        for name in licenses.text_names():
+            if not name.startswith("NOTICE"):
+                with self.subTest(name):
+                    content = (licenses.TEXTS / f"{name}.txt").read_text(encoding="utf-8")
+                    self.assertGreater(len(content), 800)
+                    self.assertRegex(content, r"(?i)warrant|as is")
 
     def test_every_licence_that_is_on_record_has_its_text(self):
         for entry in licenses.components():
@@ -166,6 +175,44 @@ class EngineNotesTest(unittest.TestCase):
         before = engine.read_bytes(), engine.stat().st_mode, engine.stat().st_mtime_ns
         engine_notes.write_notes(self.engines)
         self.assertEqual(before, (engine.read_bytes(), engine.stat().st_mode, engine.stat().st_mtime_ns))
+
+    def test_a_file_that_cannot_be_read_does_not_stop_the_others(self):
+        for name in ("aarch64/a-stockf", "aarch64/lc0v0321", "lc0_weights/maia-1100.pb.gz"):
+            self.make(name)
+        self.survey("a-stockf", "lc0v0321", "maia-1100.pb.gz")
+        original = engine_notes.checksum
+
+        def checksum(path):
+            if path.name == "a-stockf":
+                raise PermissionError(13, "Permission denied")
+            return original(path)
+
+        with patch.object(engine_notes, "checksum", checksum), patch("builtins.print") as printed:
+            self.assertEqual(1, engine_notes.main([str(self.engines)]))
+        self.assertIn("a-stockf: Permission denied", printed.call_args.args[0])
+        self.assertIn("was not compared", self.read("aarch64/a-stockf.source.txt"))
+        self.assertIn("LeelaChessZero", self.read("aarch64/lc0v0321.source.txt"))
+        self.assertIn("maia-1100", self.read("lc0_weights/SOURCES.txt"))
+
+    def test_only_changed_files_are_read_again(self):
+        engine = self.make("aarch64/a-stockf")
+        self.make("aarch64/lc0v0321")
+        self.survey("a-stockf", "lc0v0321")
+        with patch.object(engine_notes, "checksum", wraps=engine_notes.checksum) as read:
+            engine_notes.write_notes(self.engines)
+            self.assertEqual(2, read.call_count)
+            read.reset_mock()
+            engine_notes.write_notes(self.engines)
+            self.assertEqual(0, read.call_count)
+            times = engine.stat().st_atime_ns, engine.stat().st_mtime_ns
+            time.sleep(0.05)  # the time of the last change is coarse on some file systems
+            engine.write_text("y")  # the same size, and the old time of the content put back
+            os.utime(engine, ns=times)
+            engine_notes.write_notes(self.engines)
+            self.assertEqual([engine], [call.args[0] for call in read.call_args_list])
+        self.assertIn("not the surveyed file", self.read("aarch64/a-stockf.source.txt"))
+        (self.engines / engine_notes.CACHE).write_text("damaged")
+        self.assertEqual([], engine_notes.write_notes(self.engines))
 
     def test_a_damaged_list_is_reported_and_nothing_breaks(self):
         self.make("aarch64/a-stockf")

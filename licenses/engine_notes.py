@@ -22,7 +22,10 @@ Lc0 nets one ``SOURCES.txt``) and ``COPYING.<licence>.txt``. The details of the
 list are only claimed for a file whose checksum is the recorded one: an engine of
 the same name that somebody replaced is named as not surveyed. Folders that are
 links are left alone: the engine updater links to the live folders while it works.
-Standard library only.
+A file that cannot be read or a note that cannot be written is reported and does
+not keep the others from being written. The checksums are remembered in
+``.source-checksums.json`` with size and times of each file, so that an update
+reads only what has changed. Standard library only.
 """
 
 import hashlib
@@ -34,6 +37,7 @@ from pathlib import Path
 
 FOLDER = Path(__file__).resolve().parent
 ARCHITECTURES = ("aarch64", "x86_64")
+CACHE = ".source-checksums.json"
 # files beside the engines that are not engines
 NOT_ENGINES = {".ini", ".uci", ".txt", ".rc", ".md", ".bin", ".nnue", ".dll", ".json", ".copyright"}
 
@@ -54,12 +58,55 @@ def checksum(path: Path) -> str:
     return digest.hexdigest()
 
 
-def compare(path: Path, name: str, entry: dict | None, architecture: str = "") -> str:
+class Run:
+    """One pass over the engines: the checksums known from the last one and what went wrong."""
+
+    def __init__(self, engines: Path):
+        self.cache = engines / CACHE
+        self.problems: list[str] = []
+        self.seen: dict[str, list] = {}
+        try:
+            self.known = dict(json.loads(self.cache.read_text(encoding="utf-8")))
+        except (OSError, ValueError, TypeError):
+            self.known = {}
+
+    def checksum(self, path: Path) -> str:
+        status = path.stat()
+        # the time of the last change (ctime) cannot be set back by a copy that keeps the other times
+        state = [status.st_size, status.st_mtime_ns, status.st_ctime_ns, status.st_ino]
+        key = str(path.relative_to(self.cache.parent))
+        old = self.known.get(key)
+        value = old[1] if isinstance(old, list) and len(old) == 2 and old[0] == state else checksum(path)
+        self.seen[key] = [state, value]
+        return value
+
+    def attempt(self, what: Path, action, *arguments) -> None:
+        try:
+            action(*arguments)
+        except OSError as error:
+            self.problems.append(f"{what}: {error.strerror or error}")
+
+    def save(self) -> None:
+        if self.seen != self.known:
+            draft = self.cache.with_name(self.cache.name + ".new")
+            try:
+                draft.write_text(json.dumps(self.seen), encoding="utf-8")
+                os.replace(draft, self.cache)
+            except OSError:
+                pass  # without it the next run only takes longer
+
+
+def compare(run: Run, path: Path, name: str, entry: dict | None, architecture: str = "") -> str:
     """Return "same" for the surveyed file, "other" for a different one and "unchecked" when nobody can tell."""
     recorded = (entry or {}).get("sha256", {}).get(name)
     if not recorded or not path.is_file():
         return "unchecked"
-    if checksum(path) in recorded:
+    try:
+        value = run.checksum(path)
+    except OSError as error:
+        run.problems.append(f"{path}: {error.strerror or error}")
+        return "unchecked"
+    if value in recorded:
         return "same"
     # only the files for aarch64 were surveyed; nets are the same on all machines
     return "unchecked" if architecture not in ("", "aarch64") else "other"
@@ -123,14 +170,15 @@ def real_folder(path: Path) -> bool:
     return path.is_dir() and not path.is_symlink()
 
 
-def beside(path: Path, entry: dict | None, name: str = "", architecture: str = "") -> None:
-    state = compare(path, name, entry, architecture)
-    write(path.with_name(path.name + ".source.txt"), note(path.name, entry, state))
+def beside(run: Run, path: Path, entry: dict | None, name: str = "", architecture: str = "") -> None:
+    state = compare(run, path, name, entry, architecture)
+    target = path.with_name(path.name + ".source.txt")
+    run.attempt(target, write, target, note(path.name, entry, state))
     if entry and state != "other":
-        copy_texts(path.parent, entry)
+        run.attempt(path.parent, copy_texts, path.parent, entry)
 
 
-def architecture_engines(folder: Path, entries: dict) -> None:
+def architecture_engines(run: Run, folder: Path, entries: dict) -> None:
     for sub in ("", "NNUE", "extra"):
         place = folder / sub
         if not real_folder(place):
@@ -143,40 +191,50 @@ def architecture_engines(folder: Path, entries: dict) -> None:
             # an engine that is on the list, or else any other program
             program = path.is_file() and path.suffix not in NOT_ENGINES and os.access(path, os.X_OK)
             if (entry and path.is_file()) or program:
-                beside(path, entry, name, folder.name)
+                beside(run, path, entry, name, folder.name)
 
 
-def write_notes(engines: Path) -> None:
+def script_engines(run: Run, folder: Path, entries: dict) -> None:
+    for path in sorted(folder.iterdir()):
+        if real_folder(path):
+            beside(run, path, entries.get(path.name))
+
+
+def net_notes(run: Run, weights: Path, entries: dict) -> None:
+    # the default net has the ending .txt, so the known names count as well
+    nets = sorted(
+        p.name for p in weights.iterdir()
+        if p.is_file() and (p.name.endswith((".pb.gz", ".pb")) or p.name in entries)
+    )
+    if not nets:
+        return
+    notes = []
+    for net in nets:
+        entry = entries.get(net)
+        state = compare(run, weights / net, net, entry)
+        notes.append(f"== {net} ==\n{note(net, entry, state)}")
+        if entry and state != "other":
+            run.attempt(weights, copy_texts, weights, entry)
+    run.attempt(weights / "SOURCES.txt", write, weights / "SOURCES.txt", "\n".join(notes))
+
+
+def write_notes(engines: Path) -> list[str]:
+    """Write all notes that can be written and return what went wrong."""
     entries = known()
+    run = Run(engines)
     # engines is the folder for this machine and for what all machines share
     for architecture in ARCHITECTURES:
         if real_folder(engines / architecture):
-            architecture_engines(engines / architecture, entries)
-    scripts = engines / "script_engines"
-    if real_folder(scripts):
-        for path in sorted(scripts.iterdir()):
-            if real_folder(path):
-                beside(path, entries.get(path.name))
-    weights = engines / "lc0_weights"
-    if real_folder(weights):
-        # the default net has the ending .txt, so the known names count as well
-        nets = sorted(
-            p.name for p in weights.iterdir()
-            if p.is_file() and (p.name.endswith((".pb.gz", ".pb")) or p.name in entries)
-        )
-        if nets:
-            notes = []
-            for net in nets:
-                entry = entries.get(net)
-                state = compare(weights / net, net, entry)
-                notes.append(f"== {net} ==\n{note(net, entry, state)}")
-                if entry and state != "other":
-                    copy_texts(weights, entry)
-            write(weights / "SOURCES.txt", "\n".join(notes))
+            run.attempt(engines / architecture, architecture_engines, run, engines / architecture, entries)
+    for name, action in (("script_engines", script_engines), ("lc0_weights", net_notes)):
+        if real_folder(engines / name):
+            run.attempt(engines / name, action, run, engines / name, entries)
     for name in ("mame_emulation", "rodent3", "rodent4"):
         if real_folder(engines / name):
             entry = entries.get("mame_emulation" if name == "mame_emulation" else name)
-            beside(engines / name, entry)
+            beside(run, engines / name, entry)
+    run.save()
+    return run.problems
 
 
 def main(argv: list[str]) -> int:
@@ -184,11 +242,13 @@ def main(argv: list[str]) -> int:
         print("Usage: engine_notes.py ENGINES_FOLDER", file=sys.stderr)
         return 2
     try:
-        write_notes(Path(argv[0]))
+        problems = write_notes(Path(argv[0]))
     except (OSError, ValueError, KeyError) as error:  # also a damaged components.json
         print(f"Source notes: {error}", file=sys.stderr)
         return 1
-    return 0
+    for problem in problems:
+        print(f"Source notes: {problem}", file=sys.stderr)
+    return 1 if problems else 0
 
 
 if __name__ == "__main__":
