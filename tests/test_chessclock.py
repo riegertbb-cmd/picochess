@@ -1363,11 +1363,19 @@ class SavedStateTest(unittest.TestCase):
             path = os.path.join(folder, "clock.json")
             before = os.umask(0)
             self.addCleanup(os.umask, before)
-            with mock.patch("os.fsync", wraps=os.fsync) as fsync, mock.patch("os.close", wraps=os.close) as close:
+            sizes = []
+
+            def checked(descriptor):
+                sizes.append(os.fstat(descriptor).st_size)
+                return real_fsync(descriptor)
+
+            real_fsync = os.fsync
+            with mock.patch("os.fsync", side_effect=checked) as fsync, mock.patch("os.close", wraps=os.close) as close:
                 with mock.patch("os.replace", wraps=os.replace) as replace:
                     ClockStore(path).save(self._played().to_dict(23 * S))
             os.umask(before)
             replace.assert_called_once_with(path + ".new", path)
+            self.assertEqual(sizes[0], os.path.getsize(path))  # all of it was written before
             if os.name == "posix":
                 self.assertEqual(fsync.call_count, 2)  # the file, then its folder
                 self.assertEqual(close.call_count, 1)  # the folder is closed again
@@ -1909,6 +1917,29 @@ class PresetsTest(unittest.TestCase):
         self.assertEqual(presets.dgt_preset(14).label("de"), "Turnier 1 h 40, dann 50 min, dann 15 min + 30 s pro Zug")
         self.assertEqual(presets.dgt_preset(24).label("de"), "Turnier 1 h 55, dann 1 h + 5 s Aufschub")
         self.assertEqual(presets.describe(presets.handicap(300, 180), "de"), "Blitz 5 min / 3 min")
+        mixed = ClockSettings((Period(Method.TIME, 7200, moves=40), Period(Method.FISCHER, (1800, 900), 30)))
+        german = "Turnier 40 Züge 2 h, dann 30 min / 15 min (Zeit, Fischer 30 s)"
+        english = "Tournament 40 moves 2 h, then 30 min / 15 min (Time, Fischer 30 s)"
+        self.assertEqual(presets.describe(mixed, "de"), german)
+        self.assertEqual(presets.describe(mixed, "en"), english)
+        two = ClockSettings((Period(Method.FISCHER, 60, 5), Period(Method.FISCHER, 60, (10, 20))))
+        self.assertEqual(presets.describe(two), "Blitz 1 min, then 1 min (Fischer 5 s, Fischer 10 s / 20 s)")
+        both = ClockSettings((Period(Method.DELAY, 60, 5), Period(Method.US_DELAY, 60, 5)))
+        self.assertEqual(presets.describe(both), "Blitz 1 min, then 1 min + 5 s delay")
+        self.assertEqual(presets.describe(simple(Method.FISCHER, 300, bonus=0), "de"), "Blitz 5 min")
+        unequal = simple(Method.FISCHER, 300, bonus=(2, 3))
+        self.assertEqual(presets.describe(unequal), "Blitz 5 min + 2 s / 3 s per move")
+        # FIDE: blitz up to 10 minutes, rapid below 60, counted with the bonus of 60 moves.
+        self.assertEqual(presets.group_of(simple(Method.TIME, 600)), "blitz")
+        self.assertEqual(presets.group_of(simple(Method.TIME, 601)), "rapid")
+        self.assertEqual(presets.group_of(simple(Method.FISCHER, 300, bonus=5)), "blitz")
+        self.assertEqual(presets.group_of(simple(Method.FISCHER, 301, bonus=5)), "rapid")
+        self.assertEqual(presets.group_of(simple(Method.TIME, 3599)), "rapid")
+        self.assertEqual(presets.group_of(simple(Method.TIME, 3600)), "classical")
+        self.assertEqual(presets.group_of(presets.handicap(300, 3600)), "classical")  # the longer side counts
+        self.assertEqual(presets.duration(3605), "1 h 00:05")
+        self.assertEqual(presets.duration(5400), "1 h 30")
+        self.assertEqual(presets.duration(5415), "1 h 30:15")
         self.assertEqual(presets.duration(150), "2 min 30 s")
         self.assertEqual(presets.duration(45), "45 s")
         self.assertEqual(presets.duration(7200), "2 h")
