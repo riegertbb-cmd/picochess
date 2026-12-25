@@ -272,7 +272,7 @@ class Message:
     ENGINE_STARTUP = ClassFactory(
         MessageApi.ENGINE_STARTUP, ["installed_engines", "file", "level_index", "has_960", "has_ponder"]
     )
-    ENGINE_FAIL = ClassFactory(MessageApi.ENGINE_FAIL, [])
+    ENGINE_FAIL = ClassFactory(MessageApi.ENGINE_FAIL, ["missing_roms"])  # fork: only set for retro computers
     ENGINE_RETRO_INFO = ClassFactory(MessageApi.ENGINE_RETRO_INFO, ["features"])
     REMOTE_FAIL = ClassFactory(MessageApi.REMOTE_FAIL, [])
     LEVEL = ClassFactory(MessageApi.LEVEL, ["level_text", "level_name", "do_speak"])

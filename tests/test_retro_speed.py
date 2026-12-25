@@ -264,6 +264,17 @@ class TestNewRetroMachineSpeed(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(2.0, self.dgtmenu.rspeed)
         self.assertEqual(0, self.dgtmenu.engine_index)
         self.assertNotIn("rspeed", [c.args[0] for c in self.write_ini.call_args_list])
+        # a level saved for the engine that failed is put back
+        self.write_ini.assert_any_call("engine-level", "")
+
+    async def test_the_old_engine_comes_back_with_all_its_options(self):
+        self.controller.engine.startup_options = {"Level": "5", "Name": "Mine", "Variant": "3check"}
+        self.engine_factory(False, True)
+        patch.object(mainloop.MainLoop, "set_wait_state", side_effect=StopHere, create=True).start()
+        event = Event.NEW_ENGINE(eng={"file": self.NEW_FILE}, eng_text={}, options={}, show_ok=False)
+        with self.assertRaises(StopHere):
+            await self.controller.process_main_events(event)
+        self.assertEqual({"Level": "5", "Name": "Mine", "Variant": "3check"}, event.options)
 
     async def test_other_engine_keeps_the_retro_speed(self):
         self.engine_factory(True)

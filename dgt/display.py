@@ -1414,7 +1414,9 @@ class DgtDisplay(AppBoardClockMixin, DisplayMsg):
             self._process_engine_startup(message)
 
         elif isinstance(message, Message.ENGINE_FAIL):
-            await DispatchDgt.fire(self.dgttranslate.text("Y10_erroreng"))
+            # fork: say so when a retro computer did not start for lack of its ROMs
+            text_id = "Y10_missing_roms" if getattr(message, "missing_roms", False) else "Y10_erroreng"
+            await DispatchDgt.fire(self.dgttranslate.text(text_id))
             self.dgtmenu.set_engine_restart(False)
 
         elif isinstance(message, Message.REMOTE_FAIL):
@@ -1464,7 +1466,8 @@ class DgtDisplay(AppBoardClockMixin, DisplayMsg):
             await DispatchDgt.fire(self.dgttranslate.text("B05_altmove"))
 
         elif isinstance(message, Message.LEVEL):
-            if not self.dgtmenu.get_engine_restart():
+            # fork: going back to an engine that had no level set sends no text
+            if message.level_text and not self.dgtmenu.get_engine_restart():
                 await DispatchDgt.fire(message.level_text)
 
         elif isinstance(message, Message.TIME_CONTROL):

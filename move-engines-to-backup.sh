@@ -66,6 +66,17 @@ mkdir -p "$ENGINES_BACKUP_DIR" || {
     exit 1
 }
 
+# fork: ROMs are not downloaded again, so those that only the earlier backup has must survive.
+# This comes first: if it fails, the engines stay where they are.
+OLD_ROMS="$ENGINES_BACKUP_DIR/mame_emulation/roms"
+if [ -d "$SRC_DIR/mame_emulation" ] && { [ -d "$OLD_ROMS" ] || [ -L "$OLD_ROMS" ]; }; then
+    python3 "$(dirname -- "$0")/keep_roms.py" "$OLD_ROMS" "$SRC_DIR/mame_emulation/roms" || {
+        echo "Error: could not keep the ROMs of the earlier backup, nothing replaced." >&2
+        exit 1
+    }
+    sync
+fi
+
 # Move architecture-specific engines
 if [ -d "$SRC_DIR/$ARCH" ]; then
     echo "Moving $SRC_DIR/$ARCH to $ENGINES_BACKUP_DIR/$ARCH ..."

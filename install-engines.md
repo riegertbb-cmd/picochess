@@ -44,8 +44,32 @@ engines/
 If the folder already exists, the script skips installation to avoid overwriting
 existing engines. Use `update-engines.py` below to update an existing installation
 while retaining ROMs and menu selections. The older `move-engines-to-backup.sh`
-followed by `install-engines.sh` is a clean reinstall and requires manual
-restoration of ROMs and custom menus.
+followed by `install-engines.sh` is a clean reinstall: your ROMs come back by
+themselves, custom menus must be restored by hand.
+
+---
+
+## ROMs of historic chess computers
+
+The emulated chess computers (MAME, package `large`) need the ROMs of the original machines.
+**This fork installs none**: `install-engines.sh` and `update-engines.py` leave the `roms`
+folder of the downloaded package empty. ROMs that are already on a computer stay. A computer
+whose ROMs are missing cannot be selected; the clock says `no ROMs`, and the previous engine
+keeps playing.
+
+Put ROMs that you own and may use into `engines/mame_emulation/roms/`. MAME finds them by
+their names: one archive per machine, named after the machine (for example `mm5.zip` for the
+Mephisto MM V), with the files inside named as MAME 0.289 expects them. The start script in
+`engines/<arch>/mame/` shows which machine an entry uses. Cartridges and modules belong into a
+subfolder named after their software list. No restart is needed: select the computer again.
+To check a set, run `./mess -verifyroms mm5` in `engines/mame_emulation`.
+
+If the computer saved in `picochess.ini` has no ROMs at start, PicoChess says so and plays
+with another engine instead. The setting is kept.
+
+A reinstall with `sudo ./install-picochess.sh large` moves the old engines to
+`~/pico_backups/current/engines_backup`, and your ROMs are copied back when MAME is installed
+again. `./restore-engines-from-backup.sh roms` does the same by hand; it replaces no file.
 
 ---
 
@@ -106,8 +130,7 @@ when `picochess.service` is active. It does not start or stop services itself.
 The update downloads and extracts into a staging directory first. It retains:
 
 - The complete existing MAME ROM collection, including software-list subfolders
-  and symlinks. Existing ROM files take precedence over bundled files with the
-  same name; bundled ROMs with new names are also kept.
+  and symlinks. No ROMs are added from the download.
 - Your `retro.ini` and `favorites.ini` selections and order. Their entries use
   updated catalog metadata when available. A 185-entry retro menu stays at 185
   entries, rather than being replaced with the packaged six-entry starter menu

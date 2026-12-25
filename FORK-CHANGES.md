@@ -445,6 +445,24 @@ own work, nothing taken from elsewhere.
 Modified files are those of the clock itself and `AGENTS.md`; no file of the
 original program besides.
 
+## 2026-12-25: ROMs werden nicht mehr installiert / ROMs are no longer installed
+
+The package `large` contains ten ROMs of historic chess computers that are not free
+software. The install scripts and `update-engines.py` now leave them out; ROMs that are
+already on a computer stay, also after a reinstall or an engine update. If the saved computer
+has no ROMs at start, PicoChess plays with another engine. Selecting an emulated computer
+without ROMs shows that on the clock and keeps the previous engine (before, PicoChess would
+have waited for MAME without end). How to add ROMs: [`install-engines.md`](install-engines.md).
+
+New files (with a GPL-3.0-or-later header): `retro_roms.py`, `keep_roms.py`,
+`tests/test_retro_roms.py`.
+
+Modified files of the original program: `install-engines.sh`, `install-picochess.sh`,
+`move-engines-to-backup.sh`, `restore-engines-from-backup.sh` (new action `roms`),
+`mainloop.py`, `uci/engine.py`, `tests/uci/test_cooperative_protocol.py`,
+`tests/test_update_engines.py`, `tests/test_retro_speed.py`, `tests/uci/test_engine.py`, `dgt/api.py`, `dgt/display.py`, `dgt/translate.py`, `install-engines.md`,
+`AGENTS.md`; fork files: `licenses/components.json`, `THIRD-PARTY.md`, `docs/appliance.md`.
+
 ## 2026-12-25: Uhrwippe am Raspberry Pi / the lever of the clock
 
 The chess clock reads the lever of the case: two Hall sensors at GPIO 5 and 6.
