@@ -318,3 +318,25 @@ New files (each carries a GPL-3.0-or-later header): `chessclock/__init__.py`,
 `tests/chessclock_reference.py`, `docs/chessclock.md`.
 
 Modified files of the original program: `AGENTS.md` (rules for the new package).
+
+## 2026-12-25: Schachuhr am Display / chess clock on the display
+
+The page `/chessclock`: a clock for two players with taps, keyboard and tones,
+without a board. Three small faults of the core found by the last check are
+fixed. Guide: [`docs/chessclock.md`](docs/chessclock.md).
+
+New files (each carries a GPL-3.0-or-later header): `clockview/__init__.py`,
+`clockview/controller.py`, `clockview/view.py`, `clockview/sounds.py`,
+`clockview/rocker.py`, `clockview/web.py`, `clockview/chessclock.html`,
+`clockview/make_sounds.py`, `tests/test_clockview.py`. The sounds
+`clockview/sounds/*.wav` are made by `make_sounds.py`; own work under the same
+licence, nothing taken from elsewhere.
+
+Modified files of the original program:
+
+- `picochess.py`: starts the clock with the web server and saves it at the end.
+- `server.py`: the pages of the clock.
+- `web/picoweb/templates/clock.html`: two menu entries that open the clock.
+- `AGENTS.md`, `.gitignore`: rules, and the two files the clock writes.
+- `appliance/web.py` (fork file): no update while a game runs on the clock.
+

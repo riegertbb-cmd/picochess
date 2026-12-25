@@ -121,8 +121,9 @@ class ClockService:
             told = 0
             while self._to_tell:
                 if told >= MAX_EVENTS_IN_A_ROW:
-                    logger.error("a listener of the clock gives commands without end, %d events dropped",
-                                 len(self._to_tell))
+                    logger.error(
+                        "a listener of the clock gives commands without end, %d events dropped", len(self._to_tell)
+                    )
                     self._to_tell.clear()
                     break
                 told += 1

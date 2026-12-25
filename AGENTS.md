@@ -1248,9 +1248,11 @@ that a computer without the appliance behaves as upstream does.
 ## Chess Clock On The Display (Fork Feature)
 
 The package `chessclock/` is a chess clock that will replace the DGT 3000 on
-request, on the display and also without an electronic board. So far it is the
-core that calculates the times; see [`docs/chessclock.md`](docs/chessclock.md).
-PicoChess does not use it yet, and no file of the original was changed for it.
+request, on the display and also without an electronic board; see
+[`docs/chessclock.md`](docs/chessclock.md). `chessclock/` calculates the times,
+`clockview/` is the page `/chessclock`, its commands, the tones and the input of
+the lever. The clock is used by two people; engine and Lichess games do not use
+it yet.
 
 - Time is calculated in one place only: `ChessClock._advance()` in
   `chessclock/core.py`. Views, sounds and the board read `snapshot()` and send
@@ -1263,7 +1265,19 @@ PicoChess does not use it yet, and no file of the original was changed for it.
   earlier moment (time given back by the board) relies on that.
 - The clock never decides a game. It reports flags; the players enter results.
 - The package imports only the standard library (a test checks it). Hooks into
-  the original files, when they come, stay small, as for Lichess.
+  the original files stay small, as for Lichess; `HooksTest` in
+  `tests/test_clockview.py` checks them.
+- The page draws the strings it is given. It does not count time down: the
+  controller sends a new state when a shown string changes. Keep it that way;
+  a time counted in the browser would drift and disagree with the clock.
+- Lever, tap and keyboard all end in `ClockController.lever()` or a command of
+  the same class. A new input goes there too, not to `ChessClock`.
+- Tones are played on the computer by a program of their own, never through the
+  talker queue of PicoChess (they would wait behind announcements) and never in
+  the browser (a phone on the network must not beep). `clockview/sounds/*.wav`
+  are made by `clockview/make_sounds.py`; do not add sounds from elsewhere.
+- The clock page gives no chess knowledge. A game on it (`in_use()`) holds back
+  updates of the appliance.
 - A command that raises `ValueError` leaves the clock exactly as it was
   (`_all_or_nothing`): check values before changing anything, and put the
   decorator on every new command. A state the clock can get into must be one

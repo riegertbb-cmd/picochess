@@ -2,9 +2,8 @@
 
 The package `chessclock/` is a chess clock for two players. It is meant to
 replace the DGT 3000 on request: on the display of the chess computer, with or
-without an electronic board. This document describes the part that exists so
-far, the core that calculates the times. Views, sounds and the connection to
-the board are built on top of it later.
+without an electronic board. `clockview/` shows it on the display. The
+connection to the board comes later.
 
 Licence: GPL-3.0-or-later, like PicoChess. Authors: Andreas Rieger and Claude
 (AI by Anthropic).
@@ -19,8 +18,52 @@ Licence: GPL-3.0-or-later, like PicoChess. Authors: Andreas Rieger and Claude
 | `chessclock/store.py` | `ClockStore`: the state in a file that survives a crash or a power cut |
 | `chessclock/service.py` | `ClockService`: the clock inside PicoChess' asyncio loop |
 
-The package imports nothing but the standard library. Nothing in the original
-PicoChess files was changed for it, and PicoChess does not use it yet.
+The package imports nothing but the standard library.
+
+## Using the clock
+
+Open **Chess Clock** in the System menu of the web page (or Display, Clock
+Only, Chess clock for two players), or the address `/chessclock`. It works
+without a board and on any device of the network; on the kiosk it fills the
+display. PicoChess goes on beside it: with a connected board it still plays its
+own game.
+
+- **Before the start** choose the time control. Black taps their own side; this
+  starts the clock of White and puts Black on that side. With different times
+  for the two players the colours stay. "Start" starts the clock of White.
+- **In the game** each player taps their own side after the move. "Pause" stops
+  both clocks; only "Continue" starts them again.
+- **In the pause** times (1 s to 2 min) and move counters can be corrected, and
+  the side to move changed.
+- **Keyboard**: left and right Shift, arrow keys or A and L press the two
+  sides, space is pause and continue, Enter starts.
+- **Sound** (played by the computer of the clock): never, when a time is up
+  (factory setting), or as the DGT 3000 does it (10 s before, each of the last
+  5 s, and at the end; also before a period that ends at 0.00).
+
+The clock keeps its state in `chessclock.json` and the view its settings in
+`chessclock-view.json`, both beside `picochess.py`. After a restart or a power
+cut the clock comes back paused.
+
+## The view
+
+| File | What it does |
+|---|---|
+| `clockview/controller.py` | `ClockController`: commands, the lever, tones, what the views are told |
+| `clockview/view.py` | The strings of the display and when they change next |
+| `clockview/sounds.py` | When a tone is due; playing it with SoX (`play`), else ALSA (`aplay`) |
+| `clockview/rocker.py` | Two levels of the Hall sensors to "this end went down" |
+| `clockview/web.py`, `chessclock.html` | The page and its WebSocket `/chessclock/ws` |
+| `clockview/make_sounds.py` | Makes the WAV files (own work, nothing taken from elsewhere) |
+
+The page only draws. The controller sends a new state when a string changes:
+once a second, ten times a second in the last ten seconds, and not at all while
+the clock stands. A tap carries how long ago the finger touched the glass (at
+most 0.5 s is given back).
+
+**The lever of the case** (GPIO 5 left, GPIO 6 right, pressed is 0) is not
+read yet. What is missing is the reading of the pins: every edge goes to
+`Rocker.levels()`, a position it returns to `ClockController.lever()`.
 
 ## How the time is calculated
 
@@ -139,11 +182,10 @@ logged).
 
 ## What comes later and where it fits
 
-- **Views and sounds** read `snapshot()` and listen to the events of
-  `ClockService`. Rounding for the display, tones before the end and the
-  analogue hands belong there. `overtime_ns` and `period_flag_age_ns` are there
-  for the analogue clock and for the flag of a period that the DGT 3000 shows
-  for five minutes.
+- **The analogue view** reads `snapshot()` as `clockview/view.py` does.
+  `overtime_ns` is there for its hands, which go on after the flag.
+- **Not on the display yet**: own settings with several periods and names, the
+  change of a period by hand, a list of the corrections.
 - **More modes** (hourglass, time per move, gong game, stopwatch, byo-yomi) are
   further values of `Method`. Each needs its rule in four places of `core.py`:
   `_begin_move` (what a move starts with), `_advance` (whom passing time is
@@ -156,7 +198,7 @@ logged).
 
 ## Tests
 
-`venv/bin/python -m unittest tests.test_chessclock`
+`venv/bin/python -m unittest tests.test_chessclock tests.test_clockview`
 
 The tests need the standard library only and were also run with Python 3.11
 and 3.12 (`python3.11 -m unittest tests.test_chessclock`); the automatic checks
