@@ -155,6 +155,7 @@ class ClockController:
         self._task: Optional["asyncio.Task[None]"] = None
         self._sent: Optional[Dict[str, Any]] = None
         self.lever_pins = LeverPins(self.rocker, self._publish)
+        service.before_due = self.lever_pins.catch_up
         service.subscribe(self._heard)
 
     @classmethod
@@ -241,6 +242,7 @@ class ClockController:
         handler = getattr(self, f"_do_{name}", None) if isinstance(name, str) else None
         if handler is None:
             raise ValueError(f"unknown command {name!r}")
+        self.lever_pins.catch_up()  # a press made before this command counts before it
         self._last_command_ns = self.service.now_ns()
         try:
             handler(message)
@@ -286,18 +288,18 @@ class ClockController:
         snapshot = self.service.snapshot()
         if snapshot.phase in (Phase.IDLE, Phase.PAUSED) and not self._views:
             return
-        self._last_command_ns = self.service.now_ns()
+        self._last_command_ns = now = self.service.now_ns()
         if snapshot.phase is Phase.IDLE:
             if side is Side.WHITE:
                 if snapshot.settings.swapped() != snapshot.settings:
-                    self.service.reset(snapshot.settings.swapped())
+                    self.service.reset(snapshot.settings.swapped(), earlier_ns=now - moment_ns)
                 self.preferences.white_left = not self.preferences.white_left
                 self.preferences.save()
-            self.service.start(Side.WHITE)
+            self.service.start(Side.WHITE, earlier_ns=now - moment_ns)
         elif snapshot.phase is Phase.PAUSED:
             self.service.set_turn(side.other)
         else:
-            self.service.press(side, earlier_ns=self.service.now_ns() - moment_ns)
+            self.service.press(side, earlier_ns=now - moment_ns)
         self._publish()
         self._wake.set()
 

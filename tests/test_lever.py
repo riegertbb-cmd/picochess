@@ -17,6 +17,7 @@
 """Tests of the lever of the case: from the edges at the pins to the clock."""
 
 import asyncio
+import enum
 import json
 import socket
 import sys
@@ -109,10 +110,13 @@ class ContactsTest(unittest.TestCase):
 
     def test_bouncing_is_one_press(self):
         steps = [(100, UP), (120, RIGHT), (121, UP), (122, RIGHT), (123, UP), (124, RIGHT), (140, None), (150, None)]
-        self.assertEqual(self._run(LEFT, *steps), [("right", 124)])
+        self.assertEqual(self._run(LEFT, *steps), [("right", 120)])  # from the first touch
 
     def test_a_short_pulse_is_no_press(self):
-        self.assertEqual(self._run(UP, (100, RIGHT), (103, UP), (200, None)), [])
+        self.assertEqual(self._run(LEFT, (50, UP), (100, RIGHT), (103, UP), (200, None)), [])
+        # Nor does it date the press that follows later.
+        steps = [(50, UP), (100, RIGHT), (103, UP), (150, RIGHT), (200, None)]
+        self.assertEqual(self._run(LEFT, *steps), [("right", 150)])
 
     def test_an_end_that_is_let_go_and_falls_back_is_no_press(self):
         self.assertEqual(self._run(LEFT, (100, UP), (300, LEFT), (400, None)), [])
@@ -124,7 +128,23 @@ class ContactsTest(unittest.TestCase):
 
     def test_where_it_stands_at_the_start(self):
         self.assertEqual(self._run(RIGHT, (100, None)), [])
-        self.assertEqual(self._run(UP, (100, RIGHT), (200, None)), [("right", 100)])
+        # Also when the cable is plugged in later; the next end is a press.
+        self.assertEqual(self._run(UP, (100, RIGHT), (200, None)), [])
+        self.assertEqual(self._run(UP, (100, RIGHT), (200, LEFT), (300, None)), [("left", 200)])
+
+    def test_in_a_hurry_a_press_counts_at_once_and_only_once(self):
+        contacts = Contacts(LEFT)
+        self.assertIsNone(contacts.hurry())
+        contacts.change(100, UP)
+        self.assertIsNone(contacts.hurry())
+        contacts.change(200, RIGHT)
+        contacts.change(300, UP)  # it bounces just now
+        self.assertEqual(contacts.hurry(), ("right", 200))
+        contacts.change(400, RIGHT)
+        self.assertIsNone(contacts.hurry())
+        self.assertIsNone(contacts.settle(900 * MS))
+        contacts.change(1000 * MS, LEFT)
+        self.assertEqual(contacts.settle(1010 * MS), ("left", 1000 * MS))
 
 
 class LeverPinsTest(unittest.IsolatedAsyncioTestCase):
@@ -175,6 +195,41 @@ class LeverPinsTest(unittest.IsolatedAsyncioTestCase):
         with self.assertLogs(lever.logger, "WARNING"):
             await self._until(lambda: self.presses)
         self.assertEqual([end for end, _ in self.presses], ["right"])
+        self.lever.stop()
+
+    async def test_edges_without_end_do_not_hold_picochess(self):
+        moment = time.monotonic_ns()
+
+        def edges():
+            nonlocal moment
+            moment += 1000
+            return [(moment, 5, moment // 1000 % 2)] * 20, True
+
+        self.pins.wait, self.pins.edges = lambda seconds: True, edges
+        with self.assertLogs(lever.logger, "WARNING") as log:
+            self.lever.start()
+            self.pins._far.send(b"x")
+            rounds = 0
+            while self.lever.state != "noise":
+                await asyncio.sleep(0)  # the loop gets its turn
+                rounds += 1
+                self.assertLess(rounds, 1000)
+        self.assertGreater(rounds, 5)
+        self.assertEqual(len(log.output), 2)  # one about missing edges, one about giving up
+        self.assertTrue(self.pins.closed)
+        self.assertEqual(self.presses, [])
+
+    async def test_many_reads_are_finished_in_the_next_round(self):
+        self.lever.start()
+        self.pins.set(RIGHT)
+        waiting = iter([True] * lever.READS + [False] * 1000)
+        self.pins.wait = lambda seconds: next(waiting)
+        real = self.pins.edges
+        self.pins.edges = lambda: real() if self.pins.waiting else ([], False)
+        self.lever._read()
+        self.assertEqual(self.presses, [])
+        self.assertEqual(next(waiting), False)  # it stopped at the limit
+        await self._until(lambda: self.presses)
         self.lever.stop()
 
     async def test_a_file_that_breaks_ends_the_reading(self):
@@ -245,8 +300,13 @@ class OpenTest(unittest.TestCase):
     def _open(self, chips):
         FakeChip.labels = chips
         line = types.ModuleType("gpiod.line")
-        for name in ("Bias", "Clock", "Direction", "Edge"):
-            setattr(line, name, mock.MagicMock())
+        for name, members in (
+            ("Bias", "PULL_UP PULL_DOWN"),
+            ("Clock", "MONOTONIC REALTIME"),
+            ("Direction", "INPUT OUTPUT"),
+            ("Edge", "BOTH RISING"),
+        ):
+            setattr(line, name, enum.Enum(name, members))
         library = types.ModuleType("gpiod")
         library.line, library.Chip, library.LineSettings = line, FakeChip, dict
         with (
@@ -264,6 +324,9 @@ class OpenTest(unittest.TestCase):
         for label in ("pinctrl-bcm2835", "pinctrl-bcm2711", "pinctrl-rp1"):
             pins = self._open({"/dev/gpiochip1": "raspberrypi-exp-gpio", "/dev/gpiochip0": label})
             self.assertEqual(list(pins._request[0]), [(5, 6)])
+            settings = pins._request[0][(5, 6)]
+            names = {"direction": "INPUT", "edge_detection": "BOTH", "bias": "PULL_UP", "event_clock": "MONOTONIC"}
+            self.assertEqual({key: value.name for key, value in settings.items()}, names)
 
     def test_what_can_be_wrong(self):
         self.assertEqual(self._state({}), "no_pins")
@@ -282,6 +345,31 @@ class OpenTest(unittest.TestCase):
         wanted = [line for line in lines if line.startswith("gpiod==")]
         self.assertEqual(len(wanted), 1)
         self.assertIn('platform_machine in "aarch64 x86_64"', wanted[0])
+
+
+class KernelTest(unittest.TestCase):
+    """What ``Pins`` makes of the answers of the library."""
+
+    def test_edges_and_levels(self):
+        rising, falling = object(), object()
+
+        def event(number, kind, pin):
+            types_ = types.SimpleNamespace(RISING_EDGE=rising, FALLING_EDGE=falling)
+            return types.SimpleNamespace(
+                global_seqno=number, event_type=kind, line_offset=pin, timestamp_ns=number * 10, Type=types_
+            )
+
+        request = mock.Mock()
+        pins = Pins(request)
+        request.read_edge_events.return_value = [event(1, falling, 5), event(2, rising, 6)]
+        self.assertEqual(pins.edges(), ([(10, 5, 0), (20, 6, 1)], False))
+        request.read_edge_events.return_value = [event(4, rising, 5)]
+        self.assertEqual(pins.edges(), ([(40, 5, 1)], True))
+        request.read_edge_events.return_value = [event(5, falling, 5)]
+        self.assertFalse(pins.edges()[1])
+        request.get_values.return_value = [types.SimpleNamespace(value=1), types.SimpleNamespace(value=0)]
+        self.assertEqual(pins.levels(), (1, 0))
+        request.get_values.assert_called_with([5, 6])
 
 
 class ControllerTest(unittest.IsolatedAsyncioTestCase):
@@ -338,6 +426,67 @@ class ControllerTest(unittest.IsolatedAsyncioTestCase):
         snapshot = controller.service.snapshot()
         self.assertEqual((snapshot.side(W).used_ns, snapshot.side(B).used_ns), (10 * S, 3 * S))
         await controller.close()
+
+    def _with_pins(self, controller, levels):
+        """The lever of ``controller`` on pins whose edges carry the test's time."""
+        pins = FakePins(levels)
+        self.addCleanup(pins.close)
+        controller.lever_pins._open = lambda: pins
+        controller.lever_pins._now_ns = lambda: self.now
+        controller.lever_pins.start()
+        return pins
+
+    async def test_a_press_just_before_a_pause_is_a_move_with_its_bonus(self):
+        controller = self._controller(simple(Method.FISCHER, 60, bonus=2))
+        pins = self._with_pins(controller, LEFT)
+        controller.command({"cmd": "start"})  # White at the left
+        pins.set(RIGHT, self.now)  # the lever fits the clock now
+        self.now += 10 * S
+        pins.set(LEFT, self.now)
+        self.now += 1 * MS
+        controller.command({"cmd": "pause"})
+        snapshot = controller.service.snapshot()
+        self.assertEqual((snapshot.phase, snapshot.turn, snapshot.side(W).moves), (Phase.PAUSED, B, 1))
+        self.assertEqual((snapshot.side(W).main_ns, snapshot.side(B).used_ns), (54 * S, 1 * MS))
+        # Moved in the pause and continued at once: no move, but the other side.
+        self.now += 1 * S
+        pins.set(RIGHT, self.now)
+        self.now += 1 * MS
+        controller.command({"cmd": "resume"})
+        self.now += 100 * MS
+        controller.lever_pins.catch_up()
+        snapshot = controller.service.snapshot()
+        self.assertEqual((snapshot.phase, snapshot.turn, snapshot.side(B).moves), (Phase.RUNNING, W, 0))
+        await controller.close()
+
+    async def test_a_press_just_before_zero_is_in_time_and_one_after_is_not(self):
+        for late, phase, left in ((-1, Phase.RUNNING, 1 * MS), (1, Phase.FROZEN, 0)):
+            controller = self._controller(simple(Method.FISCHER, 60, bonus=0))
+            controller.preferences.white_left = True
+            pins = self._with_pins(controller, RIGHT)
+            controller.command({"cmd": "start"})
+            self.now += 60 * S + late * MS
+            pins.set(LEFT, self.now)
+            self.now += 3 * MS  # not held for 5 ms yet, and the flag is due
+            controller.service.run()
+            await asyncio.sleep(0.01)
+            snapshot = controller.service.snapshot()
+            self.assertEqual((snapshot.phase, snapshot.side(W).main_ns), (phase, left))
+            await controller.close()
+
+    async def test_the_start_has_the_moment_of_the_press_too(self):
+        for end in ("left", "right"):
+            settings = ClockSettings((Period(Method.TIME, (60, 300)),))
+            controller = self._controller(settings)
+            moment = self.now + 1 * S
+            self.now = moment + 40 * MS
+            controller.rocker(end, moment)
+            self.assertEqual(self._used(controller), 40 * MS)
+            await controller.close()
+
+    @staticmethod
+    def _used(controller):
+        return controller.service.snapshot().side(W).used_ns
 
     async def test_in_a_pause_it_chooses_who_is_on_the_move(self):
         controller = self._controller()
@@ -442,7 +591,7 @@ class PageTest(unittest.TestCase):
     def test_every_state_has_its_words(self):
         page = (ROOT / "clockview/chessclock.html").read_text(encoding="utf-8")
         for state in ("left", "right", lever.MIDDLE, lever.FAULT, lever.NO_PINS, lever.NO_LIBRARY, lever.DENIED,
-                      lever.BUSY, lever.FAILED, "on", "off"):  # fmt: skip
+                      lever.BUSY, lever.NOISE, lever.FAILED, "on", "off"):  # fmt: skip
             self.assertEqual(page.count(f" l_{state}: '"), 2, state)
 
 
@@ -462,7 +611,7 @@ class CheckTest(unittest.TestCase):
         said, summary = self._check(LEFT, (1000, UP), (1030, RIGHT), (1031, UP), (1032, RIGHT), (1040, None))
         self.assertEqual(len(said), 3)
         self.assertIn("LINKS ist unten", said[0])
-        self.assertIn("RECHTS ist unten   Druck 1, 1 ms nach", said[2])
+        self.assertIn("RECHTS ist unten   Druck 1, 30 ms nach", said[2])
         self.assertIn("links 0, rechts 1.  Beide zugleich: 0.  Kurze Impulse unter 5 ms: 2.", summary[0])
         self.assertEqual(summary[1], "Beide Sensoren melden sich.")
 

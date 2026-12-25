@@ -133,10 +133,11 @@ class RockerTest(unittest.TestCase):
         self.assertIsNone(rocker.levels(0, 0))  # a fault
         self.assertEqual(rocker.levels(0, 1), "left")
 
-    def test_the_first_press_counts_after_a_middle_position(self):
+    def test_the_first_end_is_no_press_after_a_middle_position_either(self):
         rocker = Rocker()
         self.assertIsNone(rocker.levels(1, 1))
-        self.assertEqual(rocker.levels(0, 1), "left")
+        self.assertIsNone(rocker.levels(0, 1))  # the cable was plugged in
+        self.assertEqual(rocker.levels(1, 0), "right")
 
 
 class WarningsTest(unittest.TestCase):

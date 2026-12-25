@@ -101,7 +101,8 @@ class Check:
         press = self.contacts.change(moment_ns, levels)
         if since is not None and moment_ns - since < SETTLE_NS:
             self.pulses += 1
-        elif since is not None:
+            return
+        if since is not None:
             self._held(before, since, press)
         if position_of(before) in (LEFT, RIGHT):
             self._released = moment_ns

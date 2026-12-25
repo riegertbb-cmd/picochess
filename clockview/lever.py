@@ -50,12 +50,18 @@ CHIP_FILES = "/dev/gpiochip*"
 #: A position counts when it has held this long. The press is still dated back
 #: to the edge, so this costs the player nothing.
 SETTLE_NS = 5_000_000
+#: More edges in a second than any lever makes: a signal from elsewhere at the
+#: pins. Reading it would cost the time of PicoChess, so the lever is given up.
+FLOOD = 1000
+#: So many times at once the waiting edges are read; then the loop gets its turn.
+READS = 4
 #: So many edges wait in the kernel while PicoChess is busy.
 BUFFER = 256
 
 #: States besides ``LEFT`` and ``RIGHT``, which name the end that is down.
 OFF, MIDDLE, FAULT = "off", "middle", "fault"
-NO_PINS, NO_LIBRARY, DENIED, BUSY, FAILED = "no_pins", "no_library", "denied", "busy", "failed"
+NO_PINS, NO_LIBRARY, DENIED, BUSY = "no_pins", "no_library", "denied", "busy"
+NOISE, FAILED = "noise", "failed"
 
 Levels = Tuple[int, int]
 
@@ -85,6 +91,9 @@ class Contacts:
         self.levels = levels
         #: Since when the levels have stood without having been counted yet.
         self.since_ns: Optional[int] = None
+        #: The end that was touched first since the last position that held, and
+        #: when. A contact that bounces is dated to its beginning.
+        self._touched: Optional[Tuple[str, int]] = None
         self._rocker = Rocker()
         self._rocker.levels(*levels)  # where the lever stands is not a press
 
@@ -95,6 +104,9 @@ class Contacts:
             return None
         press = self.settle(moment_ns)
         self.levels, self.since_ns = levels, moment_ns
+        end = position_of(levels)
+        if end in (LEFT, RIGHT) and (self._touched is None or self._touched[0] != end):
+            self._touched = (end, moment_ns)
         return press
 
     def settle(self, now_ns: int) -> Optional[Tuple[str, int]]:
@@ -103,8 +115,20 @@ class Contacts:
         if since is None or now_ns - since < SETTLE_NS:
             return None
         self.since_ns = None
+        touched, self._touched = self._touched, None
         end = self._rocker.levels(*self.levels)
-        return None if end is None else (end, since)
+        if end is None:
+            return None
+        return touched if touched is not None and touched[0] == end else (end, since)
+
+    def hurry(self) -> Optional[Tuple[str, int]]:
+        """The end that was touched, although its position has not held long
+        enough yet: something is about to happen for which it matters whether
+        the press came before. That it bounces afterwards is no second press."""
+        touched, self._touched = self._touched, None
+        if touched is None or self._rocker.levels(*((0, 1) if touched[0] == LEFT else (1, 0))) is None:
+            return None
+        return touched
 
 
 class Pins:
@@ -196,6 +220,9 @@ class LeverPins:
         self._pins: Any = None
         self._contacts = Contacts((1, 1))
         self._alarm: Optional[asyncio.TimerHandle] = None
+        self._warned = False
+        self._second_ns = 0
+        self._edges = 0
 
     def start(self) -> None:
         """Take the pins. Never raises: ``state`` says what is wrong."""
@@ -204,6 +231,7 @@ class LeverPins:
         try:
             self._pins = self._open()
             self._contacts = Contacts(self._pins.levels())
+            self._warned, self._edges = False, 0
             asyncio.get_running_loop().add_reader(self._pins.fileno(), self._read)
         except LeverError as error:
             logger.warning("the lever of the clock cannot be read: %s", error)
@@ -234,19 +262,26 @@ class LeverPins:
             self.state = state
             self._changed()
 
+    def catch_up(self) -> None:
+        """Report now what the lever did up to this moment. To be called before
+        anything that a press may have come before: a pause, a correction, the
+        end of a time. The press then counts in the state it was made in."""
+        if self._pins is not None:
+            self._read()
+            if self._pins is not None:
+                self._report(self._contacts.hurry())
+
     def _read(self) -> None:
         """Edges have come, or a position may have held long enough."""
         self._alarm_off()
         try:
-            while self._pins is not None and self._pins.wait(0):
-                edges, lost = self._pins.edges()
-                for moment, pin, level in edges:
-                    left, right = self._contacts.levels
-                    levels = (level, right) if pin == PINS[0] else (left, level)
-                    self._report(self._contacts.change(moment, levels))
-                if lost and self._pins is not None:
-                    logger.warning("the lever of the clock: too many edges at once, some were lost")
-                    self._report(self._contacts.change(self._now_ns(), self._pins.levels()))
+            for _ in range(READS):
+                if self._pins is None or not self._pins.wait(0):
+                    break
+                self._take(*self._pins.edges())
+            else:
+                self._alarm = asyncio.get_running_loop().call_later(0, self._read)
+                return  # there may be more, but the loop has other work as well
             if self._pins is not None:
                 self._report(self._contacts.settle(self._now_ns()))
             if self._pins is None:  # switched off meanwhile
@@ -261,6 +296,24 @@ class LeverPins:
             # Left in place, a broken file would call here without end.
             logger.exception("the lever of the clock can no longer be read")
             self._give_up(FAILED)
+
+    def _take(self, edges: List[Tuple[int, int, int]], lost: bool) -> None:
+        now = self._now_ns()
+        if now - self._second_ns >= 1_000_000_000:
+            self._second_ns, self._edges = now, 0
+        self._edges += len(edges)
+        if self._edges > FLOOD:
+            logger.error("the lever of the clock: a fast signal at GPIO %d or %d, the pins are left alone", *PINS)
+            self._give_up(NOISE)
+            return
+        for moment, pin, level in edges:
+            left, right = self._contacts.levels
+            self._report(self._contacts.change(moment, (level, right) if pin == PINS[0] else (left, level)))
+        if lost and self._pins is not None:
+            if not self._warned:
+                self._warned = True
+                logger.warning("the lever of the clock: edges are missing or came in another order (said once)")
+            self._report(self._contacts.change(self._now_ns(), self._pins.levels()))
 
     def _alarm_off(self) -> None:
         if self._alarm is not None:

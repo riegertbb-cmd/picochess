@@ -135,15 +135,20 @@ wrong (`de` for German).
 [gpiod](https://pypi.org/project/gpiod/) (LGPL-2.1-or-later). They arrive in the
 event loop, without a thread, and carry their moment on the clock of
 `time.monotonic_ns()`. A press counts when the position has held for 5 ms and is
-dated back to its edge, so neither this nor a busy PicoChess takes time from a
-player. Only a flag that falls within these milliseconds stays fallen. Both
-sensors at once are a fault and no press.
+dated back to the first touch, so neither this, nor a contact that bounces, nor
+a busy PicoChess takes time from a player. Before every command and before a
+flag falls, waiting edges are read first and a press that has not held for 5 ms
+yet counts at once: a press made before zero or before "Pause" is a move with
+its bonus, one made after zero is too late. Both sensors at once are a fault and
+no press. The first end seen down is where the lever stands, also when the cable
+is plugged in later. More than 1000 edges in a second are no lever: the pins are
+given back and the sheet says so.
 
 The user of PicoChess has to be in the group `gpio`. The first user of Raspberry
-Pi OS is; the appliance adds its user. The library is installed on 64-bit Linux
-(`requirements.txt`). Without it, on a 32-bit system, a PC, a Mac or Windows,
-the sheet says that there is no lever and the clock works as before. The pins of
-the Raspberry Pi 5 are known to the program, but were never tried.
+Pi OS is; the appliance adds its user. The library is installed on Linux with a
+64-bit kernel (`requirements.txt`). Without it, on a PC, a Mac or Windows, the
+sheet says why there is no lever and the clock works as before. The pins of the
+Raspberry Pi 5 are known to the program, but were never tried.
 
 Tested with pins simulated by the Linux kernel (`gpio-sim`), not yet with real
 sensors.

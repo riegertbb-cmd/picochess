@@ -37,13 +37,12 @@ class Rocker:
 
     def __init__(self) -> None:
         self._down: Optional[str] = None
-        self._seen = False
 
     def levels(self, left: int, right: int) -> Optional[str]:
-        first, self._seen = not self._seen, True
         if bool(left) == bool(right):
             return None
         down = LEFT if not left else RIGHT
         before, self._down = self._down, down
-        # The position found at the start is not a press.
-        return None if first or down == before else down
+        # The first end that is seen down is where the lever stands, not a press:
+        # also when the cable is plugged in only after the start.
+        return None if before in (None, down) else down

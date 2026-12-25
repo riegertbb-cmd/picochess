@@ -1276,9 +1276,11 @@ it yet.
   down: the clock of the end that is up has to be the next one to run.
 - `clockview/lever.py` reads GPIO 5 and 6 with `gpiod` inside the event loop. No
   thread, no polling. Keep the moment of the kernel's edge as the moment of the
-  press. Nothing that goes wrong there may reach PicoChess: it ends in
-  `LeverPins.state`, which needs its words (`l_...`) in `chessclock.html`. Only
-  chips in `CHIP_LABELS` are touched, and only when the lever is switched on.
+  press, and call `LeverPins.catch_up()` before anything a press may have come
+  before (every command, `ClockService.before_due`). Nothing that goes wrong
+  there may reach PicoChess: it ends in `LeverPins.state`, which needs its words
+  (`l_...`) in `chessclock.html`. Only chips in `CHIP_LABELS` are touched, and
+  only when the lever is switched on.
 - Tones are played on the computer by a program of their own, never through the
   talker queue of PicoChess (they would wait behind announcements) and never in
   the browser (a phone on the network must not beep). `clockview/sounds/*.wav`
