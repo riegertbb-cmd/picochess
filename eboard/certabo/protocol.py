@@ -212,16 +212,20 @@ class Protocol(ParserCallback, CalibrationCallback):
                     self.appque.put({"cmd": "agent_state", "state": state, "message": emsg})
                     continue
 
-                if not self.calibrated and self.piece_recognition:
-                    self.calibrator.calibrate(msg)
-                else:
-                    self.parser.parse(msg)
+                self._board_message(msg)
             else:
                 time.sleep(0.01)
+
+    def _board_message(self, msg):
+        if self.piece_recognition and (not self.calibrated or self.calibration_from_config):
+            self.calibrator.calibrate(msg)  # with known pieces it goes on looking for others in the starting position
+        if self.calibrated or not self.piece_recognition:
+            self.parser.parse(msg)
 
     def has_piece_recognition(self, piece_recognition: bool):
         self.piece_recognition = True
         if piece_recognition:
+            self.initial_position_received = False  # the rest of a line may have looked like a board without chips
             self.calibrate()
 
     def leds_detected(self, rgb_leds: bool):
@@ -337,16 +341,23 @@ class Protocol(ParserCallback, CalibrationCallback):
                 self.led_control.write_led_command(command.set_leds_calibrate())
 
     def calibration_complete(self, stones: typing.Dict[CertaboPiece, typing.Optional[str]]):
-        logger.info("Certabo calibration complete")
-        self.parser.update_stones(stones)
-        self.calibrated = True
-        self.set_led_off()
-        if not self.calibration_from_config:
-            if self.config is not None and not any(piece in self.calibrator.known_stones for piece in stones):
+        """The pieces stand in the starting position and are known now."""
+        self._use_stones(stones)
+        self.calibration_from_config = False
+        if self.config is not None:
+            if not any(piece in self.calibrator.known_stones for piece in stones):
                 self.config["colours_confirmed"] = False  # other pieces than before
-            if self.config is not None and self.calibrator.extra_queens:
+                self.colours_open = self.colours_exchanged = False
+            if self.calibrator.extra_queens:
                 self.config["colours_confirmed"] = True  # these stood on their squares
             self._save_stones(stones)
+
+    def _use_stones(self, stones: typing.Dict[CertaboPiece, typing.Optional[str]]):
+        logger.info("Certabo calibration complete")
+        self.parser.update_stones(stones)
+        self.parser.last_board, self.parser.board_history = [], []
+        self.calibrated = True
+        self.set_led_off()
 
     def _save_stones(self, stones: typing.Dict[CertaboPiece, typing.Optional[str]]):
         if self.config is not None:
@@ -355,7 +366,11 @@ class Protocol(ParserCallback, CalibrationCallback):
 
     def _saved_stones(self) -> typing.Dict[CertaboPiece, str]:
         stones = (self.config or {}).get("stones") or {}
-        return {CertaboPiece(bytearray.fromhex(chip)): stone for chip, stone in stones.items() if stone.strip()}
+        try:
+            return {CertaboPiece(bytearray.fromhex(chip)): stone for chip, stone in stones.items() if stone.strip()}
+        except (AttributeError, TypeError, ValueError):
+            logger.warning("The pieces in certabo_config.json cannot be read, they are learned anew")
+            return {}
 
     def calibration_complete_square(self, square: int):
         # can be used to clear LED of square during calibration, not implemented
@@ -365,13 +380,13 @@ class Protocol(ParserCallback, CalibrationCallback):
         """
         The pieces do not stand in the starting position.
 
-        PicoChess was started in the middle of a game: go on with what the last calibration found.
+        PicoChess was started in the middle of a game: go on with what the last calibration found. When other
+        pieces come to stand in the starting position later, they are learned.
         """
-        stones = self._saved_stones()
-        if not stones:
+        if self.calibration_from_config or not self.calibrator.known_stones:
             return
-        self.calibration_from_config = True
-        self.calibration_complete(stones)
+        self.calibration_from_config = self.calibrator.only_new_pieces = True
+        self._use_stones(self.calibrator.known_stones)
 
     def _open_transport(self):
         tr = Transport(self.trque)

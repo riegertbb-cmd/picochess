@@ -255,10 +255,13 @@ class CalibrationSquare(object):
             else:
                 calib_piece_count[piece] = 1
         for p_id, count in calib_piece_count.items():
-            if count > len(received_boards) // 2 and self._piece_or_extra_queen_square(p_id):
-                self.pieceId = p_id
-                if p_id != NO_PIECE:
-                    callback.calibration_complete_square(to_square(self.square))
+            if count > len(received_boards) // 2:
+                if not self._piece_or_extra_queen_square(p_id):
+                    self.pieceId = None  # fork: what stood here is gone
+                elif p_id != self.pieceId:
+                    self.pieceId = p_id
+                    if p_id != NO_PIECE:
+                        callback.calibration_complete_square(to_square(self.square))
                 break
 
     def _piece_or_extra_queen_square(self, piece: CertaboPiece) -> bool:
@@ -317,6 +320,7 @@ class CertaboCalibrator(BoardTranslator):
         self.calibrationComplete = False
         self.known_stones: Dict[CertaboPiece, str] = {}  # what an earlier calibration has found
         self.extra_queens = False  # they are among the pieces of this calibration
+        self.only_new_pieces = False  # the known stones are in use: learn again only when there are others
         self.parser = Parser(self)
         for i in range(16):
             # black squares
@@ -335,7 +339,7 @@ class CertaboCalibrator(BoardTranslator):
             return
         self.receivedBoards.append(board[::-1] if self._is_turned(board) else board)
         if len(self.receivedBoards) >= 7 and not self.calibrationComplete:
-            if self.check_pieces():
+            if self.check_pieces() and not self._nothing_new():
                 stones: Dict[CertaboPiece, Optional[str]] = {}
                 for square in self.calibrationSquares:
                     stone = square.get_stone()
@@ -347,6 +351,10 @@ class CertaboCalibrator(BoardTranslator):
             elif len(self.receivedBoards) > 15:
                 self.receivedBoards = self.receivedBoards[-10:]
                 self.callback.calibration_error()
+
+    def _nothing_new(self) -> bool:
+        pieces = [square.pieceId for square in self.calibrationSquares if square.pieceId != NO_PIECE]
+        return self.only_new_pieces and all(piece in self.known_stones for piece in pieces)
 
     @staticmethod
     def _has_extra_queens(board: List[CertaboPiece]) -> bool:
@@ -369,10 +377,10 @@ class CertaboCalibrator(BoardTranslator):
     def check_pieces(self) -> bool:
         all_calibrated = True
         for square in self.calibrationSquares:
+            # fork: look again at every square, because the pieces may be set up only now
+            square.calibrate_piece(self.callback, self.receivedBoards)
             if not square.is_calibrated():
-                square.calibrate_piece(self.callback, self.receivedBoards)
-                if not square.is_calibrated():
-                    all_calibrated = False
+                all_calibrated = False
         return all_calibrated
 
     def translate_occupied_squares(self, board: List[int]):

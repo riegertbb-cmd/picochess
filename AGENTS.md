@@ -1374,6 +1374,9 @@ saying so until it was. The tests are in `tests/test_other_eboards.py`.
   PicoChess sets up by itself (restart, takeback) is told to it by `CertaboDisplay` with
   `expect_position()`; every new way to change the position has to end in `Message.START_NEW_GAME`
   or `Message.TAKE_BACK`, or the board does not follow.
+- The Sentio may assume a move only when it is the one that was announced. A guessed move of the
+  player would go to Lichess, which takes nothing back. An assumed move that turns out to be a
+  piece in the hand is no takeback (`_has_gone_back()`).
 - The Citrine keeps the game itself and sends moves, not positions. Against the engine it fires
   `KEYBOARD_MOVE`, `TAKE_BACK` and `NEW_GAME` as in the original. While Lichess is on it reports
   positions like the other boards, because there a takeback of the player is no command and a move
@@ -1381,7 +1384,8 @@ saying so until it was. The tests are in `tests/test_other_eboards.py`.
 - The chips of a Certabo do not tell their colour. `CertaboCalibrator._is_turned()` and
   `Protocol._colours_are_wrong()` find out who sits where; `colours_confirmed` in its settings ends
   that once White has begun with the colours that were found. Without it a black piece that is
-  touched by mistake would turn the board round. While it learns the pieces, nothing else may
+  touched by mistake would turn the board round. With pieces from its settings it goes on looking
+  for unknown ones in the starting position. While it learns the pieces, nothing else may
   switch its lamps.
 - Chessnut, iChessOne and ChessLink use the Bluetooth adapter of the computer. A feature that takes
   the adapter for itself shuts them out and has to say so.

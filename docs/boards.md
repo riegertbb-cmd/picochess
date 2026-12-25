@@ -51,9 +51,11 @@ Computers für die Verbindung zum Handy. Solange es an ist, erreicht PicoChess e
 
 **Certabo.** PicoChess lernt bei jedem Start in der Grundstellung, welche Figur welchen Chip hat. Zusätzliche
 Damen für Umwandlungen stellst du dabei auf d3 (weiß) und d6 (schwarz) dazu; sobald die Lampen ausgehen, nimmst du
-sie weg. Startest du PicoChess mitten in einer Partie neu, gilt, was es beim letzten Mal gelernt hat; bis die
-Figuren erkannt sind, vergehen einige Sekunden. Kommt in dieser Zeit ein Zug des Gegners dazu, zeigt PicoChess
-„Figuren aufstellen" und das Feld statt des Zugs.
+sie weg. Andere Figuren lernt es auch später noch, sobald sie einige Sekunden in der Grundstellung stehen.
+
+Startest du PicoChess mitten in einer Partie neu, gilt, was es beim letzten Mal gelernt hat; bis die Figuren erkannt
+sind, vergehen einige Sekunden. Kommt in dieser Zeit ein Zug des Gegners dazu, zeigt PicoChess „Figuren aufstellen"
+und das Feld statt des Zugs.
 
 PicoChess kennt nur Figuren, die beim Lernen auf dem Brett standen. Wird ein Bauer in einen Turm, Läufer oder Springer
 umgewandelt, nimm eine geschlagene Figur dieser Art; eine dritte aus einem anderen Satz erkennt es nicht.
@@ -68,6 +70,8 @@ es von da an.
 - Schlägst du, müssen beide Felder einen Moment lang leer sein. Tauschst du die Figuren in einem Griff, sieht das Brett
   den Zug nicht; hebe dann beide Figuren noch einmal ab. Schlägt der Gegner und du tauschst seine Figuren so, dauert es nur
   zwei Sekunden länger.
+- Hältst du die schlagende Figur des Gegners länger als zwei Sekunden in der Hand, gilt der Zug als gemacht. Das schadet
+  nicht: Stellst du sie zurück, leuchten seine Felder wieder, und du machst den Zug, wann du willst.
 - Eine Stellung, die PicoChess nicht kennt, kann es nicht einlesen. Auch Zeichen mit den Königen in der Brettmitte
   (Remis, Ende der Partie) erkennt es nicht.
 - Nach einem Neustart mitten in einer Lichess-Partie leuchten die Felder, die noch nicht stimmen, zum Beispiel weil
@@ -87,7 +91,8 @@ auseinander liegen, sieht deshalb auch das mittlere beleuchtet aus. Uhr und Stim
 - Zeichen mit den Königen in der Brettmitte (Remis, Ende der Partie) meldet er nicht. Remis bietest du auf der
   Lichess-Seite oder im Menü an.
 - Nach einem Neustart von PicoChess mitten in einer Partie beginnt der Citrine von vorn und kann sie nicht
-  weiterführen. War nur das Kabel draußen, geht es weiter.
+  weiterführen. War nur das Kabel draußen, geht es weiter. Einen Zug, den du ohne Kabel gemacht hast, kennt PicoChess
+  nicht: Nimm ihn zurück und mach ihn noch einmal.
 - Hast du nur den Citrine aus- und wieder eingeschaltet, starte auch PicoChess neu.
 
 **Saitek OSA** steht auch in der Auswahl. Für dieses Brett gibt es hier keine Nachbildung; die Ergänzungen dieses

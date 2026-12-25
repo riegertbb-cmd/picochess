@@ -256,6 +256,59 @@ class CertaboCalibrationTest(InEmptyFolder):
             protocol.board_update(fen)
         self.assertEqual([START, one], self.fens)  # after the starting position a queen is a choice again
 
+    def show(self, protocol, numbers, times=20):
+        """The board sends its squares, as the cable brings them: chip number for each square, 0 for none."""
+        squares = [numbers.get(chess.square(index % 8, 7 - index // 8), 0) for index in range(64)]
+        line = ":" + " ".join("%d 0 0 0 0" % number for number in squares) + "\r\n"
+        for _ in range(times):
+            protocol._board_message(bytearray(line.encode()))
+
+    def test_other_pieces_are_learned_at_any_time(self):
+        """PicoChess starts before the pieces stand there, and they are not the ones that it knows."""
+        start = {square: square + 1 for square in chess.Board().piece_map()}
+        other = {square: number + 100 for square, number in start.items()}
+        one = {**start, chess.A1: 200}
+        for before in ({}, {chess.E1: 5, chess.A2: 60}, {**start, chess.E2: 0, chess.E4: 13}):
+            for numbers in (other, one):
+                with self.subTest(before=len(before), one=numbers is one):
+                    self.fens = []
+                    if os.path.exists(self.NAME):
+                        os.remove(self.NAME)
+                    self.show(self.start({"address": "a"}), start)
+                    protocol = self.start()
+                    self.show(protocol, before, 60)
+                    self.fens.clear()
+                    self.show(protocol, numbers)
+                    self.assertEqual(START, self.fens[-1])
+                    moved = {**numbers, chess.E4: numbers[chess.E2], chess.E2: 0}
+                    self.show(protocol, moved)
+                    self.assertEqual(after("e2e4").board_fen(), self.fens[-1])
+                    self.assertFalse(protocol.calibration_from_config)
+
+    def test_known_pieces_are_not_learned_again(self):
+        """In the starting position with king and queen exchanged by mistake the known pieces keep their names."""
+        start = {square: square + 1 for square in chess.Board().piece_map()}
+        self.show(self.start({"address": "a"}), start)
+        protocol = self.start()
+        self.show(protocol, {})
+        self.show(protocol, {**start, chess.D1: start[chess.E1], chess.E1: start[chess.D1]}, 60)
+        self.assertEqual("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBKQBNR", self.fens[-1])
+        self.show(protocol, start)
+        self.assertEqual(START, self.fens[-1])
+
+    def test_file_with_wrong_content(self):
+        for stones in ({"zz": "K"}, {"0102030405": 5}, ["K"]):
+            with self.subTest(stones=stones):
+                protocol = self.start({"address": "a", "stones": stones})
+                protocol.calibration_error()
+                self.assertFalse(protocol.calibrated)
+
+    def test_rest_of_a_line_is_no_board_without_chips(self):
+        protocol = self.start({"address": "a"})
+        protocol.occupied_squares([0] * 64)
+        protocol.has_piece_recognition(True)
+        self.assertFalse(protocol.initial_position_received)
+
 
 class CertaboTurnedTest(InEmptyFolder):
     """At the calibration the chips do not tell their colour, so a turned board has to be recognized by other signs."""
@@ -443,24 +496,88 @@ class SentioTest(unittest.TestCase):
         self.sentio.promotion_done("d7d8r")
         self.assertEqual("3R4/5k2/8/8/8/8/8/3R2K1", self.fens[-1])
 
-    def test_quick_capture(self):
-        """The captured piece is lifted, and the other one stands there before the board has looked again."""
-        start = after("e2e4", "d7d5")
-        for back_first, wanted in ((False, after("e2e4", "d7d5", "e4d5")), (True, start)):
-            with self.subTest(back_first=back_first):
+    def see_without(self, board, *squares):
+        lifted = board.copy()
+        for square in squares:
+            lifted.remove_piece_at(square)
+        self.see(lifted)
+
+    def test_no_capture_is_guessed_for_the_player(self):
+        """A piece is put straight, or both are lifted and put back. Then the pawn goes up to move on to e5."""
+        d5, e4 = chess.D5, chess.E4
+        for seen in ([[d5]], [[d5], []], [[e4], [e4, d5], []], [[e4], [e4, d5], [d5], []], [[e4, d5], [d5]]):
+            with self.subTest(seen=seen), patch("eboard.certabo.sentio.time.monotonic") as now:
+                now.return_value = 100.0
                 self.setUp()
-                self.sentio.board = start.copy()
-                self.see(start)
-                lifted = start.copy()
-                lifted.remove_piece_at(chess.D5)
-                self.see(lifted)
-                if back_first:  # both were only lifted and put back, one after the other
-                    self.see(start)
-                lifted = start.copy()
-                lifted.remove_piece_at(chess.E4)
-                self.see(lifted)
-                self.assertEqual(wanted.board_fen(), self.sentio.board.board_fen())
-                self.assertEqual(wanted.board_fen(), self.fens[-1])
+                board = after("e2e4", "d7d5")
+                self.sentio.board = board.copy()
+                self.see(board)
+                for squares in seen:
+                    self.see_without(board, *squares)
+                self.see_without(board, e4)
+                now.return_value = 110.0  # the piece stays in the hand for a while
+                self.see_without(board, e4)
+                self.assertEqual({board.board_fen()}, set(self.fens))
+                board.push_uci("e4e5")
+                self.see(board)
+                self.assertEqual(board.board_fen(), self.fens[-1])
+
+    def test_announced_capture_begun_and_put_back(self):
+        """The piece was in the hand for a while. No move is taken back, and the move can still be made."""
+        board = after("e2e4", "d7d5")
+        made = after("e2e4", "d7d5", "e4d5").board_fen()
+        lamps = eboard.certabo.command.add_led_squares(bytearray(8), [chess.E4, chess.D5])
+        with patch("eboard.certabo.sentio.time.monotonic") as now:
+            now.return_value = 100.0
+            self.sentio.board = board.copy()
+            self.sentio.uci_move("e4d5")
+            for _ in range(2):
+                self.see_without(board, chess.E4)
+                now.return_value += 2.5
+                self.see_without(board, chess.E4)
+                for lifted in ((), (chess.A2,), ()):  # another piece is put straight as well
+                    self.see_without(board, *lifted)
+                self.assertEqual({made}, set(self.fens))
+                self.assertEqual(bytes(lamps), self.lamps[-1])
+            for squares in ((chess.E4,), (chess.E4, chess.D5), (chess.E4,)):
+                self.see_without(board, *squares)
+            self.assertEqual(made, self.fens[-1])
+            self.assertEqual(bytes(8), self.lamps[-1])
+            # The same way back afterwards is a takeback.
+            for squares in ((chess.E4, chess.D5), (chess.E4,), (chess.E4, chess.D5), (chess.D5,), ()):
+                self.see_without(board, *squares)
+            self.assertEqual(board.board_fen(), self.fens[-1])
+
+    def test_piece_that_goes_back_is_no_move_of_another_one(self):
+        """The bishop goes back to b3, and in the same moment the pawn on b2 is lifted: that is not b2-b3."""
+        board = chess.Board("4k3/8/8/8/8/1b6/PP6/4K3 b - - 0 1")
+        self.sentio.board = board.copy()
+        self.sentio.uci_move("b3a2")
+        with patch("eboard.certabo.sentio.time.monotonic") as now:
+            for now.return_value in (100.0, 103.0):
+                self.see_without(board, chess.B3)
+            board.push_uci("b3a2")
+            self.assertEqual([board.board_fen()], self.fens)
+            before = board.copy()
+            before.pop()
+            self.see_without(before, chess.B2)
+            self.see(before)
+            self.assertEqual([board.board_fen()], self.fens)
+
+    def test_answer_to_a_takeback_that_comes_late(self):
+        """The knight is back and has moved on already when PicoChess tells the position after the takeback."""
+        board = after("e2e4", "e7e5", "g1f3")
+        self.sentio.board = board.copy()
+        self.see_without(board, chess.F3)
+        back = after("e2e4", "e7e5")
+        self.see(back)
+        self.assertEqual(back.board_fen(), self.fens[-1])
+        told = back.copy()
+        self.play(back, "g1e2")
+        self.sentio.expect_position(told)
+        self.see(back)
+        self.see_without(back, chess.D7)
+        self.assertEqual(bytes(eboard.certabo.command.add_led_squares(bytearray(8), [chess.D7])), self.lamps[-1])
 
     def test_position_that_fits_from_the_other_side_too(self):
         """Few pieces are left: that they fit by chance turns the board only when nothing was seen of the game."""
@@ -665,6 +782,55 @@ class CitrineTest(unittest.IsolatedAsyncioTestCase):
     async def test_line_without_a_number(self):
         events, _messages = await self.lines("M e2-e4", "M O-O")
         self.assertEqual(["e2e4", "e8g8"], [event.move.uci() for event in events])
+
+    async def play(self, *lines, lichess=False, connected=True):
+        """The player begins, the opponent answers e7e5, then the board sends these lines."""
+        board = citrine.NovagBoard(asyncio.get_running_loop())
+        board._heard = board._connected = True
+        board._send = AsyncMock()
+        fire, show = AsyncMock(), AsyncMock()
+        with patch.object(citrine.Observable, "fire", fire), patch.object(citrine.DisplayMsg, "show", show), patch.object(
+            citrine, "lichess_is_on", return_value=lichess
+        ), patch.object(citrine.asyncio, "sleep", new=AsyncMock()):
+            await board._handle_line("M   1   e2-e4")
+            await board.send_move(chess.Move.from_uci("e7e5"), after("e2e4"))
+            for line in lines:
+                await board._handle_line(line)
+        events = [call.args[0] for call in fire.await_args_list]
+        return board, events, [call.args[0].fen for call in show.await_args_list]
+
+    async def test_echo_with_and_without_a_number(self):
+        game = after("e2e4", "e7e5", "g1f3")
+        for echo in (["M   1,  e7-e5"], ["M   1,  e7-e5"] * 2, ["M e7-e5"], ["M e7-e5"] * 2):
+            for lichess in (False, True):
+                with self.subTest(echo=echo, lichess=lichess):
+                    board, events, fens = await self.play(*echo, "M   2   g1-f3", lichess=lichess)
+                    self.assertEqual(game.move_stack, board._game.move_stack)
+                    if lichess:
+                        self.assertEqual([after("e2e4", "e7e5").board_fen(), game.board_fen()], fens[-2:])
+                        self.assertEqual(3, len(fens))
+                    else:
+                        moves = [event.move.uci() for event in events]
+                        self.assertEqual(["e2e4", "e7e5", "g1f3"] if "," in echo[0] else ["e2e4", "g1f3"], moves)
+
+    async def test_a_move_that_only_the_citrine_knows_is_taken_back(self):
+        """It was made while the cable was out."""
+        for lichess in (False, True):
+            with self.subTest(lichess=lichess):
+                board, events, fens = await self.play("M   1,  e7-e5", "T   2   g1-f3", lichess=lichess)
+                self.assertEqual(after("e2e4", "e7e5").move_stack, board._game.move_stack)
+                self.assertNotIn(Event.TAKE_BACK, [type(event) for event in events])
+                if lichess:
+                    self.assertEqual(after("e2e4", "e7e5").board_fen(), fens[-1])
+
+    async def test_cable_pulled_out_while_a_move_is_sent(self):
+        board = citrine.NovagBoard(asyncio.get_running_loop())
+        board._connected, board._game = True, after("e2e4")
+        board._writer = MagicMock()
+        board._writer.write.side_effect = OSError
+        with patch.object(citrine.asyncio, "sleep", new=AsyncMock()):
+            await board.send_move(chess.Move.from_uci("e7e5"), after("e2e4"))
+        self.assertEqual(chess.Move.from_uci("e7e5"), board._missed[0])
 
     async def test_against_the_engine_as_before(self):
         events, messages = await self.lines("M   1   e2-e4", "T   1   e2-e4", "New Game")

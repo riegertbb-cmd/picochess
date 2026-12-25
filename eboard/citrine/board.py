@@ -258,6 +258,7 @@ class NovagBoard:
 
         # Last computer move sent (normalised), used to suppress echo
         self._last_sent: Optional[str] = None
+        self._last_sent_move: Optional[chess.Move] = None
 
         # Current side to move – maintained externally via set_turn()
         self._turn = chess.WHITE
@@ -482,12 +483,15 @@ class NovagBoard:
         payload = _uci_to_novag(move, board)
         # Store normalised version for echo suppression
         self._last_sent = _normalise_for_echo(payload)
+        self._last_sent_move = move
         cmd = "m" + payload
         logger.info("NovagBoard → move %s  (cmd %r)", move.uci(), cmd)
         await self._send(cmd)
         await asyncio.sleep(0.15)
         await self._send(cmd)          # second send — Citrine needs it to light LEDs
         self._turn = not board.turn    # next to move is the opponent
+        if not self._connected and self._game.board_fen() == board.board_fen():
+            self._missed = (move, board.copy())  # Fork: the cable was pulled out just now
 
     def set_turn(self, turn: chess.Color) -> None:
         """
@@ -629,7 +633,12 @@ class NovagBoard:
         # Les deux sont de vrais takebacks — la virgule indique juste la couleur
         if line.startswith("T ") and len(line) >= 4:
             logger.info("NovagBoard: take-back received: %r", line)
-            if self._game.move_stack:
+            # Fork: a move that was made while the cable was out is not known here, and PicoChess keeps its last one.
+            taken = _novag_to_move(line[2:], self._turn)
+            unknown = bool(self._game.move_stack and taken and taken in self._game.legal_moves)
+            if unknown and not lichess_is_on():
+                return
+            if self._game.move_stack and not unknown:
                 self._game.pop()
                 self._turn = self._game.turn
             if lichess_is_on():
@@ -680,12 +689,22 @@ class NovagBoard:
         The Citrine echoes every computer move we sent via 'm…' back as
         'M …'.  We detect and discard that echo; real human moves are
         forwarded as KEYBOARD_MOVE events.
+
+        Fork: the echo has a move number like every other line, says
+        https://empiricalrabbit.blogspot.com/p/updated-novag-citrine-interface.html
+        (its program compares number and colour of the echo with its own board).
+        Such an echo is not discarded, and PicoChess takes the move as made. An
+        echo without a number is noted, so that the game here stays complete.
         """
         # ── Echo suppression ─────────────────────────────────────────────────
         if self._last_sent is not None:
             if _normalise_for_echo(body) == self._last_sent:
                 logger.debug("NovagBoard: suppressed echo of %r", body)
                 self._last_sent = None   # consume the echo
+                if self._last_sent_move and self._last_sent_move in self._game.legal_moves:
+                    self._game.push(self._last_sent_move)
+                    if lichess_is_on():
+                        await self._show_position()
                 return
 
         # ── Parse human move ─────────────────────────────────────────────────
@@ -693,6 +712,12 @@ class NovagBoard:
         if move is None:
             logger.warning("NovagBoard: cannot parse move body %r", body)
             return
+
+        # Fork: every move is sent twice. A second echo is no move.
+        if self._game.move_stack and move == self._game.peek() == self._last_sent_move:
+            if move not in self._game.legal_moves:
+                logger.debug("NovagBoard: the move is known already: %r", body)
+                return
 
         logger.info("NovagBoard: human move %s", move.uci())
 

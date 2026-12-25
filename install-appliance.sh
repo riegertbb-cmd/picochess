@@ -330,6 +330,9 @@ as_user mkdir -p "$REPO_DIR/logs"  # PicoChess does not start without it
 ini=()
 [ -n "$BOARD" ] && ini+=("board-type=$BOARD")
 [ -n "$PORT_NAMED" ] && ini+=("dgt-port=$PORT")
+# another board after a Citrine: with its port in the settings no other one is looked for
+[ -z "$PORT_NAMED" ] && [ -n "$BOARD" ] && [ "$BOARD" != citrine ] &&
+    grep -Eqs '^[[:space:]]*board-type[[:space:]]*=[[:space:]]*citrine' "$REPO_DIR/picochess.ini" && ini+=("dgt-port=")
 [ -n "$LANGUAGE" ] && ini+=("language=$LANGUAGE")
 case "$CLOCK" in dgtpi) ini+=("dgtpi=True") ;; dgt3000|none) ini+=("dgtpi=False") ;; esac
 if [ -n "$VOICE" ]; then

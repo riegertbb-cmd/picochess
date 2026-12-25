@@ -500,15 +500,16 @@ Modified files of the original program:
   a USB cable is found when there is none with Bluetooth, and connects again after a restart.
 - `eboard/certabo/protocol.py`, `eboard/certabo/parser.py`: the pieces that were learned are kept
   for a start in the middle of a game; a board that was turned while it learned is recognized;
-  the lamps stay on until the pieces are known.
+  the lamps stay on until the pieces are known; other pieces are learned at any time.
 - `eboard/certabo/sentio.py`, `eboard/certabo/certabo_agent.py`, `eboard/certabo/board.py`: the
   Sentio works turned round, follows a restart in the middle of a game and several moves taken back
-  at once, and recognizes quick castling and captures; promotion by capture is asked once.
+  at once, and recognizes quick castling and announced captures in one grip; promotion by
+  capture is asked once, and a move of the player is never guessed.
 - `eboard/citrine/board.py`: the colour of a move is read from its line, positions are reported while
   Lichess is on, and the Citrine is found when it is switched on later or its cable was out.
 - Chessnut, iChessOne and Certabo remember which way round they stand.
-- `dgt/display.py`: on Lichess the middle button keeps the announced move on the display when there
-  is no DGT clock.
+- `dgt/display.py`: on Lichess the middle button keeps the announced move in sight. Without a DGT
+  clock it was gone after a second; with one it stays as well.
 - `picochess.py`: passes the positions to the Sentio and keeps the Citrine connected.
 - `tools/known-type-errors.txt`: one message less.
 - the five `picochess.ini.example-*`: name all boards. `README.md`, `AGENTS.md`: documentation.

@@ -1126,9 +1126,12 @@ class InstallerTest(unittest.TestCase):
             ('BOARD=citrine PORT=/dev/ttyUSB0 PORT_NAMED=yes', "board-type=citrine dgt-port=/dev/ttyUSB0"),
             ('BOARD=citrine PORT=/dev/ttyUSB0 PORT_NAMED=', "board-type=citrine"),
             ('BOARD= PORT= PORT_NAMED=yes', "dgt-port="),
+            ('BOARD=dgt PORT= PORT_NAMED= HAD=dgt', "board-type=dgt"),
+            ('BOARD=dgt PORT= PORT_NAMED= HAD=citrine', "board-type=dgt dgt-port="),
         ):
             with self.subTest(words=words):
-                result = subprocess.run(["/bin/bash", "-c", f'{words}\n{part}\necho "${{ini[*]}}"'],
+                had = 'REPO_DIR=.; echo "board-type = ${HAD:-dgt}" > picochess.ini'
+                result = subprocess.run(["/bin/bash", "-c", f'{words}\n{had}\n{part}\necho "${{ini[*]}}"'], cwd=self.folder,
                                         capture_output=True, text=True, check=True, timeout=30)
                 self.assertEqual(wanted, result.stdout.strip())
 
