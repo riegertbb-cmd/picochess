@@ -1267,6 +1267,12 @@ it yet.
 - The package imports only the standard library (a test checks it). Hooks into
   the original files stay small, as for Lichess; `HooksTest` in
   `tests/test_clockview.py` checks them.
+- The clock with hands (`clockview/analog.html`) shows what `dial_seconds()`
+  in `view.py` says; a time that is up stands at 6 o'clock. It is offered only
+  for settings that `suits_analog()` accepts. Its flag is drawn from the dial
+  alone and falls at every full hour; only the events of the clock decide what
+  is marked and when the gong sounds. It carries no name or mark of a real
+  clock.
 - The page draws the strings it is given. It does not count time down: the
   controller sends a new state when a shown string changes. Keep it that way;
   a time counted in the browser would drift and disagree with the clock.

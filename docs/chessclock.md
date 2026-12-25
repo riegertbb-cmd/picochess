@@ -53,6 +53,45 @@ The clock keeps its state in `chessclock.json` and the view its settings in
 `chessclock-view.json`, both beside `picochess.py`. After a restart or a power
 cut the clock comes back paused.
 
+## Classic clock with hands
+
+"Sound & look" (German: "Ton & Aussehen") offers a second look beside the
+digital one: a wooden case with two dials, pushers on top, a turning star on
+the side that runs, and a red flag at the 12 of each dial. It is drawn by the
+page itself; it carries no name and no mark of a real clock.
+
+- **The time is up at 6 o'clock.** 5 minutes start at 5:55, 1 h 30 at 4:30.
+  The hands of a side go on after its flag, as on a mechanical clock.
+- **Flag**: the minute hand lifts it before every full hour (2, 3 or 5 minutes
+  before; 3 is the factory setting) and lets it fall at the 12. Only a fall
+  that ends a time is marked: red ring and red plate, and the gong. The fall of
+  the other side's flag, if its time is up too, gets neither, so it stays clear
+  who was first.
+- **Only fixed times.** With a bonus or a delay, with a period that ends after
+  a number of moves, or with a further period that is not a whole number of
+  hours (DGT 06 and 08: no flag would fall at its end) the digital clock is
+  shown, whatever look was chosen. A further period does not move the hands:
+  its end lies that much later on the dial (7 o'clock after a further hour).
+- **Set hands** (German: "Zeiger stellen"), before the start or in a pause
+  (then after a question): turn a minute hand with a finger, in full minutes,
+  or use the buttons -10, -1, +1, +10, the quick times, or "Both like White".
+  While turning, the plate shows how much time that is. A time set by hand
+  before the start is a setting of one period; in a pause it is a correction
+  like any other. Never while the clock runs.
+- **Gong**: three to choose from, or off; factory setting is the deep one. It
+  has a switch of its own, separate from the tones of the digital clock, and
+  there are no warnings before the end. Volume as for the other tones.
+- **Figures**: the remaining time can be shown in figures on the plate as well
+  (factory setting: off). The last minute is hard to read from hands.
+
+| File | What it does |
+|---|---|
+| `clockview/analog.html` | Drawing of the dials and turning the hands; included in `chessclock.html` |
+
+`view.py` says where the hands stand (`dial`: seconds after 12 o'clock); the
+page turns them there and counts no time. `suits_analog()` decides which
+settings can be shown.
+
 ## The view
 
 | File | What it does |
@@ -203,8 +242,6 @@ logged).
 
 ## What comes later and where it fits
 
-- **The analogue view** reads `snapshot()` as `clockview/view.py` does.
-  `overtime_ns` is there for its hands, which go on after the flag.
 - **Not on the display yet**: own settings with several periods and names, the
   change of a period by hand, a list of the corrections.
 - **More modes** (hourglass, time per move, gong game, stopwatch, byo-yomi) are

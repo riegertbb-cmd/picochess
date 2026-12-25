@@ -342,3 +342,15 @@ Modified files of the original program:
 - `appliance/web.py`, `appliance/update.html` (fork files): no update while a game
   runs on the clock.
 
+## 2026-12-25: Klassische Analoguhr mit Gong / classic clock with hands
+
+A second look of the page `/chessclock`: two dials with hands and flags, the
+hands can be set by finger, a gong when a time is up. Guide:
+[`docs/chessclock.md`](docs/chessclock.md).
+
+New files (GPL-3.0-or-later): `clockview/analog.html` (drawing made here) and
+`clockview/sounds/gong1.wav` to `gong3.wav`, made by `clockview/make_sounds.py`;
+own work, nothing taken from elsewhere.
+
+Modified files are those of the clock itself and `AGENTS.md`; no file of the
+original program besides.

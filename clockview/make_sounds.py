@@ -44,14 +44,59 @@ def samples(frequency: float, seconds: float) -> bytes:
     return bytes(data)
 
 
+#: Name: lowest frequency in Hz of a gong. A gong is a sum of partials that are
+#: no whole multiples of it, each dying away at its own pace; the higher ones
+#: carry the stroke on a small speaker that can hardly give the deep ones.
+GONG_TONES = {"gong1": 98.0, "gong2": 147.0, "gong3": 262.0}
+GONG_SECONDS = 3.8
+#: (frequency as a multiple, strength, time constant of the decay in seconds)
+PARTIALS = (
+    (1.0, 1.0, 1.5),
+    (1.48, 0.55, 1.2),
+    (2.01, 0.8, 1.1),
+    (2.74, 0.6, 0.8),
+    (3.76, 0.45, 0.55),
+    (5.11, 0.3, 0.35),
+    (6.93, 0.18, 0.2),
+)
+
+
+def gong(base: float) -> bytes:
+    count = int(RATE * GONG_SECONDS)
+    attack = int(RATE * 0.004)
+    release = int(RATE * 0.25)  # down to silence at the very end
+    values = [0.0] * count
+    for ratio, strength, decay in PARTIALS:
+        # Two partials a little apart beat against each other, as a struck plate does.
+        for detune, part in ((1.0, 0.7), (1.004, 0.3)):
+            step = 2 * math.pi * base * ratio * detune / RATE
+            fall = math.exp(-1.0 / (decay * RATE))
+            level = strength * part
+            for index in range(count):
+                values[index] += level * math.sin(step * index)
+                level *= fall
+    peak = max(abs(value) for value in values)
+    data = bytearray()
+    for index, value in enumerate(values):
+        edge = min(1.0, index / attack, (count - 1 - index) / release)
+        data += struct.pack("<h", round(0.9 * 32767 * edge * value / peak))
+    return bytes(data)
+
+
+def write(name: str, data: bytes) -> None:
+    with wave.open(str(FOLDER / f"{name}.wav"), "wb") as handle:
+        handle.setnchannels(1)
+        handle.setsampwidth(2)
+        handle.setframerate(RATE)
+        handle.writeframes(data)
+
+
 def main() -> None:
     FOLDER.mkdir(exist_ok=True)
     for name, (frequency, seconds) in TONES.items():
-        with wave.open(str(FOLDER / f"{name}.wav"), "wb") as handle:
-            handle.setnchannels(1)
-            handle.setsampwidth(2)
-            handle.setframerate(RATE)
-            handle.writeframes(samples(frequency, seconds))
+        write(name, samples(frequency, seconds))
+    for name, base in GONG_TONES.items():
+        write(name, gong(base))
 
 
 if __name__ == "__main__":

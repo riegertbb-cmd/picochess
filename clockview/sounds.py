@@ -38,6 +38,10 @@ FOLDER = Path(__file__).parent / "sounds"
 
 #: Off, only when a time is up, or as the DGT 3000 does it.
 MODES = ("off", "flag", "dgt")
+#: The gongs of the clock with hands, to choose from.
+GONGS = ("gong1", "gong2", "gong3")
+#: Tones that mark the end of a time.
+END_TONES = ("end",) + GONGS
 #: Volume levels as a factor for the player, quiet to loud.
 VOLUMES = (0.2, 0.5, 1.0)
 #: A player that takes longer than this is stopped, in seconds.
@@ -99,10 +103,10 @@ class Player:
         return bool(self._running)
 
     def play(self, tone: str, volume: int) -> None:
-        """Start the tone and return at once. ``volume`` counts from 1. The
-        tone of the end always sounds and silences the others; another one is
-        left out when too many are playing already."""
-        if tone == "end":
+        """Start the tone and return at once. ``volume`` counts from 1. A tone
+        of the end (or a gong) always sounds and silences the others; another
+        one is left out when too many are playing already."""
+        if tone in END_TONES:
             for running in list(self._running):
                 running.cancel()
         elif len(self._running) >= MAX_AT_ONCE:

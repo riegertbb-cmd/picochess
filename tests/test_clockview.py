@@ -40,7 +40,7 @@ from clockview import make_sounds, sounds
 from clockview.controller import PLAYING, ClockController, Preferences
 from clockview.rocker import Rocker
 from clockview.sounds import Player, Warnings
-from clockview.view import display_wait_ns, format_overtime, format_time, side_at, view_of
+from clockview.view import dial_seconds, display_wait_ns, format_overtime, format_time, side_at, suits_analog, view_of
 from clockview.web import handlers
 from web.menu_translate import SUPPORTED_LANGUAGES, get_menu_source_map
 
@@ -48,6 +48,9 @@ ROOT = Path(__file__).resolve().parents[1]
 S = NS_PER_SECOND
 TENTH = S // 10
 W, B = Side.WHITE, Side.BLACK
+#: Factory settings of the look of the clock.
+FACE = {"face": "digital", "gong": "gong1", "digits": False, "lift": 3}
+H = 3600
 
 
 class FakePlayer(Player):
@@ -333,7 +336,7 @@ class ControllerTest(unittest.IsolatedAsyncioTestCase):
         await controller.close()
         again = ClockController.create(self.folder.name, "fr")
         self.assertEqual(again.language, "en")
-        self.assertEqual(again.preferences.to_dict(), {"white_left": False, "sound": "dgt", "volume": 3})
+        self.assertEqual(again.preferences.to_dict(), {"white_left": False, "sound": "dgt", "volume": 3, **FACE})
         self.assertEqual(again.service.snapshot().phase, Phase.PAUSED)
         self.assertTrue(again.view()["restored"])
         self.assertFalse(again.in_use())  # a game of before must not hold back updates for ever
@@ -427,7 +430,7 @@ class ControllerTest(unittest.IsolatedAsyncioTestCase):
             preferences = Preferences(path)
             with self.assertLogs("clockview.controller", "WARNING"):
                 preferences.load()
-            self.assertEqual(preferences.to_dict(), {"white_left": True, "sound": "flag", "volume": 2}, text)
+            self.assertEqual(preferences.to_dict(), {"white_left": True, "sound": "flag", "volume": 2, **FACE}, text)
 
     async def test_the_choices(self):
         groups = self._controller().choices()
@@ -499,6 +502,183 @@ class PlayerTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(player._running)
 
 
+class DialTest(unittest.TestCase):
+    """Where the hands of the classic clock stand."""
+
+    def _dials(self, clock, ns):
+        snapshot = clock.snapshot(ns)
+        return tuple(dial_seconds(snapshot.settings, side, snapshot.side(side)) for side in Side)
+
+    def test_which_settings_the_hands_can_show(self):
+        for number in (1, 2, 3, 4, 5, 7, 9):
+            self.assertTrue(suits_analog(preset(f"dgt-{number:02d}").settings), number)
+        # A bonus, a delay, or a further period of half an hour (no flag falls there).
+        for number in (6, 8, 10, 13, 15, 22, 24):
+            self.assertFalse(suits_analog(preset(f"dgt-{number:02d}").settings), number)
+        self.assertFalse(suits_analog(ClockSettings((Period(Method.TIME, H, moves=40), Period(Method.TIME, H)))))
+
+    def test_the_time_is_up_at_six(self):
+        clock = ChessClock(simple(Method.TIME, (5 * 60, 90 * 60)))
+        self.assertEqual(self._dials(clock, 0), (6 * H - 5 * 60, int(4.5 * H)))  # 5:55 and 4:30
+        clock.start(0)
+        self.assertEqual(self._dials(clock, 5 * 60 * S - 1)[0], 6 * H - 1)  # not yet 6 o'clock
+        self.assertEqual(self._dials(clock, 5 * 60 * S)[0], 6 * H)
+
+    def test_the_hands_go_on_after_the_flag(self):
+        clock = ChessClock(simple(Method.TIME, 60))
+        clock.start(0)
+        self.assertEqual(self._dials(clock, 135 * S)[0], 6 * H + 75)
+
+    def test_a_further_period_does_not_move_the_hands(self):
+        clock = ChessClock(preset("dgt-07").settings)  # 2 h + 1 h
+        clock.start(0)
+        clock.press(30 * 60 * S, W)
+        black_before = self._dials(clock, 30 * 60 * S)[1]
+        clock.press(30 * 60 * S, B)
+        end_of_white = 30 * 60 * S + 90 * 60 * S  # White has used 2 h
+        self.assertEqual(self._dials(clock, end_of_white - S), (6 * H - 1, black_before))
+        self.assertEqual(self._dials(clock, end_of_white), (6 * H, black_before))
+        self.assertEqual(self._dials(clock, end_of_white + 60 * S), (6 * H + 60, black_before))
+        self.assertEqual(self._dials(clock, end_of_white + H * S)[0], 7 * H)  # the next control
+
+
+class AnalogControllerTest(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.now = 1000 * S
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.player = FakePlayer()
+
+    def _controller(self, settings=None, face="analog"):
+        service = ClockService(ChessClock(settings or simple(Method.TIME, 60)), now_ns=lambda: self.now)
+        controller = ClockController(service, Preferences(Path(self.folder.name) / "view.json"), self.player, "de")
+        controller.command({"cmd": "face", "face": face})
+        return controller
+
+    def _times(self, controller):
+        return tuple(side.main_ns // S for side in controller.service.snapshot().sides)
+
+    async def test_with_a_bonus_the_clock_is_digital(self):
+        controller = self._controller(preset("dgt-10").settings)
+        self.assertEqual((controller.view()["face"], controller.view()["face_chosen"]), ("digital", "analog"))
+        controller.command({"cmd": "preset", "key": "dgt-01"})
+        self.assertEqual(controller.view()["face"], "analog")
+        await controller.close()
+
+    async def test_setting_the_hands_before_the_start(self):
+        controller = self._controller()
+        controller.command({"cmd": "hands", "at": "left", "minutes": 90})
+        self.assertEqual(self._times(controller), (90 * 60, 60))
+        controller.command({"cmd": "hands", "at": "right", "minutes": 5})
+        self.assertEqual(self._times(controller), (90 * 60, 5 * 60))
+        controller.command({"cmd": "equal", "at": "right"})
+        self.assertEqual(self._times(controller), (5 * 60, 5 * 60))
+        controller.command({"cmd": "hands", "at": "right", "minutes": 30, "both": True})
+        self.assertEqual(self._times(controller), (30 * 60, 30 * 60))
+        self.assertEqual(controller.service.snapshot().phase, Phase.IDLE)
+        await controller.close()
+
+    async def test_a_touch_that_changes_nothing_keeps_the_further_periods(self):
+        controller = self._controller(preset("dgt-07").settings)
+        controller.command({"cmd": "hands", "at": "left", "minutes": 120})
+        controller.command({"cmd": "equal", "at": "left"})
+        self.assertEqual(controller.service.snapshot().settings, preset("dgt-07").settings)
+        controller.command({"cmd": "hands", "at": "left", "minutes": 119})
+        self.assertEqual(len(controller.service.snapshot().settings.periods), 1)
+        await controller.close()
+
+    async def test_the_hands_are_locked_while_the_clock_runs(self):
+        controller = self._controller()
+        controller.command({"cmd": "start"})
+        self.now += 10 * S
+        for message in ({"cmd": "hands", "at": "left", "minutes": 5}, {"cmd": "equal", "at": "left"}):
+            controller.command(message)
+        self.assertEqual(self._times(controller), (50, 60))
+        controller.command({"cmd": "pause"})
+        controller.command({"cmd": "hands", "at": "right", "minutes": 3})
+        self.assertEqual(self._times(controller), (50, 180))
+        controller.command({"cmd": "equal", "at": "left"})
+        self.assertEqual(self._times(controller), (50, 50))
+        await controller.close()
+
+    async def test_time_takes_a_fallen_flag_back(self):
+        controller = self._controller()
+        controller.command({"cmd": "start"})
+        self.now += 90 * S
+        controller.command({"cmd": "pause"})
+        self.assertEqual(controller.view()["sides"]["left"]["flag"], "fallen")
+        controller.command({"cmd": "hands", "at": "left", "minutes": 2})
+        self.assertEqual(controller.view()["sides"]["left"]["flag"], "")
+        await controller.close()
+
+    async def test_the_gong_and_no_warnings(self):
+        controller = self._controller()
+        controller.command({"cmd": "sound", "mode": "dgt"})  # of the digital clock only
+        controller.command({"cmd": "gong", "mode": "gong2"})
+        controller.run()
+        controller.command({"cmd": "start"})
+        for seconds in (50, 5, 3, 2, 2, 1, 60):
+            self.now += seconds * S
+            controller.service._tell(controller.service.clock.poll(self.now))
+            controller._warn(controller.service.snapshot())
+        self.assertEqual(self.player.played, ["gong2"])
+        controller.command({"cmd": "tap", "at": "left"})
+        self.now += 61 * S  # the second flag: no gong
+        controller.service._tell(controller.service.clock.poll(self.now))
+        self.assertEqual(self.player.played, ["gong2"])
+        await controller.close()
+
+    async def test_the_gong_at_each_control_and_off(self):
+        controller = self._controller(ClockSettings((Period(Method.TIME, 60), Period(Method.TIME, H))))
+        controller.command({"cmd": "start"})
+        self.now += 61 * S
+        controller.service._tell(controller.service.clock.poll(self.now))
+        self.assertEqual(self.player.played, ["gong1"])
+        controller.command({"cmd": "gong", "mode": "off"})
+        controller.command({"cmd": "sound", "mode": "dgt"})
+        controller.command({"cmd": "pause"})
+        controller.command({"cmd": "hands", "at": "left", "minutes": 1})
+        controller.command({"cmd": "resume"})
+        self.now += 2 * H * S
+        controller.service._tell(controller.service.clock.poll(self.now))
+        self.assertEqual(self.player.played, ["gong1"])
+        await controller.close()
+
+    async def test_the_look_is_kept_and_nonsense_refused(self):
+        controller = self._controller()
+        controller.command({"cmd": "digits", "on": True})
+        controller.command({"cmd": "lift", "minutes": 5})
+        controller.command({"cmd": "gong", "mode": "gong3"})
+        controller.command({"cmd": "try_sound", "tone": "gong1"})
+        controller.command({"cmd": "try_sound", "tone": "gong2"})  # takes the place of the first
+        self.assertEqual(self.player.played, ["gong1", "gong2"])
+        for message in (
+            {"cmd": "face", "face": "sand"}, {"cmd": "gong", "mode": True}, {"cmd": "digits", "on": 1},
+            {"cmd": "lift", "minutes": 4}, {"cmd": "lift", "minutes": True}, {"cmd": "try_sound", "tone": "../x"},
+            {"cmd": "hands", "at": "left", "minutes": 0}, {"cmd": "hands", "at": "left", "minutes": 601},
+            {"cmd": "hands", "at": "left", "minutes": 1.5}, {"cmd": "hands", "at": "up", "minutes": 1},
+            {"cmd": "hands", "at": "left", "minutes": 1, "both": 1}, {"cmd": "equal"},
+        ):  # fmt: skip
+            with self.assertRaises(ValueError, msg=repr(message)):
+                controller.command(message)
+        await controller.close()
+        preferences = Preferences(Path(self.folder.name) / "view.json")
+        preferences.load()
+        self.assertEqual(
+            (preferences.face, preferences.gong, preferences.digits, preferences.lift), ("analog", "gong3", True, 5)
+        )
+
+    async def test_a_file_of_before_keeps_its_settings(self):
+        path = Path(self.folder.name) / "old.json"
+        path.write_text('{"white_left": false, "sound": "dgt", "volume": 1}', encoding="utf-8")
+        preferences = Preferences(path)
+        preferences.load()
+        self.assertEqual(preferences.to_dict(), {"white_left": False, "sound": "dgt", "volume": 1, **FACE})
+
+    async def test_these_commands_need_the_password_from_other_devices(self):
+        self.assertFalse(PLAYING & {"hands", "equal", "face", "gong", "digits", "lift"})
+
+
 class SoundFilesTest(unittest.TestCase):
     def test_the_files_are_what_the_script_makes(self):
         for name, (frequency, seconds) in make_sounds.TONES.items():
@@ -510,8 +690,20 @@ class SoundFilesTest(unittest.TestCase):
             pairs = zip(struct.iter_unpack("<h", frames), struct.iter_unpack("<h", made))
             self.assertTrue(all(abs(a[0] - b[0]) <= 1 for a, b in pairs), name)
 
+    def test_the_gongs_are_what_the_script_makes(self):
+        self.assertEqual(tuple(make_sounds.GONG_TONES), sounds.GONGS)
+        for name, base in make_sounds.GONG_TONES.items():
+            with wave.open(str(sounds.FOLDER / f"{name}.wav"), "rb") as handle:
+                self.assertEqual((handle.getnchannels(), handle.getsampwidth(), handle.getframerate()), (1, 2, 22050))
+                frames = handle.readframes(handle.getnframes())
+            made = make_sounds.gong(base)
+            self.assertEqual(len(frames), len(made))
+            pairs = zip(struct.iter_unpack("<h", frames), struct.iter_unpack("<h", made))
+            self.assertTrue(all(abs(a[0] - b[0]) <= 1 for a, b in pairs), name)
+            self.assertLess(make_sounds.GONG_SECONDS, sounds.PLAY_TIMEOUT)
+
     def test_every_tone_that_is_played_has_a_file(self):
-        for name in {tone for _, tone in sounds.WARNINGS} | {"end"}:
+        for name in {tone for _, tone in sounds.WARNINGS} | set(sounds.END_TONES):
             self.assertTrue((sounds.FOLDER / f"{name}.wav").is_file(), name)
 
 
@@ -552,6 +744,7 @@ class PageTest(tornado.testing.AsyncHTTPTestCase):
         self.assertIn(b'<html lang="de">', answer.body)
         self.assertIn(b"</body>", answer.body)  # where the appliance puts its script
         self.assertIn(b'"dgt-10"', answer.body)
+        self.assertIn(b"function AnalogClock(", answer.body)  # the included part
 
     def _connect(self, origin=None):
         url = f"ws://127.0.0.1:{self.get_http_port()}/chessclock/ws"

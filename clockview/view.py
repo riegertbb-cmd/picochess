@@ -23,15 +23,19 @@ from __future__ import annotations
 
 from typing import Any, Dict, Optional
 
-from chessclock.core import ClockSnapshot, Phase
+from chessclock.core import ClockSnapshot, Phase, SideSnapshot
 from chessclock.presets import describe
-from chessclock.settings import NS_PER_SECOND, Method, Side
+from chessclock.settings import NS_PER_SECOND, ClockSettings, Method, Side
 
 TENTH_NS = NS_PER_SECOND // 10
 #: Up to this a time is shown with tenths (from 9.9 down).
 TENTHS_BELOW_NS = 10 * NS_PER_SECOND
 #: How long the DGT 3000 shows that a period ran out at 0.00, in running time.
 PERIOD_FLAG_NS = 5 * 60 * NS_PER_SECOND
+
+HOUR = 3600
+#: Where the hour hand stands when the first time is up.
+SIX_OCLOCK = 6 * HOUR
 
 LEFT, RIGHT = "left", "right"
 POSITIONS = (LEFT, RIGHT)
@@ -80,6 +84,27 @@ def display_wait_ns(snapshot: ClockSnapshot) -> Optional[int]:
     return left % step or step
 
 
+def suits_analog(settings: ClockSettings) -> bool:
+    """Whether the classic clock with hands can show this setting: fixed times
+    only, and every control a whole number of hours after the one before, as
+    a flag falls at the full hour only."""
+    return all(period.method is Method.TIME and not period.moves for period in settings.periods) and all(
+        seconds % HOUR == 0 for period in settings.periods[1:] for seconds in period.time
+    )
+
+
+def dial_seconds(settings: ClockSettings, side: Side, state: SideSnapshot) -> int:
+    """What the dial of a side shows, in seconds after 12 o'clock (below 0:
+    before it). The first time is up at 6 o'clock. A further period does not
+    move the hands: its end lies that much later on the dial. After the last
+    one the hands go on."""
+    periods = settings.periods
+    later = sum(period.time[side] for period in periods[1:][: state.period])
+    # Rounded up as the remaining time is: 6 o'clock only when nothing is left.
+    remaining = -(-state.main_ns // NS_PER_SECOND)
+    return SIX_OCLOCK + later - remaining + state.overtime_ns // NS_PER_SECOND
+
+
 def view_of(snapshot: ClockSnapshot, white_left: bool, language: str) -> Dict[str, Any]:
     """The clock as plain values for the page."""
     periods = snapshot.settings.periods
@@ -107,11 +132,15 @@ def view_of(snapshot: ClockSnapshot, white_left: bool, language: str) -> Dict[st
             "moves": side.moves,
             "seen": f"{snapshot.phase.value}-{side.moves}",
             "period": f"{side.period + 1}/{len(periods)}" if len(periods) > 1 else "",
+            "dial": dial_seconds(snapshot.settings, side_name, side),
+            "left_s": -(-side.main_ns // NS_PER_SECOND),
         }
     return {
         "phase": snapshot.phase.value,
         "restored": snapshot.restored,
         "freeze": bool(snapshot.settings.freeze),
         "setting": describe(snapshot.settings, language),
+        "periods": len(periods),
+        "suits_analog": suits_analog(snapshot.settings),
         "sides": sides,
     }
