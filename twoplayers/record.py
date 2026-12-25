@@ -27,7 +27,7 @@ import json
 import logging
 import os
 import threading
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 
 import chess
 import chess.pgn
@@ -46,6 +46,27 @@ MAX_FILE_BYTES = 2_000_000
 
 #: What was left on the clock after a move, and what the move took. Nanoseconds.
 Times = Tuple[int, int]
+#: A press belongs to a move that the board shows only afterwards, but no later
+#: than this. Longer when nobody but this player has pressed since.
+SHOWN_WITHIN = NS_PER_SECOND
+SHOWN_AT_ONCE = 3 * NS_PER_SECOND // 10
+
+
+class Press(NamedTuple):
+    """A press of the clock that may belong to a move not reported yet."""
+
+    times: Times
+    moment: int
+    #: The half-move it was taken for meanwhile: one that was forgotten.
+    forgotten: Optional[int] = None
+    #: The opponent has pressed since.
+    answered: bool = False
+
+    def is_for(self, moment: int) -> bool:
+        """Whether it is for a move that stands on the board since ``moment``."""
+        if self.answered:
+            return moment <= self.moment + SHOWN_AT_ONCE
+        return self.forgotten is None or moment <= self.moment + SHOWN_WITHIN
 
 
 def clean_name(value: Any) -> str:
@@ -93,9 +114,10 @@ class ClockGame:
         self.sans: List[str] = []
         #: Of each half-move, as far as they are known.
         self.times: List[Optional[Times]] = []
-        #: The clock was pressed before the board had shown the move.
-        self._early: Dict[chess.Color, Times] = {}
-        #: Half-moves before this one were settled by hand: no press is theirs.
+        #: The last press of a side, as long as it may be for its next move: the
+        #: clock was pressed before the board had shown it.
+        self._early: Dict[chess.Color, Press] = {}
+        #: Half-moves before this one are done: no later press is theirs.
         self._settled = 0
 
     def __len__(self) -> int:
@@ -108,9 +130,17 @@ class ClockGame:
         other.sans, other.times, other._early = list(self.sans), list(self.times), dict(self._early)
         return other
 
-    def push(self, move: chess.Move) -> None:
-        self.times.append(self._early.pop(self.board.turn, None))
+    def push(self, move: chess.Move, moment: int) -> None:
+        """A move that stands on the board since ``moment``."""
+        press = self._early.pop(self.board.turn, None)
         self.sans.append(self.board.san_and_push(move))
+        if press is None or not press.is_for(moment):
+            self.times.append(None)
+            return
+        if press.forgotten is not None:
+            self.times[press.forgotten] = None
+        self.times.append(press.times)
+        self._settled = len(self.times)
 
     def pop(self) -> chess.Move:
         self.times.pop()
@@ -119,14 +149,22 @@ class ClockGame:
         self._settled = min(self._settled, len(self.times))
         return self.board.pop()
 
-    def pressed(self, side: Side, times: Times) -> None:
+    def pressed(self, side: Side, times: Times, moment: int) -> None:
         """The clock says that ``side`` has completed a move."""
         color = chess.WHITE if side is Side.WHITE else chess.BLACK
+        opponent = self._early.get(not color)
+        if opponent is not None:
+            self._early[not color] = opponent._replace(answered=True)
+        self._early.pop(color, None)
         waiting = self._waiting(color)
         if waiting is not None:
             self.times[waiting] = times
-        elif self.board.turn is color:
-            self._early[color] = times
+        if self.board.turn is color or waiting is None or opponent is not None:
+            self._early[color] = Press(times, moment, waiting)
+        if self.board.turn is not color:
+            # Clock and board have the same side on the move again: whoever
+            # forgot to press before has nothing to make up for.
+            self._settled = len(self.times)
 
     def _waiting(self, color: chess.Color) -> Optional[int]:
         """The last move of a side when it was not completed by a press yet,
@@ -145,7 +183,9 @@ class ClockGame:
     def retracted(self, side: Side) -> None:
         """The last press of the clock was none."""
         color = chess.WHITE if side is Side.WHITE else chess.BLACK
-        if self._early.pop(color, None) is None and self.times and self.board.turn is not color:
+        press = self._early.pop(color, None)
+        taken = press is None or press.forgotten is not None
+        if taken and self.times and self.board.turn is not color:
             self.times[-1] = None
 
     # ------------------------------------------------------------------ PGN
@@ -178,6 +218,7 @@ class ClockGame:
             "by_hand": self.by_hand,
             "looked_at": self.looked_at,
             "moves": [move.uci() for move in self.board.move_stack],
+            "settled": self._settled,
             "times": [None if times is None else list(times) for times in self.times],
         }
 
@@ -195,13 +236,14 @@ class ClockGame:
             game.result = data["result"]
             game.by_hand = data["by_hand"] is True
             game.looked_at = data.get("looked_at") is True
-            game.sans, game._early, game._settled = [], {}, 0
+            game.sans, game._early = [], {}
             moves, times = data["moves"], data["times"]
             if len(moves) != len(times) or len(moves) > MAX_PLIES:
                 raise ValueError("moves and times do not belong together")
             for text in moves:
                 game.sans.append(game.board.san_and_push(game.board.parse_uci(text)))
             game.times = [None if entry is None else (int(entry[0]), int(entry[1])) for entry in times]
+            game._settled = min(max(0, int(data.get("settled", 0))), len(times))
             return game
         except (KeyError, TypeError, IndexError, AttributeError, OverflowError) as error:
             raise ValueError(f"no saved game: {error!r}") from None

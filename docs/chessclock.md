@@ -79,6 +79,8 @@ Write down only:
 - **A press that was forgotten**: the time of that player runs on, as with any
   chess clock. When the opponent replies all the same, both moves are written
   down; the clock is right again after both have pressed, one after the other.
+  They may as well play on: with the next press after a move, clock and board
+  agree again. The moves without a press have no time in the PGN then.
 - **A reminder** can be switched on in the sheet "Game" (factory setting: off):
   "The clock was not pressed" appears when a move has stood on the board for 10 s,
   until the press.

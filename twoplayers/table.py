@@ -286,7 +286,8 @@ class Table:
             if self._may_begin:
                 self._may_begin = False
             if self.stage is Stage.PLAYING and self.game is not None and not self.by_hand and event.side is not None:
-                self.game.pressed(event.side, (snapshot.side(event.side).main_ns, event.data["used_ns"]))
+                times = (snapshot.side(event.side).main_ns, event.data["used_ns"])
+                self.game.pressed(event.side, times, event.at_ns)
                 self._save()
                 if self.notice == "not_pressed":
                     self._say()
@@ -741,7 +742,7 @@ class Table:
         """A move stands on the board since ``moment``."""
         assert self.game is not None
         side = Side.from_chess(self.game.board.turn)
-        self.game.push(move)
+        self.game.push(move, moment)
         if times is not None:
             self.game.times[-1] = times
         self._to_press[side] = moment
