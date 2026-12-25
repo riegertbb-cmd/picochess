@@ -209,6 +209,7 @@ class SelectionHarness(unittest.IsolatedAsyncioTestCase):
         self.controller.engine_mode = AsyncMock()
         self.controller.emulation_mode = Mock(return_value=False)  # skip the new-game reset, tested elsewhere
         self.controller.online_mode = Mock(return_value=False)
+        self.controller.legacy_online_engine = Mock(return_value=False)
         self.controller.pgn_mode = Mock(return_value=False)
         self.controller.remote_engine_mode = Mock(return_value=False)
         self.controller.uci_local_shell = None

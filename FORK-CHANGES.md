@@ -473,8 +473,10 @@ A level chosen with a queen on the board was written to `picochess.ini` before
 PicoChess had looked at it. The saved engine could get the level of another one:
 while a second engine played for a saved one that was missing, after a failed
 change of the engine, and an engine without levels kept the level of the one
-before. Now only the main loop saves the level, and only for the engine that
-`picochess.ini` names.
+before. Now only the main loop saves the level. One case is still open: a level
+chosen with a queen while another engine is still loading is taken for that
+engine and written, also if it then fails to start. A failed change without any
+level before it no longer sends an empty value that breaks the web page.
 
 Modified files of the original program: `mainloop.py`, `dgt/display.py`,
 `dgt/api.py` (`Event.LEVEL` has `save`). Also `lichess/host.py`, the tests and

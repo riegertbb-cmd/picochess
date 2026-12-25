@@ -5422,7 +5422,7 @@ class MainLoop(LichessHostMixin):
                 getattr(event, "save", False)
                 and not self._engine_stands_in
                 and not self.remote_engine_mode()
-                and not self.online_mode()
+                and not self.legacy_online_engine()  # Lichess leaves the engine as it is
                 and not self.pgn_mode()
             ):
                 write_picochess_ini("engine-level", event.level_name)
@@ -5710,7 +5710,7 @@ class MainLoop(LichessHostMixin):
                 await DisplayMsg.show(
                     Message.LEVEL(
                         level_text=level_text,
-                        level_name=self.state.old_engine_level,
+                        level_name=self.state.old_engine_level or "",  # fork: None breaks the web page
                         do_speak=False,
                     )
                 )

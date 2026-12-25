@@ -741,9 +741,11 @@ is to retain the existing behavior and document it, with no code change.
 `picochess.ini` keeps `engine` and `engine-level` as a pair. Only the main loop
 writes them: both after a successful engine change, the level alone for
 `Event.LEVEL(save=True)`, which a queen on the board sends. Nothing writes the
-level beforehand, so a failed change leaves the file as it was. While another
-engine stands in for the saved one (`MainLoop._engine_stands_in`), or a remote,
-online or PGN engine runs, no level is saved on its own.
+level before an engine change. While another engine stands in for the saved one
+(`MainLoop._engine_stands_in`), or a remote, old online or PGN engine runs, no
+level is saved on its own. Lichess does not count here: it leaves the engine as
+it is. Known gap: a queen that chooses a level while another engine is still
+loading writes that engine's level, and it stays if the change then fails.
 
 ## Engine Manufacturer Menus
 

@@ -24,7 +24,7 @@ from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 import chess
 import mainloop
-from dgt.api import Event
+from dgt.api import Event, Message
 from dgt.display import DgtDisplay
 from dgt.util import Mode
 from tests.test_retro_speed import SelectionHarness
@@ -158,6 +158,26 @@ class QueenOnTheBoardTest(SelectionHarness):
     async def test_an_engine_without_levels_takes_the_old_level_away(self):
         await self.play(await self.queen(QUEEN_ENGINE, CHOSEN, {}), True)
         self.assertEqual({"engine": CHOSEN, "engine-level": ""}, self.ini)
+
+    async def test_a_level_is_saved_while_lichess_is_on(self):
+        del self.controller.online_mode  # the real one, which is true for Lichess
+        self.controller.lichess = Mock(enabled=True)
+        del self.controller.legacy_online_engine  # the real one too
+        self.controller.engine.get_name = Mock(return_value="Stockfish")
+        await self.play(await self.queen(QUEEN_LEVEL, SAVED, LEVELS))
+        self.assertEqual("Level@1", self.ini["engine-level"])
+
+    async def test_a_level_of_an_old_online_engine_is_not_saved(self):
+        del self.controller.online_mode, self.controller.legacy_online_engine
+        self.controller.engine.get_name = Mock(return_value="OnlineFICS")
+        await self.play(await self.queen(QUEEN_LEVEL, SAVED, LEVELS))
+        self.assertEqual("Level@9", self.ini["engine-level"])
+
+    async def test_a_failed_selection_without_any_level_sends_an_empty_name(self):
+        self.stand_in(level="Level@9")
+        await self.play(await self.queen(QUEEN_ENGINE, CHOSEN, LEVELS), False, True)
+        sent = [c.args[0] for c in mainloop.DisplayMsg.show.await_args_list]
+        self.assertEqual(["Level@1", ""], [m.level_name for m in sent if isinstance(m, Message.LEVEL)])
 
 
 if __name__ == "__main__":
