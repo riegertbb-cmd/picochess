@@ -1,0 +1,1149 @@
+{
+ "stellungen": [
+  {
+   "id": "P1-01",
+   "lektion": "P.1",
+   "titel": "Wohin kann der Turm?",
+   "fen": "8/8/8/8/4R3/8/8/8 w - - 0 1",
+   "aufgabe": "Nenne alle Felder, auf die dein Turm von e4 ziehen kann.",
+   "erklaerung": "Der Turm zieht gerade: auf der Reihe und auf der Linie, beliebig weit.",
+   "art": "felder",
+   "figur": "e4",
+   "loesung": [
+    "e5",
+    "e6",
+    "e7",
+    "e8",
+    "e3",
+    "e2",
+    "e1",
+    "a4",
+    "b4",
+    "c4",
+    "d4",
+    "f4",
+    "g4",
+    "h4"
+   ],
+   "herkunft": "buch",
+   "fundstelle": {
+    "werk": "Jean Dufresne, Kleines Lehrbuch des Schachspiels",
+    "auflage": "5. vermehrte Auflage",
+    "jahr": 1887,
+    "seite": 8
+   },
+   "hinweis": "",
+   "reserve": false
+  },
+  {
+   "id": "P1-02",
+   "lektion": "P.1",
+   "titel": "Der eigene Bauer im Weg",
+   "fen": "8/8/8/8/4R3/8/4P3/8 w - - 0 1",
+   "aufgabe": "Auf e2 steht dein eigener Bauer. Nenne alle Felder, auf die der Turm jetzt ziehen kann.",
+   "erklaerung": "Auf das Feld des eigenen Steins darf der Turm nicht, und er springt auch nicht darüber. Nach unten bleibt nur e3.",
+   "art": "felder",
+   "figur": "e4",
+   "loesung": [
+    "e5",
+    "e6",
+    "e7",
+    "e8",
+    "e3",
+    "a4",
+    "b4",
+    "c4",
+    "d4",
+    "f4",
+    "g4",
+    "h4"
+   ],
+   "herkunft": "buch",
+   "fundstelle": {
+    "werk": "Jean Dufresne, Kleines Lehrbuch des Schachspiels",
+    "auflage": "5. vermehrte Auflage",
+    "jahr": 1887,
+    "seite": 8
+   },
+   "hinweis": "",
+   "reserve": false
+  },
+  {
+   "id": "P1-03",
+   "lektion": "P.1",
+   "titel": "Ein Gegner im Weg",
+   "fen": "8/8/8/8/4R3/8/4p3/8 w - - 0 1",
+   "aufgabe": "Auf e2 steht jetzt ein schwarzer Bauer. Nenne alle Felder, auf die der Turm ziehen kann.",
+   "erklaerung": "Den gegnerischen Bauern darf der Turm schlagen. Weiter als bis e2 kommt er aber nicht.",
+   "art": "felder",
+   "figur": "e4",
+   "loesung": [
+    "e5",
+    "e6",
+    "e7",
+    "e8",
+    "e3",
+    "e2",
+    "a4",
+    "b4",
+    "c4",
+    "d4",
+    "f4",
+    "g4",
+    "h4"
+   ],
+   "herkunft": "buch",
+   "fundstelle": {
+    "werk": "Jean Dufresne, Kleines Lehrbuch des Schachspiels",
+    "auflage": "5. vermehrte Auflage",
+    "jahr": 1887,
+    "seite": 9
+   },
+   "hinweis": "",
+   "reserve": false
+  },
+  {
+   "id": "P1-04",
+   "lektion": "P.1",
+   "titel": "Von Ecke zu Ecke",
+   "fen": "8/8/8/8/8/8/8/R7 w - - 0 1",
+   "aufgabe": "Bringe den Turm mit möglichst wenigen Zügen von a1 nach h8.",
+   "erklaerung": "Schräg kann der Turm nicht ziehen. Er braucht einen Zug nach oben und einen zur Seite.",
+   "art": "weg",
+   "figur": "a1",
+   "ziel": "h8",
+   "zuege_min": 2,
+   "loesung": [
+    "a1a8",
+    "a8h8"
+   ],
+   "herkunft": "eigen",
+   "fundstelle": null,
+   "hinweis": "Auch a1h1, h1h8 ist richtig.",
+   "reserve": false
+  },
+  {
+   "id": "P1-05",
+   "lektion": "P.1",
+   "titel": "Die richtige Figur schlagen",
+   "fen": "8/3n4/8/8/3R1P1b/8/8/8 w - - 0 1",
+   "aufgabe": "Schlage mit dem Turm eine schwarze Figur.",
+   "erklaerung": "Zum Springer auf d7 ist der Weg frei. Vor dem Läufer auf h4 steht dein eigener Bauer.",
+   "art": "zug",
+   "bedingung": "frei",
+   "loesung": [
+    "d4d7"
+   ],
+   "herkunft": "eigen",
+   "fundstelle": null,
+   "hinweis": "Gesucht sind nur Schlagzüge des Turms. Der einzige ist d4d7, weil der Bauer f4 den Weg nach h4 versperrt.",
+   "reserve": false
+  },
+  {
+   "id": "P1-06",
+   "lektion": "P.1",
+   "titel": "Zwei Bauern einsammeln",
+   "fen": "8/8/3p2p1/8/8/8/8/3R4 w - - 0 1",
+   "aufgabe": "Schlage beide schwarzen Bauern mit möglichst wenigen Zügen. Schwarz zieht nicht.",
+   "erklaerung": "Erst hinauf zum ersten Bauern, dann zur Seite zum zweiten.",
+   "art": "sammeln",
+   "figur": "d1",
+   "zuege_min": 2,
+   "loesung": [
+    "d1d6",
+    "d6g6"
+   ],
+   "herkunft": "eigen",
+   "fundstelle": null,
+   "hinweis": "",
+   "reserve": false
+  },
+  {
+   "id": "P1-07",
+   "lektion": "P.1",
+   "titel": "Um das Hindernis herum",
+   "fen": "8/8/8/8/P7/8/8/R7 w - - 0 1",
+   "aufgabe": "Bringe den Turm mit möglichst wenigen Zügen nach a8. Dein Bauer bleibt stehen.",
+   "erklaerung": "Der Turm springt nicht. Er weicht auf eine Nachbarlinie aus und kommt oben zurück.",
+   "art": "weg",
+   "figur": "a1",
+   "ziel": "a8",
+   "zuege_min": 3,
+   "loesung": [
+    "a1b1",
+    "b1b8",
+    "b8a8"
+   ],
+   "herkunft": "eigen",
+   "fundstelle": null,
+   "hinweis": "Es gibt mehrere Wege mit 3 Zügen.",
+   "reserve": false
+  },
+  {
+   "id": "P1-08",
+   "lektion": "P.1",
+   "titel": "Drei in einer Kette",
+   "fen": "8/8/8/p3p3/8/8/4p3/R7 w - - 0 1",
+   "aufgabe": "Schlage alle drei Bauern mit drei Zügen.",
+   "erklaerung": "Jeder Schlag bringt den Turm in die Linie oder Reihe des nächsten Bauern.",
+   "art": "sammeln",
+   "figur": "a1",
+   "zuege_min": 3,
+   "loesung": [
+    "a1a5",
+    "a5e5",
+    "e5e2"
+   ],
+   "herkunft": "eigen",
+   "fundstelle": null,
+   "hinweis": "",
+   "reserve": false
+  },
+  {
+   "id": "P1-09",
+   "lektion": "P.1",
+   "titel": "Die Reihe ist versperrt",
+   "fen": "8/8/7n/8/8/8/8/R2N3b w - - 0 1",
+   "aufgabe": "Schlage Läufer und Springer mit möglichst wenigen Zügen. Dein Springer bleibt stehen.",
+   "erklaerung": "Unten steht dein Springer im Weg. Der Turm geht außen herum und kommt von oben.",
+   "art": "sammeln",
+   "figur": "a1",
+   "zuege_min": 3,
+   "loesung": [
+    "a1a6",
+    "a6h6",
+    "h6h1"
+   ],
+   "herkunft": "eigen",
+   "fundstelle": null,
+   "hinweis": "",
+   "reserve": false
+  },
+  {
+   "id": "P1-10",
+   "lektion": "P.1",
+   "titel": "Die große Runde",
+   "fen": "8/1p3n2/8/8/8/3b1p2/1R6/8 w - - 0 1",
+   "aufgabe": "Schlage alle vier schwarzen Steine mit vier Zügen. Jeder Zug soll schlagen.",
+   "erklaerung": "Plane die Reihenfolge: Nach jedem Schlag muss der nächste Stein in gerader Linie stehen.",
+   "art": "sammeln",
+   "figur": "b2",
+   "zuege_min": 4,
+   "loesung": [
+    "b2b7",
+    "b7f7",
+    "f7f3",
+    "f3d3"
+   ],
+   "herkunft": "eigen",
+   "fundstelle": null,
+   "hinweis": "",
+   "reserve": false
+  },
+  {
+   "id": "P2-01",
+   "lektion": "P.2",
+   "titel": "Die Sprünge des Springers",
+   "fen": "8/8/8/8/4N3/8/8/8 w - - 0 1",
+   "aufgabe": "Nenne alle Felder, auf die dein Springer von e4 springen kann.",
+   "erklaerung": "Zwei Felder geradeaus und eins zur Seite. In der Brettmitte sind das acht Ziele.",
+   "art": "felder",
+   "figur": "e4",
+   "loesung": [
+    "d6",
+    "f6",
+    "c5",
+    "g5",
+    "c3",
+    "g3",
+    "d2",
+    "f2"
+   ],
+   "herkunft": "buch",
+   "fundstelle": {
+    "werk": "Jean Dufresne, Kleines Lehrbuch des Schachspiels",
+    "auflage": "5. vermehrte Auflage",
+    "jahr": 1887,
+    "seite": 11
+   },
+   "hinweis": "",
+   "reserve": false
+  },
+  {
+   "id": "P2-02",
+   "lektion": "P.2",
+   "titel": "Ein Zielfeld ist besetzt",
+   "fen": "8/8/5P2/8/4N3/8/8/8 w - - 0 1",
+   "aufgabe": "Auf f6 steht dein eigener Bauer. Nenne alle Felder, auf die der Springer noch springen kann.",
+   "erklaerung": "Auf einem Feld kann nur ein Stein stehen. Eigene Steine schlägst du nicht.",
+   "art": "felder",
+   "figur": "e4",
+   "loesung": [
+    "d6",
+    "c5",
+    "g5",
+    "c3",
+    "g3",
+    "d2",
+    "f2"
+   ],
+   "herkunft": "abgewandelt",
+   "fundstelle": {
+    "werk": "Jean Dufresne, Kleines Lehrbuch des Schachspiels",
+    "auflage": "5. vermehrte Auflage",
+    "jahr": 1887,
+    "seite": 11
+   },
+   "hinweis": "Das Buch nennt nur einen weißen Stein auf f6. Als Steinart wurde ein Bauer gewählt.",
+   "reserve": false
+  },
+  {
+   "id": "P2-03",
+   "lektion": "P.2",
+   "titel": "Der Springer schlägt",
+   "fen": "8/8/5p2/8/4N3/8/8/8 w - - 0 1",
+   "aufgabe": "Schlage mit dem Springer den schwarzen Bauern.",
+   "erklaerung": "Der Springer schlägt auf dem Feld, auf dem er landet.",
+   "art": "zug",
+   "bedingung": "frei",
+   "loesung": [
+    "e4f6"
+   ],
+   "herkunft": "abgewandelt",
+   "fundstelle": {
+    "werk": "Jean Dufresne, Kleines Lehrbuch des Schachspiels",
+    "auflage": "5. vermehrte Auflage",
+    "jahr": 1887,
+    "seite": 11
+   },
+   "hinweis": "Das Buch nennt nur einen feindlichen Stein auf f6. Als Steinart wurde ein Bauer gewählt. Nur e4f6 schlägt etwas.",
+   "reserve": false
+  },
+  {
+   "id": "P2-04",
+   "lektion": "P.2",
+   "titel": "Über den Zaun",
+   "fen": "8/8/8/3PPP2/3PNp2/3ppp2/8/8 w - - 0 1",
+   "aufgabe": "Dein Springer ist ringsum eingebaut. Nenne alle Felder, auf die er springen kann.",
+   "erklaerung": "Der Springer springt über eigene und fremde Steine. Es zählt nur das Zielfeld.",
+   "art": "felder",
+   "figur": "e4",
+   "loesung": [
+    "d6",
+    "f6",
+    "c5",
+    "g5",
+    "c3",
+    "g3",
+    "d2",
+    "f2"
+   ],
+   "herkunft": "abgewandelt",
+   "fundstelle": {
+    "werk": "Jean Dufresne, Kleines Lehrbuch des Schachspiels",
+    "auflage": "5. vermehrte Auflage",
+    "jahr": 1887,
+    "seite": 11
+   },
+   "hinweis": "Das Buch nennt die acht besetzten Felder, aber weder Steinart noch Farbe. Gewählt: weiße Bauern d5, e5, f5, d4 und schwarze Bauern f4, d3, e3, f3.",
+   "reserve": false
+  },
+  {
+   "id": "P2-05",
+   "lektion": "P.2",
+   "titel": "In zwei Sprüngen",
+   "fen": "8/8/8/8/8/8/8/6N1 w - - 0 1",
+   "aufgabe": "Bringe den Springer mit möglichst wenigen Zügen von g1 nach e5.",
+   "erklaerung": "Über f3 erreichst du e5 im zweiten Sprung.",
+   "art": "weg",
+   "figur": "g1",
+   "ziel": "e5",
+   "zuege_min": 2,
+   "loesung": [
+    "g1f3",
+    "f3e5"
+   ],
+   "herkunft": "eigen",
+   "fundstelle": null,
+   "hinweis": "",
+   "reserve": false
+  },
+  {
+   "id": "P2-06",
+   "lektion": "P.2",
+   "titel": "Raus hinter den Bauern",
+   "fen": "8/8/8/8/8/8/4PPPP/6N1 w - - 0 1",
+   "aufgabe": "Bringe den Springer mit möglichst wenigen Zügen nach d4. Die Bauern bleiben stehen.",
+   "erklaerung": "Der Springer springt über die Bauernreihe nach f3 und von dort nach d4.",
+   "art": "weg",
+   "figur": "g1",
+   "ziel": "d4",
+   "zuege_min": 2,
+   "loesung": [
+    "g1f3",
+    "f3d4"
+   ],
+   "herkunft": "eigen",
+   "fundstelle": null,
+   "hinweis": "",
+   "reserve": false
+  },
+  {
+   "id": "P2-07",
+   "lektion": "P.2",
+   "titel": "Drei Bauern pflücken",
+   "fen": "8/4p3/8/3p4/8/2p5/8/1N6 w - - 0 1",
+   "aufgabe": "Schlage alle drei Bauern mit drei Sprüngen.",
+   "erklaerung": "Von jedem geschlagenen Bauern aus liegt der nächste einen Sprung entfernt.",
+   "art": "sammeln",
+   "figur": "b1",
+   "zuege_min": 3,
+   "loesung": [
+    "b1c3",
+    "c3d5",
+    "d5e7"
+   ],
+   "herkunft": "eigen",
+   "fundstelle": null,
+   "hinweis": "",
+   "reserve": false
+  },
+  {
+   "id": "P2-08",
+   "lektion": "P.2",
+   "titel": "Vier auf dem Weg",
+   "fen": "8/8/5p2/7p/4p3/2p5/8/1N6 w - - 0 1",
+   "aufgabe": "Schlage alle vier Bauern mit vier Sprüngen.",
+   "erklaerung": "Die richtige Reihenfolge spart Züge: erst c3, dann e4, f6 und h5.",
+   "art": "sammeln",
+   "figur": "b1",
+   "zuege_min": 4,
+   "loesung": [
+    "b1c3",
+    "c3e4",
+    "e4f6",
+    "f6h5"
+   ],
+   "herkunft": "eigen",
+   "fundstelle": null,
+   "hinweis": "",
+   "reserve": false
+  },
+  {
+   "id": "P2-09",
+   "lektion": "P.2",
+   "titel": "Nur ein Feld weiter",
+   "fen": "8/8/8/8/4N3/8/8/8 w - - 0 1",
+   "aufgabe": "Bringe den Springer mit möglichst wenigen Zügen von e4 auf das Nachbarfeld e5.",
+   "erklaerung": "Der Springer wechselt bei jedem Sprung die Feldfarbe. Für das Nachbarfeld braucht er hier drei Sprünge.",
+   "art": "weg",
+   "figur": "e4",
+   "ziel": "e5",
+   "zuege_min": 3,
+   "loesung": [
+    "e4c5",
+    "c5d7",
+    "d7e5"
+   ],
+   "herkunft": "eigen",
+   "fundstelle": null,
+   "hinweis": "Es gibt mehrere Wege mit 3 Zügen.",
+   "reserve": false
+  },
+  {
+   "id": "P2-10",
+   "lektion": "P.2",
+   "titel": "Aus der Ecke schräg nebenan",
+   "fen": "8/8/8/8/8/8/8/N7 w - - 0 1",
+   "aufgabe": "Bringe den Springer mit möglichst wenigen Zügen von a1 nach b2.",
+   "erklaerung": "Aus der Ecke ist das schräge Nachbarfeld besonders schwer zu erreichen: Du brauchst vier Sprünge.",
+   "art": "weg",
+   "figur": "a1",
+   "ziel": "b2",
+   "zuege_min": 4,
+   "loesung": [
+    "a1b3",
+    "b3c5",
+    "c5a4",
+    "a4b2"
+   ],
+   "herkunft": "eigen",
+   "fundstelle": null,
+   "hinweis": "Es gibt mehrere Wege mit 4 Zügen.",
+   "reserve": false
+  },
+  {
+   "id": "P3-01",
+   "lektion": "P.3",
+   "titel": "Weg aus dem Schach",
+   "fen": "k3r3/8/8/8/8/8/8/4K3 w - - 0 1",
+   "aufgabe": "Dein König steht im Schach. Zeige alle Züge, mit denen er ausweicht.",
+   "erklaerung": "Der Turm beherrscht die ganze e-Linie. Der König muss sie verlassen.",
+   "art": "zug",
+   "bedingung": "schach_wegziehen",
+   "loesung": [
+    "e1d1",
+    "e1f1",
+    "e1d2",
+    "e1f2"
+   ],
+   "herkunft": "eigen",
+   "fundstelle": null,
+   "hinweis": "",
+   "reserve": false
+  },
+  {
+   "id": "P3-02",
+   "lektion": "P.3",
+   "titel": "Schlag den Angreifer",
+   "fen": "7k/8/8/8/8/5n2/6B1/6K1 w - - 0 1",
+   "aufgabe": "Der Springer gibt Schach. Schlage ihn.",
+   "erklaerung": "Ist der Angreifer weg, ist auch das Schach weg.",
+   "art": "zug",
+   "bedingung": "schach_schlagen",
+   "loesung": [
+    "g2f3"
+   ],
+   "herkunft": "eigen",
+   "fundstelle": null,
+   "hinweis": "",
+   "reserve": false
+  },
+  {
+   "id": "P3-03",
+   "lektion": "P.3",
+   "titel": "Stell etwas dazwischen",
+   "fen": "4r2k/8/8/8/8/8/R7/4K3 w - - 0 1",
+   "aufgabe": "Dein König steht im Schach. Stelle eine Figur dazwischen.",
+   "erklaerung": "Auf e2 unterbricht dein Turm die Linie des schwarzen Turms.",
+   "art": "zug",
+   "bedingung": "schach_dazwischen",
+   "loesung": [
+    "a2e2"
+   ],
+   "herkunft": "eigen",
+   "fundstelle": null,
+   "hinweis": "",
+   "reserve": false
+  },
+  {
+   "id": "P3-04",
+   "lektion": "P.3",
+   "titel": "Darf der König zugreifen?",
+   "fen": "k7/8/8/8/2b5/8/4r3/4K3 w - - 0 1",
+   "aufgabe": "Der Turm auf e2 gibt Schach. Darf dein König ihn schlagen?",
+   "erklaerung": "Nein. Der Läufer auf c4 deckt den Turm. Der König darf sich nie ins Schach stellen.",
+   "art": "frage",
+   "zug": "e1e2",
+   "loesung": false,
+   "herkunft": "eigen",
+   "fundstelle": null,
+   "hinweis": "",
+   "reserve": false
+  },
+  {
+   "id": "P3-05",
+   "lektion": "P.3",
+   "titel": "Alle drei Rettungen",
+   "fen": "k7/8/8/8/1b5R/8/2P5/4K3 w - - 0 1",
+   "aufgabe": "Der Läufer gibt Schach. Finde alle Züge, die das Schach abwehren.",
+   "erklaerung": "Du kannst den Läufer schlagen, den Bauern dazwischenstellen oder mit dem König wegziehen.",
+   "art": "zug",
+   "bedingung": "schach_abwehren",
+   "loesung": [
+    "h4b4",
+    "c2c3",
+    "e1d1",
+    "e1e2",
+    "e1f1",
+    "e1f2"
+   ],
+   "herkunft": "eigen",
+   "fundstelle": null,
+   "hinweis": "",
+   "reserve": false
+  },
+  {
+   "id": "P3-06",
+   "lektion": "P.3",
+   "titel": "Die Dame gibt Schach",
+   "fen": "8/6K1/1p1B1RB1/2Q5/8/2n1kP1N/3b4/4n3 b - - 1 1",
+   "aufgabe": "Du spielst Schwarz. Die weiße Dame ist eben nach c5 gezogen und gibt Schach. Finde alle Züge, die dich retten.",
+   "erklaerung": "Der Bauer b6 kann die Dame schlagen. Der König hat nur das Feld e2.",
+   "art": "zug",
+   "bedingung": "schach_abwehren",
+   "loesung": [
+    "b6c5",
+    "e3e2"
+   ],
+   "herkunft": "buch",
+   "fundstelle": {
+    "werk": "Jean Dufresne, Kleines Lehrbuch des Schachspiels",
+    "auflage": "5. vermehrte Auflage",
+    "jahr": 1887,
+    "seite": 16
+   },
+   "hinweis": "Diagramm S. 16 nach dem auf S. 15 beschriebenen Zug Dc4-c5. Das Buch verlangt, Schach laut anzusagen. Nach heutigen FIDE-Regeln ist das nicht vorgeschrieben.",
+   "reserve": false
+  },
+  {
+   "id": "P3-07",
+   "lektion": "P.3",
+   "titel": "Der Springer als Schutzschild",
+   "fen": "8/6K1/1p1BQRB1/8/8/2n1kP1N/3b4/4n3 b - - 1 1",
+   "aufgabe": "Du spielst Schwarz. Die weiße Dame ist eben nach e6 gezogen und gibt Schach. Stelle eine Figur dazwischen.",
+   "erklaerung": "Der Springer zieht nach e4 und versperrt der Dame den Weg.",
+   "art": "zug",
+   "bedingung": "schach_dazwischen",
+   "loesung": [
+    "c3e4"
+   ],
+   "herkunft": "buch",
+   "fundstelle": {
+    "werk": "Jean Dufresne, Kleines Lehrbuch des Schachspiels",
+    "auflage": "5. vermehrte Auflage",
+    "jahr": 1887,
+    "seite": 16
+   },
+   "hinweis": "Diagramm S. 16 nach dem Zug Dc4-e6. Außer dem Dazwischenstellen ist auch der Königszug e3d4 erlaubt.",
+   "reserve": false
+  },
+  {
+   "id": "P3-08",
+   "lektion": "P.3",
+   "titel": "Schach durch Abzug",
+   "fen": "8/8/5K2/2B5/4kp2/n7/7R/1Q6 b - - 1 1",
+   "aufgabe": "Du spielst Schwarz. Der weiße Turm ist von c2 nach h2 gezogen, nun gibt die Dame Schach. Finde alle Rettungen.",
+   "erklaerung": "Nur die Dame gibt Schach. Du kannst sie schlagen, den Springer dazwischenstellen oder mit dem König weggehen.",
+   "art": "zug",
+   "bedingung": "schach_abwehren",
+   "loesung": [
+    "a3b1",
+    "a3c2",
+    "e4d5",
+    "e4f3"
+   ],
+   "herkunft": "buch",
+   "fundstelle": {
+    "werk": "Jean Dufresne, Kleines Lehrbuch des Schachspiels",
+    "auflage": "5. vermehrte Auflage",
+    "jahr": 1887,
+    "seite": 17
+   },
+   "hinweis": "Das Buch nennt mehrere Zielfelder des Turms. Gewählt wurde h2.",
+   "reserve": false
+  },
+  {
+   "id": "P3-09",
+   "lektion": "P.3",
+   "titel": "Doppelschach",
+   "fen": "8/8/5K2/2B5/4kp2/n7/4R3/1Q6 b - - 1 1",
+   "aufgabe": "Du spielst Schwarz. Nach dem Turmzug c2-e2 geben Turm und Dame zugleich Schach. Zeige alle Königszüge, die dich retten.",
+   "erklaerung": "Gegen zwei Angreifer auf einmal hilft nur ein Königszug.",
+   "art": "zug",
+   "bedingung": "schach_wegziehen",
+   "loesung": [
+    "e4d5",
+    "e4f3"
+   ],
+   "herkunft": "buch",
+   "fundstelle": {
+    "werk": "Jean Dufresne, Kleines Lehrbuch des Schachspiels",
+    "auflage": "5. vermehrte Auflage",
+    "jahr": 1887,
+    "seite": 17
+   },
+   "hinweis": "Diagramm S. 17 nach dem beschriebenen Turmzug. Die Lösung wird auf S. 18 erklärt.",
+   "reserve": false
+  },
+  {
+   "id": "P3-10",
+   "lektion": "P.3",
+   "titel": "Die Falle im Doppelschach",
+   "fen": "8/8/5K2/2B5/2R1kp2/n7/8/1Q6 b - - 1 1",
+   "aufgabe": "Du spielst Schwarz. Der Turm ist von c2 nach c4 gezogen: Turm und Dame geben Schach. Darf dein Springer die Dame schlagen?",
+   "erklaerung": "Nein. Auch ohne Dame stünde dein König noch im Schach des Turms.",
+   "art": "frage",
+   "zug": "a3b1",
+   "loesung": false,
+   "herkunft": "buch",
+   "fundstelle": {
+    "werk": "Jean Dufresne, Kleines Lehrbuch des Schachspiels",
+    "auflage": "5. vermehrte Auflage",
+    "jahr": 1887,
+    "seite": 17
+   },
+   "hinweis": "Diagramm S. 17 nach dem beschriebenen Turmzug nach c4.",
+   "reserve": false
+  },
+  {
+   "id": "P3-11",
+   "lektion": "P.3",
+   "titel": "Keine Rettung",
+   "fen": "8/6R1/1qk5/3Q4/4K3/1r6/8/8 b - - 1 1",
+   "aufgabe": "Du spielst Schwarz. Die weiße Dame ist eben nach d5 gezogen und gibt Schach. Darf dein König sie schlagen?",
+   "erklaerung": "Nein, der weiße König deckt die Dame. Es gibt auch keine andere Rettung: Das ist Schachmatt.",
+   "art": "frage",
+   "zug": "c6d5",
+   "loesung": false,
+   "herkunft": "buch",
+   "fundstelle": {
+    "werk": "Jean Dufresne, Kleines Lehrbuch des Schachspiels",
+    "auflage": "5. vermehrte Auflage",
+    "jahr": 1887,
+    "seite": 18
+   },
+   "hinweis": "Diagramm S. 18 nach dem auf S. 19 beschriebenen Zug Df5-d5. Zusatz, weil es schon um Matt geht.",
+   "reserve": true
+  },
+  {
+   "id": "P4-01",
+   "lektion": "P.4",
+   "titel": "Kurz rochieren",
+   "fen": "4k3/8/8/8/8/8/8/4K2R w K - 0 1",
+   "aufgabe": "Du spielst Weiß. Rochiere kurz: erst den König zwei Felder zum Turm, dann den Turm auf die andere Seite.",
+   "erklaerung": "Der König landet auf g1, der Turm auf f1.",
+   "herkunft": "eigen",
+   "fundstelle": null,
+   "hinweis": "Von Hand ergänzt, nicht aus dem API-Auftrag.",
+   "reserve": false,
+   "art": "zug",
+   "bedingung": "rochade",
+   "loesung": [
+    "e1g1"
+   ]
+  },
+  {
+   "id": "P4-02",
+   "lektion": "P.4",
+   "titel": "Lang rochieren",
+   "fen": "r3k3/8/8/8/8/8/8/4K3 b q - 0 1",
+   "aufgabe": "Du spielst Schwarz. Rochiere lang.",
+   "erklaerung": "Der König geht auch hier nur zwei Felder und landet auf c8. Der Turm kommt nach d8.",
+   "herkunft": "eigen",
+   "fundstelle": null,
+   "hinweis": "Von Hand ergänzt, nicht aus dem API-Auftrag.",
+   "reserve": false,
+   "art": "zug",
+   "bedingung": "rochade",
+   "loesung": [
+    "e8c8"
+   ]
+  },
+  {
+   "id": "P4-03",
+   "lektion": "P.4",
+   "titel": "Weiß darf zweimal",
+   "fen": "r3k2r/ppp1qppp/2npbn2/2b1p3/2B1P3/2NPBN2/PPP1QPPP/R3K2R w KQkq - 0 1",
+   "aufgabe": "Du spielst Weiß. Zeige beide Rochaden, erst den König ziehen, dann den Turm.",
+   "erklaerung": "Der König geht zwei Felder zum Turm, der Turm springt auf die andere Seite neben ihn.",
+   "art": "zug",
+   "bedingung": "rochade",
+   "loesung": [
+    "e1g1",
+    "e1c1"
+   ],
+   "herkunft": "buch",
+   "fundstelle": {
+    "werk": "Jean Dufresne, Kleines Lehrbuch des Schachspiels",
+    "auflage": "5. vermehrte Auflage",
+    "jahr": 1887,
+    "seite": 22
+   },
+   "hinweis": "Das Buch beschreibt die Rochade als gleichzeitige Bewegung beider Figuren. Nach FIDE ziehst du mit einer Hand zuerst den König, dann den Turm.",
+   "reserve": false
+  },
+  {
+   "id": "P4-04",
+   "lektion": "P.4",
+   "titel": "Schwarz darf auch zweimal",
+   "fen": "r3k2r/ppp1qppp/2npbn2/2b1p3/2B1P3/2NPBN2/PPP1QPPP/R3K2R b KQkq - 0 1",
+   "aufgabe": "Du spielst Schwarz. Zeige beide Rochaden.",
+   "erklaerung": "Kurz landet der König auf g8, lang auf c8. Die Felder dazwischen sind frei und sicher.",
+   "art": "zug",
+   "bedingung": "rochade",
+   "loesung": [
+    "e8g8",
+    "e8c8"
+   ],
+   "herkunft": "buch",
+   "fundstelle": {
+    "werk": "Jean Dufresne, Kleines Lehrbuch des Schachspiels",
+    "auflage": "5. vermehrte Auflage",
+    "jahr": 1887,
+    "seite": 22
+   },
+   "hinweis": "Gleiches Diagramm wie P4-03, hier ist Schwarz am Zug.",
+   "reserve": false
+  },
+  {
+   "id": "P4-05",
+   "lektion": "P.4",
+   "titel": "Weiß kurz, Schwarz lang",
+   "fen": "r3k2r/ppp1qppp/2npbn2/2b1p3/2B1P3/2NPBN2/PPP1QPPP/R3K2R w KQkq - 0 1",
+   "aufgabe": "Rochiere mit Weiß kurz und danach mit Schwarz lang.",
+   "erklaerung": "Kurz geht zum näheren Turm, lang zum weiter entfernten.",
+   "art": "folge",
+   "loesung": [
+    "e1g1",
+    "e8c8"
+   ],
+   "herkunft": "buch",
+   "fundstelle": {
+    "werk": "Jean Dufresne, Kleines Lehrbuch des Schachspiels",
+    "auflage": "5. vermehrte Auflage",
+    "jahr": 1887,
+    "seite": 23
+   },
+   "hinweis": "Ausgangsdiagramm S. 22, Endstellung S. 23.",
+   "reserve": false
+  },
+  {
+   "id": "P4-06",
+   "lektion": "P.4",
+   "titel": "Weiß lang, Schwarz kurz",
+   "fen": "r3k2r/ppp1qppp/2npbn2/2b1p3/2B1P3/2NPBN2/PPP1QPPP/R3K2R w KQkq - 0 1",
+   "aufgabe": "Rochiere mit Weiß lang und danach mit Schwarz kurz.",
+   "erklaerung": "Auch bei der langen Rochade zieht der König nur zwei Felder.",
+   "art": "folge",
+   "loesung": [
+    "e1c1",
+    "e8g8"
+   ],
+   "herkunft": "buch",
+   "fundstelle": {
+    "werk": "Jean Dufresne, Kleines Lehrbuch des Schachspiels",
+    "auflage": "5. vermehrte Auflage",
+    "jahr": 1887,
+    "seite": 24
+   },
+   "hinweis": "Ausgangsdiagramm S. 22, Endstellung S. 24.",
+   "reserve": false
+  },
+  {
+   "id": "P4-07",
+   "lektion": "P.4",
+   "titel": "Im Schach",
+   "fen": "k3r3/8/8/8/8/8/8/4K2R w K - 0 1",
+   "aufgabe": "Du spielst Weiß. Darfst du jetzt kurz rochieren?",
+   "erklaerung": "Nein. Solange dein König im Schach steht, darfst du nicht rochieren.",
+   "art": "frage",
+   "zug": "e1g1",
+   "loesung": false,
+   "herkunft": "eigen",
+   "fundstelle": null,
+   "hinweis": "",
+   "reserve": false
+  },
+  {
+   "id": "P4-08",
+   "lektion": "P.4",
+   "titel": "Der König war schon unterwegs",
+   "fen": "4k3/8/8/8/8/8/8/4K2R w - - 0 1",
+   "aufgabe": "Dein König ist früher in der Partie nach f1 gezogen und wieder zurückgekehrt. Darfst du kurz rochieren?",
+   "erklaerung": "Nein. Hat der König einmal gezogen, ist das Rochaderecht für immer verloren.",
+   "art": "frage",
+   "zug": "e1g1",
+   "loesung": false,
+   "herkunft": "eigen",
+   "fundstelle": null,
+   "hinweis": "",
+   "reserve": false
+  },
+  {
+   "id": "P4-09",
+   "lektion": "P.4",
+   "titel": "Der Turm war schon unterwegs",
+   "fen": "4k3/8/8/8/8/8/8/4K2R w - - 0 1",
+   "aufgabe": "Dein Turm ist früher in der Partie von h1 nach h3 gezogen und wieder zurückgekehrt. Dein König hat noch nie gezogen. Darfst du kurz rochieren?",
+   "erklaerung": "Nein. Mit einem Turm, der schon gezogen hat, darfst du nicht mehr rochieren.",
+   "herkunft": "eigen",
+   "fundstelle": null,
+   "hinweis": "Von Hand ergänzt, nicht aus dem API-Auftrag.",
+   "reserve": false,
+   "art": "frage",
+   "zug": "e1g1",
+   "loesung": false
+  },
+  {
+   "id": "P4-10",
+   "lektion": "P.4",
+   "titel": "Ins Schach hinein",
+   "fen": "4k3/8/1b6/8/8/8/8/4K2R w K - 0 1",
+   "aufgabe": "Du spielst Weiß. Darfst du kurz rochieren?",
+   "erklaerung": "Nein. Der Läufer auf b6 greift g1 an. Dort stünde dein König im Schach.",
+   "art": "frage",
+   "zug": "e1g1",
+   "loesung": false,
+   "herkunft": "eigen",
+   "fundstelle": null,
+   "hinweis": "",
+   "reserve": false
+  },
+  {
+   "id": "P4-11",
+   "lektion": "P.4",
+   "titel": "Über ein bedrohtes Feld",
+   "fen": "r1N1k2r/1p3ppp/p1p5/8/8/B3n2P/P5P1/R3K2R w KQkq - 0 1",
+   "aufgabe": "Du spielst Weiß. Darfst du kurz rochieren?",
+   "erklaerung": "Nein. Der Springer auf e3 greift f1 an, und darüber müsste dein König ziehen. Lang geht auch nicht, denn er greift auch d1 an.",
+   "art": "frage",
+   "zug": "e1g1",
+   "loesung": false,
+   "herkunft": "buch",
+   "fundstelle": {
+    "werk": "Jean Dufresne, Kleines Lehrbuch des Schachspiels",
+    "auflage": "5. vermehrte Auflage",
+    "jahr": 1887,
+    "seite": 25
+   },
+   "hinweis": "Die Erklärung dazu steht auf S. 26.",
+   "reserve": false
+  },
+  {
+   "id": "P4-12",
+   "lektion": "P.4",
+   "titel": "Der Läufer aus der Ferne",
+   "fen": "r1N1k2r/1p3ppp/p1p5/8/8/B3n2P/P5P1/R3K2R b KQkq - 0 1",
+   "aufgabe": "Du spielst Schwarz. Darfst du kurz rochieren?",
+   "erklaerung": "Nein. Der Läufer auf a3 greift f8 an, und darüber müsste dein König ziehen.",
+   "art": "frage",
+   "zug": "e8g8",
+   "loesung": false,
+   "herkunft": "buch",
+   "fundstelle": {
+    "werk": "Jean Dufresne, Kleines Lehrbuch des Schachspiels",
+    "auflage": "5. vermehrte Auflage",
+    "jahr": 1887,
+    "seite": 25
+   },
+   "hinweis": "Die Erklärung dazu steht auf S. 26.",
+   "reserve": false
+  },
+  {
+   "id": "P4-13",
+   "lektion": "P.4",
+   "titel": "Die eigene Figur im Weg",
+   "fen": "r1n1k2r/1p3ppp/p1p5/8/8/B3n2P/P5P1/R3K2R b KQkq - 0 1",
+   "aufgabe": "Du spielst Schwarz. Darfst du lang rochieren?",
+   "erklaerung": "Nein. Zwischen König und Turm müssen alle Felder leer sein. Auf c8 steht dein Springer.",
+   "art": "frage",
+   "zug": "e8c8",
+   "loesung": false,
+   "herkunft": "buch",
+   "fundstelle": {
+    "werk": "Jean Dufresne, Kleines Lehrbuch des Schachspiels",
+    "auflage": "5. vermehrte Auflage",
+    "jahr": 1887,
+    "seite": 26
+   },
+   "hinweis": "Im Text beschriebene Variante des Diagramms S. 25: schwarzer statt weißer Springer auf c8.",
+   "reserve": false
+  },
+  {
+   "id": "P4-14",
+   "lektion": "P.4",
+   "titel": "Der Turm wird angegriffen",
+   "fen": "4k3/1b6/8/8/8/8/8/4K2R w K - 0 1",
+   "aufgabe": "Der Läufer greift deinen Turm an. Darfst du trotzdem kurz rochieren?",
+   "erklaerung": "Ja. Verboten ist nur ein Angriff auf den König oder auf die Felder, die er betritt.",
+   "art": "frage",
+   "zug": "e1g1",
+   "loesung": true,
+   "herkunft": "eigen",
+   "fundstelle": null,
+   "hinweis": "",
+   "reserve": false
+  },
+  {
+   "id": "P4-15",
+   "lektion": "P.4",
+   "titel": "Nur der Turm geht vorbei",
+   "fen": "r3k3/8/8/8/8/8/8/1R2K3 b q - 0 1",
+   "aufgabe": "Du spielst Schwarz. Der weiße Turm greift b8 an. Darfst du lang rochieren?",
+   "erklaerung": "Ja. Über b8 zieht nur dein Turm. Der König geht über d8 nach c8.",
+   "art": "frage",
+   "zug": "e8c8",
+   "loesung": true,
+   "herkunft": "eigen",
+   "fundstelle": null,
+   "hinweis": "",
+   "reserve": false
+  },
+  {
+   "id": "P5-01",
+   "lektion": "P.5",
+   "titel": "Schwarz schlägt im Vorbeigehen",
+   "fen": "8/5p2/8/6P1/3p4/8/4P3/8 w - - 0 1",
+   "aufgabe": "Ziehe den weißen Bauern von e2 nach e4. Schlage ihn dann en passant mit dem Bauern d4.",
+   "erklaerung": "Der schwarze Bauer geht nach e3, als wäre der weiße nur einen Schritt gezogen. Der Bauer auf e4 kommt vom Brett.",
+   "art": "folge",
+   "loesung": [
+    "e2e4",
+    "d4e3"
+   ],
+   "herkunft": "buch",
+   "fundstelle": {
+    "werk": "Jean Dufresne, Kleines Lehrbuch des Schachspiels",
+    "auflage": "5. vermehrte Auflage",
+    "jahr": 1887,
+    "seite": 14
+   },
+   "hinweis": "Die Zugfolge wird auf S. 13 beschrieben.",
+   "reserve": false
+  },
+  {
+   "id": "P5-02",
+   "lektion": "P.5",
+   "titel": "Weiß schlägt im Vorbeigehen",
+   "fen": "8/5p2/8/6P1/3p4/8/4P3/8 b - - 0 1",
+   "aufgabe": "Ziehe den schwarzen Bauern von f7 nach f5. Schlage ihn dann en passant mit dem Bauern g5.",
+   "erklaerung": "Der weiße Bauer geht nach f6, und der Bauer auf f5 kommt vom Brett.",
+   "art": "folge",
+   "loesung": [
+    "f7f5",
+    "g5f6"
+   ],
+   "herkunft": "buch",
+   "fundstelle": {
+    "werk": "Jean Dufresne, Kleines Lehrbuch des Schachspiels",
+    "auflage": "5. vermehrte Auflage",
+    "jahr": 1887,
+    "seite": 14
+   },
+   "hinweis": "Die Zugfolge wird auf S. 13 beschrieben.",
+   "reserve": false
+  },
+  {
+   "id": "P5-03",
+   "lektion": "P.5",
+   "titel": "Jetzt zuschlagen",
+   "fen": "8/8/8/3pP3/8/8/8/8 w - d6 0 1",
+   "aufgabe": "Schwarz hat gerade d7-d5 gezogen. Schlage en passant.",
+   "erklaerung": "Dein Bauer zieht auf das übersprungene Feld d6 und nimmt den Bauern d5 vom Brett.",
+   "art": "zug",
+   "bedingung": "enpassant",
+   "loesung": [
+    "e5d6"
+   ],
+   "herkunft": "eigen",
+   "fundstelle": null,
+   "hinweis": "",
+   "reserve": false
+  },
+  {
+   "id": "P5-04",
+   "lektion": "P.5",
+   "titel": "Jetzt mit Schwarz",
+   "fen": "8/8/8/8/2Pp4/8/8/8 b - c3 0 1",
+   "aufgabe": "Du spielst Schwarz. Weiß hat gerade c2-c4 gezogen. Schlage en passant.",
+   "erklaerung": "Dein Bauer zieht nach c3, der weiße Bauer auf c4 kommt vom Brett.",
+   "art": "zug",
+   "bedingung": "enpassant",
+   "loesung": [
+    "d4c3"
+   ],
+   "herkunft": "eigen",
+   "fundstelle": null,
+   "hinweis": "",
+   "reserve": false
+  },
+  {
+   "id": "P5-05",
+   "lektion": "P.5",
+   "titel": "Zwei kleine Schritte",
+   "fen": "8/8/8/3pP3/8/8/8/8 w - - 0 1",
+   "aufgabe": "Der schwarze Bauer ist zuerst von d7 nach d6 und gerade eben von d6 nach d5 gezogen. Darfst du en passant schlagen?",
+   "erklaerung": "Nein. En passant geht nur direkt nach einem Doppelschritt.",
+   "art": "frage",
+   "zug": "e5d6",
+   "loesung": false,
+   "herkunft": "eigen",
+   "fundstelle": null,
+   "hinweis": "",
+   "reserve": false
+  },
+  {
+   "id": "P5-06",
+   "lektion": "P.5",
+   "titel": "Zu spät",
+   "fen": "8/8/7p/3pP3/7P/8/8/8 w - - 0 2",
+   "aufgabe": "Schwarz zog d7-d5. Du hast mit h2-h4 geantwortet, Schwarz mit h7-h6. Darfst du jetzt noch en passant auf d6 schlagen?",
+   "erklaerung": "Nein. Das Recht gilt nur im Zug direkt nach dem Doppelschritt.",
+   "art": "frage",
+   "zug": "e5d6",
+   "loesung": false,
+   "herkunft": "eigen",
+   "fundstelle": null,
+   "hinweis": "",
+   "reserve": false
+  },
+  {
+   "id": "P5-07",
+   "lektion": "P.5",
+   "titel": "Zwei dürfen schlagen",
+   "fen": "8/8/8/1PpP4/8/8/8/8 w - c6 0 1",
+   "aufgabe": "Schwarz hat gerade c7-c5 gezogen. Zeige alle en-passant-Schläge.",
+   "erklaerung": "Beide Bauern neben c5 dürfen nach c6 schlagen. Du wählst einen aus.",
+   "art": "zug",
+   "bedingung": "enpassant",
+   "loesung": [
+    "b5c6",
+    "d5c6"
+   ],
+   "herkunft": "eigen",
+   "fundstelle": null,
+   "hinweis": "",
+   "reserve": false
+  },
+  {
+   "id": "P5-08",
+   "lektion": "P.5",
+   "titel": "Welcher Bauer?",
+   "fen": "8/8/8/3pPp2/8/8/8/8 w - f6 0 1",
+   "aufgabe": "Schwarz hat gerade f7-f5 gezogen. Schlage en passant.",
+   "erklaerung": "Du darfst nur den Bauern schlagen, der eben den Doppelschritt gemacht hat. Das ist f5, nicht d5.",
+   "art": "zug",
+   "bedingung": "enpassant",
+   "loesung": [
+    "e5f6"
+   ],
+   "herkunft": "eigen",
+   "fundstelle": null,
+   "hinweis": "",
+   "reserve": false
+  },
+  {
+   "id": "P5-09",
+   "lektion": "P.5",
+   "titel": "Welcher Bauer? Mit Schwarz",
+   "fen": "8/8/8/8/PpP5/8/8/8 b - c3 0 1",
+   "aufgabe": "Du spielst Schwarz. Weiß hat gerade c2-c4 gezogen. Schlage en passant.",
+   "erklaerung": "Nur der Bauer c4 ist gerade zwei Felder gezogen. Den Bauern a4 darfst du so nicht schlagen.",
+   "art": "zug",
+   "bedingung": "enpassant",
+   "loesung": [
+    "b4c3"
+   ],
+   "herkunft": "eigen",
+   "fundstelle": null,
+   "hinweis": "",
+   "reserve": false
+  },
+  {
+   "id": "P5-10",
+   "lektion": "P.5",
+   "titel": "Der König geht vor",
+   "fen": "4k3/8/8/K2pP2r/8/8/8/8 w - d6 0 1",
+   "aufgabe": "Schwarz hat gerade d7-d5 gezogen. Darfst du en passant schlagen?",
+   "erklaerung": "Nein. Beide Bauern wären dann von der 5. Reihe verschwunden, und der Turm gäbe deinem König Schach.",
+   "art": "frage",
+   "zug": "e5d6",
+   "loesung": false,
+   "herkunft": "eigen",
+   "fundstelle": null,
+   "hinweis": "Schwierige Ausnahme, als letzte Aufgabe gedacht.",
+   "reserve": false
+  }
+ ]
+}

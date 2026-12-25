@@ -1,0 +1,260 @@
+{
+  "format": "picochess-lektion",
+  "version": 1,
+  "id": "P.4",
+  "titel": "Rochade",
+  "reihenfolge": 4,
+  "lizenz": "CC-BY-SA-4.0",
+  "urheber": "Andreas Rieger und Claude (KI von Anthropic)",
+  "quellen": {
+    "dufresne-1887": {
+      "werk": "Jean Dufresne, Kleines Lehrbuch des Schachspiels",
+      "auflage": "5. vermehrte Auflage",
+      "jahr": 1887
+    }
+  },
+  "aufgaben": [
+    {
+      "id": "P4-01",
+      "art": "zug",
+      "titel": "Kurz rochieren",
+      "fen": "4k3/8/8/8/8/8/8/4K2R w K - 0 1",
+      "aufgabe": "Du spielst Weiß. Rochiere kurz: erst den König zwei Felder zum Turm, dann den Turm auf die andere Seite.",
+      "erklaerung": "Der König landet auf g1, der Turm auf f1.",
+      "bedingung": "rochade",
+      "loesung": [
+        "e1g1"
+      ],
+      "quelle": {
+        "herkunft": "eigen"
+      },
+      "notiz": "Von Hand ergänzt, nicht aus dem API-Auftrag."
+    },
+    {
+      "id": "P4-02",
+      "art": "zug",
+      "titel": "Lang rochieren",
+      "fen": "r3k3/8/8/8/8/8/8/4K3 b q - 0 1",
+      "aufgabe": "Du spielst Schwarz. Rochiere lang.",
+      "erklaerung": "Der König geht auch hier nur zwei Felder und landet auf c8. Der Turm kommt nach d8.",
+      "bedingung": "rochade",
+      "loesung": [
+        "e8c8"
+      ],
+      "quelle": {
+        "herkunft": "eigen"
+      },
+      "notiz": "Von Hand ergänzt, nicht aus dem API-Auftrag."
+    },
+    {
+      "id": "P4-03",
+      "art": "zug",
+      "titel": "Weiß darf zweimal",
+      "fen": "r3k2r/ppp1qppp/2npbn2/2b1p3/2B1P3/2NPBN2/PPP1QPPP/R3K2R w KQkq - 0 1",
+      "aufgabe": "Du spielst Weiß. Zeige beide Rochaden, erst den König ziehen, dann den Turm.",
+      "erklaerung": "Der König geht zwei Felder zum Turm, der Turm springt auf die andere Seite neben ihn.",
+      "bedingung": "rochade",
+      "alle": true,
+      "loesung": [
+        "e1g1",
+        "e1c1"
+      ],
+      "quelle": {
+        "herkunft": "buch",
+        "werk": "dufresne-1887",
+        "seite": 22
+      },
+      "notiz": "Das Buch beschreibt die Rochade als gleichzeitige Bewegung beider Figuren. Nach FIDE ziehst du mit einer Hand zuerst den König, dann den Turm."
+    },
+    {
+      "id": "P4-04",
+      "art": "zug",
+      "titel": "Schwarz darf auch zweimal",
+      "fen": "r3k2r/ppp1qppp/2npbn2/2b1p3/2B1P3/2NPBN2/PPP1QPPP/R3K2R b KQkq - 0 1",
+      "aufgabe": "Du spielst Schwarz. Zeige beide Rochaden.",
+      "erklaerung": "Kurz landet der König auf g8, lang auf c8. Die Felder dazwischen sind frei und sicher.",
+      "bedingung": "rochade",
+      "alle": true,
+      "loesung": [
+        "e8g8",
+        "e8c8"
+      ],
+      "quelle": {
+        "herkunft": "buch",
+        "werk": "dufresne-1887",
+        "seite": 22
+      },
+      "notiz": "Gleiches Diagramm wie P4-03, hier ist Schwarz am Zug."
+    },
+    {
+      "id": "P4-05",
+      "art": "folge",
+      "titel": "Weiß kurz, Schwarz lang",
+      "fen": "r3k2r/ppp1qppp/2npbn2/2b1p3/2B1P3/2NPBN2/PPP1QPPP/R3K2R w KQkq - 0 1",
+      "aufgabe": "Rochiere mit Weiß kurz und danach mit Schwarz lang.",
+      "erklaerung": "Kurz geht zum näheren Turm, lang zum weiter entfernten.",
+      "loesung": [
+        "e1g1",
+        "e8c8"
+      ],
+      "quelle": {
+        "herkunft": "buch",
+        "werk": "dufresne-1887",
+        "seite": 23
+      },
+      "notiz": "Ausgangsdiagramm S. 22, Endstellung S. 23."
+    },
+    {
+      "id": "P4-06",
+      "art": "folge",
+      "titel": "Weiß lang, Schwarz kurz",
+      "fen": "r3k2r/ppp1qppp/2npbn2/2b1p3/2B1P3/2NPBN2/PPP1QPPP/R3K2R w KQkq - 0 1",
+      "aufgabe": "Rochiere mit Weiß lang und danach mit Schwarz kurz.",
+      "erklaerung": "Auch bei der langen Rochade zieht der König nur zwei Felder.",
+      "loesung": [
+        "e1c1",
+        "e8g8"
+      ],
+      "quelle": {
+        "herkunft": "buch",
+        "werk": "dufresne-1887",
+        "seite": 24
+      },
+      "notiz": "Ausgangsdiagramm S. 22, Endstellung S. 24."
+    },
+    {
+      "id": "P4-07",
+      "art": "frage",
+      "titel": "Im Schach",
+      "fen": "k3r3/8/8/8/8/8/8/4K2R w K - 0 1",
+      "aufgabe": "Du spielst Weiß. Darfst du jetzt kurz rochieren?",
+      "erklaerung": "Nein. Solange dein König im Schach steht, darfst du nicht rochieren.",
+      "zug": "e1g1",
+      "loesung": false,
+      "grund": "rochade_im_schach",
+      "quelle": {
+        "herkunft": "eigen"
+      }
+    },
+    {
+      "id": "P4-08",
+      "art": "frage",
+      "titel": "Der König war schon unterwegs",
+      "fen": "4k3/8/8/8/8/8/8/4K2R w - - 0 1",
+      "aufgabe": "Dein König ist früher in der Partie nach f1 gezogen und wieder zurückgekehrt. Darfst du kurz rochieren?",
+      "erklaerung": "Nein. Hat der König einmal gezogen, ist das Rochaderecht für immer verloren.",
+      "zug": "e1g1",
+      "loesung": false,
+      "grund": "rochade_recht_weg",
+      "quelle": {
+        "herkunft": "eigen"
+      }
+    },
+    {
+      "id": "P4-09",
+      "art": "frage",
+      "titel": "Der Turm war schon unterwegs",
+      "fen": "4k3/8/8/8/8/8/8/4K2R w - - 0 1",
+      "aufgabe": "Dein Turm ist früher in der Partie von h1 nach h3 gezogen und wieder zurückgekehrt. Dein König hat noch nie gezogen. Darfst du kurz rochieren?",
+      "erklaerung": "Nein. Mit einem Turm, der schon gezogen hat, darfst du nicht mehr rochieren.",
+      "zug": "e1g1",
+      "loesung": false,
+      "grund": "rochade_recht_weg",
+      "quelle": {
+        "herkunft": "eigen"
+      },
+      "notiz": "Von Hand ergänzt, nicht aus dem API-Auftrag."
+    },
+    {
+      "id": "P4-10",
+      "art": "frage",
+      "titel": "Ins Schach hinein",
+      "fen": "4k3/8/1b6/8/8/8/8/4K2R w K - 0 1",
+      "aufgabe": "Du spielst Weiß. Darfst du kurz rochieren?",
+      "erklaerung": "Nein. Der Läufer auf b6 greift g1 an. Dort stünde dein König im Schach.",
+      "zug": "e1g1",
+      "loesung": false,
+      "grund": "rochade_ins_schach",
+      "quelle": {
+        "herkunft": "eigen"
+      }
+    },
+    {
+      "id": "P4-11",
+      "art": "frage",
+      "titel": "Über ein bedrohtes Feld",
+      "fen": "r1N1k2r/1p3ppp/p1p5/8/8/B3n2P/P5P1/R3K2R w KQkq - 0 1",
+      "aufgabe": "Du spielst Weiß. Darfst du kurz rochieren?",
+      "erklaerung": "Nein. Der Springer auf e3 greift f1 an, und darüber müsste dein König ziehen. Lang geht auch nicht, denn er greift auch d1 an.",
+      "zug": "e1g1",
+      "loesung": false,
+      "grund": "rochade_durch_schach",
+      "quelle": {
+        "herkunft": "buch",
+        "werk": "dufresne-1887",
+        "seite": 25
+      },
+      "notiz": "Die Erklärung dazu steht auf S. 26."
+    },
+    {
+      "id": "P4-12",
+      "art": "frage",
+      "titel": "Der Läufer aus der Ferne",
+      "fen": "r1N1k2r/1p3ppp/p1p5/8/8/B3n2P/P5P1/R3K2R b KQkq - 0 1",
+      "aufgabe": "Du spielst Schwarz. Darfst du kurz rochieren?",
+      "erklaerung": "Nein. Der Läufer auf a3 greift f8 an, und darüber müsste dein König ziehen.",
+      "zug": "e8g8",
+      "loesung": false,
+      "grund": "rochade_durch_schach",
+      "quelle": {
+        "herkunft": "buch",
+        "werk": "dufresne-1887",
+        "seite": 25
+      },
+      "notiz": "Die Erklärung dazu steht auf S. 26."
+    },
+    {
+      "id": "P4-13",
+      "art": "frage",
+      "titel": "Die eigene Figur im Weg",
+      "fen": "r1n1k2r/1p3ppp/p1p5/8/8/B3n2P/P5P1/R3K2R b KQkq - 0 1",
+      "aufgabe": "Du spielst Schwarz. Darfst du lang rochieren?",
+      "erklaerung": "Nein. Zwischen König und Turm müssen alle Felder leer sein. Auf c8 steht dein Springer.",
+      "zug": "e8c8",
+      "loesung": false,
+      "grund": "rochade_versperrt",
+      "quelle": {
+        "herkunft": "buch",
+        "werk": "dufresne-1887",
+        "seite": 26
+      },
+      "notiz": "Im Text beschriebene Variante des Diagramms S. 25: schwarzer statt weißer Springer auf c8."
+    },
+    {
+      "id": "P4-14",
+      "art": "frage",
+      "titel": "Der Turm wird angegriffen",
+      "fen": "4k3/1b6/8/8/8/8/8/4K2R w K - 0 1",
+      "aufgabe": "Der Läufer greift deinen Turm an. Darfst du trotzdem kurz rochieren?",
+      "erklaerung": "Ja. Verboten ist nur ein Angriff auf den König oder auf die Felder, die er betritt.",
+      "zug": "e1g1",
+      "loesung": true,
+      "quelle": {
+        "herkunft": "eigen"
+      }
+    },
+    {
+      "id": "P4-15",
+      "art": "frage",
+      "titel": "Nur der Turm geht vorbei",
+      "fen": "r3k3/8/8/8/8/8/8/1R2K3 b q - 0 1",
+      "aufgabe": "Du spielst Schwarz. Der weiße Turm greift b8 an. Darfst du lang rochieren?",
+      "erklaerung": "Ja. Über b8 zieht nur dein Turm. Der König geht über d8 nach c8.",
+      "zug": "e8c8",
+      "loesung": true,
+      "quelle": {
+        "herkunft": "eigen"
+      }
+    }
+  ]
+}
