@@ -5367,10 +5367,10 @@ class MainLoop(LichessHostMixin):
             and not isinstance(event, Event.NEW_SCORE)
         ):
             logger.debug("received event from evt_queue: %s", event)
-        if await two_players_take_event(self, event):
-            return  # fork: two players use the board beside the chess clock
         if lichess_online(self) and await self.lichess_gate_event(event):
             return
+        if await two_players_take_event(self, event):
+            return  # fork: two players use the board beside the chess clock
         if (
             self.state.position_checkpoint_restore_pending
             and isinstance(event, Event.SET_INTERACTION_MODE)

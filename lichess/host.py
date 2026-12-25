@@ -318,12 +318,12 @@ class LichessHostMixin:
         """Switch Lichess on. Returns "" or a short reason why not."""
         if self.lichess_online():
             return ""
-        if two_players_hold(self):
-            return "two players use the board beside the chess clock"
         if self.state.interaction_mode != Mode.NORMAL:
             return "Lichess needs the normal playing mode"
         if self.state.variant != "chess":
             return "Lichess needs standard chess"
+        if two_players_hold(self):
+            return "two players use the board beside the chess clock"
         if (
             self.pgn_mode()  # type: ignore[attr-defined]
             or self.emulation_mode()  # type: ignore[attr-defined]

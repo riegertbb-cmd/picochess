@@ -1183,7 +1183,9 @@ class HostTest(unittest.IsolatedAsyncioTestCase):
         self._install()
         self.players.begin()
         self.main.lichess_online = lambda: False
+        self.main.state.variant = "chess"
         reason = await LichessHostMixin.lichess_enable(self.main)
+        self.assertIn("two players", reason)
         self.assertIn(reason, PAGE_MESSAGES_DE)
 
 
@@ -1208,7 +1210,7 @@ class HooksTest(unittest.TestCase):
             body = source.split(function, 1)[1].split("\n    def ", 1)[0].split("\n    async def ", 1)[0]
             self.assertIn("if two_players_hold(self):", body, function)
         gate = source.index("await two_players_take_event(self, event)")
-        self.assertLess(gate, source.index("await self.lichess_gate_event(event)"))
+        self.assertLess(gate, source.index("isinstance(event, Event.FEN)", source.index("async def process_main_events")))
 
     def test_every_board_says_when_a_position_stood_there(self):
         self._has("dgt/board.py", "board_feed.dgt_dump(fen)", "board_feed.dgt_square(message[0], message[1])")
