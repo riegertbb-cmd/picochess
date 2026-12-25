@@ -1360,9 +1360,10 @@ Behaviour inside PicoChess (`appboard/host.py`, mixed into `MainLoop`):
 - A Pegasus tells its app only which squares are occupied, one square after the other, and
   those that became empty first. An app that lights all differences can only light what it
   knows of (`Lights.occupied_only`, `shows_rest()`): of its own capture just the square
-  that the piece leaves. Dark lamps mean nothing there while a piece is in the hand
-  (`_half_made()`). When the board has switched the lamps off because of a piece and the
-  app lights them again, it has answered that piece.
+  that the piece leaves. That may mean anything, so a new capture is only shown as squares
+  then. Dark lamps mean nothing there while a piece is in the hand (`_half_made()`). When
+  the board has switched the lamps off because of a piece and the app lights them again,
+  it has answered that piece.
 - The lamps of a Millennium are on the corners of the squares, and all those of f6 belong
   to f5 or f7 as well. To ask whether lamps show nothing but some squares, use
   `shows_only()`. That the lamps are among those of the squares is not enough: f2-f3 would
