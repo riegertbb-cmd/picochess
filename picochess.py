@@ -24,6 +24,7 @@
 import sys
 import os
 import copy
+import functools
 import logging
 from logging.handlers import RotatingFileHandler
 from typing import Any
@@ -58,6 +59,7 @@ from eboard.chesslink.board import ChessLinkBoard
 from eboard.chessnut.board import ChessnutBoard
 from eboard.ichessone.board import IChessOneBoard
 from eboard.certabo.board import CertaboBoard
+from appliance.web import game_running as appliance_game_running
 import pairing_ipc
 from mainloop import MainLoop
 
@@ -530,6 +532,7 @@ async def main() -> None:
     )
 
     await my_main.initialise(time_text)
+    shared["game_running"] = functools.partial(appliance_game_running, my_main)  # fork: no word of updates then
     my_main.lichess_status_changed()  # tell the web page whether a Lichess token is installed
     if getattr(args, "lichess", False):
         await Observable.fire(Event.LICHESS(action="on"))

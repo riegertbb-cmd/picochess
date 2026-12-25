@@ -83,6 +83,7 @@ from dgt.api import Dgt, Event
 from dgt.board import Rev2Info
 from dgt.translate import DgtTranslate
 from appboard.boards import BOARDS as APP_BOARDS
+from appliance import common as appliance
 from lichess.texts import CLOCK_MENU_ITEMS as LICHESS_MENU_ITEMS
 from lichess.texts import lichess_is_on
 from lichess.texts import menu_start_index as lichess_menu_start_index
@@ -3493,14 +3494,16 @@ class DgtMenu(object):
         elif self.state == MenuState.SYS_POWER_UPDATE:
             text = self.dgttranslate.text("B00_updt_picochess")
             await self._fire_event(Event.UPDATE_PICO(tag=""))
-            await asyncio.sleep(1)  # let update work first
-            await self._fire_event(Event.REBOOT(dev="menu"))
+            if not appliance.installed():  # fork: an appliance updates without a restart of the computer
+                await asyncio.sleep(1)  # let update work first
+                await self._fire_event(Event.REBOOT(dev="menu"))
 
         elif self.state == MenuState.SYS_POWER_UPDT_ENGINES:
             text = self.dgttranslate.text("B00_power_updt_engines")
             await self._fire_event(Event.UPDATE_ENGINES())
-            await asyncio.sleep(1)  # let update work first
-            await self._fire_event(Event.REBOOT(dev="menu"))
+            if not appliance.installed():  # fork: an appliance keeps its engines, there is nothing to restart for
+                await asyncio.sleep(1)  # let update work first
+                await self._fire_event(Event.REBOOT(dev="menu"))
 
         elif self.state == MenuState.SYS_POWER_EXIT:
             text = self.dgttranslate.text("B10_power_exit_menu")
