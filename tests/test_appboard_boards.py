@@ -380,6 +380,17 @@ class TestMillennium(unittest.TestCase):
         answers = bench.say(millennium.UART_WRITE, b"V57X58")
         self.assertEqual([answer[:1] for answer in answers], [b"x"])
 
+    def test_blanks_where_digits_belong_are_no_number(self):
+        # bytes.fromhex() passes over blanks: "W  01" would be one number where the board needs two
+        for command in ("W  01", "W01  ", "W    ", "R  ", "L32" + "  " * 81, "L  " + "00" * 81):
+            with self.subTest(command=command[:5]):
+                bench = Bench("millennium")
+                text = command + millennium.checksum(command) + "V" + millennium.checksum("V")
+                answers = bench.say(millennium.UART_WRITE, text.encode())
+                self.assertEqual([answer[:1] for answer in answers], [b"v"])  # and the next command is heard
+                self.assertEqual(bench.lights, [])
+                self.assertIn("not a number", bench.commands[0])
+
     def test_an_unfinished_command_does_not_swallow_the_next_ones(self):
         bench = Bench("millennium")
         bench.say(millennium.UART_WRITE, b"L3200")

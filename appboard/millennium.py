@@ -198,6 +198,8 @@ class MillenniumBoard(EmulatedBoard):
         try:
             numbers = bytes.fromhex(content)
         except ValueError:
+            numbers = b""
+        if len(numbers) * 2 != len(content):  # fromhex() passes over blanks, and the digits are counted on below
             self.on_command(f"not a number: {command}{content}")
             return
         if command == "S":
