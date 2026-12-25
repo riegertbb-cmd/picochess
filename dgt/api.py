@@ -367,7 +367,8 @@ class Event:
 
     # User events
     FEN = ClassFactory(EventApi.FEN, ["fen"])
-    LEVEL = ClassFactory(EventApi.LEVEL, ["options", "level_text", "level_name"])
+    # fork: "save" asks for picochess.ini to keep the level (chosen with a queen on the board)
+    LEVEL = ClassFactory(EventApi.LEVEL, ["options", "level_text", "level_name", "save"])
     NEW_GAME = ClassFactory(EventApi.NEW_GAME, ["pos960"])
     DRAWRESIGN = ClassFactory(EventApi.DRAWRESIGN, ["result"])
     LICHESS = ClassFactory(EventApi.LICHESS, ["action", "minutes", "increment", "rated", "from_clock"])

@@ -205,7 +205,6 @@ class LichessHostMixin:
             menu.set_state_current_engine(self.state.engine_file)
             _options, level = await self.get_engine_level_dict(self.state.engine_level)  # type: ignore[attr-defined]
             menu.set_engine_level(level)
-            write_picochess_ini("engine-level", self.state.engine_level or "")
             menu.exit_menu()
             menu.set_engine_restart(False)
         elif isinstance(event, Event.SET_TIME_CONTROL):
