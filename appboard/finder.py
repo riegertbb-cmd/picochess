@@ -113,8 +113,8 @@ class PositionFinder:
                 continue
             pieces = [piece for piece in left if left[piece] and piece not in wrong and _may_stand(piece, square)]
             if pieces:
-                choice[square] = min(pieces, key=lambda piece: _distance(piece, square))
-                left[choice[square]] -= 1
+                choice[square] = chosen = min(pieces, key=lambda piece: _distance(piece, square))
+                left[chosen] -= 1
         return choice
 
     def answer(self, lit: Collection[int]) -> bool:

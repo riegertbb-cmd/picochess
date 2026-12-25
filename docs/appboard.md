@@ -21,10 +21,11 @@ hat keine. Dafür zeigt die Uhr den Zug an, und die Stimme sagt ihn an. Beides
 lässt sich einzeln abschalten.
 
 > **Stand (25.12.2026):** Mit einem echten Raspberry Pi und einem echten
-> Android-Handy sind zwei Apps ausprobiert, WhitePawn und die App von Chessnut,
-> beide mit dem Chessnut Air und mit dem virtuellen Brett des Testprogramms (siehe
-> unten). Sie haben sich verbunden, und Züge gingen in beide Richtungen. Was dabei
-> auffiel, ist behoben und an den Protokollen dieser Versuche geprüft. Mit einem
+> Android-Handy sind zwei Apps mehrmals ausprobiert, WhitePawn und die App von
+> Chessnut, beide mit dem Chessnut Air und mit dem virtuellen Brett des
+> Testprogramms (siehe unten). Sie haben sich verbunden, und Züge gingen in beide
+> Richtungen. Was dabei auffiel, ist behoben und an den Protokollen dieser Versuche
+> geprüft; mit der neuesten Fassung steht ein Versuch noch aus. Mit einem
 > echten DGT-Brett samt Uhr, mit den beiden anderen Brettern und mit weiteren Apps
 > ist es bisher nur nachgestellt. Ob eine bestimmte App mitspielt, zeigt erst der
 > Versuch.
@@ -34,12 +35,26 @@ lässt sich einzeln abschalten.
 - Den Raspberry Pi mit PicoChess. Der eingebaute Bluetooth-Adapter des Pi 3, 4
   und 5 reicht.
 - Das DGT-Brett **per USB-Kabel** am Pi. Über Bluetooth angeschlossene Bretter
-  gehen nicht, weil der Adapter für das Handy gebraucht wird.
+  gehen nicht, weil der Adapter für das Handy gebraucht wird. PicoChess sagt das
+  beim Einschalten.
 - Ein Handy oder Tablet mit einer Schach-App, die eines der drei Bretter über
   Bluetooth unterstützt.
 
 Für Lichess brauchst du das App-Brett nicht. Dort spielt PicoChess direkt,
 siehe [lichess.md](lichess.md).
+
+### Mit einem Brett eines anderen Herstellers
+
+PicoChess kann auch andere Bretter, die es per Kabel liest, an eine App verleihen.
+Das ist nur mit nachgebauten Brettern geprüft.
+
+- **Millennium am USB-Kabel, Certabo, Tabutronic Sentio:** Sie zeigen den Zug der App
+  zusätzlich mit ihren eigenen Lampen. Das Sentio weiß nicht, welche Figur auf einem
+  Feld steht: Erreicht dein Bauer die letzte Reihe, fragt dich die Hauptseite von
+  PicoChess, was aus ihm wird.
+- **Novag Citrine:** geht noch nicht.
+- **Chessnut, iChessOne und Millennium über Bluetooth:** gehen nicht zusammen mit dem
+  App-Brett. Kennt die App dein Brett, verbinde sie direkt mit ihm, ohne PicoChess.
 
 ## Vorher lesen: Regeln der Anbieter
 
@@ -178,9 +193,15 @@ die anderen noch nicht.
 - **Lampen, die kein Zug sind** (ein Fehler auf dem Brett, eine Meldung der
   App): Nach zwei Sekunden zeigt die Uhr die Felder, zum Beispiel „e2 e4 g1".
 - **„Stellung?" auf der Uhr:** Die App hat eine ganz andere Stellung als das Brett,
-  zum Beispiel weil dort noch eine alte Partie läuft. Beginne in der App eine neue
-  Partie und stelle die Figuren in die Grundstellung, oder stelle das Brett so auf,
-  wie es das Handy zeigt.
+  zum Beispiel weil du dort mit einem Eröffnungsbuch oder einer fertigen Stellung
+  begonnen hast. **Stelle die Figuren so auf, wie das Handy sie zeigt,** in beliebiger
+  Reihenfolge. Sobald alles stimmt, zeigt die Uhr „Stellung ok", und die Partie geht
+  weiter, egal welche Seite am Zug ist. Oder beginne in der App eine neue Partie und
+  stelle die Grundstellung auf.
+  Das geht mit Apps, die wie WhitePawn und Chessnut alle Felder beleuchten, auf denen
+  sich App und Brett unterscheiden. Zeigt die Uhr danach statt eines Zuges nur zwei
+  Felder, könnten sich dort zwei Figuren gegenseitig schlagen, und niemand hat
+  PicoChess gesagt, wer am Zug ist: Schau dann aufs Handy.
 - **Zug verpasst?** Der letzte Zug bleibt auf der Uhr stehen. Zeigt sie etwas
   anderes, bringt die linke Taste ihn für drei Sekunden zurück.
 - **Den Zug des Gegners falsch ausgeführt?** Stell die Figur einfach auf das
@@ -193,7 +214,9 @@ die anderen noch nicht.
   auf der Seite oder im Uhrmenü. Die Wahl bleibt gespeichert.
 - **Ohne DGT-Brett** (`board-type = noeboard`) ziehst du die Figuren auf der
   Seite: erst die Figur antippen, dann das Feld. So lässt sich eine App auch
-  ohne Brett ausprobieren.
+  ohne Brett ausprobieren. Hat die App eine andere Stellung, bringt „Stellung der App
+  übernehmen" sie auf dieses Brett (nur beim Chessnut Air). PicoChess probiert dafür
+  einige Sekunden lang aus, bei welchen Figuren die App ihre Lampen ausschaltet.
 
 ### Was in PicoChess solange passiert
 
@@ -209,7 +232,8 @@ nimm den Kopfhöreranschluss, einen USB-Lautsprecher oder die Weboberfläche
 (`web-audio-backend-remote = true`). Beim Ausschalten bekommt das System das
 Bluetooth zurück.
 
-Lichess und das App-Brett gehen nicht gleichzeitig.
+Lichess und das App-Brett gehen nicht gleichzeitig, ebenso wenig das App-Brett und
+eine Partie zu zweit, bei der das Brett die [Schachuhr](chessclock.md) schaltet.
 
 ## Testen ohne DGT-Brett und ohne PicoChess
 
@@ -222,12 +246,22 @@ appboard/venv/bin/python -m appboard.tryout
 ```
 
 Das Programm fragt, welches Brett es zeigen soll. Züge gibst du ein wie `e4`,
-`Sf3` oder `e2e4`. Enter führt den Zug der App aus; ist sie mehrere Züge voraus,
-bringt jedes Enter den nächsten. Hast du in der App Züge zurückgenommen, nennt das
-Programm sie, und Enter nimmt sie auch auf dem Brett zurück. `z` nimmt einen Zug
-zurück, `?` zeigt alle Befehle, `q` beendet das Programm.
-Alles, was App und Brett gesprochen haben, steht danach in der Datei
-`appboard-tryout.log`. PicoChess darf dabei laufen, nur sein App-Brett muss aus
+`Sf3` oder `e2e4`. Alles andere macht Enter:
+
+- Es führt den Zug der App aus. Ist sie mehrere Züge voraus, bringt jedes Enter den
+  nächsten. Das geht auch, wenn die App ihre Lampen inzwischen ausgeschaltet hat.
+- Hast du in der App Züge zurückgenommen, nennt das Programm sie, und Enter nimmt sie
+  auch auf dem Brett zurück.
+- Hat die App eine ganz andere Stellung, übernimmt Enter sie. Das dauert einige
+  Sekunden und geht nur mit dem Chessnut Air: Das Pegasus meldet der App nur besetzte
+  Felder, und die Lampen des Millennium zeigen nicht genau genug, welche gemeint sind.
+
+`z` nimmt einen Zug zurück, `n` stellt die Grundstellung auf. Jede andere Stellung
+kannst du als FEN eingeben. `?` zeigt alle Befehle, `q` beendet das Programm.
+
+Alles, was App und Brett gesprochen haben, steht danach in einer Datei wie
+`appboard-tryout-2026-12-25-201834.log`. Jeder Start schreibt eine eigene, das
+Programm nennt ihren Namen. PicoChess darf dabei laufen, nur sein App-Brett muss aus
 sein.
 
 Das geht auch ohne den Dienst. Dann spricht das Testprogramm

@@ -225,7 +225,7 @@ class TestFinder(unittest.TestCase):
         finder = PositionFinder(pieces, squares(names_of(chess.scan_forward(changed_squares(game, pieces)))))
         while True:
             last, shown = finder.found, finder.next_try()
-            self.assertIsNotNone(shown)
+            assert shown is not None
             if moves and finder.tries in moves:
                 game.push_uci(moves[finder.tries])
             self.assertTrue(last or not any(self._leads_to(game, move, shown) for move in game.legal_moves))

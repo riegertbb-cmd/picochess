@@ -254,6 +254,21 @@ class TestAnAppThatIsAhead(AheadTestCase):
                     app.make("e8c8")
                     self.assert_caught_up(table, app)
 
+    def test_the_hand_tells_what_the_lamps_mean(self):
+        """There are two ways to understand them. Once the hand has begun with a move, only one of them is left."""
+        for corners in (False, True):
+            with self.subTest(corners=corners):
+                table, app = self.table_and_app(
+                    fen="r1b1k2r/pp1p1ppp/5n2/4p3/1b1PP3/1Q3N2/PP1BKPPP/RNq4R b kq - 1 1", corners=corners
+                )
+                app.play_and_make("h7h6 a2a3")  # now it is known how the app lights its lamps
+                app.wait(2)
+                self.assertEqual(app.play("c1h1 d2b4"), [])  # or b4d2 and h1c1
+                self.assertEqual(app.make("c1h1"), [Pieces.APP_MOVE])
+                self.assertEqual(app.new_words(), ["c1h1", "d2b4"])
+                app.make("d2b4")
+                self.assert_caught_up(table, app)
+
     def test_a_piece_that_goes_back_to_where_it_was(self):
         """The same lamps are a move of the app if it is the app's turn and it lights the last move as well."""
         table, app = self.table_and_app("g1f3")

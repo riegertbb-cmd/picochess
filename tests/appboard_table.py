@@ -55,9 +55,9 @@ def after(moves: str, fen: str = chess.STARTING_FEN) -> str:
     return board.board_fen()
 
 
-def line_of(board: chess.Board, *ways: str, **settings: bool) -> Line:
+def line_of(board: chess.Board, *ways: str, whole: bool = False) -> Line:
     """Return a line of moves from this position, in all the ways in which they may be understood."""
-    return Line(tuple(way_of(board, map(chess.Move.from_uci, way.split())) for way in ways), **settings)
+    return Line(tuple(way_of(board, map(chess.Move.from_uci, way.split())) for way in ways), whole=whole)
 
 
 class Table:
@@ -139,6 +139,7 @@ class Mirror:
         self.table = table
         self.game = table.board.copy()
         self.late = late  # seconds until it has seen a change on the board
+        self.quick_hand = False  # the board never sees a piece in the air (not for castling)
         self.said: list[str] = []  # what the reader has said, moves as "e2e4", squares as "e2 e4"
 
     def hear(self, readings: Iterable[Reading | None]) -> None:
@@ -192,6 +193,8 @@ class Mirror:
 
     def make(self, uci: str) -> list[Pieces]:
         """A hand makes a move on the board. Returns everything that is not nothing."""
+        if self.quick_hand:
+            return [self.whisk(f"{uci[:2]} {uci[2:]}")]
         steps = [self.put(placement) for placement in placements_during(self.table.board, chess.Move.from_uci(uci))]
         return [step for step in steps if step is not Pieces.NOTHING]
 

@@ -109,6 +109,40 @@ class TestAWrongSquare(GuidedTestCase):
                 app.new_words()
                 self.assert_your_move(table, app)
 
+    def test_the_square_that_the_captured_pawn_has_left(self):
+        """The app was content with the pawn there. That was before the pawn moved, so it is not taken there now."""
+        for board, clumsy, pause in ALL_WAYS:
+            with self.subTest(board=board, clumsy=clumsy, pause=pause):
+                table, app = self.begin("4k3/p7/8/7r/8/8/7P/4K3 b - - 0 1", board, clumsy)
+                app.make_own("h2h3")
+                self.assertEqual(app.play("h5h3"), ["h5h3"])
+                app.lift("h3")
+                self.assertIsNot(app.carry("h5 h2"), Pieces.OWN_MOVE)
+                app.wait(pause)
+                self.assertIs(app.carry("h2 h3"), Pieces.APP_MOVE)
+                app.new_words()
+                self.assert_your_move(table, app)
+
+    def test_the_captured_piece_was_in_the_air_a_moment_ago(self):
+        """The app may have seen the pieces without it. But then it goes on with its game."""
+        for board, clumsy, pause in ALL_WAYS:
+            if board == "Pegasus":
+                continue  # its app would only light one square of the capture that is made on the phone
+            with self.subTest(board=board, clumsy=clumsy, pause=pause):
+                table, app = self.begin("4k3/p1p5/8/3n4/8/8/7P/2R1K3 b - - 0 1", board, clumsy)
+                app.play_own("c1c7")
+                self.assertEqual(app.new_words(), ["c1c7"])
+                app.make("c1c7")
+                self.assertEqual(app.play("d5c7"), ["d5c7"])
+                app.lift("c7")
+                self.assertIsNot(app.carry("d5 b4"), Pieces.OWN_MOVE)
+                app.wait(pause)
+                self.assertIs(app.carry("b4 c7"), Pieces.APP_MOVE)
+                app.new_words()
+                app.wait(SQUARES_AFTER + 1)
+                self.assertEqual(app.new_words(), [])
+                self.assert_caught_up(table, app)
+
     def test_a_square_on_the_way(self):
         """The queen stops on g3 before she takes on f2, and the pawn there could take her. Nobody has done that."""
         fen = "6k1/p7/8/8/7q/8/P4P1P/7K b - - 0 1"

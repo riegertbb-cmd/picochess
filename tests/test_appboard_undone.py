@@ -21,7 +21,7 @@ import unittest
 import chess
 
 from appboard.moves import TAKEOVER_TIME, Pieces
-from tests.appboard_table import ALL_BOARDS, AheadTestCase, Mirror, Table, after, names_of, squares
+from tests.appboard_table import ALL_BOARDS, AheadTestCase, Listener, Mirror, Table, after, names_of, squares
 
 GAME = "e2e4 e7e5 g1f3 b8c6"
 
@@ -430,6 +430,58 @@ class TestUnclearLamps(AheadTestCase):
         self.assertEqual([words for words in app.new_words() if " " not in words], [])  # squares, but no move
         self.assertIsNone(table.reader.announced)
         self.assertEqual(app.play("d2d3"), ["d2d3"])
+
+    def test_the_last_two_moves_in_the_app(self):
+        """Its own piece may go back as well, but then most apps do not light the last move of the player with it."""
+        for board, kind in zip(ALL_BOARDS, (Mirror, Mirror, Listener)):
+            for own, words in (("f1c4", "c6 b8 c4 f1"), ("f3e5", "c6 b8 e5 f3")):
+                with self.subTest(board=board, own=own):
+                    table, app = self.table_and_app("e2e4", board=board, kind=kind)
+                    app.quick_hand = True  # so nothing tells yet that all differences are lit
+                    for answer, move in (("e7e5", "g1f3"), ("b8c6", own)):
+                        self.assertEqual(app.play(answer), [answer])
+                        self.assertEqual(app.make(answer), [Pieces.APP_MOVE])
+                        app.wait(2)
+                        app.make_own(move)
+                    self.assertEqual(app.take_back(2, pause=3), [words])
+                    self.assertEqual(uci(table.reader.undone), "b8c6 " + own)
+                    app.lift(own[2:])
+                    self.assertIs(app.put(app.game.board_fen()), Pieces.TAKEBACK)
+                    self.assertEqual(app.play("d7d6"), ["d7d6"])
+
+    def test_an_app_that_lights_the_last_move_with_its_own(self):
+        """If it is known to do that, its piece goes back."""
+        for corners in (False, True):
+            with self.subTest(corners=corners):
+                table = Table(corners=corners)
+                for own, answer in (("g1f3", "g8f6"), ("b1c3", "f6g8")):
+                    table.make(own)
+                    table.wait(1)
+                    reading = table.light(f"{own[:2]} {own[2:]} {answer[:2]} {answer[2:]}")
+                    self.assertEqual(reading and reading.move, chess.Move.from_uci(answer))
+                    table.make(answer)
+                    table.light("")
+
+    def test_one_square_of_the_move_after_the_other(self):
+        """If the last move had been taken back, a Pegasus would only have to light the square that it has left.
+
+        But that is also where the piece of the app goes to.
+        """
+        table = Table("1nbqk3/8/1N6/8/8/2n5/8/4K3 b - - 0 1", pegasus=True)
+        self.assertEqual(self.in_turns(table, "c3a4"), ["c3a4"])
+        self.assertEqual(table.make("c3a4"), [Pieces.APP_MOVE])
+        table.light("")
+        self.assertEqual(table.make("b6c8"), [Pieces.OWN_MOVE])
+        table.wait(1)
+        self.assertEqual(self.in_turns(table, "d8b6"), ["d8b6"])
+        self.assertEqual(table.make("d8b6"), [Pieces.APP_MOVE])
+
+    def in_turns(self, table: Table, move: str) -> list[str]:
+        """The app lights the two squares of its move in turns. Returns what the reader says to that."""
+        said = []
+        for square in (move[:2], move[2:]) * 3:
+            said += [table.light(square), *table.wait(0.5)]
+        return [reading.move.uci() if reading.move else names_of(reading.squares) for reading in said if reading]
 
     def test_a_king_that_comes_back_on_another_way(self):
         """The pieces of the app stand as they did three moves before, but no move was taken back."""

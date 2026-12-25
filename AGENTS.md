@@ -1251,7 +1251,11 @@ Behaviour inside PicoChess (`appboard/host.py`, mixed into `MainLoop`):
   of special positions. New events of the original that start or change a game are
   refused by default; add an event to `PASSED_ON` only if it has nothing to do
   with a game.
-- Lichess and the app board exclude each other, and both say why.
+- Lichess, a game of two players beside the chess clock and the app board exclude each
+  other, and say why. All of them use the one `FairPlayLock`.
+- A board that needs the Bluetooth adapter itself is refused
+  (`_appboard_board_is_on_bluetooth()`). Boards with lamps get the move of the app
+  through `Dgt.LIGHT_SQUARES` (`_appboard_light()`).
 - A DGT board has no lamps. `appboard/moves.py` reads the move of the opponent
   from the lamps of the emulated board, because that is all an app tells a board,
   and `Message.APPBOARD` brings it to the clock and the voice. Lamps that are not
@@ -1281,6 +1285,8 @@ Behaviour inside PicoChess (`appboard/host.py`, mixed into `MainLoop`):
   ways have in common is said, and every new picture has to fit the line with a few
   moves more or less; otherwise the squares are shown. No move is said either while
   another piece stands on the square that it starts from: that one has to go first.
+  Ways that nobody can tell apart yet are kept (`MOST_WAYS`): what the hand does next
+  shows which one is right. A player was once 56 half-moves ahead.
 - Such an app also lights the squares of moves that it has taken back. They would pass
   for its last move and a piece that goes back to where it was. `LampReader.earlier` is
   the position that the app is at then, `later` is what it has played from there, and
@@ -1306,6 +1312,26 @@ Behaviour inside PicoChess (`appboard/host.py`, mixed into `MainLoop`):
   in the app if no new moves explain the lamps. A phone is quick: both moves of a pair are
   often taken back while the hand is still making the second one
   (`tests/test_appboard_meanwhile.py`).
+- The squares of the last two moves can mean that both were taken back, or that a piece
+  of the app goes back and the last move of the player is lit as well. Only some apps do
+  that. So it counts as taken back until the app has shown this habit
+  (`_adds_last_move`), but not in the first moment after the move, nor for a single lamp,
+  which may be the first of two.
+- An app can begin with an opening book or a ready-made position. The clock says
+  "position?" then, and somebody sets up the pieces. Nothing is guessed meanwhile, although
+  many changes look like moves. Once an app that lights all differences has gone dark, the
+  pieces on the board are the new position (`Pieces.AGREED`). `_agreed_on` holds what they
+  were like in that moment, until a move is made or said. Nobody knows whose turn it is
+  (`turn_known`): lamps that fit moves of both sides are only shown as squares
+  (`_other_side_may()`). `tests/test_appboard_set_up.py` and the evening game in
+  `tests/appboard_records.py` are about that.
+- When the phone disconnects (`app_left()`), only the position is kept. The next app may
+  have other habits.
+- `AppBoard.take_over()` asks an app for its position where no real pieces have to be
+  moved (test program, page). `PositionFinder` shows it other pieces on the lit squares
+  until all lamps are off. No try may look like a legal move, or the app would play it.
+  The reader never sees the tries. Lamps on corners and a board that only knows occupied
+  squares do not tell enough for that.
 - What such an app shows may be about pieces as they stood up to `LATENCY` ago, so for
   that long the squares of the last move may be lit beside the next one. That value was
   found by measuring: with a longer one, late lamps of an app that blinks pass for new
@@ -1313,8 +1339,9 @@ Behaviour inside PicoChess (`appboard/host.py`, mixed into `MainLoop`):
   from the board and light its squares until then. This is never a move of the app, not
   even back.
 - The search for the ways runs in the shared event loop, several times for each
-  picture. Keep it quick (`MOST_CHANGES`, `MOST_WAYS`): a Raspberry Pi 4 needs five to
-  six times as long as a PC.
+  picture. Keep it quick (`MOST_CHANGES`, `MOST_WAYS`, `MOST_TRIED`): a Raspberry Pi 4
+  needs five to six times as long as a PC. A `Step` keeps the position after its move, so
+  that long lines are not played through again for every picture.
 - Hands make mistakes: a wrong square, an illegal move, a second try, everything
   back. Some apps then light what is wrong on the board. Such lamps are never read as
   a move (`_corrects()`), nor are lamps that are older than the last move on the
@@ -1346,7 +1373,8 @@ Behaviour inside PicoChess (`appboard/host.py`, mixed into `MainLoop`):
   it always shows the last move or how things stand, and the whole clock menu is
   replaced by a small one of its own. Lever and middle buttons do nothing.
 - Texts live in `appboard/texts.py`: clock texts in four lengths, reasons and
-  answers in English and German. Tests keep them in step with the code.
+  answers in English and German, and what the voice says to some of them (`CLIPS`).
+  Tests keep them in step with the code.
 - `--app-board` switches the mode on at the start, `app-board-announce` keeps how
   moves are announced.
 

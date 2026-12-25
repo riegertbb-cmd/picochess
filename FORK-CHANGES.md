@@ -37,6 +37,7 @@ of packages):
 - `appboard/__init__.py`, `appboard/emulation.py`, `appboard/pegasus.py`,
   `appboard/millennium.py`, `appboard/chessnut.py`, `appboard/boards.py`: the boards
 - `appboard/moves.py`: reads the move of the opponent from the lamps
+- `appboard/finder.py`: finds out which pieces an app has
 - `appboard/adapter.py`, `appboard/radio.py`, `appboard/helper.py`: Bluetooth, in a
   process of its own
 - `appboard/link.py`, `appboard/session.py`, `appboard/host.py`, `appboard/clock.py`,
@@ -52,8 +53,9 @@ of packages):
   `tests/test_appboard_boards.py`, `tests/test_appboard_guided.py`,
   `tests/test_appboard_habits.py`, `tests/test_appboard_lamps_again.py`,
   `tests/test_appboard_meanwhile.py`, `tests/test_appboard_moves.py`,
-  `tests/test_appboard_radio.py`, `tests/test_appboard_tryout.py`,
-  `tests/test_appboard_undone.py`, `tests/test_install_appboard.py`
+  `tests/test_appboard_radio.py`, `tests/test_appboard_set_up.py`,
+  `tests/test_appboard_tryout.py`, `tests/test_appboard_undone.py`,
+  `tests/test_install_appboard.py`
 - `docs/appboard.md`
 
 Modified files of the original program:
@@ -67,7 +69,7 @@ Modified files of the original program:
 - `dgt/menu.py`, `dgt/util.py`: clock menu entry "App board" in the Game menu.
 - `dgt/translate.py`: text ids starting with `appboard_` are taken from
   `appboard/texts.py`.
-- `picotalker.py`: speaks the moves of the app.
+- `picotalker.py`: speaks the moves of the app, and says when it has another position.
 - `configuration.py`: options `app-board`, `app-board-announce`, `app-board-name`,
   `app-board-classic`, `app-board-socket`.
 - `picochess.py`: publishes the status and honours `app-board`.
@@ -86,7 +88,9 @@ app board exclude each other), `tests/test_lichess.py` (order of the Game menu);
 `appliance/system.py`, `appliance/packages.txt`,
 `appliance/units/picochess-appliance-autocheck.service`, `docs/appliance.md` and
 `tests/test_appliance.py` (the Bluetooth service on an appliance);
-`appliance/update.html` (says that the app board holds back an update).
+`appliance/update.html` (says that the app board holds back an update);
+`twoplayers/host.py`, `tests/test_twoplayers.py` (the app board and a game of two
+players beside the chess clock exclude each other).
 
 ## 2026-12-24: Lichess direkt vom Brett spielen
 
