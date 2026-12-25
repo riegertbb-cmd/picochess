@@ -179,6 +179,7 @@ class FakeLichess:
         self.game_stream_delay = 0.0  # seconds before a game stream answers
         self.refuse_game_streams = 0  # HTTP status for every game stream, 0 = normal
         self.lose_move_answers = 0  # so many moves are taken without the client hearing of it
+        self.unanswered_moves: list[bool] = []  # per move that is never answered: does it count all the same?
         self.force_status: dict[str, int] = {}  # path -> HTTP status answered instead of the real answer
         self.refusals: dict[str, tuple[int, str]] = {}  # path -> HTTP status and reason of a refusal
         self.keep_alive = 1.0  # seconds between empty lines; Lichess takes 7 (events, games) and 10 (seek)
@@ -209,10 +210,16 @@ class FakeLichess:
     # ------------------------------------------------------------- controls
 
     def start_game(
-        self, user_color: chess.Color = chess.WHITE, minutes: int = 10, increment: int = 5, rated: bool = False
+        self,
+        user_color: chess.Color = chess.WHITE,
+        minutes: int = 10,
+        increment: int = 5,
+        rated: bool = False,
+        game_id: str = "",
     ) -> FakeGame:
         self._counter += 1
-        game = FakeGame(f"game{self._counter:04d}", user_color, minutes * 60000, increment * 1000, rated)
+        game_id = game_id or f"game{self._counter:04d}"
+        game = FakeGame(game_id, user_color, minutes * 60000, increment * 1000, rated)
         self.games[game.game_id] = game
         event = {
             "type": "gameStart",
@@ -328,6 +335,12 @@ class FakeLichess:
                     status, reason = 406, "This endpoint only returns JSON"
                 await self._json(writer, status, {"error": reason})
                 return
+            if "/move/" in path and self.unanswered_moves:
+                if self.unanswered_moves.pop(0):
+                    self.lose_move_answers += 1
+                    await self._route(method, path, form, reader, writer)
+                await reader.read()  # until the client gives up
+                return
             await self._route(method, path, form, reader, writer)
         except (ConnectionError, asyncio.IncompleteReadError):
             pass
@@ -413,7 +426,8 @@ class FakeLichess:
             if parts[3] == "accept":
                 control = answered["timeControl"]
                 user_color = chess.BLACK if answered["finalColor"] == "white" else chess.WHITE
-                self.start_game(user_color, control["limit"] // 60, control["increment"], answered["rated"])
+                # the game keeps the id of the challenge
+                self.start_game(user_color, control["limit"] // 60, control["increment"], answered["rated"], parts[2])
         elif method == "POST" and path == "/api/board/seek":
             minutes, increment = int(float(form.get("time", "0"))), int(form.get("increment", "0"))
             if minutes * 60 + 40 * increment < 480:

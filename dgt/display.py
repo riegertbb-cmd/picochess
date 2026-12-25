@@ -30,7 +30,7 @@ from dgt.util import ClockSide, ClockIcons, BeepLevel, Mode, GameResult, TimeMod
 from dgt.api import Dgt, Event, Message
 from dgt.board import Rev2Info
 from dgt.translate import DgtTranslate
-from lichess.texts import lichess_is_on
+from lichess.texts import clock_is_corrected, lichess_is_on
 import pairing_ipc
 
 logger = logging.getLogger(__name__)
@@ -1385,7 +1385,9 @@ class DgtDisplay(DisplayMsg):
         if lichess_is_on() and isinstance(
             message, (Message.CLOCK_STOP, Message.COMPUTER_MOVE, Message.GAME_ENDS, Message.START_NEW_GAME)
         ):
-            self.dgtmenu.exit_menu()  # fork: this covers an open menu, and no button may act on an entry nobody sees
+            # fork: this covers an open menu, and no button may act on an entry nobody sees
+            if not (isinstance(message, Message.CLOCK_STOP) and clock_is_corrected()):
+                self.dgtmenu.exit_menu()
 
         # switch-case
         if isinstance(message, Message.ENGINE_READY):
@@ -1791,6 +1793,7 @@ class DgtDisplay(DisplayMsg):
             await DispatchDgt.fire(self.dgttranslate.text("C10_onlineuser", message.opp_user))
 
         elif isinstance(message, Message.ONLINE_LOGIN):
+            self._reset_moves_and_score()  # fork: Lichess ends a game against the engine; its move is void
             await DispatchDgt.fire(self.dgttranslate.text("C10_login"))
 
         elif isinstance(message, Message.ONLINE_FAILED):

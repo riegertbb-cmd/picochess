@@ -182,7 +182,14 @@ class LichessHttp:
         self._address = str(peer[0]) if peer else ""
         return reader, writer
 
-    async def _open(self, method: str, path: str, form: dict | None, accept: str = "application/json") -> _Response:
+    async def _open(
+        self,
+        method: str,
+        path: str,
+        form: dict | None,
+        accept: str = "application/json",
+        answer_within: float = REQUEST_TIMEOUT,
+    ) -> _Response:
         """Send one request and read the head of the answer.
 
         ``accept`` names exactly one format. Lichess compares the whole header: with a
@@ -209,7 +216,7 @@ class LichessHttp:
                 lines.append(f"Content-Length: {len(body)}")
             writer.write(("\r\n".join(lines) + "\r\n\r\n").encode("ascii") + body)
             await asyncio.wait_for(writer.drain(), timeout=REQUEST_TIMEOUT)
-            status_line = await asyncio.wait_for(reader.readline(), timeout=REQUEST_TIMEOUT)
+            status_line = await asyncio.wait_for(reader.readline(), timeout=answer_within)
             fields = status_line.decode("latin-1").split(" ", 2)
             if len(fields) < 2 or not fields[1].isdigit():
                 raise LichessHttpError(0, "malformed answer")
@@ -241,9 +248,11 @@ class LichessHttp:
             pass
         return f"HTTP {status}"
 
-    async def request(self, method: str, path: str, form: dict | None = None) -> Any:
+    async def request(
+        self, method: str, path: str, form: dict | None = None, answer_within: float = REQUEST_TIMEOUT
+    ) -> Any:
         """Run one request and return its decoded JSON answer."""
-        response = await self._open(method, path, form)
+        response = await self._open(method, path, form, answer_within=answer_within)
         try:
             raw = await asyncio.wait_for(response.read_all(), timeout=REQUEST_TIMEOUT)
         except (OSError, asyncio.TimeoutError, ssl.SSLError, ValueError) as exc:

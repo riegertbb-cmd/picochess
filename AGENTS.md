@@ -821,8 +821,12 @@ small, because upstream is merged into this fork by merge commit.
 - The Lichess server owns the position, the clock and the result.
   `PicochessState.server_clock_provider` makes `start_clock()` take over the
   server times and keeps the clock stopped while the server clock is not
-  running for the side to move. Do not let the local clock decide a Lichess
-  game on time.
+  running for the side to move, and as long as there is no game: the board may
+  still finish the last move of the engine game that Lichess has ended. Do not
+  let the local clock decide a Lichess game on time. `ModeInfo.online_mode`
+  prevents that and has to stay True while Lichess is on; `switch_online()`, which
+  every `NEW_GAME` calls, and the `NEW_ENGINE` handler set it to
+  `lichess_online(self)`, not to False.
 - Opponent moves enter the normal flow as `Event.BEST_MOVE`. The player's own
   moves are sent from `think()`, which returns early instead of searching.
   A game that ends on the board is announced by the normal move flow, except
@@ -896,14 +900,18 @@ small, because upstream is merged into this fork by merge commit.
   it again. That happens when a game is aborted before the player's first move,
   when the pieces were set up during a network outage, or after a draw by
   repetition that leads back to the start. Without it PicoChess keeps the old game
-  and does not react to the first move against the engine.
+  and does not react to the first move against the engine. With the clock menu open
+  it waits until Lichess is switched off: the player is choosing the next search
+  there, and a new game closes the menu.
 - `MainLoop` asks `lichess_gate_event()` for every event while Lichess is on.
   A refused event shows "Lichess" and then `Message.EXIT_MENU`: a clock that
   stands keeps its last text, and the word would stay in place of the announced
   move. The same `Message.EXIT_MENU` takes the notice of a challenge off the
   clock when it is withdrawn or declined on the page
-  (`lichess_challenge_gone()`). A `NEW_GAME` that only means that the pieces
-  were set up for the running game is confirmed with "Position ok" instead.
+  (`lichess_challenge_gone()`), and "login..." once the connection stands
+  (`lichess_logged_in()`; as long as it is shown there is none). A `NEW_GAME` that
+  only means that the pieces were set up for the running game is confirmed with
+  "Position ok" instead.
 - A refusal leaves no trace. The clock menu, a queen put on the board and the main
   page note a choice before the main loop is asked, and a choice left there takes
   effect all the same: after a refused engine every button of the clock waits for
@@ -951,7 +959,10 @@ small, because upstream is merged into this fork by merge commit.
   move, a result, a new game) closes the menu there. So does `Message.CLOCK_STOP`:
   it shows the times, most of a second before the move or the result. Without
   that, one press of the menu button while the clock showed the opponent's move
-  offered a draw.
+  offered a draw. A correction of the clock stops it as well, but only to start it
+  again: `set_clock_correction()` tells the display, which then leaves the menu
+  open. A menu opened in that second, for example to answer the opponent's
+  request for a takeback, was closed at once otherwise.
 - A DGT board reports a position once, when the pieces have come to rest. A
   move that stands on the board at a moment when PicoChess cannot use it would
   wait until a piece is touched again, with the clock running at Lichess. Two
@@ -1033,9 +1044,18 @@ small, because upstream is merged into this fork by merge commit.
 - A connection can be dead without a word (router restarted, new address at
   home). `STREAM_IDLE_TIMEOUT` ends a stream that skipped an empty line, and
   `_expect_news()` ends the game stream when it does not show an accepted move
-  within `MOVE_SHOWN_WITHIN`. `CONNECT_TIMEOUT` is short on purpose: the system
-  repeats a request for a connection after 1, 3 and 7 seconds and then not before
-  15, and the network may be back in between.
+  within `MOVE_SHOWN_WITHIN`. The answer to a move can get lost in the same way.
+  Nothing else is done while a move is being sent, so the opponent's next move
+  would wait with it: `_answer_not_needed()` ends the wait `ANSWER_AFTER_NEWS`
+  after the game stream has shown the move (or the end of the game), and without
+  any news the move is sent once more after `MOVE_ANSWER_WITHIN`. A dead event
+  stream never shows the game that a search or an accepted challenge has just led
+  to: `_expect_game()` connects it anew when nothing comes within
+  `GAME_SHOWN_WITHIN`, and only `NO_GAME_AFTER` the end of a search the player
+  hears that nobody was found.
+  `CONNECT_TIMEOUT` is short on purpose: the system repeats a request for a
+  connection after 1, 3 and 7 seconds and then not before 15, and the network
+  may be back in between.
 - A lost connection is tried again after a pause that doubles with every
   failed attempt. For the stream of a running game the pause ends at
   `GAME_RETRY_MAX` (four seconds): time goes on at the server, and with a
@@ -1050,7 +1070,11 @@ small, because upstream is merged into this fork by merge commit.
 - Incoming challenges are only offered, never answered automatically. The
   session keeps the one pending challenge that the board can play (standard
   chess, clock, start position); accepting or declining happens only on the
-  player's command (`answer_challenge()`), from the page or the clock menu.
+  player's command (`answer_challenge()`), from the page or the clock menu. An
+  offer of a rematch arrives as a challenge as well. Lichess does not tell that a
+  challenge was accepted in the app; a game with the same id starts. It does not
+  always tell that a rematch was withdrawn either (the server forgets the offer
+  before it tells of it, sometimes too early): accepting answers HTTP 404 then.
 - Clock texts for Lichess live in `lichess/texts.py` (English and German, in
   the four display lengths, ASCII only in the short forms). `DgtTranslate`
   resolves every text id that starts with `lichess_` there, and notices are
@@ -1060,7 +1084,8 @@ small, because upstream is merged into this fork by merge commit.
   with a single rotating item state (`GAME_LICHESS_ITEM`) driven by
   `CLOCK_MENU_ITEMS`. The submenu opens with the likely next step
   (`menu_start_index()`), and `DgtMenu.focus_lichess()` points the menu button
-  at it while Lichess is on. Seeks from the clock are always unrated. `resign`
+  at it while Lichess is on, again whenever the menu is left. Seeks from the clock
+  are always unrated. `resign`
   stands last, is never the suggested step, and opens its own question
   (`GAME_LICHESS_RESIGN_YESNO`) that always starts with "no". Keep it that way:
   a resigned game cannot be taken back.
@@ -1118,6 +1143,10 @@ small, because upstream is merged into this fork by merge commit.
   `thorsten`, so reuse an existing notice rather than adding one without clip.
 - Tests run against `tests/lichess_fake.py`, a local stand-in for the Lichess
   server. Do not write tests that contact lichess.org or need a real token.
+- `LichessHooksTest` in `tests/test_lichess.py` checks the hooks in the upstream
+  files one by one, above all those that keep every engine out of a game. When one
+  of them fails after a merge from upstream, a hook got lost on the way: put it
+  back, do not adapt the test.
 
 ## Reference Branches
 

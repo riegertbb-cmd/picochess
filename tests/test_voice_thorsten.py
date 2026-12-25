@@ -186,6 +186,13 @@ class CastlingVariantTest(unittest.TestCase):
         self.picotalker.PicoTalker.variant = "roschade"
         self.assertEqual(["castlekingside.ogg"], self._spoken("christina", ["castlekingside.ogg"]))
 
+    def test_a_speaker_that_is_not_there_says_nothing(self):
+        self.picotalker.PicoTalker.variant = "roschade"
+        talker = self.picotalker.PicoTalker("de:nobody", 1.0, asyncio.Queue())
+        self.assertEqual(set(), talker.joined_clips)  # and not what lies in the program folder
+        self.assertEqual(["castlekingside.ogg"], talker.with_variant(["castlekingside.ogg"]))
+        self.assertFalse(asyncio.run(talker.talk(["castlekingside.ogg"])))
+
     def test_the_setting_is_offered_with_rochade_as_default(self):
         configuration = (REPO / "configuration.py").read_text(encoding="utf-8")
         self.assertIn('"--castling-voice"', configuration)
@@ -347,11 +354,20 @@ class SpokenLichessNoticeTest(unittest.TestCase):
         self._show(talker, "K20_lichess_challenge")
         talker.talk.assert_not_awaited()
 
+    def test_the_speaker_of_the_own_moves_does_it_when_there_is_no_other(self):
+        talker = self._talker(str(VOICE))
+        talker.user_picotalker, talker.computer_picotalker = talker.computer_picotalker, None
+        self._show(talker, "K20_lichess_challenge")
+        talker.talk.assert_awaited_once_with(["lichess_challenge.ogg"])
+
     def test_other_texts_and_a_switched_off_voice_say_nothing(self):
         talker = self._talker(str(VOICE))
         self._show(talker, "K20_okpico")
         talker.talk.assert_not_awaited()
-        silent = self._talker("")
+        silent = self._talker(None)
+        self._show(silent, "K20_lichess_challenge")
+        silent.talk.assert_not_awaited()
+        silent.computer_picotalker = None  # no speaker at all
         self._show(silent, "K20_lichess_challenge")
         silent.talk.assert_not_awaited()
 

@@ -112,7 +112,7 @@ CLOCK_TEXTS: dict[str, tuple[tuple[str, str, str, str], tuple[str, str, str, str
     ),
     "lichess_takeback": (
         ("Your opponent asks to take back a move", "takeback ?", "takebk ?", "back ?"),
-        ("Der Gegner möchte einen Zug zurücknehmen", "Ruecknahme?", "zurueck?", "zurck?"),
+        ("Der Gegner bittet um Zugrücknahme", "Ruecknahme?", "zurueck?", "zurck?"),
     ),
     "lichess_challenge": (
         ("You are challenged on Lichess", "challenge", "challeng", "chall"),
@@ -231,6 +231,20 @@ def set_menu_context(status: dict) -> None:
 def lichess_is_on() -> bool:
     """Return whether Lichess is switched on. For the clock, which asks before it acts on a button."""
     return _menu_context["state"] != "off"
+
+
+# DgtDisplay closes an open clock menu when the clock stops, because a move or a result
+# follows. When the host only sets the clock, it starts again at once and the menu stays.
+_clock_correction = {"running": False}
+
+
+def set_clock_correction(running: bool) -> None:
+    """Note that the host stops the clock on the table only to start it on the server's times."""
+    _clock_correction["running"] = running
+
+
+def clock_is_corrected() -> bool:
+    return _clock_correction["running"]
 
 
 # Positions that the host sets up inside a running game: a takeback, a refused move. The

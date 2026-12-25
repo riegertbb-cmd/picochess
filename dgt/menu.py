@@ -1294,6 +1294,8 @@ class DgtMenu(object):
         """Set the menu state."""
         self.state = MenuState.TOP
         self.menu_mode = self.res_mode  # fork: a mode only looked at must not count when something else is chosen later
+        if lichess_is_on():
+            self.focus_lichess()  # fork: wherever the player was in the menu, the next press leads to Lichess again
         self.current_text = None
         return False
 

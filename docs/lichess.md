@@ -62,7 +62,9 @@ Ein anderer Ablageort geht mit `lichess-token-file = /pfad/zur/datei` in
 
 Einschalten geht nur im normalen Spielmodus mit einer gewöhnlichen
 Schach-Engine (nicht mit einer Retro-Emulation, nicht im PGN-Modus und nicht
-mit der alten „Online"-Engine). Die Uhr zeigt „Lichess".
+mit der alten „Online"-Engine). Die Uhr zeigt „Lichess" und „login...", bis die
+Verbindung steht; dann erscheinen wieder die Zeiten. Bleibt „login..." stehen,
+hat der Pi keine Verbindung zu Lichess. Er versucht es von selbst weiter.
 
 Eine angefangene Partie gegen die Engine ist mit dem Einschalten zu Ende: Die
 Engine zieht nicht mehr, und sobald eine Lichess-Partie beginnt, speichert
@@ -78,8 +80,10 @@ Engine-Partien bleibt erhalten und gilt nach dem Ausschalten wieder.
   und die Seite nennt den Grund.
 - **Herausforderung annehmen:** Fordert dich jemand heraus, meldet die Uhr
   „Herausforderung", und die Seite zeigt, wer es ist und mit welcher
-  Bedenkzeit. Annehmen oder ablehnen geht auf der Seite und im Uhrmenü.
-  PicoChess nimmt nie von selbst an.
+  Bedenkzeit. Annehmen oder ablehnen geht auf der Seite und im Uhrmenü. Auch
+  die Bitte um eine Revanche nach der Partie kommt so an. Zieht der andere sie
+  zurück, sagt Lichess das nicht immer weiter; dann heißt es erst beim Annehmen,
+  dass es sie nicht mehr gibt. PicoChess nimmt nie von selbst an.
 - **Oder in der Lichess-App:** dort eine Partie starten. PicoChess übernimmt
   jede laufende Partie des Kontos von selbst.
 - Lichess erlaubt elektronischen Brettern nur Rapid, klassische Partien und

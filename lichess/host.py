@@ -39,7 +39,7 @@ from dgt.api import Event, Message
 from dgt.util import EBoard, GameResult, Mode, PicoCoach, PicoComment, PlayMode, TimeMode
 from lichess.http import LichessHttp
 from lichess.session import LichessGame, LichessSession, read_token_file
-from lichess.texts import NOTICE_TEXT_IDS, expect_correction, set_menu_context
+from lichess.texts import NOTICE_TEXT_IDS, expect_correction, set_clock_correction, set_menu_context
 from uci.engine import FairPlayLock
 from pgn import ModeInfo
 from timecontrol import TimeControl
@@ -459,8 +459,13 @@ class LichessHostMixin:
     def _lichess_clock(self) -> tuple[float, float, chess.Color | None] | None:
         """The server's clock, for PicochessState.start_clock()."""
         session = self.lichess
-        if session is None or session.game is None or session.game.finished:
+        if session is None:
             return None
+        if session.game is None or session.game.finished:
+            # No game, no clock. The board may still finish the last move of the engine game
+            # that ended when Lichess was switched on.
+            left = self.state.time_control.internal_time
+            return left[chess.WHITE], left[chess.BLACK], None
         reading = session.game.clock_now()
         if reading[2] is not None and reading[2] == self.state.game.turn:
             # start_clock() starts the clock on these times: it is up to date, and the
@@ -737,12 +742,18 @@ class LichessHostMixin:
         _white, _black, running = game.clock_now()
         if running is None and not state.time_control.internal_running():
             return True  # it stands at the server and here
-        await state.stop_clock()
-        if state.game_declared or state.done_computer_fen or state.set_position_ack_pending:
-            return True  # something happened on the board meanwhile; that code owns the clock now
-        _white, _black, running = game.clock_now()
-        if running is not None and running == state.game.turn:
-            await state.start_clock()
+        set_clock_correction(True)
+        try:
+            await state.stop_clock()
+            if state.game_declared or state.done_computer_fen or state.set_position_ack_pending:
+                return True  # something happened on the board meanwhile; that code owns the clock now
+            _white, _black, running = game.clock_now()
+            if running is not None and running == state.game.turn:
+                await state.start_clock()
+            else:
+                await self._lichess_uncover_clock_menu()
+        finally:
+            set_clock_correction(False)
         return True
 
     def _lichess_clock_menu_is_open(self) -> bool:
@@ -765,7 +776,8 @@ class LichessHostMixin:
             self._lichess_ended_game = game.game_id
         if self._lichess_pieces_wait_for_new_game():
             await asyncio.sleep(RESULT_SHOWN_FOR)
-            await self._lichess_begin_new_game()
+            if not self._lichess_clock_menu_is_open():  # else the next search is being chosen there already
+                await self._lichess_begin_new_game()
 
     def _lichess_pieces_wait_for_new_game(self) -> bool:
         """Return whether the pieces show the starting position while PicoChess holds a finished game.
@@ -848,6 +860,10 @@ class LichessHostMixin:
             # DgtDisplay translates a text that carries a "K20_" text id
             await DisplayMsg.show(Message.SHOW_TEXT(text_string="K20_" + text_id if text_id else text))
         await self._lichess_uncover_clock_menu()
+
+    async def lichess_logged_in(self) -> None:
+        """Take "login" off the clock: a clock that stands keeps its last text."""
+        await DisplayMsg.show(Message.EXIT_MENU())
 
     async def lichess_challenge_gone(self) -> None:
         """Take the challenge off the clock: a clock that stands keeps its last text."""

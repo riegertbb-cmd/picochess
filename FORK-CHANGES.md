@@ -187,6 +187,9 @@ delay and cut connections, and with its pages in a real browser.
 
 Changed files of the original program:
 
+- `mainloop.py`: PicoChess leaves it to the server to declare the time over. From
+  the second Lichess game on it announced that itself as soon as the clock on the
+  table had reached zero.
 - `server.py`: the Lichess page may abort a game; the main page is told of the
   fair-play lock when it is delivered.
 - `web/picoweb/static/js/app.js`, `web/picoweb/templates/clock.html`: the lock
@@ -194,15 +197,17 @@ Changed files of the original program:
   filled before Lichess was switched on are emptied.
 - `dgt/display.py`: while Lichess is on, a stopped clock, an announced move, a
   result and a new game close an open clock menu, so that no button acts on an
-  entry that is no longer shown; seconds per move as the player's own time
-  control no longer put the first times back on the clock after every move of
-  the opponent.
+  entry that is no longer shown (a mere correction of the times leaves it open);
+  seconds per move as the player's own time control no longer put the first times
+  back on the clock after every move of the opponent; the last move of an engine
+  game that Lichess has ended does not come back to the clock.
 - `dgt/menu.py`: a mode that was only looked at no longer counts when something
   else is chosen afterwards (before, the clock showed evaluations instead of the
   times, in engine games as well); a mode that the engine cannot play closes the
   menu; reading a position, which Lichess refuses, no longer turns the board
   round; the middle button reads the position in the position menu again, instead
-  of failing with an error (engine games as well).
+  of failing with an error (engine games as well); while Lichess is on, the menu
+  button leads to its entries again whenever the menu was left.
 
 Changed files of this fork:
 
@@ -217,7 +222,12 @@ Changed files of this fork:
   is judged by the present state of the game; a stream that died without a word
   is replaced sooner; the reason of a refused search is kept; an absent opponent
   is not shown as absent for ever; aborting a game never resigns it; an event
-  or a game that cannot be read no longer blocks everything after it.
+  or a game that cannot be read no longer blocks everything after it; when the
+  answer to a move gets lost, the opponent's next move no longer waits up to 20
+  seconds for it, and a move that never arrived is sent again after 5 seconds; a
+  challenge accepted in the Lichess app is not offered again after the game; a
+  withdrawn challenge is named as such, not as "Not found"; a game that a search
+  has found is no longer reported as "no opponent" when the event stream had died.
 - `lichess/host.py`: the opponent's next move is taken when it was set up in one
   go with a position after a takeback; when the pieces already stand in the
   starting position at the end of a game, a new game begins after the result
@@ -233,12 +243,17 @@ Changed files of this fork:
   harmless settings are no longer answered as if they were refused; the clock of
   an interrupted engine game no longer goes on when a hint had paused it; the clock
   is set again when a text on it delayed its start (before, it then showed two to
-  four seconds more than the server).
+  four seconds more than the server); a new game after the result leaves the clock
+  menu alone when it is open for the next search; "login..." leaves the clock when
+  the connection stands; no clock runs without a Lichess game.
 - `lichess/session.py`, `lichess/host.py`, `lichess/texts.py`,
   `web/picoweb/templates/lichess.html`: a token file in another encoding no longer
   keeps PicoChess from starting; the page says whether the file is missing, cannot
   be read or holds no valid token.
 - `lichess/texts.py`, `web/picoweb/templates/lichess.html`: German wording of
-  these reasons; the page aborts when it asked about aborting.
-- `tests/test_lichess.py`, `tests/lichess_fake.py`: tests for these cases.
+  these reasons; the page aborts when it asked about aborting; the opponent's
+  request for a takeback is no longer cut off on the main page.
+- `tests/test_lichess.py`, `tests/lichess_fake.py`, `tests/test_voice_thorsten.py`:
+  tests for these cases, and for the hooks in the files of the original, so that
+  none of them gets lost in a later merge.
 - `docs/lichess.md`, `AGENTS.md`: guide and rules.
