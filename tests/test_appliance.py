@@ -967,12 +967,18 @@ class InstallerTest(unittest.TestCase):
         self.assertIn(str(self.folder / "log"), result.stdout)
         self.assertIn("ABGEBROCHEN", (self.folder / "log").read_text())
 
-    def engines(self, variant_result: str, present: tuple = ()) -> tuple[int, set]:
+    def test_the_package_with_roms_is_not_offered(self):
+        result = self.run_script("engines=large")
+        self.assertEqual(2, result.returncode)
+        self.assertIn("ROMs", result.stderr)
+        self.assertNotIn("large", self.run_script("--help").stdout)
+
+    def engines(self, broken_part: str, present: tuple = ()) -> tuple[int, set]:
         """Run the part of the script that fetches the engines, with a stand-in for install-engines.sh."""
         script = (ROOT / "install-appliance.sh").read_text(encoding="utf-8")
         start, end = script.index('ENGINES_DIR="$REPO_DIR'), script.index("# Has a download that broke off")
         functions = script[start:end]
-        start, end = script.index("# install-engines.sh takes every folder"), script.index("if [ -f \"$INCOMING/variant\" ]")
+        start, end = script.index("# install-engines.sh takes every folder"), script.index("if [ -f \"$INCOMING/unfinished\" ]")
         functions += script[start:end]
         repo = self.folder / "picochess"
         for name in present:
@@ -984,7 +990,7 @@ class InstallerTest(unittest.TestCase):
             'for part in $(uname -m) lc0_weights script_engines; do\n'
             '  [ -d "$REPO_DIR/engines/$part" ] && continue\n'
             '  mkdir -p "$REPO_DIR/engines/$part"\n'
-            f'  [ "$part" = "{variant_result}" ] && exit 1\n'
+            f'  [ "$part" = "{broken_part}" ] && exit 1\n'
             '  echo new > "$REPO_DIR/engines/$part/file"\ndone\n'
         )
         (self.bin / "sh").unlink()

@@ -20,7 +20,7 @@ der Browser Chromium.
 - **Raspberry Pi OS Lite, 64 Bit, Version 13 (Trixie)**, frisch installiert reicht. Der
   Benutzername ist frei wählbar. Beim Beschreiben der Karte mit dem Raspberry Pi Imager
   gleich Benutzer, WLAN und SSH einstellen, denn die Installation läuft über SSH.
-- Eine Internetverbindung und 6 GB freien Platz, mit `engines=large` 12 GB.
+- Eine Internetverbindung und 6 GB freien Platz.
 - Für das Display: ein Touch-Display am DSI-Anschluss (zum Beispiel das Raspberry Pi
   Touch Display 2) oder ein beliebiger Bildschirm an HDMI.
 
@@ -53,7 +53,7 @@ neuen Installation.
 | --- | --- | --- |
 | `board=` | `noeboard` | Brett: `noeboard` (noch keines), `dgt`, `certabo`, `chesslink`, `chessnut`, `ichessone` |
 | `clock=` | `none` | Uhr: `none`, `dgt3000` (steckt am Brett), `dgtpi` (eingebaut in einen DGT Pi) |
-| `engines=` | `small` | Schachprogramme: `small`, `large` (mit den alten Schachcomputern), `none`. Vorhandene bleiben immer, wie sie sind. |
+| `engines=` | `small` | Schachprogramme: `small` (Stockfish und Lc0), `none`. Vorhandene bleiben immer, wie sie sind. |
 | `language=` | `en` | Sprache: `en`, `de`, `nl`, `fr`, `es`, `it` |
 | `voice=` | `de:thorsten` | Stimme, `Sprache:Sprecher`, ein Ordner unter `talker/voices` |
 | `display=` | `on` | `off`: kein Kiosk, Bedienung nur von Handy oder PC; Updates und Ausschalten gehen auch dort |
@@ -68,6 +68,11 @@ Eine einzelne Einstellung ändert man später zum Beispiel so:
 
 Steht das Bild auf dem Kopf, hilft `rotate=270` statt der automatischen 90 Grad (oder
 umgekehrt). Das Tippen dreht sich mit.
+
+**Alte Schachcomputer.** Das große Programmpaket des Originalprojekts bietet dieses Skript
+nicht an: Es enthält ROMs, für deren Weitergabe keine Freigabe bekannt ist. Wer Programme und
+ROMs rechtmäßig besitzt, rüstet sie selbst nach, siehe [install-engines.md](../install-engines.md).
+Updates lassen sie unverändert.
 
 **Lüfter.** Für den Raspberry Pi 4 Case Fan: Rot an 5 V, Schwarz an GND, Blau an GPIO 14.
 Mit `steps` läuft er ab 55 Grad langsam und ab 60, 67,5 und 75 Grad jeweils schneller, mit
@@ -90,7 +95,7 @@ Skript sein Ergebnis selbst und zeigt für jeden Teil `ok` oder `FEHLER`.
 | --- | --- |
 | `Es braucht ein 64-Bit-System` | Raspberry Pi OS Lite (64 Bit) auf die Karte schreiben |
 | `Es braucht Raspberry Pi OS oder Debian ab Version 13 (Trixie)` | dasselbe, mit der aktuellen Fassung |
-| `Es sind … MB freier Platz nötig` | größere Karte, oder `engines=small` statt `large` |
+| `Es sind … MB freier Platz nötig` | größere Karte |
 | `GitHub ist nicht erreichbar` | Netzwerk prüfen (`sudo raspi-config`); auch eine falsche Uhrzeit verhindert die Verbindung |
 | `Bitte als normaler Benutzer anmelden und mit sudo starten` | nicht als root anmelden |
 | `PicoChess ist nicht vollständig, es fehlt: …` | meist ein abgebrochener Download; denselben Befehl noch einmal |

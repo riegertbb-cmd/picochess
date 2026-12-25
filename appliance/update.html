@@ -155,7 +155,7 @@
             ? t('Updates für ', 'Updates for ') + status.system.count + ' ' + (status.system.count === 1 ? t('Paket', 'package') : t('Pakete', 'packages')) +
               (status.system.security ? t(', davon für die Sicherheit: ', ', for security: ') + status.system.security : '') + '. ' +
               t('Das dauert eine Viertelstunde oder länger, danach startet der Computer neu.', 'This takes a quarter of an hour or longer, then the computer starts anew.')
-            : status.checked ? t('Alles auf dem neuesten Stand.', 'Everything is up to date.') : '';
+            : status.checked ? t('Alles auf dem neuesten Stand.', 'Everything is up to date.') : t('Noch nicht gesucht.', 'Not looked for yet.');
         element('checked').textContent = !status.installed
             ? t('Dieser Computer ist nicht als Schachcomputer eingerichtet (install-appliance.sh).', 'This computer is not set up as an appliance (install-appliance.sh).')
             : status.game ? PROBLEMS.game

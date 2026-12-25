@@ -38,8 +38,8 @@ is safe: it goes on where it stopped, and changes only the options that are name
 
   board=noeboard    board: noeboard (none yet), dgt, certabo, chesslink, chessnut, ichessone
   clock=none        clock: none, dgt3000 (connected to the board), dgtpi (built into a DGT Pi)
-  engines=small     chess engines: small, large (with retro engines), none; engines that are
-                    already there always stay as they are
+  engines=small     chess engines: small (Stockfish and Lc0), none; engines that are already
+                    there always stay as they are
   language=en       language: en, de, nl, fr, es, it
   voice=de:thorsten voice that speaks: language:speaker, a folder of talker/voices
   display=on        on: PicoChess fills the connected display; off: use it from phone or PC only
@@ -102,7 +102,9 @@ for word in "$@"; do
         check|remove) ACTION="$word" ;;
         board=*) BOARD="${word#*=}"; one_of board "$BOARD" dgt certabo chesslink chessnut ichessone noeboard ;;
         clock=*) CLOCK="${word#*=}"; one_of clock "$CLOCK" dgt3000 dgtpi none ;;
-        engines=*) ENGINES="${word#*=}"; one_of engines "$ENGINES" small large none ;;
+        engines=large) # contains ROMs of old chess computers, no permission to pass them on is known
+            echo "engines: small none (the large package contains ROMs, see docs/appliance.md)" >&2; exit 2 ;;
+        engines=*) ENGINES="${word#*=}"; one_of engines "$ENGINES" small none ;;
         language=*) LANGUAGE="${word#*=}"; one_of language "$LANGUAGE" en de nl fr es it ;;
         voice=*) VOICE="${word#*=}"
             [[ "$VOICE" =~ ^[a-z]{2}:[A-Za-z0-9_]+$ ]] || { echo "voice: language:speaker, e.g. de:thorsten" >&2; exit 2; } ;;
@@ -193,10 +195,7 @@ esac
 [ "$memory" -ge 1700 ] || say "Achtung: Für das Display sind 2 GB Speicher oder mehr empfohlen." \
     "Note: 2 GB of memory or more are recommended for the display."
 needed=3000
-if [ "$PRESENT" = false ]; then
-    needed=6000
-    [ "$ENGINES" = large ] && needed=12000
-fi
+[ "$PRESENT" = true ] || needed=6000
 [ "$free" -ge "$needed" ] || fail "Es sind $needed MB freier Platz nötig, frei sind $free MB." \
     "$needed MB of free space are needed, $free MB are free."
 export APT_CONFIG=/run/picochess-appliance-apt.conf  # for every apt that is started from here
@@ -214,7 +213,7 @@ say "Alles passt." "Everything fits."
 ENGINES_DIR="$REPO_DIR/engines"
 INCOMING="$ENGINES_DIR/.update-backups/incoming"  # Git ignores this folder
 # in the order in which install-engines.sh fetches them
-ENGINE_PARTS=("$(uname -m)" mame_emulation rodent3 rodent4 lc0_weights script_engines pgn_engine/pgn_audio)
+ENGINE_PARTS=("$(uname -m)" lc0_weights script_engines pgn_engine/pgn_audio)
 
 have_engines() {
     find "$ENGINES_DIR/$(uname -m)" -mindepth 1 -type f -print -quit 2>/dev/null | grep -q .
@@ -300,8 +299,7 @@ fetch_engines() {
     fi
 }
 
-if [ -f "$INCOMING/variant" ]; then  # an earlier run has not got all of them
-    ENGINES="${ENGINES:-$(cat "$INCOMING/variant")}"
+if [ -f "$INCOMING/unfinished" ]; then  # an earlier run has not got all of them
     [ -d "$INCOMING/engines" ] && move_engine_parts broken
 elif have_engines && ! broken_engines; then
     [ -z "$ENGINES" ] || say "Schachprogramme sind da und bleiben, wie sie sind (engines=$ENGINES übergangen)." \
@@ -311,7 +309,7 @@ fi
 if [ "${ENGINES:=small}" != none ]; then
     step "Schachprogramme laden (engines=$ENGINES)" "Getting the chess engines (engines=$ENGINES)"
     as_user mkdir -p "$INCOMING"
-    as_user tee "$INCOMING/variant" <<< "$ENGINES" >/dev/null
+    as_user touch "$INCOMING/unfinished"
     { retry fetch_engines && have_engines; } ||
         fail "Die Schachprogramme ließen sich nicht vollständig laden." "The chess engines could not be fetched completely."
 fi
