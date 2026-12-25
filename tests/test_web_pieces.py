@@ -22,7 +22,7 @@ import json
 import re
 import unittest
 from pathlib import Path
-from unittest.mock import MagicMock
+from unittest.mock import DEFAULT, MagicMock, patch
 from xml.etree import ElementTree
 
 from server import WEB_BOARD_THEMES, WEB_PIECE_SETS, ChessBoardHandler
@@ -43,11 +43,15 @@ def shown(shared: dict) -> dict:
     handler = ChessBoardHandler.__new__(ChessBoardHandler)
     handler.theme, handler.pieces, handler.board = "dark", "merida", "natural_wood"
     handler.shared, handler.theme_resolver = shared, None
-    handler.set_header, handler.render = MagicMock(), MagicMock()
-    handler._get_web_audio_backend_setting = lambda: False
-    handler._get_web_speech_setting = lambda: True
-    asyncio.run(handler.get())
-    return handler.render.call_args.kwargs
+    with patch.multiple(
+        ChessBoardHandler,
+        set_header=DEFAULT,
+        render=DEFAULT,
+        _get_web_audio_backend_setting=MagicMock(return_value=False),
+        _get_web_speech_setting=MagicMock(return_value=True),
+    ) as mocks:
+        asyncio.run(handler.get())
+    return dict(mocks["render"].call_args.kwargs)
 
 
 class PieceSetsTest(unittest.TestCase):
