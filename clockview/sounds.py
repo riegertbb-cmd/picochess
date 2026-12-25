@@ -157,3 +157,18 @@ class Player:
             task.cancel()
         if self._running:
             await asyncio.wait(list(self._running))
+
+
+class Ticker(Player):
+    """The quiet tick of a running clock, out of the speaker on its side.
+
+    It has a player of its own, so that it never takes one of the places of the
+    tones. ALSA comes first here: it starts much faster than SoX, which matters
+    once a second. A tick that is still sounding is not joined by another."""
+
+    def __init__(self, commands: Sequence[Tuple[str, bool]] = (("aplay", False), ("play", True))) -> None:
+        super().__init__(commands)
+
+    def play(self, tone: str, volume: int) -> None:
+        if not self.busy:
+            super().play(tone, volume)

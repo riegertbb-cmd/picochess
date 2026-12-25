@@ -1270,9 +1270,10 @@ it yet.
 - The clock with hands (`clockview/analog.html`) shows what `dial_seconds()`
   in `view.py` says; a time that is up stands at 6 o'clock. It is offered only
   for settings that `suits_analog()` accepts. Its flag is drawn from the dial
-  alone and falls at every full hour; only the events of the clock decide what
-  is marked and when the gong sounds. It carries no name or mark of a real
-  clock.
+  alone and falls at every full hour; only a time that is up (never a control
+  that the game goes on after) is marked red and gets the gong. Its tick is
+  played by `Ticker`, a player apart, out of the stereo channel of the seat of
+  the running clock. It carries no name or mark of a real clock.
 - The page draws the strings it is given. It does not count time down: the
   controller sends a new state when a shown string changes. Keep it that way;
   a time counted in the browser would drift and disagree with the clock.

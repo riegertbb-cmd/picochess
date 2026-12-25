@@ -345,11 +345,13 @@ Modified files of the original program:
 ## 2026-12-25: Klassische Analoguhr mit Gong / classic clock with hands
 
 A second look of the page `/chessclock`: two dials with hands and flags, the
-hands can be set by finger, a gong when a time is up. Guide:
+hands can be set by finger, a gong when a time is up, a quiet tick from the
+side of the running clock. Guide:
 [`docs/chessclock.md`](docs/chessclock.md).
 
 New files (GPL-3.0-or-later): `clockview/analog.html` (drawing made here) and
-`clockview/sounds/gong1.wav` to `gong3.wav`, made by `clockview/make_sounds.py`;
+`clockview/sounds/gong1.wav` to `gong3.wav`, `tick-left.wav`, `tick-right.wav`
+and `tests/analog_page_test.js`; the sounds are made by `clockview/make_sounds.py`;
 own work, nothing taken from elsewhere.
 
 Modified files are those of the clock itself and `AGENTS.md`; no file of the

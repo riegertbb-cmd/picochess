@@ -83,9 +83,26 @@ def gong(base: float) -> bytes:
     return bytes(data)
 
 
-def write(name: str, data: bytes) -> None:
+#: The tick of the clock with hands, one file for each speaker.
+TICK_NAMES = {"tick-left": 0, "tick-right": 1}  # the stereo channel that sounds
+
+
+def clock_tick(channel: int) -> bytes:
+    """A short, quiet click on one channel. Silence follows it, as some sound
+    systems swallow the end of a very short file."""
+    data = bytearray()
+    for index in range(int(RATE * 0.15)):
+        seconds = index / RATE
+        level = 0.16 * min(1.0, index / 20) * math.exp(-seconds / 0.006) if seconds < 0.05 else 0.0
+        pair = [0, 0]
+        pair[channel] = round(32767 * level * math.sin(2 * math.pi * 1900 * seconds))
+        data += struct.pack("<hh", *pair)
+    return bytes(data)
+
+
+def write(name: str, data: bytes, channels: int = 1) -> None:
     with wave.open(str(FOLDER / f"{name}.wav"), "wb") as handle:
-        handle.setnchannels(1)
+        handle.setnchannels(channels)
         handle.setsampwidth(2)
         handle.setframerate(RATE)
         handle.writeframes(data)
@@ -97,6 +114,8 @@ def main() -> None:
         write(name, samples(frequency, seconds))
     for name, base in GONG_TONES.items():
         write(name, gong(base))
+    for name, channel in TICK_NAMES.items():
+        write(name, clock_tick(channel), channels=2)
 
 
 if __name__ == "__main__":

@@ -53,6 +53,7 @@ button, a.button { font: inherit; font-size: 3.6vmin; min-height: 10vmin; min-wi
          border-radius: 2vmin; border: .35vmin solid var(--line); background: var(--card); color: var(--text);
          cursor: pointer; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button:disabled { opacity: .45; cursor: default; }
 button.on { border-color: var(--accent); box-shadow: inset 0 0 0 .5vmin var(--accent); }
 button.big { font-size: 6vmin; min-height: 17vmin; min-width: 40vmin; }
 .hidden { display: none !important; }
@@ -226,6 +227,14 @@ nav.behind { visibility: hidden; }
             <button data-digits="0" data-t="d_off"></button>
             <button data-digits="1" data-t="d_on"></button>
         </div>
+        <div class="row" style="justify-content:flex-start;margin-top:1.5vmin">
+            <button data-tick="1" data-t="tick_on"></button>
+            <button data-tick="0" data-t="tick_off"></button>
+        </div>
+        <div class="row" style="justify-content:flex-start;margin-top:1.5vmin">
+            <button data-red="1" data-t="red_on"></button>
+            <button data-red="0" data-t="red_off"></button>
+        </div>
     </div>
 </div>
 
@@ -248,12 +257,12 @@ nav.behind { visibility: hidden; }
               when: 'When does the clock sound?', s_off: 'Never', s_flag: 'When a time is up', s_dgt: 'Like the DGT 3000',
               volume: 'Volume', quiet: 'Quiet', medium: 'Medium', loud: 'Loud', listen: 'Listen',
               password: 'From another device this needs the password of the computer.',
-              hands: 'Set hands', remaining: 'remaining', fallen: 'flag has fallen', equal: 'Both like', oneperiod: 'Set by hand there is one time only, without further periods.',
+              hands: 'Set hands', remaining: 'remaining', equal: 'Both like', oneperiod: 'Set by hand there is one time only, without further periods.',
               setask: 'Change the hands of the game in progress?', look: 'Look', f_digital: 'Digital', f_analog: 'Classic clock with hands',
               analognote: 'The clock with hands is chosen: here are the times without bonus or delay. For the others choose Digital under "Sound & look".',
               facenote: 'The clock with hands shows times without bonus or delay only. The present time control appears on the digital clock.',
               gong: 'Gong of the clock with hands', g_off: 'Off', g_1: 'Deep gong', g_2: 'Middle gong', g_3: 'Bright gong',
-              hands_more: 'Clock with hands', d_off: 'Hands only', d_on: 'Figures too',
+              hands_more: 'Clock with hands', d_off: 'Hands only', d_on: 'Figures too', tick_on: 'Ticking', tick_off: 'No ticking', red_on: 'Red when time is up', red_off: 'No red',
               mute: 'Sound off', flag: '\u2691', movecount: 'moves' },
         de: { back: '\u265f Zum Brett', choose: 'Bedenkzeit', swap: 'Seiten tauschen', sound: 'Ton & Aussehen', start: 'Start', pause: 'Pause',
               again: 'Neue Partie', resume: 'Weiter', correct: 'Korrigieren', close: 'Schlie\u00dfen', done: 'Fertig', paused: 'Pause',
@@ -267,12 +276,12 @@ nav.behind { visibility: hidden; }
               when: 'Wann gibt die Uhr Ton?', s_off: 'Nie', s_flag: 'Bei Zeitablauf', s_dgt: 'Wie DGT 3000',
               volume: 'Lautst\u00e4rke', quiet: 'Leise', medium: 'Mittel', loud: 'Laut', listen: 'Probe h\u00f6ren',
               password: 'Von einem anderen Ger\u00e4t aus braucht das die Anmeldung am Schachcomputer.',
-              hands: 'Zeiger stellen', remaining: 'noch', fallen: 'F\u00e4hnchen gefallen', equal: 'Beide wie', oneperiod: 'Von Hand gestellt gilt eine Bedenkzeit ohne weitere Phasen.',
+              hands: 'Zeiger stellen', remaining: 'noch', equal: 'Beide wie', oneperiod: 'Von Hand gestellt gilt eine Bedenkzeit ohne weitere Phasen.',
               setask: 'Die Zeiger der laufenden Partie verstellen?', look: 'Aussehen', f_digital: 'Digital', f_analog: 'Klassische Analoguhr',
               analognote: 'Die Analoguhr ist gew\u00e4hlt: Hier stehen die Bedenkzeiten ohne Zuschlag und Aufschub. F\u00fcr die anderen unter \u201eTon & Aussehen\u201c auf Digital wechseln.',
               facenote: 'Die Analoguhr zeigt nur Bedenkzeiten ohne Zuschlag und Aufschub. Die jetzige Bedenkzeit erscheint auf der digitalen Uhr.',
               gong: 'Gong der Analoguhr', g_off: 'Aus', g_1: 'Tiefer Gong', g_2: 'Mittlerer Gong', g_3: 'Heller Gong',
-              hands_more: 'Analoguhr', d_off: 'Nur Zeiger', d_on: 'Auch Ziffern',
+              hands_more: 'Analoguhr', d_off: 'Nur Zeiger', d_on: 'Auch Ziffern', tick_on: 'Ticken', tick_off: 'Ohne Ticken', red_on: 'Rot bei Zeit\u00fcberschreitung', red_off: 'Ohne Rot',
               mute: 'Ton aus', flag: '\u2691', movecount: 'Z\u00fcge' }
     };
     function t(key) { return TEXT[LANG][key] || TEXT.en[key] || key; }
@@ -406,8 +415,6 @@ nav.behind { visibility: hidden; }
             // would overwrite both clocks with one tap, are not offered.
             show('one-period', idle && state.periods > 1);
             show('quick', idle);
-            byId('btn-equal').textContent = t('equal') + ' ' + t(state.sides[wood.last()].color);
-            byId('btn-equal').disabled = !state.sides[wood.last()].left_s;
         }
         // With the clock with hands chosen only what hands can show is offered, from the same list.
         var hands = state.face_chosen === 'analog';
@@ -454,6 +461,8 @@ nav.behind { visibility: hidden; }
         all('[data-face]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-face') === state.face_chosen); });
         all('[data-gong]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-gong') === state.gong); });
         all('[data-digits]').forEach(function (b) { b.classList.toggle('on', (b.getAttribute('data-digits') === '1') === state.digits); });
+        all('[data-tick]').forEach(function (b) { b.classList.toggle('on', (b.getAttribute('data-tick') === '1') === state.tick); });
+        all('[data-red]').forEach(function (b) { b.classList.toggle('on', (b.getAttribute('data-red') === '1') === state.red); });
         show('face-note', state.face_chosen === 'analog' && !state.suits_analog);
     }
 
@@ -542,7 +551,7 @@ nav.behind { visibility: hidden; }
         button.onclick = function () { send({ cmd: 'hands', at: 'left', minutes: value, both: true }); };
         quick.appendChild(button);
     });
-    byId('btn-equal').onclick = function () { send({ cmd: 'equal', at: wood.last() }); };
+    wood.bindEqual(byId('btn-equal'));
     byId('btn-set-done').onclick = function () { setting = false; draw(); };
 
     document.addEventListener('click', function (event) {
@@ -562,6 +571,8 @@ nav.behind { visibility: hidden; }
             if (gong !== 'off') { send({ cmd: 'try_sound', tone: gong }); }  // choosing lets it be heard
         }
         else if (node.hasAttribute('data-digits')) { send({ cmd: 'digits', on: node.getAttribute('data-digits') === '1' }); }
+        else if (node.hasAttribute('data-tick')) { send({ cmd: 'tick', on: node.getAttribute('data-tick') === '1' }); }
+        else if (node.hasAttribute('data-red')) { send({ cmd: 'red', on: node.getAttribute('data-red') === '1' }); }
         else if (node.hasAttribute('data-method')) { own.method = node.getAttribute('data-method'); drawOwn(); }
         else if (node.hasAttribute('data-step')) { stepOwn(node.parentElement.getAttribute('data-own'), Number(node.getAttribute('data-step'))); }
     });

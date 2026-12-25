@@ -103,12 +103,6 @@ def dial_seconds(settings: ClockSettings, side: Side, state: SideSnapshot) -> in
     return SIX_OCLOCK + later - remaining + state.overtime_ns // NS_PER_SECOND
 
 
-def mark_holds(settings: ClockSettings, side: Side, state: SideSnapshot) -> bool:
-    """Whether the mark of the control passed last still fits the hands: not
-    once more time than the period has was given by hand."""
-    return state.main_ns <= settings.periods[state.period].time[side] * NS_PER_SECOND
-
-
 def view_of(snapshot: ClockSnapshot, white_left: bool, language: str) -> Dict[str, Any]:
     """The clock as plain values for the page."""
     periods = snapshot.settings.periods
@@ -139,7 +133,6 @@ def view_of(snapshot: ClockSnapshot, white_left: bool, language: str) -> Dict[st
             "dial": dial_seconds(snapshot.settings, side_name, side),
             "left_s": -(-side.main_ns // NS_PER_SECOND),
             "over_s": side.overtime_ns // NS_PER_SECOND,
-            "passed": mark_holds(snapshot.settings, side_name, side),
         }
     return {
         "phase": snapshot.phase.value,
