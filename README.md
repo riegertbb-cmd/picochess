@@ -8,6 +8,9 @@ PicoChess
 > Engines, Bücher und Partien werden weiterhin von den Releases des Originals geladen.
 >
 > **Lichess:** Dieser Fork kann direkt vom Brett aus auf lichess.org spielen, siehe [docs/lichess.md](docs/lichess.md).
+> **Schachcomputer mit Display:** `install-appliance.sh` richtet einen Raspberry Pi so ein, dass PicoChess direkt
+> nach dem Einschalten auf dem Display erscheint und von dort aus aktualisiert und ausgeschaltet wird, siehe
+> [docs/appliance.md](docs/appliance.md).
 > Alle Änderungen des Forks stehen wie PicoChess selbst unter der GPL-3.0-or-later und sind in
 > [FORK-CHANGES.md](FORK-CHANGES.md) vermerkt.
 

@@ -6,6 +6,10 @@ __pycache__/
 # Distribution / packaging
 .Python
 venv/
+# parts of an update of the appliance, see appliance/update.py
+venv.new/
+venv.old/
+.update-stage/
 env/
 bin/
 src/

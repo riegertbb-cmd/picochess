@@ -856,6 +856,7 @@
             window.picoWebConfig.webAudioBackend = {{ "true" if web_audio_backend else "false" }};
             window.picoWebConfig.tutorWatchActive = {{ "true" if tutor_watch_active else "false" }};
             window.picoWebConfig.tutorSettings = {% raw tutor_settings_json %};
+            window.picoWebConfig.appliance = {{ "true" if appliance else "false" }};
             window.picoWebConfig.lichessLock = {{ "true" if lichess_lock else "false" }};
         </script>
         <script type="text/javascript" src="/static/js/app.js?v=28-lichess2"></script>
@@ -3223,7 +3224,7 @@
                 return a;
             }
             var _sysCatItems = [
-                { label:'⏻ Power',          value:'power' },
+                { label:(window.picoWebConfig.appliance ? '🔌' : '⏻') + ' Power', value:'power' },
                 { label:'ℹ️ Info',           value:'info'  },
                 { label:'📝 Picochess.ini',  value:'raw-settings' },
                 { label:'♞ Lichess',        value:'lichess' },
@@ -3627,7 +3628,9 @@
                 var _activeActions = _activeSettingsActions(window._picoCurrentSettings);
                 var _soItems = so.items.map(function(pair) {
                     var label = cat === 'eboard' && pair[1] === 'eboard&type=none'
-                        ? menuKey('system.no_eboard') : menuText(pair[0]);
+                        ? menuKey('system.no_eboard')
+                        : pair[1] === 'sys_exit' && window.picoWebConfig.appliance
+                            ? menuKey('system.restart_picochess') : menuText(pair[0]);
                     return {label: label, value: pair[1]};
                 });
                 var _selectedAction = so.items
@@ -3637,6 +3640,7 @@
                     var action = item.value;
                     if (action === 'sys_shutdown' && !confirm(menuKey('system.shutdown_confirm'))) return;
                     if (action === 'sys_reboot'   && !confirm(menuKey('system.reboot_confirm'))) return;
+                    if (action === 'sys_update'   && window.picoWebConfig.appliance) { window.location.href = '/update'; return; }
                     setCurrentSettingFromAction(action);
                     post('action=' + action);
                     setTimeout(close, 180);

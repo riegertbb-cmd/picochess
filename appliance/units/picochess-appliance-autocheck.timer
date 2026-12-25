@@ -1,0 +1,12 @@
+# This file is part of the PicoChess fork riegertbb-cmd/picochess and is licensed under the
+# GNU General Public License, version 3 or (at your option) any later version. See LICENSE.
+[Unit]
+Description=Look for updates soon after the start and twice a day
+
+[Timer]
+OnBootSec=4min
+OnUnitInactiveSec=12h
+RandomizedDelaySec=1min
+
+[Install]
+WantedBy=timers.target
