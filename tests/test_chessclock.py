@@ -1298,6 +1298,19 @@ class RefusedCommandsTest(unittest.TestCase):
                     self.assertEqual(clock.to_dict(now + 901 * S), twin.to_dict(now + 901 * S), (state, what))
         self.assertGreater(refused, 280)
 
+    def test_a_clock_that_was_set_has_used_nothing(self):
+        for first in Side:
+            clock = ChessClock(simple(Method.DELAY, 300, bonus=5), first)
+            for now in (0, 50 * S):  # it does not run yet
+                snapshot = clock.snapshot(now)
+                for side in Side:
+                    mine = snapshot.side(side)
+                    self.assertEqual((mine.used_ns, mine.move_used_ns, mine.overtime_ns), (0, 0, 0))
+                    self.assertEqual((mine.moves, mine.period_moves, mine.period), (0, 0, 0))
+                    self.assertEqual((mine.main_ns, mine.delay_ns), (300 * S, 5 * S if side is first else 0))
+                self.assertEqual((snapshot.phase, snapshot.flag, snapshot.period_flag), (Phase.IDLE, None, None))
+                self.assertEqual((snapshot.period_flag_age_ns, snapshot.next_event_in_ns), (0, None))
+
     def test_a_new_game_for_no_side_keeps_the_setting(self):
         three = ClockSettings((Period(Method.TIME, 10), Period(Method.TIME, 10), Period(Method.TIME, 10)))
         clock = ChessClock(three)
