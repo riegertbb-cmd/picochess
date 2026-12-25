@@ -11,6 +11,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
+import time
 from typing import List, Optional
 
 import chess  # type: ignore
@@ -19,6 +20,8 @@ from eboard.certabo.led_control import CertaboLedControl
 from eboard.certabo.parser import to_square
 from eboard.certabo.parser import ParserCallback
 import eboard.certabo.command
+
+_EXCHANGE_AFTER = 2.0  # seconds; longer than a hand normally holds a piece above the board
 
 
 class Sentio(object):
@@ -34,6 +37,7 @@ class Sentio(object):
         self.is_reversed = False  # Black sits where the board has White
         self.expected_board: Optional[chess.Board] = None
         self.promotion_requested = False
+        self.seen_since = 0.0  # when the board began to send these squares
         self.last_missing: List[int] = []  # the squares that were too empty when the board sent something before
 
     def expect_position(self, board: chess.Board):
@@ -66,8 +70,10 @@ class Sentio(object):
     def occupied_squares(self, occupied: List[int]):
         """Called when the board receives board data, consisting of the squares that are occupied marked with a 1"""
         if self.last_occupied_squares == occupied:
+            self._exchanged_in_one_grip(occupied)
             return
         self.last_occupied_squares = occupied.copy()
+        self.seen_since = time.monotonic()
         last_missing, self.last_missing = self.last_missing, []
         expected_squares = self._fen_to_squares(self.board.fen())
         occupied_squares = self._occupied_to_squares(occupied)
@@ -297,6 +303,27 @@ class Sentio(object):
         self._call_board_update(board.board_fen())
         self._write_led_command(eboard.certabo.command.set_leds_off())
         return True
+
+    def _exchanged_in_one_grip(self, occupied: List[int]):
+        """
+        The announced capture was made, but the captured piece never left its square empty for the board to see.
+
+        What remains is the empty square of the other piece. After a while that is taken for the move. When the
+        piece was only held in the hand, nothing is lost: it still goes where PicoChess has it already.
+        """
+        move = self.last_engine_move
+        if move is None or time.monotonic() - self.seen_since < _EXCHANGE_AFTER:
+            return
+        if not self.board.is_legal(move) or not self.board.is_capture(move) or self.board.is_en_passant(move):
+            return
+        occupied_squares = self._occupied_to_squares(occupied)
+        if self.is_reversed:
+            occupied_squares = self._rotate(occupied_squares)
+        if occupied_squares == chess.SquareSet(self.board.occupied) - chess.SquareSet([move.from_square]):
+            self.capture_piece = None
+            self.last_missing = []
+            self._do_board_move(move)
+            self._write_led_command(eboard.certabo.command.set_leds_off())
 
     def _take_back_moves(self, occupied_squares):
         """Several moves were taken back at once: look for the last position with these squares occupied."""

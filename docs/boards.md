@@ -65,8 +65,9 @@ es von da an.
 **Sentio.** Dieses Brett weiß nur, welche Felder besetzt sind, nicht womit. Es folgt der Partie Zug um Zug.
 
 - Beim Umwandeln fragt PicoChess auf dem Display oder im Browser nach der Figur.
-- Beim Schlagen müssen beide Felder einen Moment lang leer sein. Tauschst du die Figuren blitzschnell aus, kann das
-  Brett den Zug nicht sehen; hebe dann beide Figuren noch einmal ab.
+- Schlägst du, müssen beide Felder einen Moment lang leer sein. Tauschst du die Figuren in einem Griff, sieht das Brett
+  den Zug nicht; hebe dann beide Figuren noch einmal ab. Schlägt der Gegner und du tauschst seine Figuren so, dauert es nur
+  zwei Sekunden länger.
 - Eine Stellung, die PicoChess nicht kennt, kann es nicht einlesen. Auch Zeichen mit den Königen in der Brettmitte
   (Remis, Ende der Partie) erkennt es nicht.
 - Nach einem Neustart mitten in einer Lichess-Partie leuchten die Felder, die noch nicht stimmen, zum Beispiel weil

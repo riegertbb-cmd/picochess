@@ -365,6 +365,50 @@ class SentioTest(unittest.TestCase):
                     self.assertEqual(board.board_fen(), self.fens[-1])
                 self.assertEqual([True] if turned else [], self.sides)
 
+    def test_announced_capture_in_one_grip(self):
+        """The square of the captured piece is never empty for the board: it is taken for the move after a while."""
+        for turned in (False, True):
+            for held in (False, True):  # the piece was only held above the board and comes down later
+                with self.subTest(turned=turned, held=held), patch("eboard.certabo.sentio.time.monotonic") as now:
+                    now.return_value = 100.0
+                    self.setUp()
+                    self.sentio.is_reversed = turned
+                    board = after("e2e4", "d7d5")
+                    self.sentio.board = board.copy()
+                    self.sentio.uci_move("e4d5")
+                    board.remove_piece_at(chess.E4)
+                    self.see(board, turned)
+                    now.return_value = 101.5
+                    self.see(board, turned)
+                    self.assertEqual([], self.fens)
+                    now.return_value = 102.1
+                    self.see(board, turned)
+                    wanted = after("e2e4", "d7d5", "e4d5").board_fen()
+                    self.assertEqual([wanted], self.fens)
+                    self.assertEqual(bytes(8), self.lamps[-1])
+                    if held:
+                        board.remove_piece_at(chess.D5)
+                        self.see(board, turned)
+                        board.set_piece_at(chess.D5, chess.Piece.from_symbol("P"))
+                        self.see(board, turned)
+                    self.assertEqual(wanted, self.fens[-1])
+                    self.assertEqual(wanted, self.sentio.board.board_fen())
+
+    def test_piece_in_the_hand_is_no_move_without_an_announced_capture(self):
+        for announced in (None, "g1f3"):
+            with self.subTest(announced=announced), patch("eboard.certabo.sentio.time.monotonic") as now:
+                now.return_value = 100.0
+                self.setUp()
+                board = after("e2e4", "d7d5")
+                self.sentio.board = board.copy()
+                if announced:
+                    self.sentio.uci_move(announced)
+                board.remove_piece_at(chess.E4)
+                self.see(board)
+                now.return_value = 110.0
+                self.see(board)
+                self.assertEqual([], self.fens)
+
     def test_square_of_the_last_move_is_no_capture(self):
         """A pawn is lifted that could go where the captured piece has just come from."""
         board = after("e2e4", "b8c6", "f1b5", "a7a6")
