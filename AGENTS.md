@@ -1241,25 +1241,33 @@ Behaviour inside PicoChess (`appboard/host.py`, mixed into `MainLoop`):
   the other, each when the one before stands on the board. Lamps do not tell what
   stands on a square, so there can be several ways to understand them. Only what all
   ways have in common is said, and every new picture has to fit the line with a few
-  moves more or less; otherwise the squares are shown.
+  moves more or less; otherwise the squares are shown. No move is said either while
+  another piece stands on the square that it starts from: that one has to go first.
 - Such an app also lights the squares of moves that it has taken back. They would pass
   for its last move and a piece that goes back to where it was. `LampReader.earlier` is
   the position that the app is at then, `later` is what it has played from there, and
   `undone` are the moves on the board that have to go back. Until the pieces have
   followed no move is said, only the squares are shown, in the order in which the moves
   were made: with only the answer taken back, the app would take the player's move for
-  a new one. What the hand does meanwhile is no move either: taken for one, it would
-  cost the right to castle. Moves that a hand has taken back may still be in the app;
-  they are a guess (`_perhaps`) until its lamps show them.
-- `_mirrors` means that the app has lit all differences before, and `_goes_dark` that it
-  lights nothing when there are none. With both, lamps on the last move mean that the app
-  does not have it: it was taken back there, or it was not taken over from the board
-  within `TAKEOVER_TIME`. An app that only lights the last move as well looks the same
-  while it is ahead. Its next lamps fit nothing else, and `_read_two_moves()` then
-  forgets that it was taken for such an app.
-- Pieces come back to where they were, above all in endings. More than a move and its
-  answer are only taken for undone in the app if no new moves explain the lamps
-  (`_leads_back()`).
+  a new one. What the hand does meanwhile is no move either, and no new game that starts
+  with it: taken for one, it would cost the right to castle and the moves before it.
+  Moves that a hand has taken back may still be in the app; they are a guess
+  (`_perhaps`) until its lamps show them.
+- `_mirrors` means that the app has lit all differences before: it was two moves ahead, or
+  its lamps have followed the hand (`_answers_hand()`). `_goes_dark` means that it lights
+  nothing when there are none. With both (`_shows_all`), a square that differs and is not
+  lit proves that the app has another position. Lamps on the last move mean then that the
+  app does not have it: it was taken back there (`LATENCY`), or, if nothing has shown yet
+  that the app has it, it was not taken over from the board within `TAKEOVER_TIME`. That
+  the other side is to move is the last thing to think of. An app that only lights the
+  last move as well looks the same while it is ahead. Its next lamps fit nothing else, and
+  `_read_two_moves()` then forgets that it was taken for such an app.
+- Pieces come back to where they were, above all in endings, so the same lamps can mean
+  that moves were taken back or that new ones were made. What takes the fewest changes
+  counts (`_leads_back()`), and more than a move and its answer are only taken for undone
+  in the app if no new moves explain the lamps. A phone is quick: both moves of a pair are
+  often taken back while the hand is still making the second one
+  (`tests/test_appboard_meanwhile.py`).
 - What such an app shows may be about pieces as they stood up to `LATENCY` ago, so for
   that long the squares of the last move may be lit beside the next one. That value was
   found by measuring: with a longer one, late lamps of an app that blinks pass for new
@@ -1281,7 +1289,13 @@ Behaviour inside PicoChess (`appboard/host.py`, mixed into `MainLoop`):
 - A real Pegasus switches its lamps off by itself when a piece leaves or reaches a
   lit square, and apps rely on that: some never switch them off, others light them
   again after every report. The emulation does the same. It reports no lamps with
-  `Lights.brief` set, which means that the board did it and not the app.
+  `Lights.brief` set, which means that the board did it and not the app. For an app that
+  lights all differences they are still on (`look()`), until it switches them off itself,
+  which counts although nothing is lit any more (`set_lights()`).
+- The lamps of a Millennium are on the corners of the squares, and all those of f6 belong
+  to f5 or f7 as well. To ask whether lamps show nothing but some squares, use
+  `shows_only()`. That the lamps are among those of the squares is not enough: f2-f3 would
+  pass for a part of f2-f4.
 - Commands from the page and the clock run one after the other. `MainLoop` starts a
   task for every event, and switching on or off takes a moment each.
 - `appboard/clock.py` (`AppBoardClockMixin`) owns the clock while the mode is on:
@@ -1297,11 +1311,12 @@ Tests: `tests/test_appboard*.py` and `tests/test_install_appboard.py`. The phone
 `tests/appboard_records.py` holds what real apps have said, written down by the test
 program. Take the habits of apps from such records and add new ones; what was only
 imagined had missed the most common habit. `Mirror` in `tests/appboard_table.py` is an
-app that lights all differences. The radio tests
-need Bumble (`test-requirements.txt`) and are skipped without it. `test_appboard.py`
-notices when any of the hooks in the upstream files is missing (`HooksTest` holds those
-that no other test needs). When it fails after a merge from upstream, put the hook back;
-do not adapt the test.
+app that lights all differences. Let its stories run on all three boards (`ALL_BOARDS`):
+lamps on corners and lamps that go out by themselves have led to mistakes of their own.
+The radio tests need Bumble (`test-requirements.txt`) and are skipped without it.
+`test_appboard.py` notices when any of the hooks in the upstream files is missing
+(`HooksTest` holds those that no other test needs). When it fails after a merge from
+upstream, put the hook back; do not adapt the test.
 `python -m appboard.tryout --check` shows each board for a moment on a real
 adapter; without `--check` it offers a virtual board, which is the quickest way to
 find out whether an app works.

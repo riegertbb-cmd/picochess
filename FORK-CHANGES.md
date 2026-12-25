@@ -50,7 +50,7 @@ of packages):
 - `tests/appboard_phone.py`, `tests/appboard_records.py`, `tests/appboard_table.py`,
   `tests/test_appboard.py`, `tests/test_appboard_ahead.py`,
   `tests/test_appboard_boards.py`, `tests/test_appboard_lamps_again.py`,
-  `tests/test_appboard_moves.py`,
+  `tests/test_appboard_meanwhile.py`, `tests/test_appboard_moves.py`,
   `tests/test_appboard_radio.py`, `tests/test_appboard_tryout.py`,
   `tests/test_appboard_undone.py`, `tests/test_install_appboard.py`
 - `docs/appboard.md`

@@ -20,7 +20,17 @@ import chess
 
 from appboard.emulation import Lights
 from appboard.millennium import corner_lamps
-from appboard.moves import SQUARES_AFTER, Pieces, Reading, lamps_of, lit_squares, placements_during, with_turn
+from appboard.moves import (
+    SQUARES_AFTER,
+    Pieces,
+    Reading,
+    lamps_of,
+    lit_squares,
+    moves_shown,
+    placements_during,
+    shows_only,
+    with_turn,
+)
 from tests.appboard_table import Table, squares
 
 
@@ -263,11 +273,14 @@ class TestMovesOfTheApp(unittest.TestCase):
                 self.assertEqual(table.wait(5), [])
 
     def test_the_app_corrects_itself(self):
-        table = Table()
-        self.assertEqual(table.light("e2 e4").move.uci(), "e2e4")
-        table.wait(1)
-        self.assertEqual(table.light("d2 d4").move.uci(), "d2d4")
-        self.assertEqual(table.make("d2d4"), [Pieces.APP_MOVE])
+        for corners in (False, True):  # those of e3 belong to e2 or e4 as well
+            for uci in ("d2d4", "e2e3"):
+                with self.subTest(corners=corners, move=uci):
+                    table = Table(corners=corners)
+                    self.assertEqual(table.light("e2 e4").move.uci(), "e2e4")
+                    table.wait(1)
+                    self.assertEqual(table.light(f"{uci[:2]} {uci[2:]}").move.uci(), uci)
+                    self.assertEqual(table.make(uci), [Pieces.APP_MOVE])
 
     def test_castling_in_all_the_ways_apps_show_it(self):
         fen = "r3k2r/pppqpppp/2npbn2/8/8/2NPBN2/PPPQPPPP/R3K2R {} KQkq - 0 1"
@@ -371,6 +384,15 @@ class TestLampsThatAreNoMove(unittest.TestCase):
         self.assertEqual(table.wait(1), [])
         table.light("")
         self.assertEqual(table.light("b4 c4").move.uci(), "b4c4")
+
+    def test_an_answer_to_a_wrong_move(self):
+        """The app does not insist on its move. The lamps on the corners of b3 belong to a3 or c3 as well."""
+        for corners in (False, True):
+            with self.subTest(corners=corners):
+                table = Table("7k/8/8/8/8/1r6/8/1N5K w - - 0 1", corners)
+                self.assertEqual(table.light("b1 c3").move.uci(), "b1c3")
+                self.assertEqual(table.make("b1a3"), [Pieces.OWN_MOVE])
+                self.assertEqual(table.light("b3 a3").move.uci(), "b3a3")
 
     def test_wrong_squares_one_after_the_other(self):
         """The queen could go from the first one to the second, but that is no move. The app still waits for its own."""
@@ -525,6 +547,30 @@ class TestLampsThatAreNoMove(unittest.TestCase):
             with self.subTest(squares=names):
                 lights = Lights(tuple(lamps_of(squares(names), True)), corners=True)
                 self.assertEqual(set(lit_squares(lights)), set(squares(names)))
+
+    def test_a_square_between_two_others(self):
+        """All lamps on its corners belong to them as well, but they do not show the two."""
+
+        def lamps(names: str) -> Lights:
+            return Lights(tuple(lamps_of(squares(names), True)), corners=True)
+
+        for shown, others, only in (
+            ("f6", "f5 f7", False),
+            ("f5 f6", "f5 f7", False),
+            ("f5", "f5 f7", True),
+            ("f5 f7", "f5 f7", True),
+            ("f5 f7", "f5 f7 g1", True),
+            ("f5 g1", "f5 f7", False),
+        ):
+            with self.subTest(shown=shown, others=others):
+                self.assertEqual(shows_only(lamps(shown), squares(others)), only)
+        board = chess.Board()
+        board.push_uci("e2e4")
+        board.push_uci("f7f5")
+        last_move = frozenset(squares("f7 f5"))
+        shown = moves_shown(board, lamps("f7 f5 b1 c3"), last_move)
+        self.assertEqual(shown, [chess.Move.from_uci("b1c3")])  # the lamps of the last move are on as well
+        self.assertEqual(moves_shown(board, lamps("f6 f5 b1 c3"), last_move), [])  # that is not the last move
 
     def test_the_corners_of_all_squares_differ(self):
         self.assertEqual(len({corner_lamps(square) for square in chess.SQUARES}), 64)

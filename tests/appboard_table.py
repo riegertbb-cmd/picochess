@@ -23,6 +23,8 @@ import chess
 from appboard.emulation import Lights
 from appboard.moves import LampReader, Pieces, Reading, changed_squares, lamps_of, placements_during, same_squares
 
+ALL_BOARDS = ("Chessnut", "Millennium", "Pegasus")
+
 
 def squares(text: str) -> tuple[int, ...]:
     """Return the squares with these names."""
@@ -43,11 +45,17 @@ def after(moves: str, fen: str = chess.STARTING_FEN) -> str:
 
 
 class Table:
-    """A board on a table: hands move the pieces, an app switches lamps, time goes by."""
+    """A board on a table: hands move the pieces, an app switches lamps, time goes by.
 
-    def __init__(self, fen: str = "", corners: bool = False):
+    The lamps of a Millennium are on the ``corners`` of the squares. A Pegasus ``switches_off`` its lamps by
+    itself when a piece leaves or reaches a lit square.
+    """
+
+    def __init__(self, fen: str = "", corners: bool = False, switches_off: bool = False):
         self.reader = LampReader()
         self.corners = corners
+        self.switches_off = switches_off
+        self.asked_for: frozenset[int] = frozenset()  # the squares that the app has lit last
         self.now = 100.0
         if fen:
             board = chess.Board(fen)
@@ -63,7 +71,8 @@ class Table:
 
     def light(self, names: str, brief: bool = False) -> Reading | None:
         """Switch these lamps on and all others off."""
-        lit = lamps_of(squares(names), self.corners)
+        self.asked_for = frozenset(squares(names))
+        lit = lamps_of(self.asked_for, self.corners)
         self.reader.set_lights(Lights(tuple(sorted(lit)), self.corners, brief), self.now)
         return self.reader.look(self.now)
 
@@ -80,7 +89,11 @@ class Table:
     def put(self, placement: str) -> Pieces:
         """Show the reader a position."""
         self.now += 0.3
-        return self.reader.set_pieces(placement, self.now)
+        before, lit = self.reader.pieces, self.reader._lights.lit
+        what = self.reader.set_pieces(placement, self.now)
+        if self.switches_off and changed_squares(before, self.reader.pieces) & chess.SquareSet(lit).mask:
+            self.reader.set_lights(Lights(brief=True), self.now)
+        return what
 
     def lift(self, names: str) -> Pieces:
         """Take pieces off the board."""
@@ -116,23 +129,30 @@ class Mirror:
         return said
 
     def look(self) -> None:
-        """The app sees the pieces as they are now and sets its lamps."""
-        differ = changed_squares(self.game, self.table.reader.pieces)
-        self.hear([self.table.light(names_of(chess.scan_forward(differ)))])
+        """The app sees the pieces as they are now and sets its lamps, if that would change them."""
+        differ = frozenset(chess.scan_forward(changed_squares(self.game, self.table.reader.pieces)))
+        if differ != self.table.asked_for:
+            self.hear([self.table.light(names_of(differ))])
 
-    def play(self, moves: str) -> list[str]:
-        """Moves are made in the app, all at once. Returns what the reader says to that within a second."""
+    def play(self, moves: str, pause: float = 1.0) -> list[str]:
+        """Moves are made in the app, all at once. Returns what the reader says to that during the pause after them."""
         for uci in moves.split():
             self.game.push_uci(uci)
         self.look()
-        self.wait(1)
+        self.wait(pause)
         return self.new_words()
 
-    def take_back(self, moves: int, then: str = "") -> list[str]:
+    def play_and_make(self, moves: str) -> None:
+        """Moves are made in the app, and the hand makes them on the board as they are said."""
+        self.play(moves)
+        self.make_all()
+        self.new_words()
+
+    def take_back(self, moves: int, then: str = "", pause: float = 1.0) -> list[str]:
         """Moves are taken back in the app, and others made, all at once. Returns what the reader says to that."""
         for _ in range(moves):
             self.game.pop()
-        return self.play(then)
+        return self.play(then, pause)
 
     def wait(self, seconds: float) -> None:
         """Nothing happens."""
@@ -151,14 +171,31 @@ class Mirror:
         steps = [self.put(placement) for placement in placements_during(self.table.board, chess.Move.from_uci(uci))]
         return [step for step in steps if step is not Pieces.NOTHING]
 
+    def make_own(self, uci: str, pause: float = 2.0) -> None:
+        """The player makes a move on the board, and the app takes it over."""
+        self.make(uci)
+        self.game.push_uci(uci)
+        self.look()
+        self.wait(pause)
+
+    def lift(self, name: str) -> chess.Piece:
+        """A hand takes the piece from this square."""
+        pieces = self.table.reader.pieces.copy()
+        piece = pieces.remove_piece_at(chess.parse_square(name))
+        assert piece is not None, f"no piece on {name}"
+        self.put(pieces.board_fen())
+        return piece
+
+    def set_down(self, piece: chess.Piece, name: str) -> Pieces:
+        """The piece in the hand comes to this square. Returns what that was."""
+        pieces = self.table.reader.pieces.copy()
+        pieces.set_piece_at(chess.parse_square(name), piece)
+        return self.put(pieces.board_fen())
+
     def carry(self, way: str) -> Pieces:
         """A hand carries a piece from one square to another one. Returns what that was in the end."""
-        start, end = squares(way)
-        pieces = self.table.reader.pieces.copy()
-        piece = pieces.remove_piece_at(start)
-        self.put(pieces.board_fen())
-        pieces.set_piece_at(end, piece)
-        return self.put(pieces.board_fen())
+        start, end = way.split()
+        return self.set_down(self.lift(start), end)
 
     def announced(self) -> chess.Move | None:
         """Return the move that was said. What a pawn becomes, the player sees on the phone."""
@@ -183,9 +220,11 @@ class Mirror:
 class AheadTestCase(unittest.TestCase):
     """Offers a table with a game on it and an app that lights all differences."""
 
-    def table_and_app(self, moves: str = "", fen: str = "", corners: bool = False) -> tuple[Table, Mirror]:
+    def table_and_app(
+        self, moves: str = "", fen: str = "", corners: bool = False, board: str = ""
+    ) -> tuple[Table, Mirror]:
         """Return a table on which these moves were made, and an app that knows them."""
-        table = Table(fen, corners)
+        table = Table(fen, corners or board == "Millennium", board == "Pegasus")
         for uci in moves.split():
             table.make(uci)
         app = Mirror(table)
