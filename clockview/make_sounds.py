@@ -117,8 +117,8 @@ def stroke(number: int) -> List[float]:
         for index in range(int(TICK_RATE * 0.0012)):
             excite[start + index] += force * chance.uniform(-1, 1) * math.exp(-index / (TICK_RATE * 0.00025))
     values = [0.0] * count
-    for frequency, decay, level in METAL + WOOD:
-        frequency *= pitch * chance.uniform(0.98, 1.02)
+    for tone, decay, level in METAL + WOOD:
+        frequency = tone * pitch * chance.uniform(0.98, 1.02)
         radius = math.exp(-1000 / (decay * TICK_RATE))
         first = 2 * radius * math.cos(2 * math.pi * frequency / TICK_RATE)
         second, before, older = radius * radius, 0.0, 0.0
