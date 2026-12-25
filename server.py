@@ -1181,6 +1181,11 @@ class ChannelHandler(ServerRequestHandler):
             self.set_status(501)
             self.write({"success": False, "error": "This system action is available only on Linux"})
             return
+        if action in APPBOARD_REFUSES and _appboard_status(self.shared).get("enabled"):
+            self.set_status(409)
+            self.write({"success": False, "error": "A chess app uses the board"})
+            await DisplayMsg.show(Message.APPBOARD(text_id="appboard_refused", clock=True, voice=False))
+            return
 
         if action == "broadcast":
             if not _require_auth_if_remote(self, "Broadcast"):
@@ -2685,8 +2690,8 @@ def _lichess_status(shared: dict | None) -> dict:
 
 
 def _lichess_fair_play_lock(shared: dict | None) -> bool:
-    """Return whether Lichess is switched on, so that no playing help may be served."""
-    return bool(_lichess_status(shared).get("enabled"))
+    """Return whether Lichess or the app board is switched on, so that no playing help may be served."""
+    return bool(_lichess_status(shared).get("enabled") or _appboard_status(shared).get("enabled"))
 
 
 LICHESS_ACTIONS = (
@@ -2765,6 +2770,95 @@ class LichessActionHandler(ServerRequestHandler):
             return
         rated = _truthy_web_arg(self.get_argument("rated", "false"))
         await Observable.fire(Event.LICHESS(action=action, minutes=minutes, increment=increment, rated=rated))
+        self.write({"success": True})
+
+
+def _appboard_status(shared: dict | None) -> dict:
+    """Return how things stand with the board that chess apps see, as the main loop published it."""
+    status = ((shared or {}).get("system_info") or {}).get("appboard")
+    return dict(status) if isinstance(status, dict) else {"enabled": False, "state": "off"}
+
+
+APPBOARD_ACTIONS = ("on", "off", "announce", "move", "app_move", "new_game", "takeback")
+# What the main page may not do while a chess app has the board: all that concerns the game.
+APPBOARD_REFUSES = frozenset(
+    {
+        "move",
+        "promotion",
+        "new_game",
+        "room",
+        "tutor_watch",
+        "pause_resume",
+        "restore_position_checkpoint",
+        "resign_game",
+        "set_position",
+        "pgn_replay",
+        "save_game",
+        "load_game",
+        "game_end",
+        "new_engine",
+        "new_engine_book",
+        "scan_board",
+        "set_position_side",
+        "new_time",
+        "picotutor",
+        "set_mode",
+        "take_back",
+        "altmove",
+        "contlast",
+        "rspeed",
+        "rsound",
+        "rdisplay",
+        "rwindow",
+    }
+)
+
+
+class AppBoardPageHandler(ServerRequestHandler):
+    """The page for the board that chess apps see, for the browser of the phone."""
+
+    def initialize(self, theme="dark", shared=None):
+        self.theme = theme
+        self.shared = shared
+
+    def get(self):
+        from appboard.boards import BOARDS
+        from appboard.texts import PAGE_MESSAGES_DE, REASONS
+
+        messages = {message: (message, german) for message, german in PAGE_MESSAGES_DE.items()} | REASONS
+        self.render(
+            "web/picoweb/templates/appboard.html",
+            theme=self.theme,
+            boards=[{"key": key, "label": board.label} for key, board in BOARDS.items()],
+            # as a script value: nothing in it may end the script element
+            messages=json.dumps(messages, ensure_ascii=False).replace("<", "\\u003c"),
+        )
+
+
+class AppBoardStatusHandler(ServerRequestHandler):
+    def get(self):
+        self.set_header("Content-Type", "application/json")
+        self.set_header("Cache-Control", "no-store")
+        status = _appboard_status(self.shared)
+        status["log"] = [
+            f"{datetime.datetime.fromtimestamp(when):%H:%M:%S} {text}"
+            for when, text in list(self.shared.get("appboard_log") or ())
+        ]
+        self.write(status)
+
+
+class AppBoardActionHandler(ServerRequestHandler):
+    async def post(self):
+        if _request_from_another_site(self.request):
+            self.set_status(403)
+            self.write({"success": False, "error": "request from another web site"})
+            return
+        action = self.get_argument("action", "")
+        if action not in APPBOARD_ACTIONS:
+            self.set_status(400)
+            self.write({"success": False, "error": "unknown action"})
+            return
+        await Observable.fire(Event.APPBOARD(action=action, value=self.get_argument("value", "")[:20], from_clock=False))
         self.write({"success": True})
 
 
@@ -3068,6 +3162,9 @@ class WebServer:
             (r"/manual/?", ManualHandler),
             (r"/manual/user-manual-en-GB.html", ManualHandler),
             (r"/channel", ChannelHandler, dict(shared=shared)),
+            (r"/appboard", AppBoardPageHandler, dict(theme=theme, shared=shared)),
+            (r"/appboard/status", AppBoardStatusHandler, dict(shared=shared)),
+            (r"/appboard/action", AppBoardActionHandler, dict(shared=shared)),
             (r"/lichess", LichessPageHandler, dict(theme=theme, shared=shared)),
             (r"/lichess/status", LichessStatusHandler, dict(shared=shared)),
             (r"/lichess/action", LichessActionHandler, dict(shared=shared)),

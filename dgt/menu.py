@@ -82,6 +82,7 @@ from dgt.util import (
 from dgt.api import Dgt, Event
 from dgt.board import Rev2Info
 from dgt.translate import DgtTranslate
+from appboard.boards import BOARDS as APP_BOARDS
 from lichess.texts import CLOCK_MENU_ITEMS as LICHESS_MENU_ITEMS
 from lichess.texts import menu_start_index as lichess_menu_start_index
 from uci.engine_provider import EngineProvider
@@ -253,6 +254,8 @@ class MenuState(object):
     GAME_LICHESS = 960000  # play on lichess.org (fork feature)
     GAME_LICHESS_ITEM = 961000
     GAME_LICHESS_RESIGN_YESNO = 961100
+    GAME_APPBOARD = 970000  # let chess apps use the board (fork feature)
+    GAME_APPBOARD_ITEM = 971000
 
 
 class DgtMenu(object):
@@ -314,6 +317,7 @@ class DgtMenu(object):
         self.menu_game_end = GameEnd.WHITE_WINS
         self.menu_lichess = 0  # index into LICHESS_MENU_ITEMS
         self.menu_lichess_resign = False
+        self.menu_appboard = 0  # index into APP_BOARDS
         self.menu_game_save = GameSave.GAME1
         self.menu_game_read = GameRead.GAMELAST
         self.menu_game_altmove = altmove
@@ -1547,6 +1551,18 @@ class DgtMenu(object):
         text = self.dgttranslate.text("B00_lichess_resign_" + msg)
         return text
 
+    def enter_game_appboard_menu(self):
+        """Set the APPBOARD state."""
+        self.state = MenuState.GAME_APPBOARD
+        text = self.dgttranslate.text("B00_appboard_menu")
+        return text
+
+    def enter_game_appboard_item_menu(self):
+        """Show the selected board that PicoChess can pass itself off as."""
+        self.state = MenuState.GAME_APPBOARD_ITEM
+        text = self.dgttranslate.text("B00_appboard_" + list(APP_BOARDS)[self.menu_appboard])
+        return text
+
     def enter_game_contlast_onoff_menu(self):
         """Set the menu state."""
         self.state = MenuState.GAME_GAMECONTLAST_ONOFF
@@ -2743,6 +2759,12 @@ class DgtMenu(object):
         elif self.state == MenuState.GAME_LICHESS_RESIGN_YESNO:
             text = self.enter_game_lichess_item_menu()
 
+        elif self.state == MenuState.GAME_APPBOARD:
+            text = self.enter_game_menu()
+
+        elif self.state == MenuState.GAME_APPBOARD_ITEM:
+            text = self.enter_game_appboard_menu()
+
         else:  # Default
             pass
         self.current_text = text
@@ -2811,6 +2833,16 @@ class DgtMenu(object):
                 text = self.enter_game_contlast_menu()
             if self.menu_game == Game.LICHESS:
                 text = self.enter_game_lichess_menu()
+            if self.menu_game == Game.APPBOARD:
+                text = self.enter_game_appboard_menu()
+
+        elif self.state == MenuState.GAME_APPBOARD:
+            text = self.enter_game_appboard_item_menu()
+
+        elif self.state == MenuState.GAME_APPBOARD_ITEM:
+            board = list(APP_BOARDS)[self.menu_appboard]
+            await Observable.fire(Event.APPBOARD(action="on", value=board, from_clock=True))
+            text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_appboard_ok"))
 
         elif self.state == MenuState.GAME_LICHESS:
             self.menu_lichess = lichess_menu_start_index()  # open with the likely next step
@@ -3854,9 +3886,18 @@ class DgtMenu(object):
             text = self.dgttranslate.text(self.menu_game.value)
 
         elif self.state == MenuState.GAME_LICHESS:
+            self.state = MenuState.GAME_APPBOARD
+            self.menu_game = GameLoop.prev(self.menu_game)
+            text = self.dgttranslate.text(self.menu_game.value)
+
+        elif self.state == MenuState.GAME_APPBOARD:
             self.state = MenuState.GAME_GAMECONTLAST
             self.menu_game = GameLoop.prev(self.menu_game)
             text = self.dgttranslate.text(self.menu_game.value)
+
+        elif self.state == MenuState.GAME_APPBOARD_ITEM:
+            self.menu_appboard = (self.menu_appboard - 1) % len(APP_BOARDS)
+            text = self.enter_game_appboard_item_menu()
 
         elif self.state == MenuState.GAME_LICHESS_ITEM:
             self.menu_lichess = (self.menu_lichess - 1) % len(LICHESS_MENU_ITEMS)
@@ -4630,9 +4671,18 @@ class DgtMenu(object):
             text = self.dgttranslate.text(self.menu_game_read.value)
 
         elif self.state == MenuState.GAME_GAMECONTLAST:
+            self.state = MenuState.GAME_APPBOARD
+            self.menu_game = GameLoop.next(self.menu_game)
+            text = self.dgttranslate.text(self.menu_game.value)
+
+        elif self.state == MenuState.GAME_APPBOARD:
             self.state = MenuState.GAME_LICHESS
             self.menu_game = GameLoop.next(self.menu_game)
             text = self.dgttranslate.text(self.menu_game.value)
+
+        elif self.state == MenuState.GAME_APPBOARD_ITEM:
+            self.menu_appboard = (self.menu_appboard + 1) % len(APP_BOARDS)
+            text = self.enter_game_appboard_item_menu()
 
         elif self.state == MenuState.GAME_LICHESS:
             self.state = MenuState.GAME_GAMENEW

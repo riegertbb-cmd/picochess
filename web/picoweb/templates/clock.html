@@ -3226,6 +3226,7 @@
                 { label:'ℹ️ Info',           value:'info'  },
                 { label:'📝 Picochess.ini',  value:'raw-settings' },
                 { label:'♞ Lichess',        value:'lichess' },
+                { label:'📱 App Board',      value:'appboard' },
                 { label:'🔇 Phone Speaker',  value:'phone-speaker' },
                 { label:'🛠 Audio Backend',  value:'audio-backend' },
                 { label:'🔔 DGT Beep',       value:'sound' },
@@ -3266,8 +3267,8 @@
                         window.location.href = '/settings';
                         return;
                     }
-                    if (item.value === 'lichess') {
-                        window.location.href = '/lichess';
+                    if (item.value === 'lichess' || item.value === 'appboard') {
+                        window.location.href = '/' + item.value;
                         return;
                     }
                     navigateTo(function() { showSysCat(item.value); });

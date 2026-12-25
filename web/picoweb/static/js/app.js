@@ -2442,9 +2442,10 @@ function importPv(multipv) {
     updateStatus();
 }
 
-// Lichess fair play: while Lichess is switched on in PicoChess, this page must not
-// offer any playing help either (browser Stockfish, opening book, games database).
+// Fair play: while Lichess is switched on in PicoChess, or a chess app uses the board, this page
+// must not offer any playing help either (browser Stockfish, opening book, games database).
 function lichessFairPlayLock() {
+    if (((window._picoSystemInfo || {}).appboard || {}).enabled) { return true; }  // a chess app
     var lichess = (window._picoSystemInfo || {}).lichess;
     return Boolean(lichess && lichess.enabled);
 }

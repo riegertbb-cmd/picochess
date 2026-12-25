@@ -55,6 +55,7 @@ class EventApi:
     KEYBOARD_MOVE = "EVT_KEYBOARD_MOVE"  # Keyboard sends a move (to be transfered to a fen)
     REMOTE_MOVE = "EVT_REMOTE_MOVE"  # Remote player move
     LICHESS = "EVT_LICHESS"  # Lichess command from the web page (on, off, seek, resign, draw...)
+    APPBOARD = "EVT_APPBOARD"  # command for the board that chess apps see (on, off, announce...)
     ENGINE_MATCH_MOVE = "EVT_ENGINE_MATCH_MOVE"  # Remote engine move for physical-board match
     ENGINE_MATCH_STOP = "EVT_ENGINE_MATCH_STOP"  # Relay peer disconnected or desynchronized
     PROMOTION = "EVT_PROMOTION"  # Promotion piece selected
@@ -127,6 +128,7 @@ class MessageApi:
     OPENING_BOOK = "MSG_OPENING_BOOK"  # User chooses an opening book
     PROMOTION_DIALOG = "MSG_PROMOTION_DIALOG"  # Request promotion dialog on web display
     PROMOTION_DONE = "MSG_PROMOTION_DONE"  # User has selected piece for promotion
+    APPBOARD = "MSG_APPBOARD"  # A chess app uses the board: its move, or how things stand
 
     DGT_BUTTON = "MSG_DGT_BUTTON"  # Clock button pressed
     DGT_FEN = "MSG_DGT_FEN"  # DGT Board sends a fen
@@ -353,6 +355,10 @@ class Message:
     POSITION_FAIL = ClassFactory(MessageApi.POSITION_FAIL, ["fen_result"])
     TIMECONTROL_CHECK = ClassFactory(MessageApi.TIMECONTROL_CHECK, ["player", "movestogo", "time1", "time2"])
     PROMOTION_DONE = ClassFactory(MessageApi.PROMOTION_DONE, ["move"])
+    # either a move in a position (game) or a text; clock and voice: whether they announce it
+    APPBOARD = ClassFactory(
+        MessageApi.APPBOARD, ["move", "game", "by_app", "text_id", "argument", "clock", "voice"]
+    )
 
 
 class Event:
@@ -364,6 +370,7 @@ class Event:
     NEW_GAME = ClassFactory(EventApi.NEW_GAME, ["pos960"])
     DRAWRESIGN = ClassFactory(EventApi.DRAWRESIGN, ["result"])
     LICHESS = ClassFactory(EventApi.LICHESS, ["action", "minutes", "increment", "rated", "from_clock"])
+    APPBOARD = ClassFactory(EventApi.APPBOARD, ["action", "value", "from_clock"])
     KEYBOARD_MOVE = ClassFactory(EventApi.KEYBOARD_MOVE, ["move"])
     REMOTE_MOVE = ClassFactory(EventApi.REMOTE_MOVE, ["move", "fen"])
     ENGINE_MATCH_MOVE = ClassFactory(EventApi.ENGINE_MATCH_MOVE, ["move", "fen"])

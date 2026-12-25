@@ -1427,6 +1427,13 @@ class PicoTalkerDisplay(DisplayMsg):
             elif str(message.text_string).startswith("K20_lichess_"):
                 await self.talk_if_recorded(message.text_string[4:] + ".ogg")
 
+        elif isinstance(message, Message.APPBOARD):  # fork: a chess app uses the board
+            if message.voice:
+                game_copy = message.game.copy()
+                game_copy.push(message.move)
+                await self.talk(["computer_move.ogg"], self.BEEPER)
+                await self.talk(self.say_last_move(game_copy), self.COMPUTER)
+
         elif isinstance(message, Message.PICOWATCHER):
             if message.picowatcher:
                 await self.talk(["picowatcher_enabled.ogg"])

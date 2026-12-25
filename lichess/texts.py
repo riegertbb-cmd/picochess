@@ -162,6 +162,7 @@ NOTICE_TEXT_IDS = {
 # keys are the reasons that lichess/host.py and lichess/session.py give; a test
 # keeps the two in step. Answers of the Lichess server itself stay as they come.
 PAGE_MESSAGES_DE = {
+    "switch the app board off first": "Erst das App-Brett ausschalten: Beides zusammen geht nicht.",
     "Lichess needs the normal playing mode": "Lichess braucht den normalen Spielmodus.",
     "Lichess needs standard chess": "Lichess braucht Standardschach.",
     "select a normal chess engine first": "Wähle zuerst eine gewöhnliche Schach-Engine.",
