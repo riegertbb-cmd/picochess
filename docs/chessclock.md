@@ -106,8 +106,8 @@ tap a half.
   there are no warnings before the end. Volume as for the other tones.
 - **Ticking**: a quiet tick with every step of the star, only while a clock
   runs and no time is up, silent in a pause. It comes from the loudspeaker on
-  the side where the running player sits (`tick-left.wav` and
-  `tick-right.wav` are stereo files with one silent channel), also with the
+  the side where the running player sits (`tick-left-*.wav` and
+  `tick-right-*.wav`, one per volume, are stereo files with one silent channel), also with the
   colours swapped. It has a player of its own (`aplay` first), so it takes no
   place from the other tones. Factory setting: on.
 - **Switches**: ticking, gong and red can be switched off one by one.

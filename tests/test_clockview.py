@@ -41,7 +41,7 @@ from chessclock.settings import NS_PER_SECOND, ClockSettings, Method, Period, Si
 from clockview import make_sounds, sounds
 from clockview.controller import PLAYING, ClockController, Preferences
 from clockview.rocker import Rocker
-from clockview.sounds import Player, Warnings
+from clockview.sounds import Player, Ticker, Warnings
 from clockview.view import dial_seconds, display_wait_ns, format_overtime, format_time, side_at, suits_analog, view_of
 from clockview.web import handlers
 from web.menu_translate import SUPPORTED_LANGUAGES, get_menu_source_map
@@ -569,10 +569,25 @@ class TickFileTest(unittest.TestCase):
         return [max(abs(value) for value in values[channel::channels]) for channel in range(channels)]
 
     def test_each_tick_sounds_on_one_side_and_is_much_quieter_than_the_gong(self):
-        (left, silent_right), (silent_left, right) = self._peaks("tick-left"), self._peaks("tick-right")
-        self.assertEqual((silent_right, silent_left), (0, 0))
-        self.assertEqual(left, right)
-        self.assertLess(left, self._peaks("gong3")[0] / 4)
+        loud = []
+        for level, factor in enumerate(sounds.VOLUMES, start=1):
+            (left, silent_right), (silent_left, right) = (
+                self._peaks(f"tick-{side}-{level}") for side in ("left", "right")
+            )
+            self.assertEqual((silent_right, silent_left), (0, 0))
+            self.assertEqual(left, right)
+            self.assertLess(left, self._peaks("gong3")[0] * factor / 4)  # the gong is played with the same factor
+            loud.append(left)
+        self.assertEqual(loud, sorted(set(loud)))  # the volume setting reaches the tick
+
+
+class TickerTest(unittest.TestCase):
+    def test_the_file_of_the_chosen_volume_is_played_unchanged(self):
+        with patch.object(Player, "play") as play:
+            for volume in (0, 1, 2, 3):
+                Ticker().play("tick-left", volume)
+        self.assertEqual([call.args for call in play.call_args_list],
+                         [("tick-left-1", 3), ("tick-left-1", 3), ("tick-left-2", 3), ("tick-left-3", 3)])  # fmt: skip
 
 
 class AnalogPageTest(unittest.TestCase):

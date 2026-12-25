@@ -350,7 +350,7 @@ side of the running clock. Guide:
 [`docs/chessclock.md`](docs/chessclock.md).
 
 New files (GPL-3.0-or-later): `clockview/analog.html` (drawing made here) and
-`clockview/sounds/gong1.wav` to `gong3.wav`, `tick-left.wav`, `tick-right.wav`
+`clockview/sounds/gong1.wav` to `gong3.wav`, `tick-left-1.wav` to `tick-right-3.wav`
 and `tests/analog_page_test.js`; the sounds are made by `clockview/make_sounds.py`;
 own work, nothing taken from elsewhere.
 

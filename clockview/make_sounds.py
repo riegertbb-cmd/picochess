@@ -24,7 +24,7 @@ import math
 import struct
 import wave
 
-from clockview.sounds import FOLDER
+from clockview.sounds import FOLDER, VOLUMES
 
 RATE = 22050
 #: Name: frequency in Hz, length in seconds.
@@ -83,17 +83,17 @@ def gong(base: float) -> bytes:
     return bytes(data)
 
 
-#: The tick of the clock with hands, one file for each speaker.
+#: The tick of the clock with hands, one file for each speaker and volume.
 TICK_NAMES = {"tick-left": 0, "tick-right": 1}  # the stereo channel that sounds
 
 
-def clock_tick(channel: int) -> bytes:
+def clock_tick(channel: int, factor: float) -> bytes:
     """A short, quiet click on one channel. Silence follows it, as some sound
     systems swallow the end of a very short file."""
     data = bytearray()
     for index in range(int(RATE * 0.15)):
         seconds = index / RATE
-        level = 0.16 * min(1.0, index / 20) * math.exp(-seconds / 0.006) if seconds < 0.05 else 0.0
+        level = factor * 0.16 * min(1.0, index / 20) * math.exp(-seconds / 0.006) if seconds < 0.05 else 0.0
         pair = [0, 0]
         pair[channel] = round(32767 * level * math.sin(2 * math.pi * 1900 * seconds))
         data += struct.pack("<hh", *pair)
@@ -115,7 +115,8 @@ def main() -> None:
     for name, base in GONG_TONES.items():
         write(name, gong(base))
     for name, channel in TICK_NAMES.items():
-        write(name, clock_tick(channel), channels=2)
+        for level, factor in enumerate(VOLUMES, start=1):
+            write(f"{name}-{level}", clock_tick(channel, factor), channels=2)
 
 
 if __name__ == "__main__":

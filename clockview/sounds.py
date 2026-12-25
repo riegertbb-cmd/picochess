@@ -164,11 +164,13 @@ class Ticker(Player):
 
     It has a player of its own, so that it never takes one of the places of the
     tones. ALSA comes first here: it starts much faster than SoX, which matters
-    once a second. A tick that is still sounding is not joined by another."""
+    once a second. It takes no volume, so there is a file for each level. A tick
+    that is still sounding is not joined by another."""
 
     def __init__(self, commands: Sequence[Tuple[str, bool]] = (("aplay", False), ("play", True))) -> None:
         super().__init__(commands)
 
     def play(self, tone: str, volume: int) -> None:
         if not self.busy:
-            super().play(tone, volume)
+            level = min(max(volume, 1), len(VOLUMES))
+            super().play(f"{tone}-{level}", len(VOLUMES))  # SoX, the second choice, changes nothing more
