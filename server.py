@@ -2407,6 +2407,10 @@ class BookHandler(ServerRequestHandler):
         await self.get(*args, **kwargs)
 
 
+# fork: the piece sets that the web page can draw, see images/pieces
+WEB_PIECE_SETS = ("cburnett", "chessnut", "fantasy", "merida", "rhosgfx")
+
+
 async def _resolve_web_theme(theme_setting, fallback_theme, theme_resolver):
     if theme_resolver is None:
         return fallback_theme
@@ -2443,6 +2447,8 @@ class ChessBoardHandler(ServerRequestHandler):
             tutor_watch_active = bool(self.shared.get("tutor_watch_active", False))
         tutor_settings_json = json.dumps(_tutor_settings_from_shared(self.shared))
         pieces = self.shared.get("pieces", self.pieces) if self.shared else self.pieces
+        if pieces not in WEB_PIECE_SETS:  # fork: a set that is gone would show an empty board
+            pieces = "merida"
         board = self.shared.get("web-board-theme", self.board) if self.shared else self.board
         theme_setting = self.shared.get("theme", self.theme) if self.shared else self.theme
         theme = await _resolve_web_theme(theme_setting, self.theme, self.theme_resolver)

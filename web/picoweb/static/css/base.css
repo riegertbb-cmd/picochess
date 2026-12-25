@@ -479,46 +479,61 @@ td.result {
 .merida .queen.black { background-image: url('chessground/images/pieces/merida/bQ.svg') }
 .merida .king.black { background-image: url('chessground/images/pieces/merida/bK.svg') }
 
-/* Alpha pieces */
-.alpha .pawn.white { background-image: url('chessground/images/pieces/alpha/wP.svg') }
-.alpha .knight.white { background-image: url('chessground/images/pieces/alpha/wN.svg') }
-.alpha .bishop.white { background-image: url('chessground/images/pieces/alpha/wB.svg') }
-.alpha .rook.white { background-image: url('chessground/images/pieces/alpha/wR.svg') }
-.alpha .queen.white { background-image: url('chessground/images/pieces/alpha/wQ.svg') }
-.alpha .king.white { background-image: url('chessground/images/pieces/alpha/wK.svg') }
-.alpha .pawn.black { background-image: url('chessground/images/pieces/alpha/bP.svg') }
-.alpha .knight.black { background-image: url('chessground/images/pieces/alpha/bN.svg') }
-.alpha .bishop.black { background-image: url('chessground/images/pieces/alpha/bB.svg') }
-.alpha .rook.black { background-image: url('chessground/images/pieces/alpha/bR.svg') }
-.alpha .queen.black { background-image: url('chessground/images/pieces/alpha/bQ.svg') }
-.alpha .king.black { background-image: url('chessground/images/pieces/alpha/bK.svg') }
+/* Cburnett pieces */
+.cburnett .pawn.white { background-image: url('chessground/images/pieces/cburnett/wP.svg') }
+.cburnett .knight.white { background-image: url('chessground/images/pieces/cburnett/wN.svg') }
+.cburnett .bishop.white { background-image: url('chessground/images/pieces/cburnett/wB.svg') }
+.cburnett .rook.white { background-image: url('chessground/images/pieces/cburnett/wR.svg') }
+.cburnett .queen.white { background-image: url('chessground/images/pieces/cburnett/wQ.svg') }
+.cburnett .king.white { background-image: url('chessground/images/pieces/cburnett/wK.svg') }
+.cburnett .pawn.black { background-image: url('chessground/images/pieces/cburnett/bP.svg') }
+.cburnett .knight.black { background-image: url('chessground/images/pieces/cburnett/bN.svg') }
+.cburnett .bishop.black { background-image: url('chessground/images/pieces/cburnett/bB.svg') }
+.cburnett .rook.black { background-image: url('chessground/images/pieces/cburnett/bR.svg') }
+.cburnett .queen.black { background-image: url('chessground/images/pieces/cburnett/bQ.svg') }
+.cburnett .king.black { background-image: url('chessground/images/pieces/cburnett/bK.svg') }
 
-/* Leipzig pieces */
-.leipzig .pawn.white { background-image: url('chessground/images/pieces/leipzig/wP.svg') }
-.leipzig .knight.white { background-image: url('chessground/images/pieces/leipzig/wN.svg') }
-.leipzig .bishop.white { background-image: url('chessground/images/pieces/leipzig/wB.svg') }
-.leipzig .rook.white { background-image: url('chessground/images/pieces/leipzig/wR.svg') }
-.leipzig .queen.white { background-image: url('chessground/images/pieces/leipzig/wQ.svg') }
-.leipzig .king.white { background-image: url('chessground/images/pieces/leipzig/wK.svg') }
-.leipzig .pawn.black { background-image: url('chessground/images/pieces/leipzig/bP.svg') }
-.leipzig .knight.black { background-image: url('chessground/images/pieces/leipzig/bN.svg') }
-.leipzig .bishop.black { background-image: url('chessground/images/pieces/leipzig/bB.svg') }
-.leipzig .rook.black { background-image: url('chessground/images/pieces/leipzig/bR.svg') }
-.leipzig .queen.black { background-image: url('chessground/images/pieces/leipzig/bQ.svg') }
-.leipzig .king.black { background-image: url('chessground/images/pieces/leipzig/bK.svg') }
-/* Neo pieces */
-.neo .pawn.white { background-image: url('chessground/images/pieces/neo/wP.svg') }
-.neo .knight.white { background-image: url('chessground/images/pieces/neo/wN.svg') }
-.neo .bishop.white { background-image: url('chessground/images/pieces/neo/wB.svg') }
-.neo .rook.white { background-image: url('chessground/images/pieces/neo/wR.svg') }
-.neo .queen.white { background-image: url('chessground/images/pieces/neo/wQ.svg') }
-.neo .king.white { background-image: url('chessground/images/pieces/neo/wK.svg') }
-.neo .pawn.black { background-image: url('chessground/images/pieces/neo/bP.svg') }
-.neo .knight.black { background-image: url('chessground/images/pieces/neo/bN.svg') }
-.neo .bishop.black { background-image: url('chessground/images/pieces/neo/bB.svg') }
-.neo .rook.black { background-image: url('chessground/images/pieces/neo/bR.svg') }
-.neo .queen.black { background-image: url('chessground/images/pieces/neo/bQ.svg') }
-.neo .king.black { background-image: url('chessground/images/pieces/neo/bK.svg') }
+/* Chessnut pieces */
+.chessnut .pawn.white { background-image: url('chessground/images/pieces/chessnut/wP.svg') }
+.chessnut .knight.white { background-image: url('chessground/images/pieces/chessnut/wN.svg') }
+.chessnut .bishop.white { background-image: url('chessground/images/pieces/chessnut/wB.svg') }
+.chessnut .rook.white { background-image: url('chessground/images/pieces/chessnut/wR.svg') }
+.chessnut .queen.white { background-image: url('chessground/images/pieces/chessnut/wQ.svg') }
+.chessnut .king.white { background-image: url('chessground/images/pieces/chessnut/wK.svg') }
+.chessnut .pawn.black { background-image: url('chessground/images/pieces/chessnut/bP.svg') }
+.chessnut .knight.black { background-image: url('chessground/images/pieces/chessnut/bN.svg') }
+.chessnut .bishop.black { background-image: url('chessground/images/pieces/chessnut/bB.svg') }
+.chessnut .rook.black { background-image: url('chessground/images/pieces/chessnut/bR.svg') }
+.chessnut .queen.black { background-image: url('chessground/images/pieces/chessnut/bQ.svg') }
+.chessnut .king.black { background-image: url('chessground/images/pieces/chessnut/bK.svg') }
+
+/* Fantasy pieces */
+.fantasy .pawn.white { background-image: url('chessground/images/pieces/fantasy/wP.svg') }
+.fantasy .knight.white { background-image: url('chessground/images/pieces/fantasy/wN.svg') }
+.fantasy .bishop.white { background-image: url('chessground/images/pieces/fantasy/wB.svg') }
+.fantasy .rook.white { background-image: url('chessground/images/pieces/fantasy/wR.svg') }
+.fantasy .queen.white { background-image: url('chessground/images/pieces/fantasy/wQ.svg') }
+.fantasy .king.white { background-image: url('chessground/images/pieces/fantasy/wK.svg') }
+.fantasy .pawn.black { background-image: url('chessground/images/pieces/fantasy/bP.svg') }
+.fantasy .knight.black { background-image: url('chessground/images/pieces/fantasy/bN.svg') }
+.fantasy .bishop.black { background-image: url('chessground/images/pieces/fantasy/bB.svg') }
+.fantasy .rook.black { background-image: url('chessground/images/pieces/fantasy/bR.svg') }
+.fantasy .queen.black { background-image: url('chessground/images/pieces/fantasy/bQ.svg') }
+.fantasy .king.black { background-image: url('chessground/images/pieces/fantasy/bK.svg') }
+
+/* RhosGFX pieces */
+.rhosgfx .pawn.white { background-image: url('chessground/images/pieces/rhosgfx/wP.svg') }
+.rhosgfx .knight.white { background-image: url('chessground/images/pieces/rhosgfx/wN.svg') }
+.rhosgfx .bishop.white { background-image: url('chessground/images/pieces/rhosgfx/wB.svg') }
+.rhosgfx .rook.white { background-image: url('chessground/images/pieces/rhosgfx/wR.svg') }
+.rhosgfx .queen.white { background-image: url('chessground/images/pieces/rhosgfx/wQ.svg') }
+.rhosgfx .king.white { background-image: url('chessground/images/pieces/rhosgfx/wK.svg') }
+.rhosgfx .pawn.black { background-image: url('chessground/images/pieces/rhosgfx/bP.svg') }
+.rhosgfx .knight.black { background-image: url('chessground/images/pieces/rhosgfx/bN.svg') }
+.rhosgfx .bishop.black { background-image: url('chessground/images/pieces/rhosgfx/bB.svg') }
+.rhosgfx .rook.black { background-image: url('chessground/images/pieces/rhosgfx/bR.svg') }
+.rhosgfx .queen.black { background-image: url('chessground/images/pieces/rhosgfx/bQ.svg') }
+.rhosgfx .king.black { background-image: url('chessground/images/pieces/rhosgfx/bK.svg') }
 /* --- ESTILOS DEL BOTÓN MUTE (GLOBAL) --- */
 
 /* Estilo base del botón */

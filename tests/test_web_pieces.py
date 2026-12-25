@@ -1,0 +1,93 @@
+# Copyright (C) 2026 riegertbb-cmd and PicoChess contributors
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/>.
+
+"""The piece sets and boards of the web page: only free ones, complete and named everywhere."""
+
+import ast
+import importlib.util
+import json
+import re
+import unittest
+from pathlib import Path
+from xml.etree import ElementTree
+
+from server import WEB_PIECE_SETS
+
+ROOT = Path(__file__).resolve().parent.parent
+STATIC = ROOT / "web/picoweb/static"
+CHESSGROUND = STATIC / "css/chessground"
+PIECES = CHESSGROUND / "images/pieces"
+FILES = {colour + piece + ".svg" for colour in "wb" for piece in "PNBRQK"}
+
+
+def read(path: str) -> str:
+    return (ROOT / path).read_text(encoding="utf-8")
+
+
+class PieceSetsTest(unittest.TestCase):
+    def test_the_folders_are_exactly_the_sets_and_each_is_complete(self):
+        # also fails when a merge from upstream brings back a set that is not free
+        self.assertEqual(set(WEB_PIECE_SETS), {folder.name for folder in PIECES.iterdir()})
+        for name in WEB_PIECE_SETS:
+            self.assertEqual(FILES, {file.name for file in (PIECES / name).iterdir()}, name)
+            for file in (PIECES / name).iterdir():
+                ElementTree.parse(file)
+
+    def test_every_style_sheet_draws_every_set(self):
+        for path in (STATIC / "css/base.css", STATIC / "css/custom.css", CHESSGROUND / "theme.css"):
+            used = re.findall(r"pieces/(\w+)/(\w\w\.svg)", path.read_text(encoding="utf-8"))
+            self.assertEqual({(name, file) for name in WEB_PIECE_SETS for file in FILES}, set(used), path.name)
+
+    def test_the_pages_offer_the_same_sets(self):
+        wanted = sorted(WEB_PIECE_SETS)
+        app = re.search(r"var pieceSets = (\[[^\]]*\]);", read("web/picoweb/static/js/app.js")).group(1)
+        self.assertEqual(wanted, sorted(ast.literal_eval(app)))
+        clock = read("web/picoweb/templates/clock.html")
+        for listed in re.findall(r"\[(?:'[a-z]+',){4}'[a-z]+'\]", clock):
+            self.assertEqual(wanted, sorted(ast.literal_eval(listed)))
+        entries = re.findall(r"\['\w+',\s+'(cburnett|chessnut|fantasy|merida|rhosgfx)'\]", clock)
+        self.assertEqual(wanted, sorted(entries))
+        settings = read("web/picoweb/templates/settings.html")
+        listed = re.search(r'normalized === "pieces"\) \{\s*return (\[[^\]]*\]);', settings).group(1)
+        self.assertEqual(wanted, sorted(ast.literal_eval(listed)))
+
+    def test_every_set_is_in_the_list_of_licences(self):
+        components = json.loads(read("licenses/components.json"))["components"]
+        clear = {entry["id"] for entry in components if entry["status"] == "clear"}
+        self.assertLessEqual(set(WEB_PIECE_SETS), clear)
+
+
+class BoardsTest(unittest.TestCase):
+    def test_the_boards_are_the_ones_the_program_draws(self):
+        spec = importlib.util.spec_from_file_location("make_boards", ROOT / "build/make_boards.py")
+        make_boards = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(make_boards)
+        drawn = make_boards.boards()
+        folder = CHESSGROUND / "images/board"
+        self.assertEqual({f"{name}.svg" for name in drawn}, {file.name for file in folder.iterdir()})
+        for name, text in drawn.items():
+            self.assertEqual(text, (folder / f"{name}.svg").read_text(encoding="utf-8"), name)
+            ElementTree.fromstring(text.encode())
+        # a1 is dark: the bottom left square of the picture
+        self.assertIn((0, 700), make_boards.squares(dark=True))
+
+    def test_every_board_picture_of_a_style_sheet_is_there(self):
+        for sheet in CHESSGROUND.glob("theme_*.css"):
+            for picture in re.findall(r"url\('?(images/board/[\w.]+)'?\)", sheet.read_text(encoding="utf-8")):
+                self.assertTrue((CHESSGROUND / picture).is_file(), f"{sheet.name}: {picture}")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -418,3 +418,27 @@ Modified files of this fork: `clockview/controller.py`, `clockview/rocker.py`,
 press made before a flag is read first), `appliance/system.py` (the user may
 read the pins), `clockview/web.py` (the page says that its hands are being set),
 `tests/test_appliance.py`, `tests/test_clockview.py`.
+
+## 2026-12-25: Freie Figurensätze und eigene Bretter / free piece sets and own boards
+
+The piece sets without a free or a known licence (`alpha`, `berlin`, `leipzig`, `neo`,
+`uscf`) are replaced by `cburnett` (Colin M. L. Burnett, GPL-2.0-or-later), `chessnut`
+(Alexis Luengas, Apache-2.0), `fantasy` (Maurizio Monge, MIT) and `rhosgfx` (RhosGFX, CC0).
+`merida` stays the default; a saved choice of a removed set shows `merida`. The board
+pictures and the icon of the browser tab are own drawings. Sources: "Licences and sources".
+
+New files: the four folders under `web/picoweb/static/css/chessground/images/pieces/`,
+`licenses/texts/MIT-chess-art.txt`, and with a GPL-3.0-or-later header
+`build/make_boards.py` and `tests/test_web_pieces.py`.
+
+Replaced: the pictures in `.../images/board/` and `web/picoweb/static/img/favicon.ico`.
+
+Removed: the five old piece folders, `images/board/chess_com.svg` and
+`theme_darkwood.css` (offered nowhere).
+
+`tests/test_server.py` expects the new version numbers of `app.js` and `base.css`.
+
+Modified files of the original program: `server.py`, `configuration.py`, the five
+`picochess.ini.example-*`, `base.css`, `custom.css`, `chessground/theme.css`, `app.js`,
+`clock.html`, `settings.html`, `AGENTS.md`; fork files: `licenses/components.json`,
+`THIRD-PARTY.md`.
