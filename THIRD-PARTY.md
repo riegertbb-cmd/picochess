@@ -196,13 +196,13 @@ Status: on record = belegt, likely = wahrscheinlich, unclear = ungeklärt, restr
 | Stockfish DD (centaur) | – | Romstad, Costalba, Kiiski | unknown | Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases | unclear |
 | fics | – | unknown | unknown | Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases | unclear |
 | MAME for PicoChess (mess), plugins, artwork | 0.289 | MAMEdev; build: RandyR99; artwork: various | GPL (program); artwork mostly unstated | https://github.com/RandyR99/mame_for_picochess | unclear |
-| ROMs of historic chess computers (10 in the package) | – | Richard Lang, Ed Schröder | not free software | Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases | restricted or conflicting |
+| ROMs of historic chess computers (10 in the package, not installed) | – | Richard Lang, Ed Schröder | not free software | Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases | restricted or conflicting |
 | Rodent personalities, books and manuals | – | various; partly names of real players | unknown | Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases | unclear |
 | Comments, PGN audio, sounds, fonts and other files of the large package | – | unknown | unknown | Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases | unclear |
 
 - **BlackDiamondNN, BluefishNN, HarmonNN, Honey, Oki-MaguroNN:** Derivatives of Stockfish (GPL) without a licence statement and without source. / Ableger von Stockfish (GPL) ohne Lizenzangabe und ohne Quelltext.
 - **MAME for PicoChess (mess), plugins, artwork:** Only 83 of 304 layout files are marked CC0. / Nur 83 von 304 Layoutdateien tragen CC0.
-- **ROMs of historic chess computers (10 in the package):** The permission on record of the authors was given for a different offer. / Die dokumentierte Erlaubnis der Autoren galt einem anderen Angebot.
+- **ROMs of historic chess computers (10 in the package, not installed):** The permission on record of the authors was given for a different offer. The install scripts of this fork do not install the ROMs; who wants to use them fetches them on their own. / Die dokumentierte Erlaubnis der Autoren galt einem anderen Angebot. Die Installationsskripte des Forks installieren die ROMs nicht; wer sie nutzen will, holt sie selbst.
 
 ## Python packages / Python-Pakete
 

@@ -483,6 +483,29 @@ class MainLoop(LichessHostMixin):
         info = {"location": location, "ext_ip": ext_ip, "int_ip": int_ip, "version": version}
         await DisplayMsg.show(Message.IP_INFO(info=info))
 
+    async def _start_without_missing_roms(self, uci_shell):
+        """Fork: play with another engine when the saved retro computer has no ROMs.
+
+        picochess.ini is left as it is, so the computer is back once its ROMs are.
+        """
+        preferred = str(local_default_engine_path())
+        candidates = [eng["file"] for eng in EngineProvider.installed_engines if "/mame/" not in eng["file"]]
+        candidates.sort(key=lambda file: not EngineProvider.engine_matches(file, preferred))
+        logger.warning("ROMs are missing for %s", self.state.engine_file)
+        await DisplayMsg.show(Message.ENGINE_FAIL(missing_roms=True))
+        await asyncio.sleep(3)
+        for file in candidates:
+            await self.engine.quit()
+            self.engine = UciEngine(file=file, uci_shell=uci_shell, mame_par=self.calc_engine_mame_par(), loop=self.loop)
+            await self.engine.open_engine()
+            if self.engine.loaded_ok():
+                logger.warning("starting with %s instead", file)
+                self.state.engine_file = file
+                self.state.artwork_in_use = False
+                self.args.engine_level = None  # the level of the other computer
+                self.state.dgtmenu.set_state_current_engine(file)
+                return
+
     async def initialise(self, time_text):
         """Due to use of async some initialisation is moved here"""
 
@@ -521,10 +544,13 @@ class MainLoop(LichessHostMixin):
         await self.display_ip_info()
         await asyncio.sleep(1.0)
 
+        if not self.engine.loaded_ok() and getattr(self.engine, "missing_roms", False):
+            await self._start_without_missing_roms(uci_shell)
+
         if not self.engine.loaded_ok():
             logger.error("engine %s not started", self.state.engine_file)
             await asyncio.sleep(3)
-            await DisplayMsg.show(Message.ENGINE_FAIL())
+            await DisplayMsg.show(Message.ENGINE_FAIL(missing_roms=getattr(self.engine, "missing_roms", False)))
             await asyncio.sleep(2)
             sys.exit(-1)
 
@@ -5401,8 +5427,13 @@ class MainLoop(LichessHostMixin):
             old_file = self.state.engine_file
             old_options = {}
             old_options = self.engine.get_pgn_options()
+            # fork: to go back with all of them, startup() takes Name, Variant and more out
+            untrimmed = getattr(self.engine, "startup_options", None)
+            if isinstance(untrimmed, dict) and untrimmed:
+                old_options = {**old_options, **untrimmed}
             old_rspeed = self.state.dgtmenu.get_engine_rspeed()
             engine_fallback = False
+            missing_roms = False  # fork: the new retro computer has no ROMs
             # Stop the old engine cleanly
             if not self.emulation_mode():
                 await self.stop_search()
@@ -5440,6 +5471,7 @@ class MainLoop(LichessHostMixin):
             if not self.engine.loaded_ok():
                 # New engine failed to start, restart old engine
                 logger.error("new engine failed to start, reverting to %s", old_file)
+                missing_roms = getattr(self.engine, "missing_roms", False)  # fork
                 engine_fallback = True
                 event.options = old_options
                 self.state.engine_file = old_file
@@ -5645,12 +5677,15 @@ class MainLoop(LichessHostMixin):
                 # the new retro machine is running: now save its reset speed
                 write_picochess_ini("rspeed", self.state.dgtmenu.get_engine_rspeed())
             if engine_fallback:
-                msg = Message.ENGINE_FAIL()
+                msg = Message.ENGINE_FAIL(missing_roms=missing_roms)
                 # molli: in case of engine fail, set correct old engine display settings
                 for index in range(0, len(EngineProvider.installed_engines)):
                     if EngineProvider.installed_engines[index]["file"] == old_file:
                         logger.debug("molli index:%s", str(index))
                         self.state.dgtmenu.set_engine_index(index)
+                # fork: a queen on the board saves the new level before the engine starts
+                if not self.remote_engine_mode() and not self.online_mode() and not self.pgn_mode():
+                    write_picochess_ini("engine-level", self.state.old_engine_level or "")
                 # in case engine fails, reset level as well
                 if self.state.old_engine_level:
                     level_text = self.state.dgttranslate.text("B00_level", self.state.old_engine_level)
@@ -5692,12 +5727,13 @@ class MainLoop(LichessHostMixin):
                 Mode.ENGINE_MATCH,
             ):  # engine isnt started/searching => stop the clock
                 await self.state.stop_clock()
-            self.state.engine_text = self.state.dgtmenu.get_current_engine_name()
             self.state.dgtmenu.exit_menu()
 
             self.state.old_engine_level = self.state.new_engine_level
             self.state.engine_level = self.state.new_engine_level
             self.state.dgtmenu.set_state_current_engine(self.state.engine_file)
+            # fork: read the name after the menu points at the engine that runs
+            self.state.engine_text = self.state.dgtmenu.get_current_engine_name()
             self.state.dgtmenu.exit_menu()
             # here dont care if engine supports pondering, cause Mode.NORMAL from startup
             if (

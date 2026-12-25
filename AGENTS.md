@@ -793,6 +793,16 @@ is to retain the existing behavior and document it, with no code change.
   Do not inspect or repair individual networks. Refreshing weights requires
   moving the whole directory to backup first; existing collections are reused.
 
+- Fork: no script of this repository installs ROMs. `install-engines.sh` excludes `roms/`
+  when it unpacks MAME, and then puts back the ROMs that are in the backup
+  (`restore-engines-from-backup.sh roms`). ROMs are copied with `keep_roms.py` only: it replaces
+  nothing and a file gets its name when it is complete. Do not use `cp` or `tar` for them.
+  A saved retro computer without ROMs must not keep PicoChess from starting. The documentation
+  says where the player's own ROMs go; it names no source of non-free ROMs. ROMs that are on a computer are never removed
+  or replaced; `move-engines-to-backup.sh` keeps those of the earlier backup. MAME does not
+  end by itself when ROMs are missing: keep `MameUciProtocol` (`retro_roms.py`) for local
+  MAME engines, or the start of such a computer never finishes.
+
 ## Lichess Online Play (Fork Feature)
 
 This fork can play games on lichess.org from the board through the Lichess

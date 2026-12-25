@@ -10,7 +10,7 @@ Usage: $0 [pico] [small|large] [noengines] [dgtpi|dgt3000] [kiosk] [pi3] [master
 
 Run with sudo. Engine packages:
   small   Minimum engine package for a fresh installation (default); keeps existing engines.
-  large   Larger engine package, including MAME 0.289, Rodent engines and PGN audio.
+  large   Larger engine package, including MAME 0.289 (without ROMs), Rodent engines and PGN audio.
           Backs up and reinstalls engine resources when engines are already present.
 
 Package choice controls contents and download size, independently of headless or desktop use.
@@ -548,6 +548,9 @@ elif [ -f install-engines.sh ]; then
             fi
             echo "Installing engines variant: $ENGINE_VARIANT"
             sudo -u "$INSTALL_USER" ./install-engines.sh "$ENGINE_VARIANT"
+            # fork: the download brings no ROMs, keep the ones this computer had
+            sudo -u "$INSTALL_USER" sh ./restore-engines-from-backup.sh roms ||
+                echo "Warning: ROMs could not be restored, they are still in the backup." >&2
         else
             echo "Engines already installed for $(uname -m); preserving existing resources (no large reinstall requested)"
         fi
