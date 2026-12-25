@@ -111,6 +111,10 @@ CLOCK_TEXTS: dict[str, tuple[Forms, Forms]] = {
         ("The app has another position", "position?", "positio?", "pos ?"),
         ("Die App hat eine andere Stellung", "Stellung?", "Stellng?", "stlg ?"),
     ),
+    "appboard_agreed": (
+        ("The board and the app have the same position", "position ok", "posit ok", "pos ok"),
+        ("Brett und App haben dieselbe Stellung", "Stellung ok", "Stellgok", "stl ok"),
+    ),
     "appboard_refused": (
         ("Not while an app uses the board", "App board", "AppBoard", "appbrd"),
         ("Nicht, solange das App-Brett an ist", "App-Brett", "AppBrett", "appbrt"),
@@ -120,6 +124,9 @@ CLOCK_TEXTS: dict[str, tuple[Forms, Forms]] = {
         ("Das App-Brett geht gerade nicht an", "geht nicht", "gehtnich", "nein"),
     ),
 }
+
+# What the voice says with some of them, if the speaker has these clips. Most have.
+CLIPS = {"appboard_differs": "position_setup.ogg", "appboard_agreed": "ok.ogg"}
 
 
 def clock_text(text_id: str, argument: str = "") -> tuple[Forms, Forms] | None:
@@ -138,6 +145,8 @@ def clock_text(text_id: str, argument: str = "") -> tuple[Forms, Forms] | None:
 # the answers of appboard/host.py; a test keeps the two in step.
 PAGE_MESSAGES_DE = {
     "unknown board": "Dieses Brett gibt es nicht.",
+    "the board itself is connected over Bluetooth": "Dein Brett ist selbst über Bluetooth verbunden. "
+    "Das App-Brett braucht den Adapter für das Handy, beides zusammen geht nicht.",
     "switch Lichess off first": "Erst Lichess ausschalten: Beides zusammen geht nicht.",
     "not in this playing mode": "In diesem Spielmodus geht das nicht. Bitte erst den normalen Modus wählen.",
     "the app board is switched off": "Das App-Brett ist ausgeschaltet.",
@@ -145,6 +154,7 @@ PAGE_MESSAGES_DE = {
     "the pieces are moved on the real board": "Die Figuren werden auf dem echten Brett bewegt.",
     "this move is not possible": "Dieser Zug geht nicht.",
     "the app has not shown a move": "Die App hat keinen Zug gezeigt.",
+    "the app does not tell its position": "Die Stellung der App ließ sich nicht herausfinden.",
 }
 
 # Why the board is not visible -> (English, German). The keys are the reasons that

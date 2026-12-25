@@ -2855,12 +2855,11 @@ def _appboard_status(shared: dict | None) -> dict:
     return dict(status) if isinstance(status, dict) else {"enabled": False, "state": "off"}
 
 
-APPBOARD_ACTIONS = ("on", "off", "announce", "move", "app_move", "new_game", "takeback")
+APPBOARD_ACTIONS = ("on", "off", "announce", "move", "app_move", "new_game", "takeback", "take_over")
 # What the main page may not do while a chess app has the board: all that concerns the game.
 APPBOARD_REFUSES = frozenset(
     {
         "move",
-        "promotion",
         "new_game",
         "room",
         "tutor_watch",

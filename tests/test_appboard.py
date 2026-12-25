@@ -21,6 +21,7 @@ speak for. The Bluetooth side has its own tests in test_appboard_radio.py.
 """
 
 import asyncio
+import inspect
 import json
 import pathlib
 import re
@@ -38,8 +39,8 @@ import tests.test_dgt_display as display_tests
 import tests.test_menu as menu_tests
 from appboard.boards import BOARDS
 from appboard.clock import MENU_ITEMS, NOTICES
-from appboard.host import ANNOUNCE, STATE_TEXTS, AppBoardHostMixin, appboard_on
-from appboard.moves import Pieces
+from appboard.host import ANNOUNCE, NO_PIECES, STATE_TEXTS, AppBoardHostMixin, appboard_on
+from appboard.moves import Pieces, changed_squares
 from appboard.session import AppBoard
 from appboard.texts import (
     CLOCK_TEXTS,
@@ -54,15 +55,20 @@ from appboard.texts import (
 from appliance.web import app_board_on
 from configuration import Configuration
 from dgt.api import Dgt, Event, Message
+from dgt.board import DgtBoard
 from dgt.display import DgtDisplay
 from dgt.menu import MenuState
 from dgt.translate import DgtTranslate
 from dgt.util import EBoard, Game, Mode
+from eboard.chesslink import chess_link_bluepy, chess_link_usb
+from eboard.chesslink.board import ChessLinkBoard
+from eboard.chesslink.chess_link import ChessLink
+from eboard.chesslink.chess_link_agent import ChessLinkAgent
 from lichess.host import LichessHostMixin
 from mainloop import MainLoop
 from picotalker import PicoTalkerDisplay
 from server import APPBOARD_REFUSES, AppBoardActionHandler, ChannelHandler, WebServer, _lichess_fair_play_lock
-from tests.appboard_table import after
+from tests.appboard_table import after, names_of
 from timecontrol import TimeControl
 from uci.engine import FairPlayLock
 from web.menu_translate import SUPPORTED_LANGUAGES, get_menu_source_map
@@ -103,8 +109,12 @@ class FakeHelper:
         self._writer = writer
         while line := await reader.readline():
             self.requests.append(json.loads(line))
+            self.heard(self.requests[-1])
         self.closed += 1
         writer.close()
+
+    def heard(self, request: dict) -> None:
+        """There is no app that would see it."""
 
     def write(self, line: bytes) -> None:
         assert self._writer is not None
@@ -122,6 +132,43 @@ class FakeHelper:
     def hang_up(self) -> None:
         if self._writer is not None:
             self._writer.close()
+
+
+class HelperWithMirror(FakeHelper):
+    """With an app that lights all squares on which the pieces differ from those of its game."""
+
+    def __init__(self):
+        super().__init__()
+        self.game = chess.Board()
+        self.pieces = chess.BaseBoard()
+        self.silent = False
+
+    def heard(self, request: dict) -> None:
+        """The board tells the app its pieces."""
+        if "placement" in request:
+            self.pieces.set_board_fen(request["placement"])
+            self.look()
+
+    def look(self) -> None:
+        """The app compares them and sets its lamps."""
+        if not self.silent:
+            self.light(names_of(chess.scan_forward(changed_squares(self.game, self.pieces))))
+
+
+def hurry(case: unittest.TestCase) -> None:
+    """Let the app and the board need less time than they do with a phone."""
+    for name, value in (
+        ("moves.SQUARES_AFTER", 0.1),
+        ("moves.BLINK_TIME", 0.1),
+        ("moves.LATENCY", 0.05),
+        ("session.HAND_PAUSE", 0.01),
+        ("session.ANSWER_SETTLED", 0.02),
+        ("session.ANSWER_LOOK", 0.01),
+        ("session.ANSWER_TIME", 0.3),
+    ):
+        patcher = patch("appboard." + name, value)
+        patcher.start()
+        case.addCleanup(patcher.stop)
 
 
 class Listener:
@@ -513,6 +560,31 @@ class HostTest(unittest.IsolatedAsyncioTestCase):
         await self.command("on", "pegasus", from_clock=True)
         self.assertEqual(self.shown[0].text_string, "K20_appboard_not_now")
 
+    async def test_a_board_on_bluetooth_cannot_be_lent(self):
+        """It would lose the adapter that the phone needs."""
+
+        def millennium(way) -> types.SimpleNamespace:
+            found = types.SimpleNamespace(get_name=lambda: way.Transport.get_name(None))
+            return types.SimpleNamespace(agent=types.SimpleNamespace(cl_brd=types.SimpleNamespace(trans=found)))
+
+        reason = "the board itself is connected over Bluetooth"
+        for board_type, board, answer in (
+            (EBoard.CHESSNUT, None, reason),
+            (EBoard.ICHESSONE, None, reason),
+            (EBoard.CHESSLINK, millennium(chess_link_bluepy), reason),
+            (EBoard.CHESSLINK, millennium(chess_link_usb), ""),
+            (EBoard.CHESSLINK, types.SimpleNamespace(agent=None), ""),  # not found yet, so nobody can tell
+            (EBoard.DGT, types.SimpleNamespace(device="/dev/rfcomm123"), reason),
+            (EBoard.DGT, types.SimpleNamespace(device="/dev/ttyACM0"), ""),
+            (EBoard.DGT, types.SimpleNamespace(device=None), ""),
+            (EBoard.CERTABO, None, ""),
+        ):
+            with self.subTest(board_type=board_type, board=board):
+                self.host.board_type, self.host.dgtboard = board_type, board
+                self.assertEqual(await self.command("on", "pegasus"), answer)
+                self.assertEqual(FairPlayLock.active(), not answer)
+                await self.command("off")
+
     async def test_lichess_is_just_being_switched(self):
         """It is not online then, but the lock on the engines is its own."""
         for is_on, answer in ((True, "switch Lichess off first"), (False, "")):
@@ -621,7 +693,42 @@ class HostTest(unittest.IsolatedAsyncioTestCase):
             await until(lambda: "appboard_squares" in self.texts())
             self.assertEqual(self.shown[-1].argument, "a3 c5 d6")
             self.helper.light("a1 b1 c1 d1 e1 f1 g1 h1 a2")  # nobody can look at all of them
-            await until(lambda: self.texts()[-1] == "appboard_differs")
+            await until(lambda: self.texts()[-1] == "appboard_differs +voice")
+
+    async def use_mirror(self, board_type: EBoard) -> None:
+        """Go on with an app that lights all differences to its game."""
+        await self.helper.stop()
+        self.helper = HelperWithMirror()
+        await self.helper.start()
+        self.host = Host(self.helper.path, board_type=board_type)
+        hurry(self)
+
+    async def test_the_app_has_another_position(self):
+        """It is set up on the board, and then the game goes on with either side."""
+        await self.use_mirror(EBoard.DGT)
+        await self.switch_on("chessnut")
+        board, page = self.host.appboard, self.host.shared["system_info"]
+        for uci in "e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 f3g5".split():
+            self.helper.game.push_uci(uci)
+        self.helper.look()
+        await until(lambda: self.texts()[-1] == "appboard_differs +voice")
+        self.assertTrue(page["appboard"]["differs"])
+        board.set_placement("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQK3")  # somebody sets it up
+        await until(lambda: self.texts()[-1] == "appboard_differs")  # the voice has said so already
+        board.set_placement(self.helper.game.board_fen())
+        await until(lambda: self.texts()[-1] == "appboard_agreed +voice")
+        self.assertFalse(page["appboard"]["differs"])
+        fen = self.helper.game.fen().split()
+        self.helper.game.push_uci("d7d5")
+        self.helper.look()
+        await until(lambda: self.texts()[-1] == "d7d5 +voice")
+        self.assertEqual(self.shown[-1].game.fen().split()[:2], fen[:2])  # Black is to move
+        board.set_placement(self.helper.game.board_fen())
+        await until(lambda: self.texts()[-1] == "appboard_your_move")
+        await self.command("announce", "clock")
+        self.helper.game.reset()
+        self.helper.look()
+        await until(lambda: self.texts()[-1] == "appboard_differs")
 
     async def test_the_events_of_the_main_loop(self):
         gate = self.host.appboard_gate_event
@@ -632,6 +739,7 @@ class HostTest(unittest.IsolatedAsyncioTestCase):
             Event.LICHESS(action="on"),
             Event.APPBOARD(action="off", value="", from_clock=False),
             Event.SET_VOICE(type="", lang="", speaker="", speed=0),
+            Event.PROMOTION(move=None, fen=""),
             Event.BOARD_CONNECTION_LOST(),
             Event.SHUTDOWN(dev="web"),
         ):
@@ -670,7 +778,7 @@ class HostTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_moving_on_the_page_needs_a_board_without_pieces(self):
         await self.switch_on()
-        for action in ("move", "app_move", "new_game", "takeback"):
+        for action in ("move", "app_move", "new_game", "takeback", "take_over"):
             self.assertEqual(await self.command(action, "e2e4"), "the pieces are moved on the real board")
         await self.command("off")
         self.assertEqual(await self.command("move", "e2e4"), "the app board is switched off")
@@ -701,6 +809,39 @@ class HostTest(unittest.IsolatedAsyncioTestCase):
         self.fired.clear()
         await self.command("off")
         self.assertEqual(self.fired, [])  # no real pieces to look at
+
+    async def test_the_page_takes_over_the_position_of_the_app(self):
+        await self.use_mirror(EBoard.NOEBOARD)
+        await self.switch_on("chessnut")
+        status, page = self.host.appboard_status, self.host.shared["system_info"]
+        pieces, reason = "4k3/8/8/3q4/8/8/4P3/R3K3", "the app does not tell its position"
+        self.assertFalse(status()["can_take_over"])
+        self.assertEqual(await self.command("take_over"), reason)  # nothing is lit
+        self.helper.game.set_board_fen(pieces)
+        self.helper.look()
+        await until(lambda: status()["differs"])
+        self.assertTrue(status()["can_take_over"])
+        taking = asyncio.create_task(self.command("take_over"))
+        await until(lambda: page["appboard"]["asking"])
+        self.assertFalse(page["appboard"]["can_take_over"])
+        self.assertEqual(await taking, "")
+        self.assertEqual(status()["pieces"], pieces)
+        await until(lambda: self.texts()[-1] == "appboard_agreed +voice")
+        self.assertFalse(page["appboard"]["asking"])
+        self.helper.silent = True
+        self.helper.light("e2 e4 a1 a5 h7")
+        await until(lambda: status()["can_take_over"])
+        self.assertEqual(await self.command("take_over"), reason)
+        self.assertEqual(status()["pieces"], pieces)
+
+    async def test_a_board_that_has_not_reported_yet(self):
+        """PicoChess has empty squares for it then. The app gets the pieces of the game."""
+        self.host.state.game.push_uci("e2e4")
+        self.host.placement = NO_PIECES
+        await self.switch_on()
+        self.assertEqual(self.helper.requests[0]["placement"], AFTER_E4)
+        await self.command("off")
+        self.assertEqual(self.fired, [])
 
     async def test_a_promotion_on_the_page_is_a_queen(self):
         self.host = Host(self.helper.path, board_type=EBoard.NOEBOARD)
@@ -929,11 +1070,12 @@ class ClockTest(unittest.IsolatedAsyncioTestCase):
 
 
 class VoiceTest(unittest.TestCase):
-    """The moves of the app are spoken, nothing else is."""
+    """The moves of the app are spoken, and that it has another position."""
 
     def _speak(self, **fields) -> list:
         talker = Mock()
         talker.talk = AsyncMock()
+        talker.talk_if_recorded = lambda clip: talker.talk([clip])
         talker.say_last_move = lambda game: [game.peek().uci()]
         asyncio.run(PicoTalkerDisplay.process_picotalker_messages(talker, Message.APPBOARD(**fields)))
         return [call.args[0] for call in talker.talk.await_args_list]
@@ -945,6 +1087,13 @@ class VoiceTest(unittest.TestCase):
         self.assertEqual(board, chess.Board())  # the message is for others, too
         self.assertEqual(self._speak(move=move, game=board, by_app=True, clock=True, voice=False), [])
         self.assertEqual(self._speak(text_id="appboard_connected", clock=True, voice=False), [])
+
+    def test_another_position(self):
+        for text_id, clip in ("appboard_differs", "position_setup.ogg"), ("appboard_agreed", "ok.ogg"):
+            self.assertEqual(self._speak(text_id=text_id, clock=True, voice=True), [[clip]])
+            self.assertEqual(self._speak(text_id=text_id, clock=True, voice=False), [])
+            for speaker in (REPO / "talker" / "voices" / "de").iterdir():
+                self.assertTrue((speaker / clip).is_file(), speaker)
 
 
 class MenuTest(unittest.IsolatedAsyncioTestCase):
@@ -1009,6 +1158,14 @@ class WebTest(unittest.IsolatedAsyncioTestCase):
                 fire.assert_not_awaited()
                 handler.set_status.assert_called_once_with(409)
                 self.assertEqual(show.await_args.args[0].text_id, "appboard_refused")
+
+    async def test_which_piece_a_pawn_became(self):
+        """The answer to a board that only knows occupied squares. Without it the board does not go on."""
+        answer = {"action": "promotion", "source": "e7", "target": "e8", "promotion": "n", "fen": ""}
+        shared = {"system_info": {"appboard": {"enabled": True, "state": "connected"}}}
+        _handler, fire, _show = await self._post(ChannelHandler, answer, shared=shared)
+        self.assertIsInstance(fire.await_args.args[0], Event.PROMOTION)
+        self.assertEqual(fire.await_args.args[0].move.uci(), "e7e8n")
 
     def test_no_playing_help_is_served(self):
         self.assertFalse(_lichess_fair_play_lock({"system_info": {"appboard": {"enabled": False}}}))
@@ -1124,6 +1281,15 @@ class HooksTest(unittest.IsolatedAsyncioTestCase):
         choices = {action.dest: action.choices for action in options.parser._actions}
         self.assertEqual(choices["app_board"], ["", *BOARDS])
         self.assertEqual(choices["app_board_announce"], list(ANNOUNCE))
+
+    def test_where_a_board_says_how_it_is_connected(self):
+        """The app board looks there before it takes the Bluetooth adapter."""
+        connecting = inspect.getsource(DgtBoard._setup_serial_port)
+        self.assertIn("self.device = device", connecting)
+        self.assertIn('_success("/dev/rfcomm123")', connecting)
+        self.assertIn("self.agent = ", inspect.getsource(ChessLinkBoard))
+        self.assertIn("self.cl_brd = ", inspect.getsource(ChessLinkAgent))
+        self.assertIn("self.trans = ", inspect.getsource(ChessLink))
 
     def test_the_start_of_picochess(self):
         """It cannot run here, so this is only a look at what is written there."""

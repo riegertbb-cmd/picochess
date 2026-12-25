@@ -15,19 +15,21 @@
 
 import random
 import unittest
+from copy import deepcopy
 from unittest import mock
 
 import chess
 
 from appboard.emulation import Lights
-from appboard.moves import MOST_WAYS, LampReader, Line, Pieces, changed_squares
+from appboard.moves import MOST_WAYS, LampReader, Line, Pieces, changed_squares, placements_during
 from tests import appboard_records
-from tests.appboard_table import AheadTestCase, Mirror, Table, after, names_of, squares
+from tests.appboard_table import AheadTestCase, Mirror, Table, after, line_of, names_of, squares
 
 CASTLING = "r3k2r/pppqpppp/2npbn2/8/8/2NPBN2/PPPQPPPP/R3K2R w KQkq - 0 1"
+CASTLES = chess.Move.from_uci("e1g1")
 
 
-class TestRecords(unittest.TestCase):
+class TestRecords(AheadTestCase):
     """What real apps have shown."""
 
     def play(self, record: str) -> tuple[list[str], LampReader]:
@@ -95,6 +97,36 @@ class TestRecords(unittest.TestCase):
         app.wait(1)
         self.assertEqual(app.new_words(), ["f7f6"])
         self.assertEqual(app.make("f7f6"), [Pieces.APP_MOVE])
+
+    def test_white_pawn_far_ahead(self):
+        """The app was more than 50 half-moves ahead, and every one of them can still be made up for."""
+        said, reader = self.play(appboard_records.WHITE_PAWN_FAR_AHEAD)
+        self.assertEqual(said.pop(), "d5d6")
+        for number, uci in ((28, "d1d4"), (34, "a1d1"), (44, "d4d5")):  # the player has made these on the board
+            said.insert(number, uci)
+        self.assertEqual([move.uci() for move in reader.board.move_stack], said)
+        ways = reader.wanted.ways
+        self.assertEqual([len(way) for way in ways], [54, 54, 56, 56])
+        for number, way in enumerate(ways):
+            with self.subTest(way=number):
+                table = Table()
+                table.reader, table.now = deepcopy(reader), 1000.0
+                app = Mirror(table)
+                moves = [step.move.uci() for step in way]
+                for uci in moves:
+                    app.game.push_uci(uci)
+                self.assertEqual(app.make_all(), moves)
+                self.assertEqual(app.new_words(), moves[1:])
+                self.assert_caught_up(table, app)
+
+    def test_the_app_of_chessnut_castles(self):
+        said, reader = self.play(appboard_records.CHESSNUT_CASTLES)
+        self.assertEqual(said, ["b8 e7 c6 e5 c4 e4 f3 e2 f1 g1", "e2e4", "g1f3", "b1c3", "f1c4", "e1g1"])
+        self.assertIsNone(reader.announced)  # the lamps have gone out
+        for placement in placements_during(reader.board, CASTLES):  # and yet the hand makes the move
+            reader.set_pieces(placement, 1000.0)
+        self.assertEqual(reader.board.peek(), CASTLES)
+        self.assertEqual(changed_squares(reader.board, reader.pieces), 0)
 
 
 class TestAnAppThatIsAhead(AheadTestCase):
@@ -242,9 +274,15 @@ class TestAnAppThatIsAhead(AheadTestCase):
                 self.assertLessEqual(set(squares("a7 e2 f1 g1 b8")), set(squares(words)))
                 self.assertFalse(table.reader.wanted)
 
-    def test_lamps_with_too_many_meanings(self):
-        """They are given up instead of being guessed."""
-        self.assertLess(MOST_WAYS, 100)
+    def test_a_search_comes_to_an_end(self):
+        """PicoChess does nothing else meanwhile. What was not found by then is shown as squares."""
+        for limit in ("MOST_FOUND", "MOST_TRIED"):
+            for most, said in ((0, ["e2 e4 e5 e7"]), (10000, ["e2e4"])):
+                with self.subTest(limit=limit, most=most), mock.patch("appboard.moves." + limit, most):
+                    _table, app = self.table_and_app()
+                    self.assertEqual(app.play("e2e4 e7e5", pause=3), said)
+
+    def test_lamps_without_a_meaning(self):
         table = Table("4k3/8/8/8/8/8/8/4K3 w - - 0 1")
         table.light(names_of(chess.SQUARES))
         self.assertEqual([reading.move for reading in table.wait(5)], [None])
@@ -298,12 +336,10 @@ class TestAnAppThatIsAhead(AheadTestCase):
                 self.assert_caught_up(table, app)
 
     def test_the_line_as_text(self):
-        def line(*ways: str) -> Line:
-            return Line(tuple(tuple(map(chess.Move.from_uci, way.split())) for way in ways))
-
-        self.assertEqual(str(line("e2e4 e7e5")), "e2e4 e7e5")
-        self.assertEqual(str(line("e2e4", "")), "e2e4 or nothing")
-        self.assertEqual(str(line("a2a3", "b2b3", "c2c3", "d2d3")), "a2a3 or b2b3 or c2c3 or ...")
+        start = chess.Board()
+        self.assertEqual(str(line_of(start, "e2e4 e7e5")), "e2e4 e7e5")
+        self.assertEqual(str(line_of(start, "e2e4", "")), "e2e4 or nothing")
+        self.assertEqual(str(line_of(start, "a2a3", "b2b3", "c2c3", "d2d3")), "a2a3 or b2b3 or c2c3 or ...")
         self.assertEqual(str(Line()), "")
 
 

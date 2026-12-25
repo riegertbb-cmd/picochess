@@ -23,6 +23,7 @@ import chess
 from appboard.emulation import Lights
 from appboard.moves import (
     LampReader,
+    Line,
     Pieces,
     Reading,
     changed_squares,
@@ -30,6 +31,7 @@ from appboard.moves import (
     placements_during,
     same_squares,
     touched_squares,
+    way_of,
 )
 
 ALL_BOARDS = ("Chessnut", "Millennium", "Pegasus")
@@ -53,6 +55,11 @@ def after(moves: str, fen: str = chess.STARTING_FEN) -> str:
     return board.board_fen()
 
 
+def line_of(board: chess.Board, *ways: str, **settings: bool) -> Line:
+    """Return a line of moves from this position, in all the ways in which they may be understood."""
+    return Line(tuple(way_of(board, map(chess.Move.from_uci, way.split())) for way in ways), **settings)
+
+
 class Table:
     """A board on a table: hands move the pieces, an app switches lamps, time goes by.
 
@@ -65,6 +72,7 @@ class Table:
         self.corners = corners
         self.pegasus = pegasus
         self.asked_for: frozenset[int] = frozenset()  # the squares that the app has lit last
+        self.found: list[Pieces] = []  # what the lamps have told about the pieces
         self.now = 100.0
         if fen:
             board = chess.Board(fen)
@@ -83,14 +91,21 @@ class Table:
         self.asked_for = frozenset(squares(names))
         lit = tuple(sorted(lamps_of(self.asked_for, self.corners)))
         self.reader.set_lights(Lights(lit, self.corners, brief, self.pegasus), self.now)
-        return self.reader.look(self.now)
+        return self.look()
+
+    def look(self) -> Reading | None:
+        """Ask the reader what the lamps mean."""
+        reading = self.reader.look(self.now)
+        if self.reader.found is not Pieces.NOTHING:
+            self.found.append(self.reader.found)
+        return reading
 
     def wait(self, seconds: float) -> list[Reading]:
         """Let time go by and collect what the lamps mean meanwhile."""
         readings = []
         for _ in range(round(seconds * 10)):
             self.now += 0.1
-            reading = self.reader.look(self.now)
+            reading = self.look()
             if reading is not None:
                 readings.append(reading)
         return readings
@@ -170,7 +185,7 @@ class Mirror:
     def put(self, placement: str) -> Pieces:
         """The pieces change, and the app sees it a moment later."""
         what = self.table.put(placement)
-        self.hear([self.table.reader.look(self.table.now)])
+        self.hear([self.table.look()])
         self.wait(self.late)
         self.look()
         return what
@@ -231,6 +246,36 @@ class Mirror:
             made.append(move.uci())
             self.make(move.uci())
         return made
+
+
+class Listener(Mirror):
+    """The same app at a Pegasus, if it knows nothing more than which squares are occupied.
+
+    It takes a piece that comes to a square for the right one, and one that has not moved for right or wrong as before.
+    """
+
+    def __init__(self, table: Table, late: float = 0.2):
+        super().__init__(table, late)
+        self.believed = table.reader.pieces.copy()
+
+    def look(self) -> None:
+        """The app hears which squares are occupied now, and sets its lamps. The board may have switched them off."""
+        occupied = self.table.reader.pieces.occupied
+        for square in chess.scan_forward(self.believed.occupied ^ occupied):
+            there = bool(occupied & chess.BB_SQUARES[square])
+            piece = self.game.piece_at(square) or self.table.reader.pieces.piece_at(square)
+            self.believed.set_piece_at(square, piece if there else None)
+        differ = frozenset(chess.scan_forward(changed_squares(self.game, self.believed)))
+        if differ != self.table.asked_for or differ and not self.table.reader._lights:
+            self.hear([self.table.light(names_of(differ))])
+
+    def make_own(self, uci: str, pause: float = 2.0) -> None:
+        """The player makes a move on the board, and the app takes it over."""
+        self.make(uci)
+        self.game.push_uci(uci)
+        self.believed = chess.BaseBoard(self.game.board_fen())
+        self.look()
+        self.wait(pause)
 
 
 class Guide(Mirror):

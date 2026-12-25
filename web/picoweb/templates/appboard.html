@@ -76,8 +76,10 @@
     <section id="board-box" class="hidden">
         <div id="squares"></div>
         <div class="move" id="move"></div>
+        <p class="hidden" id="differs"></p>
         <div class="row">
             <button class="virtual" id="btn-app-move" data-action="app_move" data-t="make">Make the app's move</button>
+            <button class="virtual" id="btn-take-over" data-action="take_over" data-t="take_over">Take over the app's position</button>
             <button class="virtual" data-action="takeback" data-t="takeback">Take back</button>
             <button class="virtual" data-action="new_game" data-t="start">Starting position</button>
             <button id="btn-turn" data-t="turn">Turn the board</button>
@@ -117,7 +119,9 @@
             s_connected: 'Phone connected', s_spoken: 'The app uses the board', s_error: 'That did not work',
             hint: 'The phone can see the board “{name}” now. Choose “{label}” in the app and connect. No pairing in the settings of the phone is needed.',
             app_move: 'The app plays', make: 'Make the app\'s move', takeback: 'Take back', start: 'Starting position',
-            turn: 'Turn the board',
+            turn: 'Turn the board', take_over: 'Take over the app\'s position',
+            differs: 'The app has another position. Set the pieces up as the phone shows them, then the game goes on, whoever is to move.',
+            asking: 'Trying which pieces the app has. That takes a few seconds…',
             virtual: 'No electronic board is connected. Move the pieces here: tap the piece, then the square.',
             announce: 'How to announce the moves of the app', both: 'Clock and voice', clock: 'Only clock', voice: 'Only voice', none: 'Neither',
             lock: 'While the app board is on, PicoChess gives no engine help at all, and the game in PicoChess rests.',
@@ -130,7 +134,9 @@
             s_connected: 'Handy verbunden', s_spoken: 'Die App benutzt das Brett', s_error: 'Das hat nicht geklappt',
             hint: 'Das Handy kann jetzt das Brett „{name}“ sehen. In der App „{label}“ wählen und verbinden. In den Bluetooth-Einstellungen des Handys muss nichts gekoppelt werden.',
             app_move: 'Die App zieht', make: 'Zug der App ausführen', takeback: 'Zurücknehmen', start: 'Grundstellung',
-            turn: 'Brett drehen',
+            turn: 'Brett drehen', take_over: 'Stellung der App übernehmen',
+            differs: 'Die App hat eine andere Stellung. Stelle die Figuren so auf, wie das Handy sie zeigt. Dann geht die Partie weiter, egal wer am Zug ist.',
+            asking: 'Probiere aus, welche Figuren die App hat. Das dauert einige Sekunden…',
             virtual: 'Es ist kein elektronisches Brett angeschlossen. Die Figuren werden hier bewegt: erst die Figur antippen, dann das Feld.',
             announce: 'Wie die Züge der App angesagt werden', both: 'Uhr und Stimme', clock: 'Nur Uhr', voice: 'Nur Stimme', none: 'Gar nicht',
             lock: 'Solange das App-Brett an ist, gibt PicoChess keinerlei Engine-Hilfe, und die Partie in PicoChess ruht.',
@@ -214,6 +220,9 @@
         show(byId('board-box'), on && Boolean(status.pieces));
         all('.virtual').forEach(function (node) { show(node, Boolean(status.virtual)); });
         byId('btn-app-move').disabled = !status.app_move;
+        byId('btn-take-over').disabled = !status.can_take_over;
+        byId('differs').textContent = t(status.asking ? 'asking' : 'differs');
+        show(byId('differs'), Boolean(status.differs || status.asking));
         byId('move').textContent = status.app_move
             ? t('app_move') + ' ' + status.app_move.slice(0, 2) + '–' + status.app_move.slice(2, 4) : '';
         byId('log').textContent = (status.log || []).join('\n');

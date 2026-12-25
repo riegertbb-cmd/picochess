@@ -59,6 +59,7 @@ PASSED_ON = (
     Event.EMAIL_LOG,
     Event.UPDATE_PICO,
     Event.UPDATE_ENGINES,
+    Event.PROMOTION,  # the answer to a board that has asked which piece a pawn became
     Event.BOARD_CONNECTION_LOST,
     Event.BOARD_CONNECTION_RESTORED,
     Event.SHUTDOWN,
@@ -81,6 +82,8 @@ DROPPED = (
 OTHER_MODES = (Mode.REMOTE, Mode.ENGINE_MATCH)
 # An app that lights more squares than this has another position, and nobody can look at all of them.
 MOST_SQUARES = 8
+# What the menu knows of the pieces before the board has reported any.
+NO_PIECES = "8/8/8/8/8/8/8/8"
 # Switching Lichess on or off takes about a second. The app board waits this long for it.
 LICHESS_TIME = 3.0
 
@@ -104,6 +107,7 @@ class AppBoardHostMixin:
     _appboard_turn: asyncio.Lock | None = None  # commands run one after the other
     _appboard_message = ""  # why the last command was refused
     _appboard_shown_state = ""
+    _appboard_differs = False  # the clock has said that the app has another position, and nothing better since then
 
     # MainLoop provides these
     args: Any
@@ -117,6 +121,8 @@ class AppBoardHostMixin:
         if key not in BOARDS:
             return "unknown board"
         before = self.appboard
+        if before is None and self._appboard_board_is_on_bluetooth():
+            return "the board itself is connected over Bluetooth"
         if before is None and not await self._appboard_lichess_is_off():
             return "switch Lichess off first"
         if self.state.interaction_mode in OTHER_MODES:
@@ -185,8 +191,8 @@ class AppBoardHostMixin:
 
     async def _appboard_look_at_pieces(self) -> None:
         """A DGT board reports a position once, and it went to the app: look at it for the game now."""
-        placement = self.state.dgtmenu.get_dgt_fen()
-        if not placement or placement == self.state.game.board_fen():
+        placement = self._appboard_placement(None)
+        if placement == self.state.game.board_fen():
             return
         if placement == chess.STARTING_BOARD_FEN:
             await Observable.fire(Event.NEW_GAME(pos960=518))
@@ -197,12 +203,27 @@ class AppBoardHostMixin:
         """Return whether there is no real board, so that the page moves the pieces."""
         return getattr(self, "board_type", None) == EBoard.NOEBOARD
 
+    def _appboard_board_is_on_bluetooth(self) -> bool:
+        """Return whether the real board hangs on the Bluetooth adapter, which the phone would take away from it."""
+        kind = getattr(self, "board_type", None)
+        board = getattr(self, "dgtboard", None)
+        if kind == EBoard.DGT:
+            return str(getattr(board, "device", "")).startswith("/dev/rfcomm")
+        if kind == EBoard.CHESSLINK:  # this one has a cable as well
+            transport = getattr(getattr(getattr(board, "agent", None), "cl_brd", None), "trans", None)
+            return transport is not None and "bluepy" in transport.get_name()
+        return kind in (EBoard.CHESSNUT, EBoard.ICHESSONE)
+
     def _appboard_placement(self, before: AppBoard | None) -> str:
         """Return the pieces the phone sees first."""
         if before is not None:
             return before.reader.pieces.board_fen()  # another board was shown until now
-        placement = "" if self._appboard_is_virtual() else self.state.dgtmenu.get_dgt_fen()
-        return placement or chess.STARTING_BOARD_FEN
+        if self._appboard_is_virtual():
+            return chess.STARTING_BOARD_FEN
+        placement = self.state.dgtmenu.get_dgt_fen()
+        if placement in ("", NO_PIECES):  # the board has not said anything yet
+            return self.state.game.board_fen()
+        return placement
 
     # -------------------------------------------------------- what is refused
 
@@ -277,6 +298,9 @@ class AppBoardHostMixin:
             board.set_placement(chess.STARTING_BOARD_FEN)
         elif action == "takeback":
             board.take_back()
+        elif action == "take_over":
+            if not await board.take_over():
+                return "the app does not tell its position"
         else:
             return "unknown command"
         return ""
@@ -330,44 +354,45 @@ class AppBoardHostMixin:
         if board is None or board.state == self._appboard_shown_state:
             return
         self._appboard_shown_state = board.state
+        self._appboard_differs = False
         if board.state == "error":
             logger.warning("the app board does not work: %s %s", board.reason, board.detail)
         await DisplayMsg.show(Message.APPBOARD(text_id=STATE_TEXTS[board.state], clock=True, voice=False))
 
     async def appboard_shows(self, reading: Reading) -> None:
         """The app shows a move, or squares that are no move."""
-        self.appboard_status_changed()
-        clock = self._appboard_announces("clock")
+        clock, voice = self._appboard_announces("clock"), self._appboard_announces("voice")
         if reading.move is not None:
+            self._appboard_differs = False
             await DisplayMsg.show(
-                Message.APPBOARD(
-                    move=reading.move,
-                    game=reading.board,
-                    by_app=True,
-                    clock=clock,
-                    voice=self._appboard_announces("voice"),
-                )
+                Message.APPBOARD(move=reading.move, game=reading.board, by_app=True, clock=clock, voice=voice)
             )
         elif len(reading.squares) > MOST_SQUARES:
-            await DisplayMsg.show(Message.APPBOARD(text_id="appboard_differs", clock=clock, voice=False))
+            voice = voice and not self._appboard_differs  # once is enough until the pieces are set up
+            self._appboard_differs = True
+            await DisplayMsg.show(Message.APPBOARD(text_id="appboard_differs", clock=clock, voice=voice))
         else:
             squares = " ".join(chess.square_name(square) for square in reading.squares[:3])
             await DisplayMsg.show(
                 Message.APPBOARD(text_id="appboard_squares", argument=squares, clock=clock, voice=False)
             )
+        self.appboard_status_changed()
 
     async def appboard_moved(self, what: Pieces, move: chess.Move | None) -> None:
         """Something has happened on the board."""
-        self.appboard_status_changed()
-        clock = self._appboard_announces("clock")
+        clock, voice = self._appboard_announces("clock"), False
         your_move = self.appboard is not None and self.appboard.reader.your_move
         text_id = {
             Pieces.APP_MOVE: "appboard_your_move" if your_move else "appboard_move_ok",
             Pieces.NEW_GAME: "appboard_new_game",
             Pieces.TAKEBACK: "appboard_takeback",
+            Pieces.AGREED: "appboard_agreed",
         }.get(what)
         if text_id is not None:
-            await DisplayMsg.show(Message.APPBOARD(text_id=text_id, clock=clock, voice=False))
+            if self._appboard_differs and what is not Pieces.NEW_GAME:
+                text_id, voice = "appboard_agreed", self._appboard_announces("voice")
+            self._appboard_differs = False
+            await DisplayMsg.show(Message.APPBOARD(text_id=text_id, clock=clock, voice=voice))
         elif what is Pieces.OWN_MOVE and move is not None and self.appboard is not None:
             before = self.appboard.reader.board.copy()
             instead = self.appboard.reader.passed_over is not None  # of the move that the app has shown
@@ -376,6 +401,7 @@ class AppBoardHostMixin:
                 await DisplayMsg.show(
                     Message.APPBOARD(move=move, game=before, by_app=False, instead=instead, clock=clock, voice=False)
                 )
+        self.appboard_status_changed()
 
     # ---------------------------------------------------------------- the web
 
@@ -404,6 +430,9 @@ class AppBoardHostMixin:
             pieces=reader.pieces.board_fen(),
             lit=[chess.square_name(square) for square in board.lit],
             app_move=reader.announced.uci() if reader.announced else "",
+            differs=self._appboard_differs,
+            asking=board.asking,
+            can_take_over=board.can_take_over and not reader.announced and not reader.undone,
             last_move=last.uci() if last else "",
         )
         return status

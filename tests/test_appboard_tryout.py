@@ -21,16 +21,18 @@ test_appboard_radio.py.
 
 import contextlib
 import io
+import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import chess
 
 from appboard.moves import changed_squares
 from appboard.session import AppBoard
-from appboard.tryout import Tryout, read_move
+from appboard.tryout import Tryout, make_log_file, read_move, typed
 from tests.appboard_table import names_of
-from tests.test_appboard import FakeHelper, until
+from tests.test_appboard import FakeHelper, HelperWithMirror, hurry, until
 
 START = chess.STARTING_BOARD_FEN
 
@@ -83,12 +85,42 @@ class TestTypedMoves(unittest.TestCase):
         self.check("4k3/8/8/3p4/2B1P3/8/8/4K3 w - - 0 1", ("lxd5", "c4d5"), ("bxd5", "c4d5"), ("lb3", "c4b3"))
         self.check("4k3/8/8/2pB4/1P6/8/8/4K3 w - - 0 1", ("bxc5", "b4c5"), ("bc4", "d5c4"), ("kd2", "e1d2"))
 
+    def test_other_keys(self):
+        for line, text in (
+            (b"\x1b[A\x1b[A\x1b[A\n", ""),  # arrow up
+            (b"\x1bOB e4\r\n", "e4"),
+            (b"Nf\x1b[1;5D3\x07\n", "Nf3"),
+            ("für\n".encode(), "für"),
+            (b"\xff\n", "\ufffd"),
+        ):
+            self.assertEqual(typed(line), text)
+
+
+class TestLogFile(unittest.TestCase):
+    """What was said is needed afterwards, so nothing is written over it."""
+
+    def test_a_new_one_for_each_start(self):
+        with tempfile.TemporaryDirectory() as directory, contextlib.chdir(directory):
+            log_file = make_log_file("")
+            self.assertRegex(log_file.name, r"^appboard-tryout-\d{4}-\d\d-\d\d-\d{6}\.log$")
+            self.assertEqual(list(Path(directory).iterdir()), [log_file])
+
+    def test_a_file_of_the_user_is_continued(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory, "mine.log")
+            path.write_text("before\n", encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()):
+                Tryout(german=False, log_file=make_log_file(str(path))).say("after")
+            self.assertRegex(path.read_text(encoding="utf-8"), r"^before\n\S+ after\n$")
+
 
 class ConversationCase(unittest.IsolatedAsyncioTestCase):
     """The program, somebody who types, and an app that lights all differences to its own game."""
 
+    helper_class = FakeHelper
+
     async def asyncSetUp(self):
-        self.helper = FakeHelper()
+        self.helper = self.helper_class()
         await self.helper.start()
         self.output = io.StringIO()
         for patcher in (contextlib.redirect_stdout(self.output), patch("appboard.session.HAND_PAUSE", 0.01)):
@@ -237,6 +269,115 @@ class TestConversation(ConversationCase):
             await self.shows("Die App hat eine andere Stellung als das Brett, sie lässt 12 Felder leuchten.")
             self.helper.light("a3 h6")
             await self.shows("Die App lässt leuchten: a3 h6")
+
+    async def test_a_board_that_cannot_ask(self):
+        """A Pegasus only tells which squares are occupied, so the position has to be typed."""
+        with patch("appboard.moves.SQUARES_AFTER", 0.1):
+            self.helper.say(event="lights", lit=list(range(9)), corners=False, brief=False, occupied_only=True)
+            for line in (None, ""):
+                if line is not None:
+                    await self.program.do(line)
+                await self.shows("sie lässt 9 Felder leuchten.", "Dieses Brett kann die Stellung nicht übernehmen.")
+        fen = "4k3/8/8/8/8/8/4P3/4K3 b - - 0 1"
+        await self.program.do(fen)
+        await self.shows("a b c d e f g h")
+        self.assertEqual(self.app_board.reader.pieces.board_fen(), fen.split()[0])
+        await self.program.do("4k3/8/8/8/8/8/9/4K3")
+        await self.shows("4k3/8/8/8/8/8/9/4K3 ist hier kein Zug")
+
+
+class MirrorCase(ConversationCase):
+    """The app answers by itself, and everything goes quicker than it does with a phone."""
+
+    helper_class = HelperWithMirror
+
+    async def asyncSetUp(self):
+        hurry(self)
+        await super().asyncSetUp()
+        self.game = self.helper.game
+        self.helper.state("connected")
+        await self.shows("Das Handy ist verbunden.")
+
+    async def app_plays(self, *moves: str) -> None:
+        for uci in moves:
+            self.game.push_uci(uci)
+        self.helper.look()
+
+
+class TestLampsThatGoOut(MirrorCase):
+    """The app of Chessnut had shown that it castles. After 18 seconds it switched its lamps off by itself."""
+
+    async def test_enter_makes_the_move_all_the_same(self):
+        for move, answer in ("e2e4", "e5"), ("g1f3", "Sc6"), ("b1c3", "Lc5"), ("f1c4", "Df6"):
+            await self.app_plays(move)
+            await self.shows(f"Die App zeigt ihren Zug: {move[:2]}-{move[2:]}")
+            await self.program.do("")
+            self.game.push(read_move(self.game, answer))
+            await self.program.do(answer)
+        await self.app_plays("e1g1")
+        await self.shows("Auf dem Brett: d8-f6 (Df6)", "Die App zeigt ihren Zug: e1-g1 (O-O).")
+        self.helper.light("")
+        await until(lambda: not self.app_board.reader.announced)
+        await self.program.do("")
+        await self.shows("Die App zeigt ihren Zug e1-g1 (O-O) nicht mehr.", "Auf dem Brett: e1-g1 (O-O)")
+        self.assertEqual(self.app_board.reader.board.fen(), self.game.fen())
+        await self.program.do("z")
+        self.helper.light("")
+        await self.program.do("")  # that is over
+        await self.shows("Die App hat keinen Zug gezeigt.")
+
+
+class TestAnotherPosition(MirrorCase):
+    """The app has opened a game that somebody has prepared there."""
+
+    async def asyncSetUp(self):
+        await super().asyncSetUp()
+        await self.app_plays(*"e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 f3g5".split())
+        await self.shows(
+            "Die App hat eine andere Stellung als das Brett, sie lässt 12 Felder leuchten.",
+            "Enter übernimmt die Stellung der App.",
+        )
+
+    async def take_over(self) -> None:
+        await self.program.do("")
+        await self.shows("Probiere aus", "App und Brett haben dieselbe Stellung.", "a b c d e f g h")
+        self.assertEqual(self.app_board.reader.board.board_fen(), self.game.board_fen())
+
+    async def test_enter_takes_it_over(self):
+        await self.take_over()
+        await self.app_plays("d7d5")
+        await self.shows("Die App zeigt ihren Zug: d7-d5 (d5).")
+        await self.program.do("")
+        await self.shows("Auf dem Brett: d7-d5 (d5)")
+        await self.program.do("exd5")
+        await self.shows("Auf dem Brett: e4-d5 (exd5)")
+        await self.app_plays("e4d5", "c6a5")
+        await self.shows("Die App zeigt ihren Zug: c6-a5 (Sa5).")
+
+    async def test_nobody_knows_whose_turn_it_is(self):
+        await self.take_over()
+        await self.program.do("e9")
+        await self.shows("e9 ist hier kein Zug. ? zeigt")
+        await self.program.do("d5")
+        await self.shows("Auf dem Brett: d7-d5 (d5)")
+        await self.program.do("e9")
+        await self.shows("e9 ist hier kein Zug, Weiß ist dran.")
+
+    async def test_an_app_that_does_not_answer(self):
+        self.helper.silent = True
+        await self.program.do("")
+        await self.shows("Probiere aus", "Die App hat ihre Stellung nicht verraten.")
+        self.assertEqual(self.app_board.reader.pieces.board_fen(), START)
+        await until(lambda: self.helper.pieces.board_fen() == START)  # no try is left there
+        self.assertFalse(self.app_board.asking)
+
+    async def test_the_phone_leaves_meanwhile(self):
+        self.helper.silent = True
+        asking = self.program.do("")
+        self.helper.state("waiting", detail="closed")
+        await asking
+        await self.shows("Die App hat ihre Stellung nicht verraten.")
+        self.assertEqual(self.app_board.reader.pieces.board_fen(), START)
 
 
 if __name__ == "__main__":

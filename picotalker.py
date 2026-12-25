@@ -53,6 +53,7 @@ from utilities import DisplayMsg
 from audio_volume import set_system_volume
 from dgt.api import Message
 from dgt.util import GameResult, PlayMode, Voice, EBoard
+from appboard.texts import CLIPS as APPBOARD_CLIPS
 from lichess.texts import is_correction as lichess_correction
 
 logger = logging.getLogger(__name__)
@@ -1428,7 +1429,9 @@ class PicoTalkerDisplay(DisplayMsg):
                 await self.talk_if_recorded(message.text_string[4:] + ".ogg")
 
         elif isinstance(message, Message.APPBOARD):  # fork: a chess app uses the board
-            if message.voice:
+            if message.voice and getattr(message, "text_id", ""):
+                await self.talk_if_recorded(APPBOARD_CLIPS[message.text_id])
+            elif message.voice:
                 game_copy = message.game.copy()
                 game_copy.push(message.move)
                 await self.talk(["computer_move.ogg"], self.BEEPER)

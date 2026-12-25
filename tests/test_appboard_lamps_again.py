@@ -20,8 +20,8 @@ import unittest
 import chess
 
 from appboard.emulation import Lights
-from appboard.moves import Line, Pieces, lamps_of
-from tests.appboard_table import Table, squares
+from appboard.moves import Pieces, lamps_of
+from tests.appboard_table import Table, line_of, squares
 
 # Black takes on f2 with check, and White takes the rook with the king.
 POSITION = "rnbq1rk1/1p1p2pp/2p1p2n/p3N3/4p3/P1P4P/P2PKPP1/R1BQ1B1R b - - 0 10"
@@ -69,8 +69,7 @@ class TestLampsThatComeBack(unittest.TestCase):
         """
         steps = Steps(corners)
         reader = steps.table.reader
-        move = chess.Move.from_uci
-        reader.wanted = Line(((move("f8f2"),), (move("f8f2"), move("e2e3"), move("f2e2"), move("e3e2"))), whole=True)
+        reader.wanted = line_of(reader.board, "f8f2", "f8f2 e2e3 f2e2 e3e2", whole=True)
         steps.lamps(100.4, "f2 f8")
         self.assertIs(steps.pieces(102.7, "f8"), Pieces.NOTHING)  # the hand lifts the rook
         steps.lamps(102.75, "f2")

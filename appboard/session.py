@@ -26,21 +26,34 @@ import contextlib
 import logging
 import time
 from collections import deque
-from collections.abc import Awaitable
+from collections.abc import Awaitable, Callable
 from typing import Protocol
 
 import chess
 
 from appboard.boards import BOARDS
 from appboard.emulation import Lights
+from appboard.finder import PositionFinder
 from appboard.link import SOCKET_PATH, HelperLink
-from appboard.moves import LampReader, Pieces, Reading, lit_squares, placements_during
+from appboard.moves import (
+    BLINK_TIME,
+    MOVE_SIZE,
+    LampReader,
+    Pieces,
+    Reading,
+    changed_squares,
+    lit_squares,
+    placements_during,
+)
 
 logger = logging.getLogger(__name__)
 
 LOOK_INTERVAL = 0.1  # seconds; how often lamps that stay on are looked at again
 LOG_SIZE = 200
 HAND_PAUSE = 0.15  # seconds between two steps of a move that a virtual hand makes
+ANSWER_TIME = 2.0  # seconds that an app has to answer with its lamps when it is asked for its pieces
+ANSWER_SETTLED = 0.15  # the answer counts once the lamps have stayed the same for this long
+ANSWER_LOOK = 0.05  # so often it is looked at
 
 
 class Listener(Protocol):
@@ -79,6 +92,9 @@ class AppBoard:
         self._news: asyncio.Queue[Awaitable[None]] = asyncio.Queue()
         self._tasks: list[asyncio.Task] = []
         self._hand = asyncio.Lock()
+        self._lights = Lights()  # the last lamps that the app has set
+        self._lights_since = 0.0
+        self.asking = False  # they answer pieces that nobody has set up
 
     # ------------------------------------------------------------ on and off
 
@@ -160,6 +176,68 @@ class AppBoard:
                 self.set_placement(placement)
                 await asyncio.sleep(HAND_PAUSE)
 
+    @property
+    def can_take_over(self) -> bool:
+        """The app can be asked for its pieces.
+
+        It has to light all squares on which they differ from those of the board. Lamps on the corners of the
+        squares do not say clearly enough which, and some boards only tell which squares are occupied.
+        """
+        lights = self._lights
+        if self.asking or self.state != "connected" or not lights or lights.corners or lights.occupied_only:
+            return False
+        return self.reader.shows_all or len(lights.lit) > MOVE_SIZE
+
+    async def take_over(self) -> bool:
+        """Give a virtual board the position of the app, which is found out by trying. Returns whether that worked."""
+        async with self._hand:
+            if not self.can_take_over:
+                return False
+            self._note("asks the app for its pieces")
+            finder = PositionFinder(self.reader.pieces, self._lights.lit)
+            self.asking = True
+            self._news.put_nowait(self._listener.appboard_state())
+            try:
+                found = await self._ask(finder)
+            finally:
+                self.asking = False
+            self._note(f"tries: {finder.tries}, found: {found}")
+            self.set_placement((finder.known if found else self.reader.pieces).board_fen())
+            if found:
+                self._take_lights(self._lights)
+                await self._until(self._board_is_known, BLINK_TIME + ANSWER_TIME)
+            self._news.put_nowait(self._listener.appboard_state())
+            return found
+
+    def _board_is_known(self) -> bool:
+        return not changed_squares(self.reader.board, self.reader.pieces)
+
+    async def _ask(self, finder: PositionFinder) -> bool:
+        """Show the app one try after the other, until its lamps say that nothing is wrong."""
+        while True:
+            last = finder.found
+            pieces = finder.next_try()
+            if pieces is None:
+                return False
+            self._link.position(pieces.board_fen())
+            if await self._until(lambda: self._lamps_rest() and finder.answer(self._lights.lit), ANSWER_TIME):
+                if last:
+                    return True
+            elif self.state != "connected" or not finder.no_answer(self._lights.lit):
+                return False
+
+    def _lamps_rest(self) -> bool:
+        return time.monotonic() - self._lights_since > ANSWER_SETTLED
+
+    async def _until(self, happens: Callable[[], bool], seconds: float) -> bool:
+        """Wait until something happens. Returns False if it takes longer than this, or if the phone is gone."""
+        end = time.monotonic() + seconds
+        while self.state == "connected" and time.monotonic() < end:
+            await asyncio.sleep(ANSWER_LOOK)
+            if happens():
+                return True
+        return False
+
     # --------------------------------------------------------------- the app
 
     def _heard(self, event: dict) -> None:
@@ -175,15 +253,22 @@ class AppBoard:
         elif kind == "lights":
             # a helper that was started before an update does not know the last one yet
             occupied_only = event.get("occupied_only", False)
-            lights = Lights(tuple(event["lit"]), event["corners"], event["brief"], occupied_only)
-            self.reader.set_lights(lights, time.monotonic())
-            lit = lit_squares(lights)
-            if lit != self.lit:
-                self.lit = lit
-                self._news.put_nowait(self._listener.appboard_state())
-            self._look()
+            self._lights = Lights(tuple(event["lit"]), event["corners"], event["brief"], occupied_only)
+            self._lights_since = time.monotonic()
+            if not self.asking:
+                self._take_lights(self._lights)
+
+    def _take_lights(self, lights: Lights) -> None:
+        self.reader.set_lights(lights, time.monotonic())
+        lit = lit_squares(lights)
+        if lit != self.lit:
+            self.lit = lit
+            self._news.put_nowait(self._listener.appboard_state())
+        self._look()
 
     def _look(self) -> None:
+        if self.asking:
+            return
         reading = self.reader.look(time.monotonic())
         if self.reader.found is not Pieces.NOTHING:
             self._has_moved(self.reader.found)
@@ -216,7 +301,8 @@ class AppBoard:
         self.state, self.reason, self.detail = state, reason, detail
         if state != "connected":
             self.spoken = False
-            self.lit = ()
+            self.lit, self._lights = (), Lights()
+            self.reader.app_left()
         self._note(" ".join(part for part in (state, reason, detail) if part))
         self._news.put_nowait(self._listener.appboard_state())
 

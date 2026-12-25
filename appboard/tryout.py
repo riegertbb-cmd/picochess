@@ -28,6 +28,7 @@ import argparse
 import asyncio
 import contextlib
 import os
+import re
 import sys
 import tempfile
 import time
@@ -38,7 +39,7 @@ import chess
 
 from appboard.boards import BOARDS
 from appboard.link import SOCKET_PATH
-from appboard.moves import Pieces, Reading, last_squares
+from appboard.moves import Pieces, Reading, last_squares, with_turn
 from appboard.session import AppBoard
 from appboard.texts import detail_text, reason_text
 
@@ -79,10 +80,31 @@ TEXTS = {
         "Auf dem Brett stehen Züge, die die App nicht hat: {}. Enter nimmt sie zurück.",
     ),
     "app differs": (
-        "The app has another position than the board, it has lit {} squares. "
-        "n sets up the starting position, z takes the last move back.",
-        "Die App hat eine andere Stellung als das Brett, sie lässt {} Felder leuchten. "
-        "n stellt die Grundstellung auf, z nimmt den letzten Zug zurück.",
+        "The app has another position than the board, it has lit {} squares.",
+        "Die App hat eine andere Stellung als das Brett, sie lässt {} Felder leuchten.",
+    ),
+    "take over": (
+        "Enter takes over the position of the app. n sets up the starting position, z takes the last move back.",
+        "Enter übernimmt die Stellung der App. n stellt die Grundstellung auf, z nimmt den letzten Zug zurück.",
+    ),
+    "set up": (
+        "This board cannot take the position over. Begin a new game in the app and type n, or type the position "
+        "of the app as a FEN.",
+        "Dieses Brett kann die Stellung nicht übernehmen. Beginne in der App eine neue Partie und gib n ein, oder "
+        "gib die Stellung der App als FEN ein.",
+    ),
+    "asking": (
+        "Trying which pieces the app has. That takes a few seconds ...",
+        "Probiere aus, welche Figuren die App hat. Das dauert einige Sekunden ...",
+    ),
+    "asked in vain": (
+        "The app did not tell its position. Is it still connected, and is the game still open there?",
+        "Die App hat ihre Stellung nicht verraten. Ist sie noch verbunden und die Partie dort noch offen?",
+    ),
+    "agreed": ("The app and the board have the same position.", "App und Brett haben dieselbe Stellung."),
+    "gone dark": (
+        "The app does not show its move {} any more. It is made all the same.",
+        "Die App zeigt ihren Zug {} nicht mehr. Er wird trotzdem ausgeführt.",
     ),
     "moved": ("On the board: {}", "Auf dem Brett: {}"),
     "new game": ("The pieces are in the starting position.", "Die Figuren stehen in der Grundstellung."),
@@ -98,6 +120,10 @@ TEXTS = {
         "{} is no move here, it is {}'s turn. ? shows what can be typed.",
         "{} ist hier kein Zug, {} ist dran. ? zeigt, was man eingeben kann.",
     ),
+    "wrong for both": (
+        "{} is no move here. ? shows what can be typed.",
+        "{} ist hier kein Zug. ? zeigt, was man eingeben kann.",
+    ),
     "black": ("Black", "Schwarz"),
     "white": ("White", "Weiß"),
     "app first": (
@@ -112,16 +138,18 @@ TEXTS = {
     ),
     "help": (
         "Type a move such as e4, Nf3, e2e4 or 0-0.\n"
-        "Enter  makes the move of the app; if it is ahead by several, one after the other\n"
+        "Enter  makes the move of the app; if it is ahead by several, one after the other.\n"
+        "       If the app has another position, Enter takes it over\n"
         "b      shows the board\n"
         "z      takes the last move back, or all that the app does not have\n"
-        "n      sets up the starting position\n"
+        "n      sets up the starting position. Any other one can be typed as a FEN\n"
         "q      ends the program",
         "Einen Zug eingeben, zum Beispiel e4, Sf3, e2e4 oder 0-0.\n"
-        "Enter  führt den Zug der App aus; ist sie mehrere voraus, einen nach dem anderen\n"
+        "Enter  führt den Zug der App aus; ist sie mehrere voraus, einen nach dem anderen.\n"
+        "       Hat die App eine andere Stellung, übernimmt Enter sie\n"
         "b      zeigt das Brett\n"
         "z      nimmt den letzten Zug zurück, oder alle, die die App nicht hat\n"
-        "n      stellt die Grundstellung auf\n"
+        "n      stellt die Grundstellung auf. Jede andere kann man als FEN eingeben\n"
         "q      beendet das Programm",
     ),
     "check": (
@@ -133,6 +161,16 @@ TEXTS = {
     "log": ("What was said is written down in {}", "Das Protokoll steht in {}"),
     "bye": ("Bluetooth goes back to the system.", "Bluetooth geht an das System zurück."),
 }
+
+
+# What the arrow keys and some others send. The terminal does not know them while a line is typed.
+KEY_CODES = re.compile(r"\x1b(\[[0-?]*[ -/]*[@-~]|O?[ -~])?")
+
+
+def typed(line: bytes) -> str:
+    """Return what somebody has typed, without the keys that mean nothing here."""
+    text = KEY_CODES.sub("", line.decode(errors="replace"))
+    return "".join(letter for letter in text if letter.isprintable()).strip()
 
 
 def _spellings(text: str) -> Iterator[str]:
@@ -174,6 +212,7 @@ class Tryout:
         self._state = ""
         self._spoken = False
         self._refused = ""  # a move that was typed while the app waited for its own
+        self._shown = Reading()  # the last move that the app has shown
 
     def text(self, key: str, *arguments: object) -> str:
         """Return a text in the language of the user."""
@@ -213,6 +252,7 @@ class Tryout:
         if board.state == self._state:
             return
         before, self._state = self._state, board.state
+        self._shown = Reading()
         if board.state == "waiting":
             if before == "connected":
                 self.say(self.text("gone", detail_text(board.detail, self.german)))
@@ -228,6 +268,7 @@ class Tryout:
         assert self.app_board is not None
         self.write_down()
         if reading.move is not None and reading.board is not None:
+            self._shown = reading
             self.say("\a" + self.text("app move", self.move_text(reading.board, reading.move)))
         elif self.app_board.reader.undone:
             self.say(self.text("undone", self.undone_text()))
@@ -235,17 +276,25 @@ class Tryout:
             self.say_squares(reading.squares)
 
     def say_squares(self, squares: tuple[int, ...]) -> None:
-        """Tell what the app has lit if nobody knows what it means."""
+        """Tell what the app has lit if nobody knows what it means, and what can be done."""
+        assert self.app_board is not None
         if len(squares) > MOST_SQUARES:
             self.say(self.text("app differs", len(squares)))
+            self.say(self.text("take over" if self.app_board.can_take_over else "set up"))
         else:
             self.say(self.text("app squares", " ".join(chess.square_name(square) for square in squares)))
+            if self.app_board.can_take_over:
+                self.say(self.text("take over"))
 
     async def appboard_moved(self, what: Pieces, move: chess.Move | None) -> None:
         """Something has happened on the board."""
         self.write_down()
+        self._shown = Reading()
         if what is Pieces.NEW_GAME:
             self.say(self.text("new game"))
+        elif what is Pieces.AGREED:
+            self.say(self.text("agreed"))
+            self.show_board()
         elif move is not None and self.app_board is not None:
             reader = self.app_board.reader
             before = reader.board.copy()
@@ -307,27 +356,61 @@ class Tryout:
             app_board.take_back()
             self.show_board()
         elif line == "":
-            move = await self.next_app_move()
-            if move is not None:
-                await app_board.make_move(reader.board.copy(), move)
-            elif reader.undone:
-                app_board.take_back()
-                self.show_board()
-            else:
-                self.say(self.text("no move"))
-                if app_board.lit and last_squares(reader.board) == frozenset(app_board.lit):
-                    self.say(self.text("last move"))
-                elif app_board.lit:
-                    self.say_squares(app_board.lit)
+            await self.go_on()
+        elif line.count("/") == 7 and self.set_up(line):
+            self.show_board()
         else:
-            move = read_move(reader.board, line)
+            board = reader.board.copy()
+            move = read_move(board, line)
+            if move is None and not reader.turn_known:  # after the pieces were set up
+                board = with_turn(board, not board.turn)
+                move = read_move(board, line)
             if reader.announced not in (None, move) and line != refused:
                 self._refused = line
                 self.say(self.text("app first", self.move_text(reader.board, reader.announced)))
-            elif move is None:
+            elif move is not None:
+                await app_board.make_move(board, move)
+            elif reader.turn_known:
                 self.say(self.text("wrong", line, self.text(chess.COLOR_NAMES[reader.board.turn])))
             else:
-                await app_board.make_move(reader.board.copy(), move)
+                self.say(self.text("wrong for both", line))
+        return True
+
+    async def go_on(self) -> None:
+        """Do what the app waits for."""
+        app_board = self.app_board
+        assert app_board is not None
+        reader, shown = app_board.reader, self._shown
+        move = await self.next_app_move()
+        if move is not None:
+            await app_board.make_move(reader.board.copy(), move)
+        elif reader.undone:
+            app_board.take_back()
+            self.show_board()
+        elif not app_board.lit and shown.move and shown.board and shown.board.board_fen() == reader.pieces.board_fen():
+            self.say(self.text("gone dark", self.move_text(shown.board, shown.move)))
+            await app_board.make_move(shown.board, shown.move)
+        elif not app_board.lit:
+            self.say(self.text("no move"))
+        elif last_squares(reader.board) == frozenset(app_board.lit) and not reader.shows_all:
+            self.say(self.text("no move"))
+            self.say(self.text("last move"))
+        elif app_board.can_take_over:
+            self.say(self.text("asking"))
+            if not await app_board.take_over():
+                self.say(self.text("asked in vain"))
+        else:
+            self.say(self.text("no move"))
+            self.say_squares(app_board.lit)
+
+    def set_up(self, fen: str) -> bool:
+        """Put the pieces like this. Returns whether it was a position."""
+        assert self.app_board is not None
+        try:
+            pieces = chess.BaseBoard(fen.split()[0])
+        except ValueError:
+            return False
+        self.app_board.set_placement(pieces.board_fen())
         return True
 
     async def next_app_move(self) -> chess.Move | None:
@@ -348,7 +431,7 @@ class Tryout:
         try:
             await self.app_board.start(key, chess.STARTING_BOARD_FEN, name, classic)
             while line := await lines.readline():
-                if not await self.do(line.decode(errors="replace").strip()):
+                if not await self.do(typed(line)):
                     break
         finally:
             await self.app_board.stop()
@@ -409,9 +492,9 @@ def choose(tryout: Tryout) -> str:
 
 
 def make_log_file(path: str) -> Path:
-    """Start the file, and give it to the person behind sudo."""
-    log_file = Path(path).absolute()
-    log_file.write_text("", encoding="utf-8")
+    """Start the file, a new one for each run, and give it to the person behind sudo."""
+    log_file = Path(path or time.strftime("appboard-tryout-%Y-%m-%d-%H%M%S.log")).absolute()
+    log_file.touch()
     if os.environ.get("SUDO_UID") and os.geteuid() == 0:
         os.chown(log_file, int(os.environ["SUDO_UID"]), int(os.environ.get("SUDO_GID", -1)))
     return log_file
@@ -461,7 +544,7 @@ def main() -> int:
     parser.add_argument("--name", default="", help="another name for the board")
     parser.add_argument("--no-classic", dest="classic", action="store_false", help="no serial port for Millennium")
     parser.add_argument("--language", choices=("de", "en"), help="the language of this program")
-    parser.add_argument("--log", default="appboard-tryout.log", help="the file that everything is written into")
+    parser.add_argument("--log", default="", help="the file that everything is written into, a new one if not given")
     options = parser.parse_args()
     language = options.language or (os.environ.get("LC_ALL") or os.environ.get("LANG") or "en")
     tryout = Tryout(language.startswith("de"), None if options.check else make_log_file(options.log))
