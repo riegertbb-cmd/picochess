@@ -143,10 +143,13 @@ class TickClock:
             return
         self.moves[side] += 1
         if not self.expired[side]:
-            here = self.periods[self.period[side]]
-            if here.moves > 0 and self.moves[side] >= self.period_since[side] + here.moves:
+            while True:
+                here = self.periods[self.period[side]]
+                if here.moves == 0 or self.moves[side] < self.period_since[side] + here.moves:
+                    break
+                # The next period begins with the move after the last of this one.
+                self.period_since[side] += here.moves
                 self.period[side] += 1
-                self.period_since[side] = self.moves[side]
                 self.main[side] += self.periods[self.period[side]].time[side] * TICKS
             now_in = self.periods[self.period[side]]
             if _kind(now_in) == "fischer":

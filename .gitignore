@@ -155,3 +155,9 @@ rlogs/
 # personal Lichess API token: a secret, never commit it
 lichess.token
 *.token
+
+# saved state of the chess clock
+chessclock.json
+chessclock-view.json
+chessclock.json.*
+chessclock-view.json.*

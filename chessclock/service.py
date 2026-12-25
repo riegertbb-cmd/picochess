@@ -33,7 +33,7 @@ import logging
 import time
 from typing import Any, Callable, Deque, Dict, List, Optional, Tuple
 
-from chessclock.core import ChessClock, ClockEvent, ClockSnapshot, EventKind, Phase
+from chessclock.core import ChessClock, ClockEvent, ClockSnapshot, EventKind
 from chessclock.settings import NS_PER_SECOND, ClockSettings, Side
 from chessclock.store import ClockStore
 
@@ -48,6 +48,9 @@ SAVE_EVERY = 5.0
 SAVE_NOT_BEFORE = 0.5
 #: Pause after something went wrong in the watcher, in seconds.
 RETRY_AFTER_ERROR = 1.0
+#: So many events are told in one go. A listener that answers every event with
+#: a command would otherwise hold the event loop for ever.
+MAX_EVENTS_IN_A_ROW = 1000
 
 
 class ClockService:
@@ -115,7 +118,15 @@ class ClockService:
             return events
         self._telling = True
         try:
+            told = 0
             while self._to_tell:
+                if told >= MAX_EVENTS_IN_A_ROW:
+                    logger.error(
+                        "a listener of the clock gives commands without end, %d events dropped", len(self._to_tell)
+                    )
+                    self._to_tell.clear()
+                    break
+                told += 1
                 event, snapshot = self._to_tell.popleft()
                 for listener in list(self._listeners):
                     try:
@@ -127,6 +138,10 @@ class ClockService:
         return events
 
     # --------------------------------------------------------------- commands
+
+    def now_ns(self) -> int:
+        """The moment a command given now would get."""
+        return self._now_ns()
 
     def snapshot(self) -> ClockSnapshot:
         return self.clock.snapshot(self._now_ns())
@@ -174,7 +189,8 @@ class ClockService:
         return self._task
 
     async def close(self) -> None:
-        """Stop watching and save the present state."""
+        """Stop watching and save the present state. Commands given while the
+        disk is busy are saved as well."""
         task, self._task = self._task, None
         if task is not None:
             task.cancel()
@@ -182,7 +198,12 @@ class ClockService:
         saving = self._saving
         if saving is not None and not saving.done():
             await asyncio.wait([saving])
-        await self._save()
+        for _ in range(3):
+            await self._save()
+            # A command given while the disk was busy set ``_unsaved`` again.
+            # After a failed write there is nothing to gain by trying at once.
+            if not self._unsaved or self._save_failed:
+                break
 
     async def _watch(self) -> None:
         loop = asyncio.get_running_loop()
@@ -221,7 +242,9 @@ class ClockService:
         when there is nothing to save or a save is under way."""
         if self._store is None or (self._saving is not None and not self._saving.done()):
             return None
-        running = self.clock.phase is Phase.RUNNING
+        # A clock whose time is up only counts what it goes over. Nobody may be
+        # there any more, and the card need not be written to for ever.
+        running = self.clock.next_event_ns() is not None
         if not self._unsaved and not running:
             return None
         if self._last_save_ns is None:
