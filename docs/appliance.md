@@ -120,8 +120,8 @@ Die Update-Seite (`System`, `Ein/Aus`, `PicoChess aktualisieren`, oder am Handy
 
 - **PicoChess**, mit einer Liste der Änderungen. Quelle ist der Branch `master` dieses
   Forks. Die neue Version wird neben der laufenden vorbereitet und geprüft und erst dann
-  eingesetzt. Startet sie nicht, kommt die alte von selbst zurück. Das gilt auch, wenn
-  mitten im Update der Strom ausfällt.
+  eingesetzt. Startet sie nicht oder erscheint sie nicht auf dem Display, kommt die alte von
+  selbst zurück. Das gilt auch, wenn mitten im Update der Strom ausfällt.
 - **Betriebssystem**, die Pakete des Raspberry Pi OS. Das kann eine Viertelstunde und
   länger dauern, danach startet der Computer neu. In dieser Zeit bitte nicht
   ausschalten: Hier gibt es keinen Weg zurück zum alten Stand.

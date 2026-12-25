@@ -7963,7 +7963,8 @@ class MainLoop(LichessHostMixin):
         elif isinstance(event, Event.UPDATE_PICO):
             if not event.tag and appliance.installed():  # fork: the update page tells how it goes
                 refused = await start_appliance_update(self.shared)
-                await DisplayMsg.show(Message.SHOW_TEXT(text_string="in game") if refused else Message.UPDATE_PICO())
+                text = Message.SHOW_TEXT(text_string="in game" if refused == "game" else "error")
+                await DisplayMsg.show(text if refused else Message.UPDATE_PICO())
                 await DisplayMsg.show(Message.EXIT_MENU())
                 return
             await DisplayMsg.show(Message.UPDATE_PICO())

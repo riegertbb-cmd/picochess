@@ -1174,9 +1174,11 @@ that a computer without the appliance behaves as upstream does.
   `reboot` is allowed only without one (`""` in sudoers). Do not add a command with a
   free argument, a script that the user can write to, or a general `NOPASSWD`.
 - Root never runs or reads as code anything from the PicoChess folder, which belongs to
-  the user. The units run the copy in `/usr/local/lib/picochess-appliance`; the updater
-  takes new system files from its own mirror in `/var/lib/picochess-appliance`. What it
-  does inside the PicoChess folder it does as that user (`as_user=True`).
+  the user, and does not trust what a process of the user printed: `installed()` accepts
+  a commit hash only. The units run the copy in `/usr/local/lib/picochess-appliance`;
+  the updater takes new system files from its own mirror in
+  `/var/lib/picochess-appliance`. What it does inside the PicoChess folder it does as
+  that user (`as_user=True`).
 - Whatever a later version needs in the system goes into the repository in a form that an
   update applies by itself: Debian packages into `appliance/packages.txt`, units into
   `appliance/units/`, everything else into `appliance.system.refresh()`. A change that
@@ -1190,7 +1192,12 @@ that a computer without the appliance behaves as upstream does.
   PicoChess only to exchange them. From then on `journal.json` says how to get back;
   `take_back()` is used when the new version does not start and, after a power cut, by
   `picochess-appliance-recover.service` before PicoChess starts. A new step between
-  writing and deleting the journal has to be undone there.
+  writing and deleting the journal has to be undone there. An updater that was killed is
+  cleaned up by `ExecStopPost` (`tidy`) of its unit, and by the next one before it begins.
+- When PicoChess is on the display while an update begins, the new version has to get
+  there too: the kiosk is started again, and its page has to touch the file
+  `common.page_seen_file()` (`wait_for_display()`). A player without SSH could not get
+  out of a broken kiosk otherwise.
 - A version that failed is remembered as `refused` and not announced again. The update
   page still offers it.
 - The operating system is updated with `apt-get --with-new-pkgs upgrade`, never
