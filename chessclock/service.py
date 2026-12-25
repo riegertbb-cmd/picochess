@@ -74,6 +74,12 @@ class ClockService:
         #: flag: a press that was made before, but has not been read yet, is to
         #: be given now. Must not raise.
         self.before_due: Optional[Callable[[], None]] = None
+        #: So long the clock waits before it does something by itself. A board
+        #: needs a moment to report a move: one that was made before a time
+        #: was up, but is reported just after it, can still be given with its
+        #: moment. What the clock then does carries its exact moment all the
+        #: same.
+        self.grace_ns = 0
         self._to_tell: Deque[Tuple[ClockEvent, ClockSnapshot]] = collections.deque()
         self._telling = False
         self._wake = asyncio.Event()
@@ -148,7 +154,19 @@ class ClockService:
         return self._now_ns()
 
     def snapshot(self) -> ClockSnapshot:
-        return self.clock.snapshot(self._now_ns())
+        """The clock now. While a flag is held back (``grace_ns``) it stands
+        right before it."""
+        now = self._now_ns()
+        due = self.clock.next_event_ns()
+        if due is not None and due <= now < due + self.grace_ns:
+            now = due - 1
+        return self.clock.snapshot(now)
+
+    def held_ns(self) -> Optional[int]:
+        """While something the clock does by itself is held back: how long still."""
+        now = self._now_ns()
+        due = self.clock.next_event_ns()
+        return due + self.grace_ns - now if due is not None and due <= now < due + self.grace_ns else None
 
     def start(self, first: Optional[Side] = None, earlier_ns: int = 0) -> List[ClockEvent]:
         return self._tell(self.clock.start(self._now_ns() - max(0, earlier_ns), first))
@@ -159,6 +177,10 @@ class ClockService:
         command or the last thing the clock did by itself (see
         ``ChessClock``)."""
         return self._tell(self.clock.press(self._now_ns() - max(0, earlier_ns), side))
+
+    def retract(self) -> List[ClockEvent]:
+        """The last press was none (see ``ChessClock.retract``)."""
+        return self._tell(self.clock.retract(self._now_ns()))
 
     def pause(self) -> List[ClockEvent]:
         return self._tell(self.clock.pause(self._now_ns()))
@@ -217,10 +239,10 @@ class ClockService:
             try:
                 now = self._now_ns()
                 due = self.clock.next_event_ns()
-                if due is not None and due <= now and self.before_due is not None:
+                if due is not None and due + self.grace_ns <= now and self.before_due is not None:
                     self.before_due()
                     due = self.clock.next_event_ns()  # a press may have come first
-                if due is not None and due <= now:
+                if due is not None and due + self.grace_ns <= now:
                     # Only when the clock has something to do. ``poll`` fixes
                     # the moment for good, and a press that gives time back
                     # (``earlier_ns``) could not reach behind it any more.
@@ -273,7 +295,7 @@ class ClockService:
         waits: List[float] = []
         due = self.clock.next_event_ns()
         if due is not None:
-            waits.append((due - now) / NS_PER_SECOND)
+            waits.append((due + self.grace_ns - now) / NS_PER_SECOND)
         save = self._seconds_to_save(now)
         if save is not None:
             waits.append(save)

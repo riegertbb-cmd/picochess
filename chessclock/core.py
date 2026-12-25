@@ -95,6 +95,7 @@ class EventKind(enum.Enum):
 
     STARTED = "started"
     PRESSED = "pressed"
+    RETRACTED = "retracted"  # the last press was none
     PAUSED = "paused"
     RESUMED = "resumed"
     PERIOD = "period"  # a side entered its next period
@@ -287,11 +288,11 @@ def _all_or_nothing(command: _Command) -> _Command:
 
     @functools.wraps(command)
     def guarded(self: "ChessClock", *args: Any, **kwargs: Any) -> Any:
-        kept = (self._settings, self._s.copy(), self._last_ns, self._restored, list(self._corrections))
+        kept = (self._settings, self._s.copy(), self._last_ns, self._restored, list(self._corrections), self._before)
         try:
             return command(self, *args, **kwargs)
         except BaseException:
-            self._settings, self._s, self._last_ns, self._restored, self._corrections = kept
+            self._settings, self._s, self._last_ns, self._restored, self._corrections, self._before = kept
             raise
 
     return cast(_Command, guarded)
@@ -300,8 +301,8 @@ def _all_or_nothing(command: _Command) -> _Command:
 class ChessClock:
     """A chess clock for two sides.
 
-    Commands (``start``, ``press``, ``pause``, ``resume``, the corrections,
-    ``reset``) take the moment they happen at and return what happened as a
+    Commands (``start``, ``press``, ``retract``, ``pause``, ``resume``, the
+    corrections, ``reset``) take the moment they happen at and return what happened as a
     list of ``ClockEvent``. A command that does not fit the state of the clock
     changes nothing and returns one event of the kind ``IGNORED`` with the
     reason. ``poll`` returns what the clock did by itself up to a moment.
@@ -319,6 +320,9 @@ class ChessClock:
         self._last_ns: Optional[int] = None
         self._restored = False
         self._corrections: List[Dict[str, Any]] = []
+        #: The clock right before the last press, as long as nothing else has
+        #: happened since (see ``retract``).
+        self._before: Optional[_State] = None
         self._s = self._fresh_state(_side(first))
 
     # ------------------------------------------------------------------ setup
@@ -514,6 +518,8 @@ class ChessClock:
         events: List[ClockEvent] = []
         self._advance(self._s, now_ns, events)
         self._last_ns = now_ns
+        if events:
+            self._before = None
         return events
 
     # --------------------------------------------------------------- commands
@@ -523,6 +529,8 @@ class ChessClock:
         if self._s.phase is Phase.RUNNING:
             self._advance(self._s, now_ns, events)
             self._last_ns = now_ns
+            if events:
+                self._before = None
 
     def _ignored(self, now_ns: int, reason: str, side: Optional[Side] = None) -> List[ClockEvent]:
         return [ClockEvent(EventKind.IGNORED, now_ns, side, {"reason": reason})]
@@ -589,6 +597,7 @@ class ChessClock:
         if side is not state.turn:
             return events + self._ignored(now_ns, "not on the move", side)
 
+        self._before = state.copy()
         move_used = state.move_used[side]
         state.moves[side] = min(MAX_COUNTED_MOVES, state.moves[side] + 1)
         state.period_moves[side] = min(MAX_COUNTED_MOVES, state.period_moves[side] + 1)
@@ -618,6 +627,23 @@ class ChessClock:
         return events
 
     @_all_or_nothing
+    def retract(self, now_ns: int) -> List[ClockEvent]:
+        """The last press was none: the clock is as if it had not been given.
+
+        For a board that took a piece for moved which was only on its way: the
+        time since then was the time of the side that pressed. Only as long as
+        nothing else has happened since the press, neither a command nor
+        something the clock did by itself. The next press may carry any moment
+        from the one of the retracted press on.
+        """
+        now_ns = self._moment(now_ns)
+        if self._before is None or self._s.phase is not Phase.RUNNING:
+            return self._ignored(now_ns, "no press to take back")
+        self._s, self._before = self._before, None
+        self._last_ns = self._s.anchor_ns
+        return [ClockEvent(EventKind.RETRACTED, now_ns, self._s.turn, {"move": self._s.moves[self._s.turn] + 1})]
+
+    @_all_or_nothing
     def pause(self, now_ns: int) -> List[ClockEvent]:
         now_ns = self._moment(now_ns)
         events: List[ClockEvent] = []
@@ -626,6 +652,7 @@ class ChessClock:
         if state.phase is not Phase.RUNNING:
             return events + self._ignored(now_ns, "not running: " + state.phase.value)
         state.phase = Phase.PAUSED
+        self._before = None
         events.append(ClockEvent(EventKind.PAUSED, now_ns, state.turn))
         return events
 
@@ -653,6 +680,7 @@ class ChessClock:
                 raise ValueError("a clock needs a ClockSettings")
             self._settings = settings
         self._s = self._fresh_state(first)
+        self._before = None
         self._corrections = []
         self._restored = False
         self._last_ns = now_ns

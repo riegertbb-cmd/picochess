@@ -915,6 +915,77 @@ class MomentsTest(unittest.TestCase):
         self.assertEqual(clock.snapshot(301 * S).flag, W)
 
 
+class RetractTest(unittest.TestCase):
+    """A press that was none, of a board that took a piece on its way for moved."""
+
+    def _clock(self, method=Method.FISCHER, seconds=60, bonus=5, **more):
+        clock = ChessClock(simple(method, seconds, bonus=bonus, **more))
+        clock.start(0)
+        return clock
+
+    def test_the_clock_is_as_if_nothing_had_been_pressed(self):
+        pressed, never = self._clock(), self._clock()
+        pressed.press(10 * S, W)
+        events = pressed.retract(12 * S)
+        self.assertEqual([(event.kind, event.side) for event in events], [(EventKind.RETRACTED, W)])
+        self.assertEqual(pressed.snapshot(12 * S), never.snapshot(12 * S))
+        # The real press may carry a moment that lies before the taking back.
+        pressed.press(11 * S, W)
+        never.press(11 * S, W)
+        self.assertEqual(pressed.to_dict(20 * S), never.to_dict(20 * S))
+        self.assertEqual(pressed.snapshot(20 * S).side(W).main_ns, (65 - 11 + 5) * S)
+
+    def test_only_the_last_press_and_only_at_once(self):
+        def ignored(clock, now=9 * S):
+            before = clock.to_dict(now)
+            self.assertEqual([event.kind for event in clock.retract(now)], [EventKind.IGNORED])
+            self.assertEqual(clock.to_dict(now), before)
+
+        ignored(ChessClock(simple(Method.TIME, 60)))
+        ignored(self._clock())
+        clock = self._clock()
+        clock.press(1 * S, W)
+        clock.retract(2 * S)
+        ignored(clock)
+        clock.press(3 * S, W)
+        clock.pause(4 * S)
+        ignored(clock)
+        clock.resume(5 * S)
+        ignored(clock)
+        clock.press(6 * S, B)
+        clock.reset(7 * S)
+        clock.start(8 * S)
+        ignored(clock)
+
+    def test_a_press_out_of_turn_changes_nothing(self):
+        clock = self._clock()
+        clock.press(1 * S, W)
+        clock.press(2 * S, W)
+        clock.poll(3 * S)
+        self.assertEqual(clock.retract(4 * S)[0].kind, EventKind.RETRACTED)
+        self.assertEqual(clock.snapshot(4 * S).side(W).main_ns, 61 * S)
+
+    def test_not_after_a_flag_that_was_told(self):
+        clock = self._clock(Method.TIME, 10, 0)
+        clock.press(1 * S, W)
+        self.assertEqual([event.kind for event in clock.poll(12 * S)], [EventKind.FLAG])
+        self.assertEqual(clock.retract(12 * S)[0].kind, EventKind.IGNORED)
+
+    def test_the_time_of_the_side_that_pressed_can_run_out(self):
+        clock = self._clock(Method.TIME, 10, 0)
+        clock.press(9 * S, W)
+        clock.retract(11 * S)
+        events = clock.poll(11 * S)
+        self.assertEqual([(event.kind, event.side, event.at_ns) for event in events], [(EventKind.FLAG, W, 10 * S)])
+
+    def test_a_restart_keeps_nothing_to_take_back(self):
+        clock = self._clock()
+        clock.press(1 * S, W)
+        again = ChessClock.from_dict(clock.to_dict(2 * S))
+        again.resume(3 * S)
+        self.assertEqual(again.retract(4 * S)[0].kind, EventKind.IGNORED)
+
+
 class LongRunTest(unittest.TestCase):
     """Hours and many presses must not cost or bring one nanosecond."""
 
@@ -1063,12 +1134,16 @@ class AgainstTheTickClockTest(unittest.TestCase):
                 ["turn"] * 8
                 + ["other", "pause", "resume", "resume", "start", "start", "poll", "look"]
                 + ["time", "add", "moves", "period", "side", "restart", "wrong", "wrong"]
+                + ["retract", "retract"]
             )
             trail.append((ticks, action))
             turn = clock.snapshot(now).turn
             if action == "turn":
                 told(clock.press(now, turn))
                 reference.press(int(turn))
+            elif action == "retract":
+                told(clock.retract(now))
+                reference.retract()
             elif action == "other":
                 told(clock.press(now, turn.other))
                 reference.press(int(turn.other))
@@ -1084,6 +1159,7 @@ class AgainstTheTickClockTest(unittest.TestCase):
                 reference.start(None if side is None else int(side))
             elif action == "poll":
                 told(clock.poll(now))
+                reference.settle()
             elif action == "look":
                 clock.snapshot(now + rng.randrange(0, 50) * self.TICK)
             elif action == "time":
@@ -1130,6 +1206,8 @@ class AgainstTheTickClockTest(unittest.TestCase):
                 else:
                     self.assertEqual(events[-1].kind, EventKind.IGNORED, trail)
                     told(events)
+                    if what != "start of a number":  # a start that is ignored does not look at the time
+                        reference.settle()
             self._same(clock, reference, now, trail)
             # Whatever state the clock is in, it can be saved and read.
             ChessClock.from_dict(clock.to_dict(now))
@@ -1154,6 +1232,7 @@ def _all_of(clock, now):
         clock.corrections,
         clock.settings,
         clock._last_ns,
+        None if clock._before is None else {name: getattr(clock._before, name) for name in clock._before.__slots__},
         clock.snapshot(now),
     )
 
