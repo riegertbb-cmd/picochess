@@ -7977,6 +7977,10 @@ class MainLoop(LichessHostMixin):
             await DisplayMsg.show(Message.EXIT_MENU())
 
         elif isinstance(event, Event.UPDATE_ENGINES):
+            if appliance.installed():  # fork: that way moves the engines away and fetches the package with ROMs
+                await DisplayMsg.show(Message.SHOW_TEXT(text_string="not here"))
+                await DisplayMsg.show(Message.EXIT_MENU())
+                return
             await DisplayMsg.show(Message.UPDATE_PICO())
             update_pico_engines()  # in utilities for now
             await DisplayMsg.show(Message.EXIT_MENU())

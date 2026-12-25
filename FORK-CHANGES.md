@@ -293,12 +293,14 @@ Modified files of the original program. Without the appliance they behave as bef
 
 - `server.py`: pages `/update`, `/update/status`, `/update/action`, `/update/appliance.js`;
   `ApplianceTransform` adds the script to the pages; the old update command starts the new
-  update.
+  update; the command that replaces the engines does nothing.
 - `web/picoweb/templates/clock.html`: the entry "Update" opens the update page, "Exit" is
   called "Restart PicoChess".
 - `web/menu_translate.py`: the text of that entry in six languages.
-- `mainloop.py`: the update command of the clock starts the new update.
-- `dgt/menu.py`: the update command of the clock does not restart the computer.
-- `utilities.py`: the update at the start of PicoChess is left to the appliance.
+- `mainloop.py`: the update command of the clock starts the new update; the command that
+  replaces the engines shows "not here".
+- `dgt/menu.py`: the update commands of the clock do not restart the computer.
+- `utilities.py`: the update at the start of PicoChess is left to the appliance; the
+  engines are not moved away and replaced by the large package.
 - `picochess.py`: tells the web server whether a game is running.
 - `AGENTS.md`, `README.md`, `.gitignore`: documentation, and the folders of an unfinished update.

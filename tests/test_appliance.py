@@ -884,9 +884,24 @@ class HooksTest(unittest.TestCase):
             'elif action == "sys_update" and appliance.installed():',
         )
         self.assert_in_file("picochess.py", 'shared["game_running"] = functools.partial(appliance_game_running, my_main)')
-        self.assert_in_file("mainloop.py", "if not event.tag and appliance.installed():")
-        self.assert_in_file("dgt/menu.py", "if not appliance.installed():")
-        self.assert_in_file("utilities.py", "if not reason and appliance.installed():")
+        self.assert_in_file(
+            "server.py", 'elif action == "sys_update_engines" and appliance.installed():'
+        )
+        self.assert_in_file(
+            "mainloop.py",
+            "if not event.tag and appliance.installed():",
+            "if appliance.installed():  # fork: that way moves the engines away and fetches the package with ROMs",
+        )
+        self.assert_in_file(
+            "dgt/menu.py",
+            "if not appliance.installed():  # fork: an appliance updates without a restart of the computer",
+            "if not appliance.installed():  # fork: an appliance keeps its engines, there is nothing to restart for",
+        )
+        self.assert_in_file(
+            "utilities.py",
+            "if not reason and appliance.installed():",
+            "if appliance.installed():  # fork: this way moves the engines away and fetches the package with ROMs",
+        )
         self.assert_in_file(
             "web/picoweb/templates/clock.html",
             "window.picoWebConfig.appliance = ",
@@ -900,6 +915,19 @@ class HooksTest(unittest.TestCase):
         with patch.object(common, "installed", return_value=True), patch.object(utilities, "Path") as path:
             utilities.update_pico_v4()
         path.home.assert_not_called()
+
+    def test_the_engines_of_an_appliance_are_not_moved_away_and_replaced(self):
+        """The engine update of the original program fetches the large package, which contains ROMs."""
+        import utilities
+
+        for appliance_here, moved in ((True, False), (False, True)):
+            with self.subTest(appliance=appliance_here), patch.object(common, "installed", return_value=appliance_here):
+                with patch.object(utilities.platform, "system", return_value="Linux"), patch.object(
+                    utilities.subprocess, "run"
+                ) as run, patch.object(utilities, "update_pico_v4") as flag_for_the_next_start:
+                    utilities.update_pico_engines()
+                self.assertEqual(moved, run.called)
+                self.assertEqual(moved, flag_for_the_next_start.called)
 
 
 class InstallerTest(unittest.TestCase):

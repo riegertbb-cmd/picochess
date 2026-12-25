@@ -1204,6 +1204,12 @@ that a computer without the appliance behaves as upstream does.
   out of a broken kiosk otherwise.
 - A version that failed is remembered as `refused` and not announced again. The update
   page still offers it.
+- An appliance keeps its engines. The engine update of the original program
+  (`Event.UPDATE_ENGINES`: clock menu, `sys_update_engines` of `/channel`) moves the engine
+  folder with the user's own entries to a backup and fetches the large package, which
+  contains ROMs, at the next start. On an appliance `update_pico_engines()` does nothing,
+  the clock shows `not here`, and the computer is not restarted. Do not offer the large
+  package on an appliance by another way either; the owner adds ROMs himself.
 - The operating system is updated with `apt-get --with-new-pkgs upgrade`, never
   `dist-upgrade`, and without removing anything. Packages of Python lose the file
   capabilities that `install-picochess.sh` gives it, so `after_system_update()` puts
