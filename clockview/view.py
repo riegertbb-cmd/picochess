@@ -105,6 +105,7 @@ def view_of(snapshot: ClockSnapshot, white_left: bool, language: str) -> Dict[st
             "flag": "fallen" if flagged else ("period" if period_flag else ""),
             "over": format_overtime(side.overtime_ns) if side.expired and side.overtime_ns >= NS_PER_SECOND else "",
             "moves": side.moves,
+            "seen": f"{snapshot.phase.value}-{side.moves}",
             "period": f"{side.period + 1}/{len(periods)}" if len(periods) > 1 else "",
         }
     return {

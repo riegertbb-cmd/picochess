@@ -37,11 +37,12 @@ from chessclock.presets import preset
 from chessclock.service import ClockService
 from chessclock.settings import NS_PER_SECOND, ClockSettings, Method, Period, Side, simple
 from clockview import make_sounds, sounds
-from clockview.controller import ClockController, Preferences
+from clockview.controller import PLAYING, ClockController, Preferences
 from clockview.rocker import Rocker
 from clockview.sounds import Player, Warnings
 from clockview.view import display_wait_ns, format_overtime, format_time, side_at, view_of
 from clockview.web import handlers
+from web.menu_translate import SUPPORTED_LANGUAGES, get_menu_source_map
 
 ROOT = Path(__file__).resolve().parents[1]
 S = NS_PER_SECOND
@@ -338,6 +339,81 @@ class ControllerTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(again.in_use())  # a game of before must not hold back updates for ever
         await again.close()
 
+    async def test_a_clock_left_running_after_the_flag_does_not_hold_back_updates_for_ever(self):
+        controller = self._controller(ClockSettings((Period(Method.TIME, 60),), freeze=False))
+        controller.command({"cmd": "start"})
+        self.now += 60 * S + 29 * 60 * S  # the players may still be there
+        self.assertTrue(controller.in_use())
+        self.now += 2 * 60 * S
+        self.assertFalse(controller.in_use())
+        controller.command({"cmd": "tap", "at": "left"})  # they are: the clock of Black runs
+        self.assertTrue(controller.in_use())
+        await controller.close()
+
+    async def test_a_forgotten_pause_does_not_hold_back_updates_for_ever(self):
+        controller = self._controller(simple(Method.TIME, 7200))
+        controller.command({"cmd": "start"})
+        self.now += 5400 * S  # a long think is a game
+        self.assertTrue(controller.in_use())
+        controller.command({"cmd": "pause"})
+        self.now += 29 * 60 * S
+        self.assertTrue(controller.in_use())
+        controller.command({"cmd": "time", "at": "left", "seconds": 60})  # somebody is there
+        self.now += 29 * 60 * S
+        self.assertTrue(controller.in_use())
+        self.now += 2 * 60 * S
+        self.assertFalse(controller.in_use())
+        await controller.close()
+
+    async def test_a_tap_that_comes_late_does_not_count_for_the_next_move(self):
+        controller = self._controller()
+        seen = controller.view()["sides"]["left"]["seen"]
+        controller.command({"cmd": "tap", "at": "right", "seen": controller.view()["sides"]["right"]["seen"]})
+        controller.command({"cmd": "tap", "at": "left", "seen": seen})  # both tapped before the start
+        self.assertEqual((controller.service.snapshot().turn, self._side(controller, W).moves), (W, 0))
+        seen = controller.view()["sides"]["left"]["seen"]
+        controller.command({"cmd": "tap", "at": "left", "seen": seen})
+        # The answer may come before the page has drawn the move of the opponent.
+        controller.command({"cmd": "tap", "at": "right", "seen": controller.view()["sides"]["right"]["seen"]})
+        controller.command({"cmd": "tap", "at": "left", "seen": seen})  # the second tap of a double one
+        self.assertEqual((controller.service.snapshot().turn, self._side(controller, W).moves), (W, 1))
+        controller.command({"cmd": "tap", "at": "left", "seen": controller.view()["sides"]["left"]["seen"]})
+        self.assertEqual((controller.service.snapshot().turn, self._side(controller, W).moves), (B, 2))
+        await controller.close()
+
+    async def test_a_press_of_the_opponent_does_not_make_a_tap_old(self):
+        controller = self._controller()
+        controller.command({"cmd": "start"})
+        seen = controller.view()["sides"]["right"]["seen"]
+        controller.command({"cmd": "tap", "at": "left"})
+        controller.command({"cmd": "tap", "at": "right", "seen": seen})
+        self.assertEqual(self._side(controller, B).moves, 1)
+        await controller.close()
+
+    async def test_many_changes_of_the_settings_are_written_together(self):
+        controller = self._controller()
+        written = []
+        write = controller.preferences._write
+        controller.preferences._write = lambda text: (written.append(text), write(text))
+        for level in (1, 2, 3) * 50:
+            controller.command({"cmd": "volume", "level": level})
+        await controller.close()
+        self.assertLessEqual(len(written), 2)
+        again = Preferences(controller.preferences.path)
+        again.load()
+        self.assertEqual(again.volume, 3)
+
+    async def test_a_refused_command_does_not_silence_a_tone(self):
+        controller = self._controller(simple(Method.TIME, 20))
+        controller.command({"cmd": "sound", "mode": "dgt"})
+        controller.command({"cmd": "start"})
+        controller._warn(controller.service.snapshot())
+        self.now += 11 * S
+        controller.command({"cmd": "resume"})  # it runs already
+        controller._warn(controller.service.snapshot())
+        self.assertEqual(self.player.played, ["warn"])
+        await controller.close()
+
     async def test_unusable_view_settings_are_left_out(self):
         path = Path(self.folder.name) / "view.json"
         for text in (
@@ -391,9 +467,29 @@ class PlayerTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(lines[-1], f"aplay -q {sounds.FOLDER / 'end.wav'}")
 
     async def test_a_player_that_hangs_is_stopped(self):
+        """The other program is not asked: it would sound after the moment."""
+        other = self._program("aplay", "exit 0")
         with patch.object(sounds, "PLAY_TIMEOUT", 0.2):
             with self.assertLogs("clockview.sounds", "WARNING"):
-                await asyncio.wait_for(self._play((self._program("play", "exec sleep 30"), True)), 5)
+                lines = await asyncio.wait_for(
+                    self._play((self._program("play", "exec sleep 30"), True), (other, False)), 5
+                )
+        self.assertEqual(len(lines), 1, lines)
+
+    async def test_there_are_never_many_players(self):
+        player = Player(((self._program("play", "exec sleep 30"), True),))
+        for _ in range(300):
+            player.play("tick", 1)
+        self.assertEqual(len(player._running), sounds.MAX_AT_ONCE)
+        await asyncio.sleep(0.2)
+        for _ in range(300):
+            player.play("end", 1)  # always sounds, and alone
+        await asyncio.sleep(0.3)
+        self.assertEqual(len(player._running), 1)
+        with open(self.log, encoding="utf-8") as handle:
+            lines = handle.read().splitlines()
+        self.assertEqual([line.split("/")[-1].split(".")[0] for line in lines], ["tick"] * sounds.MAX_AT_ONCE + ["end"])
+        await asyncio.wait_for(player.close(), 5)
 
     async def test_close_stops_what_plays(self):
         player = Player(((self._program("play", "exec sleep 30"), True),))
@@ -422,7 +518,21 @@ class SoundFilesTest(unittest.TestCase):
 class PageTest(tornado.testing.AsyncHTTPTestCase):
     def get_app(self):
         self.shared = {}
-        return tornado.web.Application(handlers(tornado.web.RequestHandler, self.shared))
+        self.may = True
+        self.foreign = False
+
+        def allowed(handler, realm):
+            if not self.may:
+                handler.set_status(401)
+                handler.finish()
+            return self.may
+
+        with patch("clockview.web.PING_EVERY", 0.2), patch("clockview.web.PONG_WITHIN", 0.1):
+            routes = handlers(tornado.web.RequestHandler, self.shared, allowed, lambda request: self.foreign)
+        return tornado.web.Application(routes)
+
+    def _command(self, message):
+        return self.fetch("/chessclock/command", method="POST", body=json.dumps(message)).code
 
     def _add_clock(self):
         service = ClockService(ChessClock(simple(Method.TIME, 60)))
@@ -430,7 +540,10 @@ class PageTest(tornado.testing.AsyncHTTPTestCase):
         return self.shared["chess_clock"]
 
     def test_without_a_clock_there_is_no_page(self):
-        self.assertEqual(self.fetch("/chessclock").code, 503)
+        answer = self.fetch("/chessclock")
+        self.assertEqual(answer.code, 503)
+        self.assertIn(b'<a href="/">', answer.body)  # the display has no button to go back with
+        self.assertEqual(self._command({"cmd": "again"}), 503)
 
     def test_the_page(self):
         self._add_clock()
@@ -463,6 +576,86 @@ class PageTest(tornado.testing.AsyncHTTPTestCase):
         self.assertFalse(clock._views)
         await clock.close()
 
+    def test_what_is_more_than_playing_needs_the_password(self):
+        clock = self._add_clock()
+        self.assertEqual(self._command({"cmd": "volume", "level": 3}), 200)
+        self.assertEqual(clock.preferences.volume, 3)
+        self.assertEqual(self._command({"cmd": "volume", "level": 9}), 400)
+        self.assertEqual(self._command("x" * 5000), 400)
+        self.may = False
+        self.assertEqual(self._command({"cmd": "volume", "level": 1}), 401)
+        self.may, self.foreign = True, True
+        self.assertEqual(self._command({"cmd": "volume", "level": 1}), 403)
+        self.assertEqual(clock.preferences.volume, 3)
+
+    @tornado.testing.gen_test
+    async def test_the_channel_takes_the_commands_of_playing_only(self):
+        clock = self._add_clock()
+        socket = await self._connect()
+        await socket.read_message()
+        with self.assertLogs("clockview.web", "WARNING") as logs:
+            names = {name[4:] for name in dir(clock) if name.startswith("_do_")}
+            self.assertLess(PLAYING, names)
+            for name in sorted(names - PLAYING) * 3:
+                await socket.write_message(json.dumps({"cmd": name, "level": 3, "mode": "off", "key": "dgt-10"}))
+            await socket.write_message(json.dumps({"cmd": "start"}))
+            state = json.loads(await socket.read_message())
+        self.assertEqual((state["phase"], state["volume"], state["setting"]), ("running", 2, "Blitz 1 min"))
+        self.assertEqual(len(logs.output), 3)  # and the log is not flooded
+        await socket.write_message("x" * 5000)
+        while await socket.read_message() is not None:  # too long: closed
+            pass
+        await clock.close()
+
+    @tornado.testing.gen_test
+    async def test_a_page_that_is_gone_is_forgotten(self):
+        """Nothing is sent while the clock stands, so nobody would notice."""
+        clock = self._add_clock()
+        reader, writer = await asyncio.open_connection("127.0.0.1", self.get_http_port())
+        writer.write(
+            b"GET /chessclock/ws HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+            b"Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+        )
+        await reader.readuntil(b"\r\n\r\n")
+        self.assertEqual(len(clock._views), 1)
+        kinds = []
+        while 0x88 not in kinds:  # it does not answer the pings (0x89), and the connection is closed (0x88)
+            kind, length = await reader.readexactly(2)
+            if length == 126:
+                length = int.from_bytes(await reader.readexactly(2), "big")
+            await reader.readexactly(length)
+            kinds.append(kind)
+        self.assertEqual(kinds, [0x81, 0x89, 0x88])
+        writer.close()
+        for _ in range(300):
+            if not clock._views:
+                break
+            await asyncio.sleep(0.01)
+        self.assertFalse(clock._views)
+        await clock.close()
+
+    @tornado.testing.gen_test
+    async def test_a_page_can_ask_whether_the_connection_lives(self):
+        """Nothing is sent while the clock stands, so a page could not tell a
+        dead connection from a quiet one."""
+        clock = self._add_clock()
+        socket = await self._connect()
+        first = await socket.read_message()
+        for _ in range(2):
+            socket.write_message(json.dumps({"cmd": "here"}))
+            self.assertEqual(await socket.read_message(), first)  # the same text: the page draws nothing anew
+        socket.close()
+        await clock.close()
+
+    def test_the_language_follows_the_menu(self):
+        self._add_clock()
+        self.shared["dgttranslate"] = types.SimpleNamespace(language="en")
+        self.assertIn(b'<html lang="en">', self.fetch("/chessclock").body)
+        self.assertEqual(self.shared["chess_clock"].view()["setting"], "Blitz 1 min")
+        self.assertIn(b'"Rapid"', self.fetch("/chessclock").body)
+        self.shared["dgttranslate"].language = "de"
+        self.assertIn(b'"Schnellschach"', self.fetch("/chessclock").body)
+
     @tornado.testing.gen_test
     async def test_a_page_of_another_web_site_is_refused(self):
         self._add_clock()
@@ -480,10 +673,19 @@ class HooksTest(unittest.TestCase):
             self.assertIn(text, source, name)
 
     def test_hooks(self):
-        self._has("server.py", "handlers.extend(chess_clock_handlers(ServerRequestHandler, shared))")
+        self._has(
+            "server.py", "chess_clock_handlers(ServerRequestHandler, shared, _require_auth_if_remote, _request_from"
+        )
         self._has("picochess.py", 'shared["chess_clock"] = chess_clock', "await chess_clock.close()")
         self._has("web/picoweb/templates/clock.html", "window.location.href = '/chessclock'")
         self._has(".gitignore", "chessclock.json", "chessclock-view.json")
+
+    def test_the_menu_entries_are_translated(self):
+        for label in ("Chess Clock", "Chess clock for two players"):
+            self._has("web/picoweb/templates/clock.html", label)
+            for language in SUPPORTED_LANGUAGES:
+                translated = get_menu_source_map(language)[label]
+                self.assertEqual(translated == label, language == "en", language)
 
     def test_no_update_during_a_game_on_the_clock(self):
         clock = types.SimpleNamespace(in_use=lambda: True)

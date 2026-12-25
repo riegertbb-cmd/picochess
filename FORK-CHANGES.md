@@ -338,5 +338,7 @@ Modified files of the original program:
 - `server.py`: the pages of the clock.
 - `web/picoweb/templates/clock.html`: two menu entries that open the clock.
 - `AGENTS.md`, `.gitignore`: rules, and the two files the clock writes.
-- `appliance/web.py` (fork file): no update while a game runs on the clock.
+- `web/menu_translate.py`: the two menu entries in all languages of the menu.
+- `appliance/web.py`, `appliance/update.html` (fork files): no update while a game
+  runs on the clock.
 

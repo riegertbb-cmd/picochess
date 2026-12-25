@@ -1276,8 +1276,16 @@ it yet.
   talker queue of PicoChess (they would wait behind announcements) and never in
   the browser (a phone on the network must not beep). `clockview/sounds/*.wav`
   are made by `clockview/make_sounds.py`; do not add sounds from elsewhere.
+- However many tones are asked for, only a few programs run (`Player.play`), and
+  a tone whose moment is over is left out. The settings of the view are written
+  by one task at a time.
+- Without a password another device may only play (`PLAYING` in
+  `clockview/controller.py`). A new command that sets something stays out of
+  that list; it then goes to `/chessclock/command`, which asks for the password.
+- A tap names what its page showed (`seen`). Keep it: a tap held up in the
+  network would otherwise count as the next move.
 - The clock page gives no chess knowledge. A game on it (`in_use()`) holds back
-  updates of the appliance.
+  updates of the appliance, but a clock left behind by its players does not.
 - A command that raises `ValueError` leaves the clock exactly as it was
   (`_all_or_nothing`): check values before changing anything, and put the
   decorator on every new command. A state the clock can get into must be one

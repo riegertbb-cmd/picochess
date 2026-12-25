@@ -28,18 +28,26 @@ without a board and on any device of the network; on the kiosk it fills the
 display. PicoChess goes on beside it: with a connected board it still plays its
 own game.
 
+From another device a press, Start, Pause and Continue need no password.
+Everything else (time control, corrections, a new game, sound) asks for the
+user name and password of the computer, like the settings of PicoChess. On the
+computer itself nothing is asked.
+
 - **Before the start** choose the time control. Black taps their own side; this
   starts the clock of White and puts Black on that side. With different times
   for the two players the colours stay. "Start" starts the clock of White.
 - **In the game** each player taps their own side after the move. "Pause" stops
-  both clocks; only "Continue" starts them again.
+  both clocks; only "Continue" starts them again. The way back to the board is
+  shown while the clock stands, so that a hand that slips does not leave it.
 - **In the pause** times (1 s to 2 min) and move counters can be corrected, and
   the side to move changed.
 - **Keyboard**: left and right Shift, arrow keys or A and L press the two
   sides, space is pause and continue, Enter starts.
 - **Sound** (played by the computer of the clock): never, when a time is up
   (factory setting), or as the DGT 3000 does it (10 s before, each of the last
-  5 s, and at the end; also before a period that ends at 0.00).
+  5 s, and at the end; also before a period that ends at 0.00). The three
+  levels of the volume are parts of the volume of the computer, which is set as
+  the voice volume of PicoChess: with that at 0 the clock is silent as well.
 
 The clock keeps its state in `chessclock.json` and the view its settings in
 `chessclock-view.json`, both beside `picochess.py`. After a restart or a power
@@ -59,7 +67,19 @@ cut the clock comes back paused.
 The page only draws. The controller sends a new state when a string changes:
 once a second, ten times a second in the last ten seconds, and not at all while
 the clock stands. A tap carries how long ago the finger touched the glass (at
-most 0.5 s is given back).
+most 0.5 s is given back) and what the page showed of that side then (`seen`:
+phase and number of moves). When this has changed since, the tap is left out: a
+second tap by mistake, held up in the network, would count as the next move.
+
+`/chessclock/ws` takes the commands of playing (`PLAYING` in `controller.py`),
+`/chessclock/command` (POST) takes all, with the password from other devices.
+While the clock stands the page asks every second whether the connection lives
+(`here`). After 5 s without an answer, or 3 s without news of a running clock,
+it says "No connection" and connects anew.
+
+A clock in a pause without a command for 30 min, or one that has run on for
+30 min after the time of the side to move was up, was left behind and no longer
+holds back updates of the appliance.
 
 **The lever of the case** (GPIO 5 left, GPIO 6 right, pressed is 0) is not
 read yet. What is missing is the reading of the pins: every edge goes to
@@ -164,7 +184,8 @@ with `restored` set until it is resumed. A file that cannot be understood is
 set aside as `<name>.bad` and the clock starts fresh.
 
 `ClockService` saves after every command (not more often than every 0.5 s) and
-every 5 s while a clock runs. A power cut therefore costs the side to move at
+every 5 s while a time runs down (not after it is up: a clock left behind must
+not write to the card for ever). A power cut therefore costs the side to move at
 most about 5 s on the saved clock.
 
 Use one `ClockStore` for a file. It numbers the states (`number()`), so that a

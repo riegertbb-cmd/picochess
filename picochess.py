@@ -550,10 +550,12 @@ async def main() -> None:
     non_main_tasks.add(board_wait_task)  # ensure it gets cancelled on shutdown if still waiting
     all_tasks = set(non_main_tasks)
     all_tasks.add(main_task)
-    await gather_main_tasks(all_tasks, shutdown_requested)
-    await wait_for_shutdown_cleanup(shutdown_requested, shutdown_complete)
-    if chess_clock is not None:
-        await chess_clock.close()  # fork: saves the times
+    try:
+        await gather_main_tasks(all_tasks, shutdown_requested)
+        await wait_for_shutdown_cleanup(shutdown_requested, shutdown_complete)
+    finally:
+        if chess_clock is not None:
+            await chess_clock.close()  # fork: saves the times
     logger.debug("all tasks done, exiting main loop and picochess program")
     # await asyncio.Event().wait()  # wait forever
 

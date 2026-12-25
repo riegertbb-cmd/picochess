@@ -33,7 +33,7 @@ import logging
 import time
 from typing import Any, Callable, Deque, Dict, List, Optional, Tuple
 
-from chessclock.core import ChessClock, ClockEvent, ClockSnapshot, EventKind, Phase
+from chessclock.core import ChessClock, ClockEvent, ClockSnapshot, EventKind
 from chessclock.settings import NS_PER_SECOND, ClockSettings, Side
 from chessclock.store import ClockStore
 
@@ -139,6 +139,10 @@ class ClockService:
 
     # --------------------------------------------------------------- commands
 
+    def now_ns(self) -> int:
+        """The moment a command given now would get."""
+        return self._now_ns()
+
     def snapshot(self) -> ClockSnapshot:
         return self.clock.snapshot(self._now_ns())
 
@@ -238,7 +242,9 @@ class ClockService:
         when there is nothing to save or a save is under way."""
         if self._store is None or (self._saving is not None and not self._saving.done()):
             return None
-        running = self.clock.phase is Phase.RUNNING
+        # A clock whose time is up only counts what it goes over. Nobody may be
+        # there any more, and the card need not be written to for ever.
+        running = self.clock.next_event_ns() is not None
         if not self._unsaved and not running:
             return None
         if self._last_save_ns is None:

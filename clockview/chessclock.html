@@ -62,6 +62,16 @@ button.big { font-size: 6vmin; min-height: 17vmin; min-width: 40vmin; }
 .cover h2 { margin: 0; font-size: 7vmin; }
 .cover button, .cover a.button { background: #22262a; color: #f1efec; border-color: #59616a; }
 .cover button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+/* The players read their times and moves in a pause: the box stands below them and covers neither. */
+#paused { align-items: flex-end; background: rgba(0, 0, 0, .35); }
+#paused .box { gap: 1.5vmin; }
+#paused h2, #paused .note { margin: 0; padding: .4vmin 2.5vmin; border-radius: 1.5vmin; background: #101214; color: #fff; }
+#paused h2 { font-size: 5vmin; }
+#paused .note { max-width: 160vmin; font-size: 3.4vmin; }
+nav.behind { visibility: hidden; }
+#btn-pause { min-width: 40vmin; }
+#told { position: fixed; left: 50%; bottom: 3vmin; transform: translateX(-50%); z-index: 35; padding: 2vmin 3vmin; max-width: 94vw;
+        border-radius: 2vmin; background: #a8321f; color: #fff; font-size: 3.6vmin; text-align: center; }
 #confirm { z-index: 30; }  /* above the sheets */
 #offline { z-index: 40; }  /* above everything */
 .row { display: flex; gap: 1.5vmin; flex-wrap: wrap; justify-content: center; align-items: center; }
@@ -99,7 +109,7 @@ button.big { font-size: 6vmin; min-height: 17vmin; min-width: 40vmin; }
         <div class="field" id="right" data-at="right"></div>
     </main>
     <nav>
-        <a class="button" href="/" data-t="back"></a>
+        <a class="button" href="/" data-t="back" id="btn-back"></a>
         <button data-open="choose" data-t="choose" id="btn-choose"></button>
         <button data-cmd="swap" data-t="swap" id="btn-swap"></button>
         <button data-open="correct" data-t="correct" id="btn-correct"></button>
@@ -142,6 +152,8 @@ button.big { font-size: 6vmin; min-height: 17vmin; min-width: 40vmin; }
         <a class="button" href="/" data-t="back"></a>
     </div>
 </div>
+
+<div class="hidden" id="told" role="status"></div>
 
 <div class="sheet hidden" id="choose">
     <div class="head"><h2 data-t="choose"></h2><button data-close data-t="close"></button></div>
@@ -204,6 +216,7 @@ button.big { font-size: 6vmin; min-height: 17vmin; min-width: 40vmin; }
               take: 'Use these times', m_time: 'Time', m_fischer: 'Fischer', m_delay: 'Delay', m_us: 'US delay',
               when: 'When does the clock sound?', s_off: 'Never', s_flag: 'When a time is up', s_dgt: 'Like the DGT 3000',
               volume: 'Volume', quiet: 'Quiet', medium: 'Medium', loud: 'Loud', listen: 'Listen',
+              password: 'From another device this needs the password of the computer.',
               mute: 'Sound off', flag: '\u2691', movecount: 'moves' },
         de: { back: '\u265f Zum Brett', choose: 'Bedenkzeit', swap: 'Seiten tauschen', sound: 'Ton', start: 'Start', pause: 'Pause',
               again: 'Neue Partie', resume: 'Weiter', correct: 'Korrigieren', close: 'Schlie\u00dfen', done: 'Fertig', paused: 'Pause',
@@ -216,6 +229,7 @@ button.big { font-size: 6vmin; min-height: 17vmin; min-width: 40vmin; }
               take: 'Diese Zeiten nehmen', m_time: 'Zeit', m_fischer: 'Fischer', m_delay: 'Aufschub', m_us: 'US-Aufschub',
               when: 'Wann gibt die Uhr Ton?', s_off: 'Nie', s_flag: 'Bei Zeitablauf', s_dgt: 'Wie DGT 3000',
               volume: 'Lautst\u00e4rke', quiet: 'Leise', medium: 'Mittel', loud: 'Laut', listen: 'Probe h\u00f6ren',
+              password: 'Von einem anderen Ger\u00e4t aus braucht das die Anmeldung am Schachcomputer.',
               mute: 'Ton aus', flag: '\u2691', movecount: 'Z\u00fcge' }
     };
     function t(key) { return TEXT[LANG][key] || TEXT.en[key] || key; }
@@ -230,31 +244,60 @@ button.big { font-size: 6vmin; min-height: 17vmin; min-width: 40vmin; }
     }
     all('[data-t]').forEach(function (node) { node.textContent = t(node.getAttribute('data-t')); });
 
-    var state = null, socket = null, open = null, asked = null, heard = 0;
+    var state = null, socket = null, open = null, asked = null, heard = 0, last = null, again = null;
     var own = { method: 'fischer', white: 5, black: 5, bonus: 3 };
 
+    var PLAYING = ['here', 'tap', 'start', 'pause', 'resume'];
+
+    // What belongs to playing goes the short way. The rest asks another device for the password of PicoChess.
     function send(message) {
-        if (socket && socket.readyState === WebSocket.OPEN) { socket.send(JSON.stringify(message)); }
+        if (PLAYING.indexOf(message.cmd) >= 0) {
+            if (socket && socket.readyState === WebSocket.OPEN) { socket.send(JSON.stringify(message)); }
+            return;
+        }
+        fetch('/chessclock/command', { method: 'POST', body: JSON.stringify(message) }).then(function (answer) {
+            if (answer.status === 401 || answer.status === 503) { tell(t('password')); }
+        }).catch(function () {});  // "No connection" shows by itself
+    }
+
+    var telling = null;
+    function tell(text) {
+        byId('told').textContent = text;
+        show('told', true);
+        clearTimeout(telling);
+        telling = setTimeout(function () { show('told', false); }, 5000);
     }
 
     function connect() {
+        again = null;
+        heard = performance.now();
         socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/chessclock/ws');
-        socket.onmessage = function (event) { heard = performance.now(); state = JSON.parse(event.data); show('offline', false); draw(); };
+        socket.onmessage = function (event) {
+            heard = performance.now();
+            if (state && event.data === last) { return; }  // an answer to "here": drawing anew could swallow a tap
+            last = event.data;
+            state = JSON.parse(last);
+            show('offline', false);
+            draw();
+        };
         socket.onclose = lost;
     }
 
     function lost() {
+        if (again) { return; }
         socket.onmessage = socket.onclose = null;
         socket.close();
         state = null;
         show('offline', true);
-        setTimeout(connect, 1000);
+        again = setTimeout(connect, 1000);
     }
 
-    // A running clock is heard from every second. A connection that died without a word (a phone that slept)
-    // would otherwise leave old times standing as if they were the present ones.
+    // A running clock is heard from every second, a standing one answers "here". A connection that died without a
+    // word (a phone that slept) would otherwise leave old times standing as if they were the present ones, and
+    // "Continue" tapped on such a page would start the clock whenever the network is back.
     setInterval(function () {
-        if (state && state.phase === 'running' && performance.now() - heard > 3000) { lost(); }
+        if (performance.now() - heard > (state && state.phase === 'running' ? 3000 : 5000)) { lost(); }
+        else if (state && state.phase !== 'running') { send({ cmd: 'here' }); }
     }, 1000);
 
     /* -- drawing -- */
@@ -286,6 +329,7 @@ button.big { font-size: 6vmin; min-height: 17vmin; min-width: 40vmin; }
         if (state.freeze) { marks.push(t('freeze')); }
         if (state.sound === 'off') { marks.push(t('mute')); }
         byId('indicators').textContent = marks.join(' \u00b7 ');
+        show('btn-back', state.phase !== 'running');  // a hand that slips must not leave the clock
         show('btn-start', idle);
         show('btn-choose', idle || state.phase === 'frozen');
         show('btn-swap', idle);
@@ -293,6 +337,7 @@ button.big { font-size: 6vmin; min-height: 17vmin; min-width: 40vmin; }
         show('btn-again', state.phase === 'frozen');
         show('btn-correct', state.phase === 'frozen');
         show('paused', state.phase === 'paused' && !open && !asked);
+        document.querySelector('nav').classList.toggle('behind', state.phase === 'paused');
         byId('paused-title').textContent = t('paused');
         show('restored', state.restored);
         if (open === 'correct') {
@@ -386,7 +431,8 @@ button.big { font-size: 6vmin; min-height: 17vmin; min-width: 40vmin; }
     /* -- input -- */
 
     function tap(at, event) {
-        send({ cmd: 'tap', at: at, age_ms: event ? Math.max(0, performance.now() - event.timeStamp) : 0 });
+        if (!state) { return; }
+        send({ cmd: 'tap', at: at, seen: state.sides[at].seen, age_ms: event ? Math.max(0, performance.now() - event.timeStamp) : 0 });
     }
 
     ['left', 'right'].forEach(function (at) {

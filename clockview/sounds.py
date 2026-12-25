@@ -42,6 +42,8 @@ MODES = ("off", "flag", "dgt")
 VOLUMES = (0.2, 0.5, 1.0)
 #: A player that takes longer than this is stopped, in seconds.
 PLAY_TIMEOUT = 5.0
+#: No more tones than this at once, whatever is asked for.
+MAX_AT_ONCE = 2
 
 #: Seconds before the end at which the DGT 3000 sounds, and with which tone.
 WARNINGS: Tuple[Tuple[int, str], ...] = ((10, "warn"), (5, "tick"), (4, "tick"), (3, "tick"), (2, "tick"), (1, "tick"))
@@ -92,8 +94,19 @@ class Player:
         self._running: Set["asyncio.Task[None]"] = set()
         self._complained = False
 
+    @property
+    def busy(self) -> bool:
+        return bool(self._running)
+
     def play(self, tone: str, volume: int) -> None:
-        """Start the tone and return at once. ``volume`` counts from 1."""
+        """Start the tone and return at once. ``volume`` counts from 1. The
+        tone of the end always sounds and silences the others; another one is
+        left out when too many are playing already."""
+        if tone == "end":
+            for running in list(self._running):
+                running.cancel()
+        elif len(self._running) >= MAX_AT_ONCE:
+            return
         factor = VOLUMES[min(max(volume, 1), len(VOLUMES)) - 1]
         task = asyncio.get_running_loop().create_task(self._play(FOLDER / f"{tone}.wav", factor))
         self._running.add(task)
@@ -112,6 +125,7 @@ class Player:
             except OSError:
                 continue
             if await self._finished(process):
+                self._complained = False
                 return
         if not self._complained:
             self._complained = True
@@ -119,10 +133,15 @@ class Player:
 
     @staticmethod
     async def _finished(process: "asyncio.subprocess.Process") -> bool:
+        """Whether nothing is left to do. A player that hung counts as well:
+        its moment is over, and another program would only sound too late."""
         waiting = asyncio.ensure_future(process.wait())
         try:
             done, _ = await asyncio.wait([waiting], timeout=PLAY_TIMEOUT)
-            return bool(done) and waiting.result() == 0
+            if not done:
+                logger.warning("a player of the clock's tones hung and is stopped")
+                return True
+            return waiting.result() == 0
         finally:
             if process.returncode is None:
                 with contextlib.suppress(ProcessLookupError):  # it just ended

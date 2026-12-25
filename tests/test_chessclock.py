@@ -2220,6 +2220,24 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
         await service.close()
         self.assertEqual(len(saved), 4)  # once more at the end
 
+    async def test_a_clock_whose_time_is_up_is_not_saved_again_and_again(self):
+        """Players who leave without a pause must not wear out the card."""
+        service = self._service(simple(Method.TIME, 10), save_every=5.0)
+        service.run()
+        service.start()
+        self.now += 11 * S  # without freeze the clock goes on after the flag
+        await self._settle(service)
+        kept = self.store.load().to_dict(0)
+        self.assertEqual(kept["flag"], int(W))
+        self.now += 3600 * S
+        await self._settle(service)
+        self.assertEqual(self.store.load().to_dict(0), kept)
+        service.press(W)  # the clock of Black runs, and its time has to be kept
+        self.now += 6 * S
+        await self._settle(service)
+        self.assertEqual(self.store.load().snapshot(0).side(B).main_ns, 4 * S)
+        await service.close()
+
     async def test_a_running_clock_is_saved_at_its_pace_and_a_paused_one_is_not(self):
         service, saved = self._real(simple(Method.TIME, 300), save_every=0.05)
 
