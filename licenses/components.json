@@ -266,59 +266,63 @@
   },
   {
    "section": "web",
-   "id": "alpha",
-   "name": "Chess pieces \"alpha\"",
+   "id": "cburnett",
+   "name": "Chess pieces \"cburnett\"",
    "version": "",
-   "author": "Eric Bentzen",
-   "license": "free for personal, non-commercial use",
-   "source": "https://github.com/lichess-org/lila/blob/master/COPYING.md",
-   "status": "restricted",
-   "note": {
-    "de": "Keine freie Lizenz. Soll ersetzt werden.",
-    "en": "Not a free licence. To be replaced."
-   }
+   "author": "Colin M. L. Burnett",
+   "license": "GPL-2.0-or-later",
+   "source": "https://github.com/lichess-org/lila (public/piece, faafd1a522d9)",
+   "status": "clear",
+   "texts": [
+    "GPL-2.0"
+   ]
   },
   {
    "section": "web",
-   "id": "leipzig",
-   "name": "Chess pieces \"leipzig\"",
+   "id": "chessnut",
+   "name": "Chess pieces \"chessnut\"",
    "version": "",
-   "author": "Armando Hernandez Marroquin",
-   "license": "\"freeware\"",
-   "source": "https://github.com/lichess-org/lila/blob/master/COPYING.md",
-   "status": "restricted",
+   "author": "Alexis Luengas",
+   "license": "Apache-2.0",
+   "source": "https://github.com/LexLuengas/chessnut-pieces (2b8eaf14a31e)",
+   "status": "clear",
    "note": {
-    "de": "Kein Recht zum Ändern genannt. Soll ersetzt werden.",
-    "en": "No right to modify is stated. To be replaced."
-   }
+    "de": "Copyright 2015 Alexis Luengas. Dateien bis auf die Zeilenenden unverändert.",
+    "en": "Copyright 2015 Alexis Luengas. Files unchanged except for line endings."
+   },
+   "texts": [
+    "Apache-2.0"
+   ]
   },
   {
    "section": "web",
-   "id": "pieces-unknown",
-   "name": "Chess pieces \"berlin\", \"neo\", \"uscf\"",
+   "id": "fantasy",
+   "name": "Chess pieces \"fantasy\"",
    "version": "",
-   "author": "",
-   "license": "",
-   "source": "",
-   "status": "unclear",
+   "author": "Maurizio Monge",
+   "license": "MIT",
+   "source": "https://github.com/lichess-org/lila (public/piece, faafd1a522d9)",
+   "status": "clear",
    "note": {
-    "de": "Herkunft unbekannt. Sollen ersetzt werden.",
-    "en": "Origin unknown. To be replaced."
-   }
+    "de": "Aus https://github.com/maurimo/chess-art, in der Fassung von lila.",
+    "en": "From https://github.com/maurimo/chess-art, in the version of lila."
+   },
+   "texts": [
+    "MIT-chess-art"
+   ]
   },
   {
    "section": "web",
    "id": "boards",
-   "name": "Board images (blue, green, metal, newspaper, soft, wood, chess_com)",
+   "name": "Board images (blue, green, metal, newspaper, soft, wood)",
    "version": "",
-   "author": "",
-   "license": "",
-   "source": "",
-   "status": "unclear",
-   "note": {
-    "de": "Herkunft unbekannt.",
-    "en": "Origin unknown."
-   }
+   "author": "Andreas Rieger and Claude (AI by Anthropic)",
+   "license": "GPL-3.0-or-later",
+   "source": "build/make_boards.py",
+   "status": "clear",
+   "texts": [
+    "GPL-3.0"
+   ]
   },
   {
    "section": "web",
@@ -339,10 +343,13 @@
    "id": "favicon",
    "name": "favicon.ico",
    "version": "",
-   "author": "",
-   "license": "",
-   "source": "",
-   "status": "unclear"
+   "author": "Andreas Rieger and Claude (AI by Anthropic)",
+   "license": "GPL-3.0-or-later",
+   "source": "build/make_boards.py",
+   "status": "clear",
+   "texts": [
+    "GPL-3.0"
+   ]
   },
   {
    "section": "data",
@@ -525,15 +532,15 @@
   {
    "section": "data",
    "id": "docs-files",
-   "name": "docs: picochess_move_cycle.pdf, picotutor_constants.xlsx, piecesets.pdf",
+   "name": "docs: picochess_move_cycle.pdf, picotutor_constants.xlsx",
    "version": "",
    "author": "",
    "license": "",
    "source": "docs/",
    "status": "unclear",
    "note": {
-    "de": "Verfasser nicht genannt. piecesets.pdf zeigt möglicherweise fremde Figurensätze.",
-    "en": "No author stated. piecesets.pdf may show piece sets of others."
+    "de": "Verfasser nicht genannt.",
+    "en": "No author stated."
    }
   },
   {

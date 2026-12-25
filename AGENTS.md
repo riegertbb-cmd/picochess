@@ -803,6 +803,16 @@ is to retain the existing behavior and document it, with no code change.
   end by itself when ROMs are missing: keep `MameUciProtocol` (`retro_roms.py`) for local
   MAME engines, or the start of such a computer never finishes.
 
+## Piece Sets And Boards (Fork Feature)
+
+The web page offers only piece sets under a free licence: `merida`, `cburnett`, `chessnut`
+and `fantasy`. The list is `WEB_PIECE_SETS` in `server.py`; the style sheets
+(`base.css`, `custom.css`, `theme.css`), `app.js`, `clock.html`, `settings.html` and
+`configuration.py` name them too. A saved name that is gone falls back to `merida`, an unknown
+board (`WEB_BOARD_THEMES` in `server.py`) to `natural_wood`. The board
+pictures and `favicon.ico` are drawn by `build/make_boards.py`; change them there. A merge from
+upstream must not bring the old sets back (`tests/test_web_pieces.py`).
+
 ## Lichess Online Play (Fork Feature)
 
 This fork can play games on lichess.org from the board through the Lichess
