@@ -1254,11 +1254,15 @@ Behaviour inside PicoChess (`appboard/host.py`, mixed into `MainLoop`):
   within `TAKEOVER_TIME`. An app that only lights the last move as well looks the same
   while it is ahead. Its next lamps fit nothing else, and `_read_two_moves()` then
   forgets that it was taken for such an app.
-- What such an app shows may be about pieces as they stood up to `LATENCY` ago. That
-  value was found by measuring: with a longer one, late lamps of an app that blinks
-  pass for new moves when somebody plays blitz. Both apps need up to 1.2 seconds to
-  take over a move from the board and light its squares until then. This is never a
-  move of the app, not even back.
+- Pieces come back to where they were, above all in endings. More than a move and its
+  answer are only taken for undone in the app if no new moves explain the lamps
+  (`_leads_back()`).
+- What such an app shows may be about pieces as they stood up to `LATENCY` ago, so for
+  that long the squares of the last move may be lit beside the next one. That value was
+  found by measuring: with a longer one, late lamps of an app that blinks pass for new
+  moves when somebody plays blitz. Both apps need up to 1.2 seconds to take over a move
+  from the board and light its squares until then. This is never a move of the app, not
+  even back.
 - The search for the ways runs in the shared event loop, several times for each
   picture. Keep it quick (`MOST_CHANGES`, `MOST_WAYS`): a Raspberry Pi 4 needs five to
   six times as long as a PC.

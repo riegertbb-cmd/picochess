@@ -20,7 +20,7 @@ from unittest import mock
 import chess
 
 from appboard.emulation import Lights
-from appboard.moves import MOST_WAYS, LampReader, Line, Pieces
+from appboard.moves import MOST_WAYS, LampReader, Line, Pieces, changed_squares
 from tests import appboard_records
 from tests.appboard_table import AheadTestCase, Mirror, Table, after, names_of, squares
 
@@ -382,6 +382,45 @@ class TestTheHandWhileTheAppIsAhead(AheadTestCase):
         self.assertEqual(app.new_words(), ["g1f3"])
         self.assertEqual(app.make_all(), ["g1f3", "b8c6"])
         self.assert_caught_up(table, app)
+
+    def test_the_app_goes_on_before_it_has_seen_the_last_move(self):
+        """Its lamps are about the pieces before that move then, and still the next one is said at once."""
+        for corners in (False, True):
+            with self.subTest(corners=corners):
+                table, app = self.table_and_app("e2e4", corners=corners)
+                app.play("e7e5")
+                app.play("g1f3")
+                self.assertEqual(app.make_all(), ["e7e5", "g1f3"])
+                app.new_words()
+                self.assertEqual(app.play("b8c6"), ["b8c6"])
+                seen = table.reader.pieces
+                self.assertEqual(table.make("b8c6"), [Pieces.APP_MOVE])
+                for move, words in (("f1c4", ["f1c4"]), ("g8f6", []), ("d2d3", [])):
+                    app.game.push_uci(move)
+                    table.now += 0.2
+                    lamps = chess.scan_forward(changed_squares(app.game, seen))
+                    app.hear([table.light(names_of(lamps))])
+                    self.assertEqual(app.new_words(), words)
+                app.look()
+                self.assertEqual(app.make_all(), ["f1c4", "g8f6", "d2d3"])
+                self.assert_caught_up(table, app)
+
+    def test_a_move_that_is_not_understood_before_the_other_one_is_made(self):
+        """The reader is wrong about whose turn it is. Once the first move is made it has only one left to look at."""
+        for corners in (False, True):
+            with self.subTest(corners=corners):
+                table, app = self.table_and_app(fen="4k3/p6p/8/5n2/4P3/8/P7/2R1K3 w - - 0 1", corners=corners)
+                app.play("a2a3 a7a6")
+                self.assertEqual(app.make_all(), ["a2a3", "a7a6"])
+                app.new_words()
+                self.assertEqual(app.play("c1d1"), ["c1d1"])
+                app.game.turn = chess.WHITE
+                self.assertEqual(app.play("e4f5"), [])
+                self.assertEqual(app.make("c1d1"), [Pieces.APP_MOVE])
+                app.wait(0.5)
+                self.assertEqual(app.new_words(), ["e4f5"])
+                self.assertEqual(app.make_all(), ["e4f5"])
+                self.assert_caught_up(table, app)
 
     def test_all_pieces_are_put_where_the_app_has_them(self):
         """Not move by move. Once they are at rest, the board has caught up."""

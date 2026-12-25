@@ -391,7 +391,7 @@ class TestAMoveThatTheAppDoesNotTake(AheadTestCase):
 
 
 class TestUnclearLamps(AheadTestCase):
-    """Lamps on the corners tell less."""
+    """Lamps that can mean more than one thing."""
 
     def test_a_bishop_on_a_wrong_square_that_is_lifted_again(self):
         """The app shows where it belongs. That is no move of the app to the square on which it stood."""
@@ -414,6 +414,20 @@ class TestUnclearLamps(AheadTestCase):
         self.assertEqual([words for words in app.new_words() if " " not in words], [])  # squares, but no move
         self.assertIsNone(table.reader.announced)
         self.assertEqual(app.play("d2d3"), ["d2d3"])
+
+    def test_a_king_that_comes_back_on_another_way(self):
+        """The pieces of the app stand as they did three moves before, but no move was taken back."""
+        fen = "8/6k1/7p/1N2K2P/8/8/1P6/2n5 b - - 0 1"
+        for first, then in (("h8g8", "d4e5 g8g7"), ("h8g8 d4e5", "g8g7")):
+            for corners in (False, True):
+                with self.subTest(first=first, corners=corners):
+                    table, app = self.table_and_app("g7h8 e5d4", fen, corners)
+                    app.play(first)
+                    self.assertEqual(app.make_all(1), ["h8g8"])
+                    app.play(then)
+                    self.assertEqual(table.reader.undone, [])
+                    self.assertEqual(app.make_all(), ["d4e5", "g8g7"])
+                    self.assert_caught_up(table, app)
 
 
 class TestWholeGames(AheadTestCase):

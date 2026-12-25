@@ -562,7 +562,8 @@ class LampReader:
         self._perhaps = Line()
         self._done = self._done or shown or self._shows_last_move(self._sign)
         if announced or shown:
-            self._used = lamps_of(self._last_move, self._sign.corners).union(self._sign.lit)
+            others = () if self._mirrors else self._sign.lit  # what differs elsewhere is about another move
+            self._used = lamps_of(self._last_move, self._sign.corners).union(others)
             self._used_until = self._pieces_since + STALE_TIME
         self._seen.clear()
 
@@ -843,8 +844,12 @@ class LampReader:
         return bool(self._last_move) and lamps_of(self._last_move, lights.corners).issuperset(lights.lit)
 
     def _repeated(self) -> frozenset[int]:
-        """Return the squares that the app may light although its last move was made. Not if it lights differences."""
-        return frozenset() if self._mirrors and self._goes_dark else self._last_move
+        """Return the squares that the app may light although the last move was made.
+
+        An app that lights all differences does so only until it has seen the move.
+        """
+        seen = self._settled or self._sign_since - self._moved_at > LATENCY
+        return frozenset() if self._mirrors and self._goes_dark and seen else self._last_move
 
     def _lacks_last_move(self, lights: Lights, now: float) -> bool:
         """An app that lights all differences has taken the last move back, or does not take it over from the board."""
@@ -936,6 +941,8 @@ class LampReader:
             known = any(self._differ(lights, position_after(board, way)) for way in line.ways)
             # That both sides move back is less likely than that their moves were taken back.
             if not known and self._leads_back(lights) or self._follow(lights, 0, MOST_CHANGES):
+                return True
+            if not known and self._leads_back(lights, MOST_CHANGES):
                 return True
             if self._settled:
                 self._forget_earlier()
@@ -1058,8 +1065,11 @@ class LampReader:
         """The lamps only answer the hand, repeat a move or point at a wrong square."""
         return self._follows_hand(lights) or self._shows_wanted(lights) or self._corrects(lights)
 
-    def _leads_back(self, lights: Lights) -> bool:
-        """The app has taken moves back, the last one among them, and waits for the pieces to follow."""
+    def _leads_back(self, lights: Lights, most: int = 2) -> bool:
+        """The app has taken moves back, the last one among them, and waits for the pieces to follow.
+
+        More than a move and its answer are only assumed if nothing else explains the lamps.
+        """
         earlier, seen = self.earlier, self._placements
         if earlier is None:
             earlier, seen = self.board, (self.pieces,)
@@ -1068,7 +1078,7 @@ class LampReader:
                 return False  # the piece that was moved last could not stay where it is
         earlier = earlier.copy()
         ways: list[Way] = []
-        for move in reversed(earlier.move_stack[-MOST_CHANGES:]):
+        for count, move in enumerate(reversed(earlier.move_stack[-MOST_CHANGES:]), 1):
             earlier.pop()
             if any(shows_difference(lights, earlier, pieces) for pieces in seen):
                 # perhaps it has gone back even further, and the lamps have not changed
@@ -1076,6 +1086,8 @@ class LampReader:
             elif ways:
                 earlier.push(move)
                 break
+            elif count == most:
+                return False
         if not ways:
             return False
         self._go_back(earlier, ways)
