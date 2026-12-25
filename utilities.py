@@ -32,6 +32,7 @@ from ctypes import cdll, c_int
 
 from subprocess import Popen, PIPE
 
+from appliance import common as appliance
 from dgt.translate import DgtTranslate
 from dgt.api import Dgt, Message
 from dgt.util import game_ending_from_result
@@ -403,6 +404,9 @@ def update_pico_v4(reason: Optional[str] = None):
     """use the picochess-update.service and update on next boot"""
     if platform.system() != "Linux":
         logging.warning("PicoChess updates are supported only on Linux")
+        return
+    if not reason and appliance.installed():
+        logger.info("this computer is updated from its display, see docs/appliance.md")
         return
     # Path to the update trigger flag
     flag_path = Path.home() / "run_picochess_update.flag"

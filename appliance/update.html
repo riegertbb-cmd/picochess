@@ -1,0 +1,202 @@
+<!doctype html>
+<!--
+  Updates of the PicoChess appliance, see appliance/web.py.
+  Copyright (C) 2026 riegertbb-cmd and PicoChess contributors.
+  This file is part of PicoChess and is licensed under the GNU General Public
+  License, version 3 or (at your option) any later version. See LICENSE.
+-->
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>PicoChess Update</title>
+    <link rel="shortcut icon" type="image/x-icon" href="/static/img/favicon.ico">
+    <style>
+        :root {
+            --bg: {% if theme == 'light' %}#f4f4f1{% else %}#1d1f21{% end %};
+            --card: {% if theme == 'light' %}#ffffff{% else %}#2a2d30{% end %};
+            --text: {% if theme == 'light' %}#1d1f21{% else %}#e8e6e3{% end %};
+            --muted: {% if theme == 'light' %}#5f6368{% else %}#a0a4a8{% end %};
+            --line: {% if theme == 'light' %}#d5d5d0{% else %}#44484c{% end %};
+            --accent: #3692e7; --bad: #d9574e; --good: #4aa564;
+        }
+        * { box-sizing: border-box; }
+        body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.45 system-ui, "Segoe UI", Roboto, sans-serif; }
+        main { max-width: 42rem; margin: 0 auto; padding: 1rem 1rem 5rem; }
+        h1 { font-size: 1.35rem; margin: .2rem 0 1rem; }
+        h2 { font-size: 1.1rem; margin: 0 0 .3rem; }
+        section { background: var(--card); border: 1px solid var(--line); border-radius: .6rem; padding: .9rem 1rem; margin-bottom: .9rem; }
+        .muted { color: var(--muted); }
+        ul { margin: .5rem 0; padding-left: 1.2rem; }
+        button { font: inherit; padding: .7rem 1rem; border-radius: .5rem; border: 1px solid var(--line); background: transparent;
+                 color: var(--text); margin-top: .6rem; }
+        button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+        button:disabled { opacity: .45; }
+        .hidden { display: none; }
+        #result.good { border-color: var(--good); }
+        #result.bad { border-color: var(--bad); }
+        .detail { font-size: .85rem; overflow-wrap: anywhere; }
+        progress { width: 100%; height: .7rem; margin-top: .6rem; accent-color: var(--accent); }
+    </style>
+</head>
+<body>
+<main>
+    <h1>Update</h1>
+    <section id="work" class="hidden">
+        <h2 id="work-title"></h2>
+        <div id="work-text" class="muted"></div>
+        <progress></progress>
+    </section>
+    <section id="result" class="hidden">
+        <h2 id="result-title"></h2>
+        <div id="result-text" class="muted"></div>
+        <div id="result-detail" class="muted detail"></div>
+    </section>
+    <section>
+        <h2>PicoChess</h2>
+        <div id="pico-text" class="muted"></div>
+        <ul id="pico-changes"></ul>
+        <button id="pico" class="primary hidden"></button>
+    </section>
+    <section>
+        <h2 id="system-title"></h2>
+        <div id="system-text" class="muted"></div>
+        <button id="system" class="primary hidden"></button>
+    </section>
+    <section>
+        <div id="checked" class="muted"></div>
+        <button id="check"></button>
+    </section>
+</main>
+<script>
+(function () {
+    'use strict';
+    var german = {{ "true" if language == "de" else "false" }};
+    function t(de, en) { return german ? de : en; }
+    document.documentElement.lang = german ? 'de' : 'en';
+
+    var STEPS = {
+        fetch: t('Wird heruntergeladen', 'Downloading'),
+        packages: t('Fehlende Systempakete werden installiert', 'Installing missing system packages'),
+        python: t('Python-Pakete werden vorbereitet', 'Preparing Python packages'),
+        test: t('Die neue Version wird geprüft', 'Testing the new version'),
+        switch: t('Die neue Version wird eingesetzt', 'Putting the new version into place'),
+        start: t('PicoChess startet mit der neuen Version', 'PicoChess starts with the new version'),
+        back: t('Die bisherige Version kommt zurück', 'The previous version comes back'),
+        system: t('Die Updates werden installiert, danach startet der Computer neu', 'Installing the updates, then the computer starts anew')
+    };
+    var PROBLEMS = {
+        offline: t('Der Server ist nicht erreichbar. Besteht eine Verbindung zum Internet?', 'The server cannot be reached. Is there a connection to the internet?'),
+        branch: t('Hier ist ein Entwicklungsstand installiert. Den aktualisiert nur, wer ihn eingerichtet hat.', 'A development version is installed. Only whoever set it up can update it.'),
+        diverged: t('PicoChess wurde auf diesem Computer verändert. Ein Update würde die Änderungen verlieren.', 'PicoChess was changed on this computer. An update would lose the changes.'),
+        space: t('Auf der Speicherkarte ist nicht genug Platz.', 'There is not enough space on the memory card.'),
+        packages: t('Ein Systempaket ließ sich nicht installieren.', 'A system package could not be installed.'),
+        python: t('Ein Python-Paket ließ sich nicht installieren.', 'A Python package could not be installed.'),
+        test: t('Die neue Version hat die Prüfung nicht bestanden.', 'The new version did not pass the test.'),
+        start: t('Die neue Version ist nicht gestartet.', 'The new version did not start.'),
+        display: t('Die neue Version erscheint nicht auf dem Display.', 'The new version does not get onto the display.'),
+        system_files: t('Die Systemdateien ließen sich nicht ersetzen.', 'The system files could not be replaced.'),
+        interrupted: t('Das Update wurde unterbrochen.', 'The update was interrupted.'),
+        game: t('Es läuft eine Partie, oder Lichess ist eingeschaltet. Bitte zuerst beenden oder abbrechen (Neue Partie).', 'A game is running, or Lichess is switched on. Please end or abandon it first (New game).'),
+        system: t('Die Paketverwaltung meldet einen Fehler.', 'The package manager reports an error.'),
+        refused: t('PicoChess darf das Update nicht starten. Bitte install-appliance.sh noch einmal ausführen.', 'PicoChess is not allowed to start the update. Please run install-appliance.sh again.'),
+        internal: t('Unerwarteter Fehler.', 'Unexpected error.')
+    };
+    var SAFE = t(' Es läuft weiter die bisherige Version.', ' The previous version goes on running.');
+    var element = function (id) { return document.getElementById(id); };
+    var show = function (id, visible) { element(id).classList.toggle('hidden', !visible); };
+    var begun = 0;       // when a button was pressed, until the updater shows that it is at work
+    var wasSwitching = false;
+
+    function version(info) {
+        if (!info) { return '?'; }
+        var day = info.date.split('-');
+        return (german ? day[2] + '.' + day[1] + '.' + day[0] : info.date) + ' (' + info.sha.slice(0, 7) + ')';
+    }
+
+    function drawResult(result) {
+        var visible = Boolean(result && !(result.kind === 'check' && result.ok));
+        show('result', visible);
+        if (!visible) { return; }
+        element('result').className = result.ok ? 'good' : 'bad';
+        element('result-title').textContent = result.kind === 'check' ? t('Die Suche hat nicht geklappt', 'The search did not work')
+            : result.code === 'current' ? t('Es gab nichts zu tun', 'There was nothing to do')
+            : result.ok ? (result.kind === 'system' ? t('Das Betriebssystem ist aktualisiert', 'The operating system is up to date') : t('PicoChess ist aktualisiert', 'PicoChess is up to date'))
+            : (result.kind === 'system' ? t('Das Update des Betriebssystems hat nicht geklappt', 'The update of the operating system did not work') : t('Das Update hat nicht geklappt', 'The update did not work'));
+        element('result-text').textContent = new Date(result.time * 1000).toLocaleString(german ? 'de-DE' : 'en-GB') + '. ' +
+            (result.ok ? (result.backup ? t('Eigene Änderungen liegen in ', 'Your own changes are in ') + result.backup : '')
+                : (PROBLEMS[result.code] || PROBLEMS.internal) + (result.kind === 'pico' ? SAFE : ''));
+        element('result-detail').textContent = result.ok || result.code === 'game' ? '' : result.detail || '';
+    }
+
+    function draw(status) {
+        var busy = ['checking', 'preparing', 'switching'].indexOf(status.state) >= 0;
+        if (busy || Date.now() - begun > 15000) { begun = 0; }
+        busy = busy || Boolean(begun);
+        show('work', busy);
+        element('work-title').textContent = status.state === 'preparing' || status.state === 'switching'
+            ? (status.kind === 'system' ? t('Betriebssystem wird aktualisiert', 'Updating the operating system') : t('PicoChess wird aktualisiert', 'Updating PicoChess'))
+            : t('Es wird nach Updates gesucht', 'Looking for updates');
+        element('work-text').textContent = (STEPS[status.step] || t('Einen Moment bitte', 'One moment please')) + '. ' +
+            (status.state === 'switching' ? t('Bitte nicht ausschalten.', 'Please do not switch it off.') : '');
+        drawResult(busy ? null : status.result);
+
+        var fresh = status.available;
+        element('pico-text').textContent = (status.current ? t('Installiert: ', 'Installed: ') + version(status.current) + '. ' : '') +
+            (fresh ? t('Neu: ', 'New: ') + version(fresh) + '.' : status.checked ? t('Das ist der neueste Stand.', 'This is the newest version.') : '');
+        element('pico-changes').replaceChildren.apply(element('pico-changes'), (fresh ? fresh.changes : []).map(function (line) {
+            var item = document.createElement('li');
+            item.textContent = line;
+            return item;
+        }));
+        show('pico', Boolean(fresh));
+        show('system', Boolean(status.system));
+        element('system-text').textContent = status.system
+            ? t('Updates für ', 'Updates for ') + status.system.count + ' ' + (status.system.count === 1 ? t('Paket', 'package') : t('Pakete', 'packages')) +
+              (status.system.security ? t(', davon für die Sicherheit: ', ', for security: ') + status.system.security : '') + '. ' +
+              t('Das dauert eine Viertelstunde oder länger, danach startet der Computer neu.', 'This takes a quarter of an hour or longer, then the computer starts anew.')
+            : status.checked ? t('Alles auf dem neuesten Stand.', 'Everything is up to date.') : '';
+        element('checked').textContent = !status.installed
+            ? t('Dieser Computer ist nicht als Schachcomputer eingerichtet (install-appliance.sh).', 'This computer is not set up as an appliance (install-appliance.sh).')
+            : status.game ? PROBLEMS.game
+            : status.checked ? t('Zuletzt gesucht: ', 'Last search: ') + new Date(status.checked * 1000).toLocaleString(german ? 'de-DE' : 'en-GB') : '';
+        ['pico', 'system'].forEach(function (id) { element(id).disabled = busy || status.game || !status.installed; });
+        element('check').disabled = busy || !status.installed;
+        wasSwitching = status.state === 'switching';
+    }
+
+    function ask() {
+        fetch('/update/status').then(function (answer) { return answer.json(); }).then(draw).catch(function () {
+            show('work', true);  // PicoChess stops for a moment while its new version is put into place
+            element('work-title').textContent = wasSwitching ? t('Das Update wird eingesetzt', 'Putting the update into place') : t('PicoChess antwortet nicht', 'PicoChess does not answer');
+            element('work-text').textContent = wasSwitching ? t('Gleich geht es hier weiter. Bitte nicht ausschalten.', 'It goes on here soon. Please do not switch it off.') : '';
+        }).finally(function () { setTimeout(ask, 1500); });
+    }
+
+    function send(action, question) {
+        if (question && !confirm(question)) { return; }
+        begun = Date.now();
+        fetch('/update/action', { method: 'POST', body: new URLSearchParams({ action: action }) })
+            .then(function (answer) { return answer.json(); })
+            .then(function (answer) {
+                if (answer.error) {
+                    begun = 0;
+                    alert(PROBLEMS[answer.error] || PROBLEMS.internal);
+                }
+            }).catch(function () { begun = 0; });
+    }
+
+    element('system-title').textContent = t('Betriebssystem', 'Operating system');
+    element('pico').textContent = t('PicoChess aktualisieren', 'Update PicoChess');
+    element('system').textContent = t('Betriebssystem aktualisieren', 'Update the operating system');
+    element('check').textContent = t('Jetzt suchen', 'Search now');
+    element('pico').addEventListener('click', function () { send('pico'); });
+    element('system').addEventListener('click', function () {
+        send('system', t('Das Betriebssystem jetzt aktualisieren? Der Computer startet danach neu.', 'Update the operating system now? The computer starts anew afterwards.'));
+    });
+    element('check').addEventListener('click', function () { send('check'); });
+    ask();
+})();
+</script>
+</body>
+</html>

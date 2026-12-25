@@ -55,6 +55,8 @@ from utilities import (
     version as pico_version,
 )
 from audio_volume import set_system_volume
+from appliance import common as appliance
+from appliance.web import ApplianceTransform, handlers as appliance_handlers, start_update as start_appliance_update
 from web.picoweb import picoweb as pw
 from web.menu_translate import get_menu_catalog, get_menu_source_map, get_menu_text
 
@@ -1742,6 +1744,8 @@ class ChannelHandler(ServerRequestHandler):
             await Observable.fire(Event.REBOOT(dev="web"))
         elif action == "sys_exit":
             await Observable.fire(Event.EXIT(dev="web"))
+        elif action == "sys_update" and appliance.installed():
+            await start_appliance_update(self.shared)  # fork: no restart of the computer, see appliance/update.py
         elif action == "sys_update":
             await Observable.fire(Event.UPDATE_PICO(tag=""))
             await asyncio.sleep(1)
@@ -2465,6 +2469,7 @@ class ChessBoardHandler(ServerRequestHandler):
             tutor_watch_active=tutor_watch_active,
             tutor_settings_json=tutor_settings_json,
             lichess_lock=_lichess_fair_play_lock(self.shared),
+            appliance=appliance.installed(),
             pico_version=pico_version,
             eboard_name=eboard_name,
             variant=variant,
@@ -3096,8 +3101,11 @@ class WebServer:
                     (r"/onboard/wifi", WifiSetupHandler),
                 ]
             )
+        handlers.extend(
+            appliance_handlers(ServerRequestHandler, shared, _require_auth_if_remote, _request_from_another_site)
+        )
         handlers.append((r".*", tornado.web.FallbackHandler, {"fallback": wsgi_app}))
-        return tornado.web.Application(handlers)
+        return tornado.web.Application(handlers, transforms=[ApplianceTransform])
 
 
 class WebVr(DgtIface):

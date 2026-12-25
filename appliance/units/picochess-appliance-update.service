@@ -1,0 +1,13 @@
+# This file is part of the PicoChess fork riegertbb-cmd/picochess and is licensed under the
+# GNU General Public License, version 3 or (at your option) any later version. See LICENSE.
+[Unit]
+Description=Install the newest version of PicoChess
+
+[Service]
+Type=oneshot
+WorkingDirectory=/
+Environment=PYTHONPATH=@LIB@
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 -m appliance.update pico
+ExecStopPost=/usr/bin/python3 -m appliance.update tidy
+TimeoutStartSec=infinity

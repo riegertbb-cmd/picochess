@@ -133,6 +133,8 @@ from web_history import history_scope
 from dispatcher import Dispatcher
 from relay import EngineMatchClient, RelayError
 from lichess.host import LichessHostMixin, lichess_online
+from appliance import common as appliance
+from appliance.web import start_update as start_appliance_update
 
 from dgt.api import Message, Event
 from dgt.util import (
@@ -7959,6 +7961,11 @@ class MainLoop(LichessHostMixin):
             await DisplayMsg.show(Message.EXIT_MENU())
 
         elif isinstance(event, Event.UPDATE_PICO):
+            if not event.tag and appliance.installed():  # fork: the update page tells how it goes
+                refused = await start_appliance_update(self.shared)
+                await DisplayMsg.show(Message.SHOW_TEXT(text_string="in game") if refused else Message.UPDATE_PICO())
+                await DisplayMsg.show(Message.EXIT_MENU())
+                return
             await DisplayMsg.show(Message.UPDATE_PICO())
             if not event.tag or event.tag == "":
                 # Full update on next boot through picochess-update.service.

@@ -1,0 +1,101 @@
+<!doctype html>
+<!--
+  What the kiosk shows while PicoChess does not answer, see appliance/kiosk.py.
+  Copyright (C) 2026 riegertbb-cmd and PicoChess contributors.
+  This file is part of PicoChess and is licensed under the GNU General Public
+  License, version 3 or (at your option) any later version. See LICENSE.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PicoChess</title>
+<style>
+    html, body { height: 100%; margin: 0; }
+    body { background: #1d1f21; color: #e8e6e3; font: 20px/1.45 system-ui, "DejaVu Sans", sans-serif;
+           display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+    .board { width: 8rem; height: 8rem; margin-bottom: 1.6rem; display: grid; grid-template-columns: repeat(4, 1fr); }
+    .board i { background: #b58863; animation: glow 2.4s infinite ease-in-out; }
+    .board i.light { background: #f0d9b5; }
+    @keyframes glow { 50% { opacity: .35; } }
+    h1 { font-size: 1.6rem; margin: 0 0 .5rem; font-weight: 600; }
+    p { margin: 0 1.5rem; max-width: 36rem; color: #b8bcc0; min-height: 3em; }
+    div.buttons { margin-top: 1.4rem; display: flex; gap: .8rem; min-height: 3.4rem; }
+    button { font: inherit; padding: .7rem 1.2rem; border-radius: .5rem; border: 1px solid #5a6066; background: transparent;
+             color: inherit; }
+    .hidden { visibility: hidden; }
+</style>
+</head>
+<body>
+<div class="board" id="board"></div>
+<h1 id="title">PicoChess</h1>
+<p id="text"></p>
+<div class="buttons hidden" id="buttons">
+    <button id="shutdown"></button>
+    <button id="reboot"></button>
+</div>
+<script>
+(function () {
+    'use strict';
+    var TROUBLE_AFTER = 120;  // seconds; a retro engine takes its time at the start
+    var german = document.documentElement.lang === 'de';  // kiosk.py writes the language of PicoChess there
+    var board = document.getElementById('board');
+    for (var i = 0; i < 16; i += 1) {
+        var square = document.createElement('i');
+        if ((i + (i >> 2)) % 2 === 0) { square.className = 'light'; }
+        square.style.animationDelay = (i * 0.15) + 's';
+        board.appendChild(square);
+    }
+    function t(de, en) { return german ? de : en; }
+    function show(id, text) { document.getElementById(id).textContent = text; }
+
+    function draw(state) {
+        var update = state.update || {};
+        var busy = update.state === 'switching';
+        if (state.language) { german = state.language === 'de'; }
+        document.documentElement.lang = german ? 'de' : 'en';
+        if (busy) {
+            show('title', update.kind === 'system' ? t('Das Betriebssystem wird aktualisiert', 'Updating the operating system')
+                : t('PicoChess wird aktualisiert', 'Updating PicoChess'));
+            show('text', update.step === 'back'
+                ? t('Die neue Version startet nicht. Die bisherige kommt zurück.', 'The new version does not start. The previous one comes back.')
+                : update.kind === 'system'
+                    ? t('Das kann eine Viertelstunde und länger dauern. Danach startet der Computer neu. Bitte nicht ausschalten.',
+                        'This can take a quarter of an hour or longer. The computer starts anew afterwards. Please do not switch it off.')
+                    : t('Das dauert ein paar Minuten. Bitte nicht ausschalten.', 'This takes a few minutes. Please do not switch it off.'));
+        } else if (state.waiting > TROUBLE_AFTER) {
+            show('title', t('PicoChess antwortet nicht', 'PicoChess does not answer'));
+            show('text', t('Es wird weiter versucht. Oft hilft ein Neustart.', 'Still trying. Starting anew often helps.'));
+        } else {
+            show('title', t('PicoChess startet', 'PicoChess is starting'));
+            show('text', '');
+        }
+        show('shutdown', t('Herunterfahren', 'Shut down'));
+        show('reboot', t('Neu starten', 'Restart'));
+        document.getElementById('buttons').className = busy || state.waiting < 15 ? 'buttons hidden' : 'buttons';
+    }
+
+    function ask() {
+        fetch('/state').then(function (answer) { return answer.json(); }).then(function (state) {
+            if (state.url) { location.replace(state.url); return; }
+            draw(state);
+            setTimeout(ask, 1000);
+        }).catch(function () { setTimeout(ask, 2000); });
+    }
+
+    ['shutdown', 'reboot'].forEach(function (action) {
+        document.getElementById(action).addEventListener('click', function () {
+            if (!confirm(action === 'shutdown' ? t('Computer herunterfahren?', 'Shut the computer down?')
+                : t('Computer neu starten?', 'Restart the computer?'))) { return; }
+            fetch('/' + action, { method: 'POST' }).then(function (answer) {
+                if (!answer.ok) { show('text', t('Das hat nicht geklappt.', 'That did not work.')); }
+            });
+        });
+    });
+    document.addEventListener('contextmenu', function (event) { event.preventDefault(); });
+    draw({ waiting: 0 });
+    ask();
+})();
+</script>
+</body>
+</html>
