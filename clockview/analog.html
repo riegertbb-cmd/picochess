@@ -16,7 +16,7 @@
 .dial { position: relative; width: 100cqmin; height: 100cqmin; border-radius: 50%; }
 .dial svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 /* At 3 o'clock, its outer point over half of the numeral: wider than both hands, so that they never hide it. */
-.dial svg.star { inset: auto; left: 69.2%; top: 44%; width: 12%; height: 12%; transition: transform .25s ease-out; }
+.dial svg.star { inset: auto; left: 69.2%; top: 44%; width: 12%; height: 12%; transition: transform .08s ease-out; }
 .hand { transform: rotate(0deg); }
 .sweep .hand { transition: transform .8s ease-in-out; }
 .half.alarm .dial { box-shadow: 0 0 0 1.4vmin #e0301e, 0 0 4vmin 2vmin rgba(255, 70, 40, .7); }
@@ -24,7 +24,8 @@
          white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums;
          background: linear-gradient(#ecd695, #c3a056); border: .4vmin solid #7d5f25; }
 .half.active .plate { background: #1668b8; border-color: #9fd0ff; color: #fff; }
-.half.alarm .plate { background: #b3261a; border-color: #ffb0a0; color: #fff; font-size: 3vmin; }
+.half.alarm .plate { background: #b3261a; border-color: #ffb0a0; color: #fff; }
+.half.over .plate { font-size: 3vmin; }  /* the flag sign and the overtime need the room, with or without the red */
 .turns { display: none; gap: 1vmin; flex: none; }
 .turns button { min-width: 11vmin; min-height: 9vmin; padding: 0 1.5vmin; font-size: 3.2vmin; }
 #wood.setting .turns { display: flex; }
@@ -170,6 +171,11 @@ function AnalogClock(box, send, t) {
             (side.period ? ' \u00b7 ' + t('period') + ' ' + side.period : '');
     }
 
+    function turnStar(half) {
+        half.turned += 24;  // well under half the 90 degrees between two points: it reads as turning right
+        half.star.style.transform = 'rotate(' + half.turned + 'deg)';
+    }
+
     /* The hands and the flag of one side at a dial time, in seconds after 12 o'clock. */
     function place(half, dial) {
         half.hour.style.transform = 'rotate(' + (dial / 120) + 'deg)';
@@ -210,13 +216,13 @@ function AnalogClock(box, send, t) {
             var mine = side.to_move && state.phase !== 'idle';
             // Only a time that is up is marked: a flag that falls at a control is part of the game.
             var fallen = side.flag === 'fallen';
-            half.node.className = 'half' + (mine ? ' active' : '') + (fallen && state.red ? ' alarm' : '') +
+            half.node.className = 'half' + (mine ? ' active' : '') + (fallen ? ' over' : '') + (fallen && state.red ? ' alarm' : '') +
                 ((state.phase === 'idle' || setting || turnedBack(half, side)) && !(drag && drag.at === at) ? ' sweep' : '');
             if (!drag || drag.at !== at) { place(half, side.dial); }
             // One step for every second the server reports; the page counts no time of its own.
             if (state.phase === 'running' && side.to_move && half.shown !== null && side.dial !== half.shown) {
-                half.turned += 24;  // well under half the 90 degrees between two points: it reads as turning right
-                half.star.style.transform = 'rotate(' + half.turned + 'deg)';
+                // The tick needs a moment until it is heard: the star waits for it.
+                if (state.tick && state.tick_delay) { setTimeout(turnStar, state.tick_delay, half); } else { turnStar(half); }
             }
             half.shown = side.dial;
             var text;

@@ -21,6 +21,7 @@
 from __future__ import annotations
 
 import math
+import random
 import struct
 import wave
 
@@ -83,28 +84,82 @@ def gong(base: float) -> bytes:
     return bytes(data)
 
 
-#: The tick of the clock with hands, one file for each speaker and volume.
-TICK_NAMES = {"tick-left": 0, "tick-right": 1}  # the stereo channel that sounds
+#: The tick of the clock with hands is made as a mechanical escapement sounds:
+#: three tiny impacts close together (the lever unlocks, is driven, comes to
+#: rest), each a burst of noise that makes small metal parts and the wooden case
+#: ring for an instant. No tone is held long enough to be heard as a pitch.
+TICK_RATE = 48000
+TICK_SECONDS = 0.15  # silence follows the click, as some sound systems swallow the end of a very short file
+#: One file for each speaker: the stereo channel that sounds.
+TICK_NAMES = {"tick-left": 0, "tick-right": 1}
+TICK_PEAK = 0.2  # of full scale, at the loud volume
+#: Movements to choose from. "impacts": (milliseconds, strength). "metal" and
+#: "wood": (frequency in Hz, time constant in milliseconds, strength).
+MOVEMENTS = {
+    1: {  # fine and bright, as of a pocket watch
+        "impacts": ((0.0, 0.35), (3.6, 0.55), (8.4, 1.0)),
+        "metal": ((3900, 0.7, 1.0), (5600, 0.5, 0.8), (8100, 0.35, 0.5)),
+        "wood": ((950, 3.0, 0.12),),
+    },
+    2: {  # warm, a movement in a wooden case
+        "impacts": ((0.0, 0.3), (4.5, 0.5), (10.5, 1.0)),
+        "metal": ((2700, 1.0, 0.8), (4400, 0.6, 0.7), (6900, 0.3, 0.3)),
+        "wood": ((430, 11.0, 0.22), (790, 8.0, 0.2), (1350, 4.0, 0.15)),
+    },
+    3: {  # deep and unhurried, as of a heavy bracket clock
+        "impacts": ((0.0, 0.45), (7.0, 0.4), (16.0, 1.0)),
+        "metal": ((1850, 1.3, 0.8), (3150, 0.8, 0.5)),
+        "wood": ((245, 19.0, 0.28), (510, 13.0, 0.25), (880, 6.0, 0.18)),
+    },
+}
+#: The one the clock uses.
+MOVEMENT = 2
+#: Tick, tock, tick, tock: (pitch, strength) of the four strokes that take turns.
+STROKES = ((1.0, 1.0), (0.88, 0.85), (1.02, 0.93), (0.9, 0.9))
 
 
-def clock_tick(channel: int, factor: float) -> bytes:
-    """A short, quiet click on one channel. Silence follows it, as some sound
-    systems swallow the end of a very short file."""
+def stroke(movement: int, number: int) -> list:
+    """One stroke as values between -1 and 1. ``number`` counts from 1; every
+    stroke differs a little, the same way each time the files are made."""
+    design = MOVEMENTS[movement]
+    pitch, strength = STROKES[number - 1]
+    chance = random.Random(100 * movement + number)
+    count = int(TICK_RATE * TICK_SECONDS)
+    excite = [0.0] * count
+    for when, force in design["impacts"]:
+        start = int(TICK_RATE * (when + (chance.uniform(-0.5, 0.5) if when else 0.0)) / 1000)
+        force *= chance.uniform(0.85, 1.15)
+        for index in range(int(TICK_RATE * 0.0012)):
+            excite[start + index] += force * chance.uniform(-1, 1) * math.exp(-index / (TICK_RATE * 0.00025))
+    values = [0.0] * count
+    for frequency, decay, level in design["metal"] + design["wood"]:
+        frequency *= pitch * chance.uniform(0.98, 1.02)
+        radius = math.exp(-1000 / (decay * TICK_RATE))
+        first = 2 * radius * math.cos(2 * math.pi * frequency / TICK_RATE)
+        second, before, older = radius * radius, 0.0, 0.0
+        for index in range(count):  # a resonator, struck by the impacts
+            before, older = excite[index] * (1 - radius) + first * before - second * older, before
+            values[index] += level * before
+    peak = max(abs(value) for value in values)
+    release = count // 3  # down to silence
+    return [strength * value / peak * min(1.0, (count - 1 - i) / release) for i, value in enumerate(values)]
+
+
+def clock_tick(values: list, channel: int, factor: float) -> bytes:
+    """A stroke on one channel of a stereo file, the other one silent."""
     data = bytearray()
-    for index in range(int(RATE * 0.15)):
-        seconds = index / RATE
-        level = factor * 0.16 * min(1.0, index / 20) * math.exp(-seconds / 0.006) if seconds < 0.05 else 0.0
+    for value in values:
         pair = [0, 0]
-        pair[channel] = round(32767 * level * math.sin(2 * math.pi * 1900 * seconds))
+        pair[channel] = round(32767 * TICK_PEAK * factor * value)
         data += struct.pack("<hh", *pair)
     return bytes(data)
 
 
-def write(name: str, data: bytes, channels: int = 1) -> None:
+def write(name: str, data: bytes, channels: int = 1, rate: int = RATE) -> None:
     with wave.open(str(FOLDER / f"{name}.wav"), "wb") as handle:
         handle.setnchannels(channels)
         handle.setsampwidth(2)
-        handle.setframerate(RATE)
+        handle.setframerate(rate)
         handle.writeframes(data)
 
 
@@ -114,9 +169,12 @@ def main() -> None:
         write(name, samples(frequency, seconds))
     for name, base in GONG_TONES.items():
         write(name, gong(base))
-    for name, channel in TICK_NAMES.items():
-        for level, factor in enumerate(VOLUMES, start=1):
-            write(f"{name}-{level}", clock_tick(channel, factor), channels=2)
+    for number in range(1, len(STROKES) + 1):
+        values = stroke(MOVEMENT, number)
+        for name, channel in TICK_NAMES.items():
+            for level, factor in enumerate(VOLUMES, start=1):
+                data = clock_tick(values, channel, factor)
+                write(f"{name}-{number}-{level}", data, channels=2, rate=TICK_RATE)
 
 
 if __name__ == "__main__":

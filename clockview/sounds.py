@@ -128,7 +128,13 @@ class Player:
                 )
             except OSError:
                 continue
-            if await self._finished(process):
+            done = await self._finished(process)
+            if done is None:  # it hung; said once until a tone plays again
+                if not self._complained:
+                    self._complained = True
+                    logger.warning("a player of the clock's tones hung and is stopped")
+                return
+            if done:
                 self._complained = False
                 return
         if not self._complained:
@@ -136,15 +142,15 @@ class Player:
             logger.warning("the clock cannot play its tones: neither SoX nor ALSA works")
 
     @staticmethod
-    async def _finished(process: "asyncio.subprocess.Process") -> bool:
-        """Whether nothing is left to do. A player that hung counts as well:
-        its moment is over, and another program would only sound too late."""
+    async def _finished(process: "asyncio.subprocess.Process") -> Optional[bool]:
+        """Whether the tone was played, or None if the player hung. Then nothing
+        is left to do either: the moment is over, and another program would
+        only sound too late."""
         waiting = asyncio.ensure_future(process.wait())
         try:
             done, _ = await asyncio.wait([waiting], timeout=PLAY_TIMEOUT)
             if not done:
-                logger.warning("a player of the clock's tones hung and is stopped")
-                return True
+                return None
             return waiting.result() == 0
         finally:
             if process.returncode is None:

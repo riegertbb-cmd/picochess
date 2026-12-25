@@ -48,6 +48,10 @@ FACES = ("digital", "analog")
 #: The gong of the clock with hands: one of the recordings, or none.
 GONG_MODES = ("off",) + GONGS
 #: A press is taken to have happened at most this long before it arrived.
+#: How long the star of the clock with hands waits for the sound of its tick: a
+#: player takes a moment until it is heard. To be adjusted on the device.
+TICK_DELAY_MS = 100
+MAX_TICK_DELAY_MS = 300
 MAX_AGE_MS = 500
 #: A time corrected by hand moves by no more than this at once, in seconds.
 MAX_STEP = 3600
@@ -93,6 +97,8 @@ class Preferences:
         #: The clock with hands ticks, and shows red when a time is up.
         self.tick = True
         self.red = True
+        #: Milliseconds the star waits for the sound of its tick to come out.
+        self.tick_delay = TICK_DELAY_MS
         self._unsaved = False
         self._saving: Optional["asyncio.Task[None]"] = None
 
@@ -118,6 +124,7 @@ class Preferences:
                 raise ValueError("unknown values")
             self.face, self.gong, self.digits = face, gong, digits
             self.tick, self.red = tick, red
+            self.tick_delay = _whole(data.get("tick_delay", self.tick_delay), 0, MAX_TICK_DELAY_MS)
         except FileNotFoundError:
             pass
         except (OSError, ValueError, KeyError, TypeError) as error:
@@ -133,6 +140,7 @@ class Preferences:
             "digits": self.digits,
             "tick": self.tick,
             "red": self.red,
+            "tick_delay": self.tick_delay,
         }
 
     def save(self) -> None:
@@ -215,6 +223,7 @@ class ClockController:
         state["digits"] = self.preferences.digits
         state["tick"] = self.preferences.tick
         state["red"] = self.preferences.red
+        state["tick_delay"] = self.preferences.tick_delay
         return state
 
     def choices(self) -> List[Dict[str, Any]]:
@@ -455,6 +464,10 @@ class ClockController:
         self.preferences.tick = _one_of(message["on"], (False, True))
         self.preferences.save()
 
+    def _do_tick_delay(self, message: Dict[str, Any]) -> None:
+        self.preferences.tick_delay = _whole(message["ms"], 0, MAX_TICK_DELAY_MS)
+        self.preferences.save()
+
     def _do_red(self, message: Dict[str, Any]) -> None:
         self.preferences.red = _one_of(message["on"], (False, True))
         self.preferences.save()
@@ -523,13 +536,16 @@ class ClockController:
             return
         turn = snapshot.turn
         second = dial_seconds(snapshot.settings, turn, snapshot.side(turn))
-        before, self._ticked = self._ticked, (self._generation, turn, second)
-        # A press and a start begin a second, they do not end one; and the gong
-        # has the sound to itself.
-        if before is None or before[:2] != (self._generation, turn) or before[2] == second or self.player.busy:
+        move = (self._generation, turn, snapshot.side(turn).moves)
+        before, self._ticked = self._ticked, (move, second)
+        # A press and a start begin no new second: the side goes on with what was
+        # left of the one it was in, and ticks when that is full. The gong has
+        # the sound to itself.
+        if before is None or before[0] != move or before[1] == second or self.player.busy:
             return
         seat = "left" if side_at(LEFT, self.preferences.white_left) is turn else "right"
-        self.ticker.play(f"tick-{seat}", self.preferences.volume)
+        # Tick and tock take turns, each a little different.
+        self.ticker.play(f"tick-{seat}-{second % 4 + 1}", self.preferences.volume)
 
     # ---------------------------------------------------------------- running
 

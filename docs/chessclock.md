@@ -61,7 +61,8 @@ at 3 o'clock of each dial that steps on to the right with every second of the
 running side (large enough that the hands never hide it), and a red flag. It is
 drawn by the page itself; it carries no name and no mark of a real clock. No
 pushers are drawn: the lever sits on top of the case and works this view as it
-works the digital one (both end in `ClockController.lever()`); without a lever,
+works the digital one (both end in `ClockController.lever()`; its pins are not
+read yet, see below); without a lever,
 tap a half.
 
 - **The time is up at 6 o'clock.** 5 minutes start at 5:55, 1 h 30 at 4:30.
@@ -104,12 +105,20 @@ tap a half.
 - **Gong**: three to choose from, or off; factory setting is the bright one. It
   has a switch of its own, separate from the tones of the digital clock, and
   there are no warnings before the end. Volume as for the other tones.
-- **Ticking**: a quiet tick with every step of the star, only while a clock
-  runs and no time is up, silent in a pause. It comes from the loudspeaker on
-  the side where the running player sits (`tick-left-*.wav` and
-  `tick-right-*.wav`, one per volume, are stereo files with one silent channel), also with the
-  colours swapped. It has a player of its own (`aplay` first), so it takes no
-  place from the other tones. Factory setting: on.
+- **Ticking**: with every step of the star the clock ticks like a mechanical
+  movement (made by `make_sounds.py`: three tiny impacts and the ring of a
+  wooden case, tick and tock in turn, four strokes that differ a little). Only
+  while a clock runs and no time is up, silent in a pause. The clock on the
+  left ticks from the left loudspeaker, the one on the right from the right
+  (the files are stereo with one silent channel), also with the colours
+  swapped. It has a player of its own (`aplay` first), so it takes no place
+  from the other tones. Factory setting: on.
+- **The second of a side**: the tick sounds when that side's remaining time
+  completes a second. A press rounds nothing: what was begun is kept, and the
+  side ticks again when its second is full. A press brings no tick of its own.
+- **Star and sound**: a player takes a moment until it is heard, so the star
+  waits before it steps (factory setting 100 ms, 0 to 300 ms in "Sound &
+  look"). The right value depends on the device and is set by ear and eye.
 - **Switches**: ticking, gong and red can be switched off one by one.
 - **Figures**: the remaining time can be shown in figures on the plate as well
   (factory setting: off). The last minute is hard to read from hands.

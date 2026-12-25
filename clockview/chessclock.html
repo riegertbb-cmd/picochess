@@ -235,6 +235,12 @@ nav.behind { visibility: hidden; }
             <button data-red="1" data-t="red_on"></button>
             <button data-red="0" data-t="red_off"></button>
         </div>
+        <div class="row" style="justify-content:flex-start;align-items:center;margin-top:1.5vmin">
+            <span data-t="delay" style="font-size:3.2vmin;margin-right:1vmin"></span>
+            <button data-tick-delay="-20">&minus;</button>
+            <span id="tick-delay" style="font-size:3.2vmin;min-width:13vmin;text-align:center"></span>
+            <button data-tick-delay="20">+</button>
+        </div>
     </div>
 </div>
 
@@ -262,7 +268,7 @@ nav.behind { visibility: hidden; }
               analognote: 'The clock with hands is chosen: here are the times without bonus or delay. For the others choose Digital under "Sound & look".',
               facenote: 'The clock with hands shows times without bonus or delay only. The present time control appears on the digital clock.',
               gong: 'Gong of the clock with hands', g_off: 'Off', g_1: 'Deep gong', g_2: 'Middle gong', g_3: 'Bright gong',
-              hands_more: 'Clock with hands', d_off: 'Hands only', d_on: 'Figures too', tick_on: 'Ticking', tick_off: 'No ticking', red_on: 'Red when time is up', red_off: 'No red',
+              hands_more: 'Clock with hands', d_off: 'Hands only', d_on: 'Figures too', tick_on: 'Ticking', tick_off: 'No ticking', delay: 'Star waits for the tick', red_on: 'Red when time is up', red_off: 'No red',
               mute: 'Sound off', flag: '\u2691', movecount: 'moves' },
         de: { back: '\u265f Zum Brett', choose: 'Bedenkzeit', swap: 'Seiten tauschen', sound: 'Ton & Aussehen', start: 'Start', pause: 'Pause',
               again: 'Neue Partie', resume: 'Weiter', correct: 'Korrigieren', close: 'Schlie\u00dfen', done: 'Fertig', paused: 'Pause',
@@ -281,7 +287,7 @@ nav.behind { visibility: hidden; }
               analognote: 'Die Analoguhr ist gew\u00e4hlt: Hier stehen die Bedenkzeiten ohne Zuschlag und Aufschub. F\u00fcr die anderen unter \u201eTon & Aussehen\u201c auf Digital wechseln.',
               facenote: 'Die Analoguhr zeigt nur Bedenkzeiten ohne Zuschlag und Aufschub. Die jetzige Bedenkzeit erscheint auf der digitalen Uhr.',
               gong: 'Gong der Analoguhr', g_off: 'Aus', g_1: 'Tiefer Gong', g_2: 'Mittlerer Gong', g_3: 'Heller Gong',
-              hands_more: 'Analoguhr', d_off: 'Nur Zeiger', d_on: 'Auch Ziffern', tick_on: 'Ticken', tick_off: 'Ohne Ticken', red_on: 'Rot bei Zeit\u00fcberschreitung', red_off: 'Ohne Rot',
+              hands_more: 'Analoguhr', d_off: 'Nur Zeiger', d_on: 'Auch Ziffern', tick_on: 'Ticken', tick_off: 'Ohne Ticken', delay: 'Stern wartet auf den Ton', red_on: 'Rot bei Zeit\u00fcberschreitung', red_off: 'Ohne Rot',
               mute: 'Ton aus', flag: '\u2691', movecount: 'Z\u00fcge' }
     };
     function t(key) { return TEXT[LANG][key] || TEXT.en[key] || key; }
@@ -393,7 +399,7 @@ nav.behind { visibility: hidden; }
         byId('setting').classList.toggle('full', analog && state.restored);  // that note must not be cut off
         var marks = [];
         if (state.freeze) { marks.push(t('freeze')); }
-        if (analog ? state.gong === 'off' : state.sound === 'off') { marks.push(t('mute')); }
+        if (analog ? state.gong === 'off' && !state.tick : state.sound === 'off') { marks.push(t('mute')); }
         byId('indicators').textContent = marks.join(' \u00b7 ');
         show('btn-back', state.phase !== 'running');  // a hand that slips must not leave the clock
         show('btn-start', idle);
@@ -463,6 +469,7 @@ nav.behind { visibility: hidden; }
         all('[data-digits]').forEach(function (b) { b.classList.toggle('on', (b.getAttribute('data-digits') === '1') === state.digits); });
         all('[data-tick]').forEach(function (b) { b.classList.toggle('on', (b.getAttribute('data-tick') === '1') === state.tick); });
         all('[data-red]').forEach(function (b) { b.classList.toggle('on', (b.getAttribute('data-red') === '1') === state.red); });
+        byId('tick-delay').textContent = state.tick_delay + ' ms';
         show('face-note', state.face_chosen === 'analog' && !state.suits_analog);
     }
 
@@ -572,6 +579,10 @@ nav.behind { visibility: hidden; }
         }
         else if (node.hasAttribute('data-digits')) { send({ cmd: 'digits', on: node.getAttribute('data-digits') === '1' }); }
         else if (node.hasAttribute('data-tick')) { send({ cmd: 'tick', on: node.getAttribute('data-tick') === '1' }); }
+        else if (node.hasAttribute('data-tick-delay')) {
+            var ms = Math.min(300, Math.max(0, state.tick_delay + Number(node.getAttribute('data-tick-delay'))));
+            send({ cmd: 'tick_delay', ms: ms });
+        }
         else if (node.hasAttribute('data-red')) { send({ cmd: 'red', on: node.getAttribute('data-red') === '1' }); }
         else if (node.hasAttribute('data-method')) { own.method = node.getAttribute('data-method'); drawOwn(); }
         else if (node.hasAttribute('data-step')) { stepOwn(node.parentElement.getAttribute('data-own'), Number(node.getAttribute('data-step'))); }

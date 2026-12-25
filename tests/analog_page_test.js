@@ -29,7 +29,8 @@ function node(name) {
     return n;
 }
 global.document = { createElement: node, createElementNS: function (ns, name) { return node(name); } };
-global.setTimeout = function () {};
+var later = [];
+global.setTimeout = function (call, ms, argument) { later.push({ call: call, ms: ms, argument: argument }); };
 
 var source = fs.readFileSync(process.argv[2], 'utf8').split('<script>')[1].split('</script>')[0];
 var AnalogClock = new Function(source + 'return AnalogClock;')();
@@ -116,4 +117,19 @@ assert.ok(!half('left').classList.contains('sweep'));
 assert.ok(flag('left').style.transition.indexOf('.22s') > 0);
 assert.ok(flag('right').style.transition.indexOf('.8s') > 0);
 assert.notStrictEqual(star('left').style.transform, turned);  // the star steps on over the jump
+// With the tick on, the star waits for its sound; without it, it steps at once.
+box = node('div');
+clock = AnalogClock(box, function () {}, function (key) { return key; });
+var ticking = { tick: true, tick_delay: 120 };
+clock.draw(state('running', side('white', 60), side('black', 100), ticking), false);
+var before = star('left').style.transform;
+later = [];
+clock.draw(state('running', side('white', 59), side('black', 100), ticking), false);
+assert.strictEqual(star('left').style.transform, before);
+assert.strictEqual(later.length, 1);
+assert.strictEqual(later[0].ms, 120);
+later[0].call(later[0].argument);
+assert.strictEqual(star('left').style.transform, 'rotate(24deg)');
+clock.draw(state('running', side('white', 58), side('black', 100), { tick: false, tick_delay: 120 }), false);
+assert.strictEqual(star('left').style.transform, 'rotate(48deg)');
 console.log('ok');
