@@ -24,12 +24,15 @@ import asyncio
 import json
 import pathlib
 import re
+import shutil
+import subprocess
 import tempfile
 import types
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
 
 import chess
+import tornado.testing
 
 import tests.test_dgt_display as display_tests
 import tests.test_menu as menu_tests
@@ -39,6 +42,7 @@ from appboard.host import ANNOUNCE, STATE_TEXTS, AppBoardHostMixin, appboard_on
 from appboard.moves import Pieces
 from appboard.session import AppBoard
 from appboard.texts import CLOCK_TEXTS, DETAILS_DE, PAGE_MESSAGES_DE, REASONS, clock_text, detail_text, reason_text
+from configuration import Configuration
 from dgt.api import Dgt, Event, Message
 from dgt.display import DgtDisplay
 from dgt.menu import MenuState
@@ -47,7 +51,7 @@ from dgt.util import EBoard, Game, Mode
 from lichess.host import LichessHostMixin
 from mainloop import MainLoop
 from picotalker import PicoTalkerDisplay
-from server import APPBOARD_REFUSES, AppBoardActionHandler, ChannelHandler, _lichess_fair_play_lock
+from server import APPBOARD_REFUSES, AppBoardActionHandler, ChannelHandler, WebServer, _lichess_fair_play_lock
 from timecontrol import TimeControl
 from uci.engine import FairPlayLock
 
@@ -394,6 +398,8 @@ class HostTest(unittest.IsolatedAsyncioTestCase):
                 switching = asyncio.create_task(self.command("on", "pegasus"))
                 await asyncio.sleep(0.05)
                 self.assertFalse(appboard_on(self.host))
+                if not is_on:  # the page must not show the last answer while it waits for this one
+                    self.assertEqual(self.host.shared["system_info"]["appboard"]["message"], "")
                 self.host.lichess_is_on = is_on
                 FairPlayLock.set_active(is_on)
                 self.assertEqual(await switching, answer)
@@ -619,6 +625,7 @@ class ClockTest(unittest.IsolatedAsyncioTestCase):
         menu.exit_menu = Mock()
         menu.inside_main_menu = lambda: False
         menu.inside_picochess_time = lambda dev: False
+        menu.inside_updt_menu = lambda: False
         self.display = DgtDisplay(DgtTranslate("some", 0x0F, "de", "version"), menu, TimeControl(), loop)
         self.clock: list = []
         self.fired: list = []
@@ -628,7 +635,7 @@ class ClockTest(unittest.IsolatedAsyncioTestCase):
             self.addCleanup(patcher.stop)
 
     async def show(self, text_id: str = "", **fields) -> None:
-        await self.display.process_appboard(
+        await self.display._process_message(
             Message.APPBOARD(text_id=text_id, **({"clock": True, "voice": False} | fields))
         )
 
@@ -757,13 +764,13 @@ class ClockTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_no_position_is_a_command(self):
         """Without the app board, queens and kings in the middle are commands of their own."""
-        self.display.have_seen_a_fen = True
         await self.show("appboard_connected")
         for placement in (START, "8/8/8/8/3K4/4k3/8/8", "rnbqkbnr/pppppppp/8/q7/8/8/PPPPPPPP/RNBQKBNR"):
             self.fired.clear()
             await self.display._process_fen(placement, False)
             self.assertEqual([type(event) for event in self.fired], [Event.FEN])
             self.assertEqual(self.fired[0].fen, placement)
+            self.assertTrue(self.display.have_seen_a_fen)  # commands are only taken after a first position
 
     async def test_nothing_else_writes_on_the_clock(self):
         await self.show("appboard_connected")
@@ -773,6 +780,13 @@ class ClockTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.clock, [])
         await self.display._exit_display()
         self.assertEqual(self.on_clock(), "e2e4")
+        # the board was away: its name is shown, but not the last move of the game that rests
+        self.display.last_move, self.display.last_fen = chess.Move.from_uci("d2d4"), chess.STARTING_FEN
+        self.clock.clear()
+        name = Dgt.DISPLAY_TEXT(web_text="", large_text="USB e-Board", medium_text="USBboard", small_text="ok usb")
+        await self.display._process_message(Message.DGT_EBOARD_VERSION(text=name, channel="USB"))
+        self.assertIs(self.clock[0], name)
+        self.assertEqual([command.move.uci() for command in self.clock[1:]], ["e2e4"])
 
 
 class VoiceTest(unittest.TestCase):
@@ -860,6 +874,110 @@ class WebTest(unittest.IsolatedAsyncioTestCase):
     def test_no_playing_help_is_served(self):
         self.assertFalse(_lichess_fair_play_lock({"system_info": {"appboard": {"enabled": False}}}))
         self.assertTrue(_lichess_fair_play_lock({"system_info": {"appboard": {"enabled": True}}}))
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js required")
+    def test_the_browser_gives_no_help_either(self):
+        script = (REPO / "web/picoweb/static/js/app.js").read_text(encoding="utf-8")
+        start = script.index("function lichessFairPlayLock(")
+        lock = script[start:].split("\n}")[0] + "\n}"
+        for app_board, lichess in ((True, False), (False, True), (False, False)):
+            status = json.dumps({"appboard": {"enabled": app_board}, "lichess": {"enabled": lichess}})
+            program = f"var window = {{_picoSystemInfo: {status}}};\n{lock}\nconsole.log(lichessFairPlayLock());"
+            answer = subprocess.run(["node", "-e", program], capture_output=True, text=True, check=True, timeout=10)
+            self.assertEqual(answer.stdout.strip(), "true" if app_board or lichess else "false")
+
+    def test_the_main_page_leads_to_it(self):
+        page = (REPO / "web/picoweb/templates/clock.html").read_text(encoding="utf-8")
+        self.assertIn("value:'appboard'", page)
+        self.assertIn("item.value === 'appboard'", page)
+
+
+class PagesTest(tornado.testing.AsyncHTTPTestCase):
+    """The page as the web server delivers it."""
+
+    def get_app(self):
+        shared = {
+            "system_info": {"appboard": {"enabled": True, "state": "waiting", "board": "pegasus"}},
+            "appboard_log": [(0.0, "app: 40")],
+        }
+        return WebServer().make_app("dark", "merida", "dgt", shared)
+
+    def test_the_page(self):
+        answer = self.fetch("/appboard")
+        self.assertEqual(answer.code, 200)
+        page = answer.body.decode("utf-8")
+        for key, board in BOARDS.items():
+            self.assertIn(f'data-value="{key}"', page)
+            self.assertIn(board.label, page)
+        for german in PAGE_MESSAGES_DE.values():
+            self.assertIn(json.dumps(german, ensure_ascii=False), page)
+
+    def test_the_status(self):
+        status = json.loads(self.fetch("/appboard/status").body)
+        self.assertEqual((status["enabled"], status["state"], status["board"]), (True, "waiting", "pegasus"))
+        self.assertEqual([line.split(" ", 1)[1] for line in status["log"]], ["app: 40"])
+
+    def test_a_command(self):
+        with patch("server.Observable.fire", new_callable=AsyncMock) as fire:
+            answer = self.fetch("/appboard/action", method="POST", body="action=on&value=chessnut")
+        self.assertEqual((answer.code, fire.await_args.args[0].value), (200, "chessnut"))
+
+
+class HooksTest(unittest.IsolatedAsyncioTestCase):
+    """The places in the files of the original where the app board joins in.
+
+    The original is merged into this fork from time to time. These tests tell when a hook
+    got lost on the way. The hooks that are not here are needed by the tests above.
+    """
+
+    def _main_loop(self, board: Mock | None, **state) -> MainLoop:
+        main = object.__new__(MainLoop)
+        main.appboard, main.lichess, main.engine, main.shared, main.board_type = board, None, None, {}, EBoard.DGT
+        main.args = types.SimpleNamespace(app_board_announce="both")
+        main.state = types.SimpleNamespace(**state)
+        return main
+
+    async def test_a_position_goes_to_the_app_and_not_to_the_game(self):
+        board = Mock()
+        await self._main_loop(board).process_main_events(Event.FEN(fen=AFTER_E4))
+        board.set_placement.assert_called_once_with(AFTER_E4)
+
+    async def test_a_command_is_carried_out(self):
+        main = self._main_loop(None, position_checkpoint_restore_pending=False)
+        with patch("appboard.host.write_picochess_ini"), patch("server.EventHandler.write_to_clients"):
+            await main.process_main_events(Event.APPBOARD(action="announce", value="voice", from_clock=False))
+        self.assertEqual(main.args.app_board_announce, "voice")
+
+    async def test_bluetooth_is_given_back_when_picochess_ends(self):
+        board = Mock(stop=AsyncMock())
+        main = self._main_loop(board, fen_timer_running=False, stop_clock=AsyncMock(), picotutor=None)
+        main.shutdown_requested, main._stop_engine_match = asyncio.Event(), AsyncMock()
+        await main.pre_exit_or_reboot_cleanups()
+        board.stop.assert_awaited_once_with()
+
+    def test_the_options(self):
+        given = {
+            "app-board": "chessnut",
+            "app-board-announce": "voice",
+            "app-board-name": "Board 7",
+            "app-board-classic": "false",
+            "app-board-socket": "/tmp/board.sock",
+        }
+        with patch("sys.argv", ["picochess.py"] + [f"--{name}={value}" for name, value in given.items()]):
+            options = Configuration()
+        found = {name: getattr(options._args, name.replace("-", "_")) for name in given}
+        self.assertEqual(found, given | {"app-board-classic": False})
+        defaults = {name: options.parser.get_default(name.replace("-", "_")) for name in given}
+        self.assertEqual(list(defaults.values()), ["", "both", "", True, ""])
+        choices = {action.dest: action.choices for action in options.parser._actions}
+        self.assertEqual(choices["app_board"], ["", *BOARDS])
+        self.assertEqual(choices["app_board_announce"], list(ANNOUNCE))
+
+    def test_the_start_of_picochess(self):
+        """It cannot run here, so this is only a look at what is written there."""
+        start = (REPO / "picochess.py").read_text(encoding="utf-8")
+        self.assertIn("my_main.appboard_status_changed()", start)
+        self.assertIn('Observable.fire(Event.APPBOARD(action="on", value=args.app_board, from_clock=False))', start)
 
 
 class TextTest(unittest.TestCase):

@@ -1249,7 +1249,10 @@ Behaviour inside PicoChess (`appboard/host.py`, mixed into `MainLoop`):
 
 Tests: `tests/test_appboard*.py` and `tests/test_install_appboard.py`. The phone in
 `tests/appboard_phone.py` follows what real apps are known to send. The radio tests
-need Bumble (`test-requirements.txt`) and are skipped without it.
+need Bumble (`test-requirements.txt`) and are skipped without it. `test_appboard.py`
+notices when any of the hooks in the upstream files is missing (`HooksTest` holds those
+that no other test needs). When it fails after a merge from upstream, put the hook back;
+do not adapt the test.
 `python -m appboard.tryout --check` shows each board for a moment on a real
 adapter; without `--check` it offers a virtual board, which is the quickest way to
 find out whether an app works.

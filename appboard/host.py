@@ -240,6 +240,9 @@ class AppBoardHostMixin:
         if self._appboard_turn is None:
             self._appboard_turn = asyncio.Lock()
         async with self._appboard_turn:
+            if self._appboard_message:
+                self._appboard_message = ""  # the answer to the last command is old news
+                self.appboard_status_changed()
             error = await self._appboard_run(event.action, event.value)
             self._appboard_message = error
             if error:

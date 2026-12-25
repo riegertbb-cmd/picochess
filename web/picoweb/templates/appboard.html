@@ -143,6 +143,7 @@
     var PIECES = { k: '\u265A', q: '\u265B', r: '\u265C', b: '\u265D', n: '\u265E', p: '\u265F' };
     var german = (navigator.language || 'en').toLowerCase().indexOf('de') === 0;
     var status = {}, from = null, turned = false;
+    var ANSWER_SHOWN = 15000, answerUntil = 0;  // milliseconds; after that, the reason may no longer be true
 
     function t(key) { return TEXT[german ? 'de' : 'en'][key] || key; }
     function byId(id) { return document.getElementById(id); }
@@ -197,7 +198,7 @@
         status = news;
         var on = Boolean(status.enabled), state = status.state || 'off';
         byId('state').textContent = t('s_' + (state === 'connected' && status.spoken ? 'spoken' : state));
-        var error = status.message ? words(status.message) : '';
+        var error = status.message && Date.now() < answerUntil ? words(status.message) : '';
         if (state === 'error') { error = words(status.reason) + (status.detail ? ' (' + status.detail + ')' : ''); }
         byId('error').textContent = error;
         show(byId('error'), Boolean(error));
@@ -227,6 +228,7 @@
     }
 
     function send(action, value) {
+        answerUntil = Date.now() + ANSWER_SHOWN;
         fetch('/appboard/action', {method: 'POST', body: new URLSearchParams({action: action, value: value || ''})})
             .then(function () {
                 window.setTimeout(refresh, 150);
