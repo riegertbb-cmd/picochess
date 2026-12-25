@@ -729,7 +729,10 @@ class LampReader:
             self._off_since = now
             return
         self._on_since = now
-        if set(lights.lit) == set(self._sign.lit) and dark_for < BLINK_TIME:
+        # Lamps that come back after a piece was moved answer that piece, although they look like the ones before.
+        # Taken for blinking, they were compared with the pieces as they stood before.
+        answer = dark_for > 0.0 and self._pieces_since > self._off_since
+        if set(lights.lit) == set(self._sign.lit) and dark_for < BLINK_TIME and not answer:
             if not self._done or self._shows_last_move(lights):
                 return  # they blink
             # Their move was made and another one after it, so this one leads back.

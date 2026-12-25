@@ -1229,7 +1229,10 @@ Behaviour inside PicoChess (`appboard/host.py`, mixed into `MainLoop`):
 - Lamps whose move was made on the board mean nothing more until the app changes
   them. Not every app switches them off, and nearly every piece could go back the
   way it came, so reading them again would announce moves that nobody has made.
-  An app that lets its lamps blink gets `STALE_TIME` to stop. Before changing
+  An app that lets its lamps blink gets `STALE_TIME` to stop. The same lamps again
+  within `BLINK_TIME` are blinking only if no piece was moved while they were off;
+  after such a move they answer it and are read anew, with the pieces as they stand
+  now (`tests/test_appboard_lamps_again.py`). Before changing
   `LampReader`, think of apps that keep lamps on, blink, light one square after the
   other, or add the last move, and of a player who answers at once.
 - WhitePawn and the app of Chessnut light every square on which their game and the
