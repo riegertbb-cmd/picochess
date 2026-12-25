@@ -338,9 +338,11 @@ class Updater:
 
     def apply_system_files(self, release: Path) -> None:
         """Let a version put its own files into the system, with its own program."""
-        self.run(
+        said = self.run(
             [sys.executable, "-B", "-m", "appliance.system", "refresh", release], code="system_files", cwd=release
-        )
+        ).strip()
+        if said:  # a step that failed without stopping the update says so only here
+            logger.info("%s", said[-2000:])
 
     def service(self, action: str) -> None:
         self.run(["systemctl", action, common.SERVICE], code="start", timeout=120)

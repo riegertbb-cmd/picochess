@@ -216,6 +216,25 @@ def allow_pins(user: str) -> None:
         subprocess.run(["usermod", "-aG", "gpio", user], check=False)
 
 
+def note_engine_sources(config: Config) -> None:
+    """Put the source and licence notes beside the engines; an update brings no installer that would do it.
+
+    The program is the one in the PicoChess folder, run as its user, never as root. A failure only costs the notes.
+    """
+    repo = ROOT / config.repo.lstrip("/")
+    script = repo / "licenses" / "engine_notes.py"
+    if not script.is_file():  # an older version, as after taking back an update
+        return
+    command = ["runuser", "-u", config.user, "--", "/usr/bin/python3", "-I", str(script), str(repo / "engines")]
+    try:
+        result = subprocess.run(command, cwd="/", capture_output=True, text=True, check=False, timeout=600)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        print(f"Source notes of the engines were not written: {error}")
+        return
+    if result.returncode != 0:
+        print(f"Source notes of the engines were not written: {result.stderr.strip()[-500:]}")
+
+
 def refresh(source: Path, config: Config) -> None:
     """Bring everything the appliance has in the system up to the version in ``source``."""
     install_library(source)
@@ -238,6 +257,7 @@ def refresh(source: Path, config: Config) -> None:
     install_sudoers(config)
     allow_bluetooth_helper(config)
     allow_pins(config.user)
+    note_engine_sources(config)
     systemctl("daemon-reload")
     systemctl("enable", *ALWAYS)
     set_linger(config.user, True)

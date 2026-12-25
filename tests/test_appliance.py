@@ -474,6 +474,15 @@ class UpdaterTest(ApplianceTestCase):
         self.assertLess(time.monotonic() - before, 5)
 
 
+class SystemFilesLogTest(unittest.TestCase):
+    def test_what_the_new_system_files_report_is_kept_in_the_log(self):
+        updater = Updater.__new__(Updater)
+        updater.run = Mock(return_value="Source notes of the engines were not written: no space\n")
+        with self.assertLogs("picochess-appliance", "INFO") as logs:
+            updater.apply_system_files(Path("/nowhere"))
+        self.assertIn("no space", logs.output[0])
+
+
 class SystemTest(ApplianceTestCase):
     """What the appliance writes into the system, here into a folder."""
 
@@ -539,6 +548,27 @@ class SystemTest(ApplianceTestCase):
         self.assertEqual({"appliance", "etc", "requirements.txt"}, {path.name for path in kept.iterdir()})
         library = self.root / system.LIBRARY / "appliance"
         self.assertEqual((ROOT / "appliance/update.py").read_text(), (library / "update.py").read_text())
+
+    def test_the_engines_get_their_source_notes_as_the_user_of_picochess(self):
+        self.install()
+        ran = [c.args[0] for c in system.subprocess.run.call_args_list]
+        self.assertEqual([], [command for command in ran if "runuser" in command])  # nothing to run yet
+        self.write("root/opt/picochess/licenses/engine_notes.py", "")
+        system.subprocess.run.reset_mock()
+        system.refresh(ROOT, Config.load())
+        ran = [c.args[0] for c in system.subprocess.run.call_args_list]
+        repo = self.root / "opt/picochess"
+        self.assertIn(
+            ["runuser", "-u", "tester", "--", "/usr/bin/python3", "-I", str(repo / "licenses/engine_notes.py"),
+             str(repo / "engines")], ran
+        )
+
+    def test_source_notes_that_fail_do_not_stop_an_update(self):
+        self.write("root/opt/picochess/licenses/engine_notes.py", "")
+        system.subprocess.run.return_value = Mock(returncode=1, stdout="", stderr="no space")
+        with patch("builtins.print") as printed:
+            system.note_engine_sources(Config(user="tester", repo="/opt/picochess"))
+        self.assertIn("no space", printed.call_args.args[0])
 
     def test_the_kiosk_is_switched_on_and_off(self):
         self.install()
