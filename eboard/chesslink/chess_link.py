@@ -42,6 +42,7 @@ import importlib
 import copy
 
 import eboard.chesslink.chess_link_protocol as clp
+from twoplayers.feed import feed as board_feed  # fork
 import eboard.chesslink.chess_link_bluepy as tri
 
 # See document:
@@ -384,6 +385,7 @@ class ChessLink:
                                 self.position = copy.deepcopy(position)
                                 if self.reference_position is None:
                                     self.reference_position = copy.deepcopy(position)
+                            board_feed.note(fen)  # fork: when a move was made, for the chess clock
                             self.appque.put({"cmd": "raw_board_position", "fen": fen, "actor": self.name})
                             self._check_move(position)
                     if msg[0] == "v":

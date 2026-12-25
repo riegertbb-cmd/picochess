@@ -200,6 +200,7 @@ class Table:
         state: Dict[str, Any] = {
             "mode": self.mode,
             "stage": self.stage.value,
+            "board": self._board_now(),
             "by_hand": self.by_hand,
             "notice": self.notice,
             "squares": " ".join(self.squares),
@@ -218,6 +219,14 @@ class Table:
             if self.service.clock.phase is not Phase.RUNNING:  # not with every tenth of a second
                 state["moves"] = list(game.sans)
         return state
+
+    def _board_now(self) -> str:
+        """What the page says of the board before a game: "ready", "other"
+        (it shows something else) or "none"."""
+        shown = None if self.host.why_not() else self.host.placement()
+        if shown is None:
+            return "none"
+        return "ready" if chess.STARTING_BOARD_FEN in (shown, _turned(shown)) else "other"
 
     def _say(self, notice: str = "", squares: Any = ()) -> None:
         self.notice = notice
@@ -792,16 +801,15 @@ class Table:
             store, pgn = self._store, self.game.pgn()
             self._writer.do("last", lambda: store.finished(pgn))
 
-    async def show(self) -> None:
-        """Look at the game in PicoChess. It has to be over."""
+    def show(self) -> None:
+        """Look at the game in PicoChess. The clock stands still for that."""
         if self.game is None or self._store is None or not len(self.game) or self._running():
             return
-        store, pgn = self._store, self.game.pgn()
-        self._writer.do("last", lambda: store.finished(pgn))
-        await self._writer.done()
         self._let_go()
         self.taken_over()
-        self.host.show(GameStore.LAST)
+        store, pgn = self._store, self.game.pgn()
+        self._writer.do("last", lambda: store.finished(pgn))
+        self._writer.then(lambda: self.host.show(GameStore.LAST))
 
 
 class Writer:
@@ -827,9 +835,15 @@ class Writer:
             except OSError as error:
                 logger.warning("the game beside the clock could not be written: %s", error)
 
-    async def done(self) -> None:
-        while self._task is not None and not self._task.done():
-            await asyncio.wait([self._task])
+    def then(self, job: Callable[[], None]) -> None:
+        """Do this in the event loop when all that is asked for so far is on the disk."""
+
+        async def wait() -> None:
+            await self.close()
+            job()
+
+        self._after = asyncio.get_running_loop().create_task(wait())
 
     async def close(self) -> None:
-        await self.done()
+        while self._task is not None and not self._task.done():
+            await asyncio.wait([self._task])

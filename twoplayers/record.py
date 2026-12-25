@@ -142,7 +142,7 @@ class ClockGame:
         headers["TimeControl"] = self.time_control
         for node, times in zip(game.mainline(), self.times):
             if times is not None:
-                node.comment = f"[%clk {_clock(times[0])}] [%emt {_clock(times[1])}]"
+                node.comment = f"[%clk {_clock(times[0])}] [%emt {_clock(times[1] - NS_PER_SECOND // 2)}]"
         return str(game) + "\n\n"
 
     # ---------------------------------------------------------- saved state

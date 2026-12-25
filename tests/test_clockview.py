@@ -52,6 +52,7 @@ TENTH = S // 10
 W, B = Side.WHITE, Side.BLACK
 #: Factory settings of the look of the clock.
 FACE = {"face": "digital", "gong": "gong3", "digits": False, "tick": True, "red": True, "tick_delay": 100}
+FACE["board"] = "switch"
 H = 3600
 
 

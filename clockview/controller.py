@@ -36,6 +36,10 @@ from chessclock.settings import NS_PER_SECOND, ClockSettings, Method, Period, Si
 from chessclock.store import ClockStore
 from clockview.lever import LeverPins
 from clockview.sounds import GONGS, MODES, VOLUMES, Player, Ticker, Warnings
+from twoplayers.feed import feed as board_feed
+from twoplayers.record import GameStore
+from twoplayers.table import MODES as BOARD_MODES
+from twoplayers.table import Table
 from clockview.view import LEFT, POSITIONS, RIGHT, dial_seconds, display_wait_ns, side_at, suits_analog, view_of
 
 logger = logging.getLogger(__name__)
@@ -66,9 +70,9 @@ LEFT_BEHIND_NS = 30 * 60 * NS_PER_SECOND
 SETTING_NS = 3 * NS_PER_SECOND
 #: Commands that belong to playing. From another device they need no password;
 #: all others do, like the settings of PicoChess.
-PLAYING = frozenset({"tap", "start", "pause", "resume"})
+PLAYING = frozenset({"tap", "start", "pause", "resume", "promote"})
 #: Events after which the tones before the end of a time start anew.
-ANEW = (EventKind.STARTED, EventKind.RESUMED, EventKind.RESET, EventKind.ADJUSTED)
+ANEW = (EventKind.STARTED, EventKind.RESUMED, EventKind.RESET, EventKind.ADJUSTED, EventKind.RETRACTED)
 
 View = Callable[[Dict[str, Any]], None]
 
@@ -105,6 +109,9 @@ class Preferences:
         self.red = True
         #: Milliseconds the star waits for the sound of its tick to come out.
         self.tick_delay = TICK_DELAY_MS
+        #: What the electronic board does for two players: "switch" the clock
+        #: and write the game down, "write" it down only, or nothing ("off").
+        self.board = BOARD_MODES[0]
         self._unsaved = False
         self._saving: Optional["asyncio.Task[None]"] = None
 
@@ -127,10 +134,12 @@ class Preferences:
                 face not in FACES
                 or gong not in GONG_MODES
                 or not all(isinstance(value, bool) for value in (digits, tick, red))
+                or data.get("board", self.board) not in BOARD_MODES
             ):
                 raise ValueError("unknown values")
             self.face, self.gong, self.digits = face, gong, digits
             self.tick, self.red = tick, red
+            self.board = data.get("board", self.board)
             self.tick_delay = _whole(data.get("tick_delay", self.tick_delay), 0, MAX_TICK_DELAY_MS)
         except FileNotFoundError:
             pass
@@ -148,6 +157,7 @@ class Preferences:
             "tick": self.tick,
             "red": self.red,
             "tick_delay": self.tick_delay,
+            "board": self.board,
         }
         return {**values, "lever": True} if self.lever else values
 
@@ -191,6 +201,7 @@ class ClockController:
         player: Optional[Player] = None,
         language: str = "en",
         ticker: Optional[Player] = None,
+        games: Optional[GameStore] = None,
     ) -> None:
         self.service = service
         self.preferences = preferences or Preferences()
@@ -208,7 +219,11 @@ class ClockController:
         self._task: Optional["asyncio.Task[None]"] = None
         self._sent: Optional[Dict[str, Any]] = None
         self.lever_pins = LeverPins(self.rocker, self._publish)
-        service.before_due = self.lever_pins.catch_up
+        #: The game of two players on the electronic board.
+        self.table = Table(
+            service, board_feed, store=games, changed=self._changed, in_use=self.in_use, mode=self.preferences.board
+        )
+        service.before_due = self._catch_up
         service.subscribe(self._heard)
 
     @classmethod
@@ -218,7 +233,11 @@ class ClockController:
         service = ClockService.restore(store, preset(FIRST_PRESET).settings)
         preferences = Preferences(Path(folder) / PREFERENCES_FILE)
         preferences.load()
-        return cls(service, preferences, language=language)
+        controller = cls(
+            service, preferences, language=language, games=GameStore(folder, os.path.join(folder, "games"))
+        )
+        controller.table.load()
+        return controller
 
     def set_language(self, language: str) -> None:
         self.language = "de" if language == "de" else "en"
@@ -237,6 +256,7 @@ class ClockController:
         state["tick"] = self.preferences.tick
         state["red"] = self.preferences.red
         state["tick_delay"] = self.preferences.tick_delay
+        state["game"] = self.table.view()
         return state
 
     def choices(self) -> List[Dict[str, Any]]:
@@ -273,7 +293,7 @@ class ClockController:
         """A page says, and repeats every second, whether the hands are being
         set on it. A page that fell silent does not hold the lever for long."""
         if on != (view in self._setting):  # not every second: a touch that is no press yet would count
-            self.lever_pins.catch_up()  # what the lever did before counts as before
+            self._catch_up()  # what the lever did before counts as before
         if on and view in self._views:
             self._setting[view] = self.service.now_ns() + SETTING_NS
         else:
@@ -318,7 +338,7 @@ class ClockController:
         handler = getattr(self, f"_do_{name}", None) if isinstance(name, str) else None
         if handler is None:
             raise ValueError(f"unknown command {name!r}")
-        self.lever_pins.catch_up()  # a press made before this command counts before it
+        self._catch_up()  # a press made before this command counts before it
         self._last_command_ns = self.service.now_ns()
         try:
             handler(message)
@@ -326,6 +346,16 @@ class ClockController:
             raise ValueError(f"{name} lacks {missing}") from None
         except TypeError as error:
             raise ValueError(f"{name}: {error}") from None
+        self._publish()
+        self._wake.set()
+
+    def _catch_up(self) -> None:
+        """What the lever or a move on the board did before now counts first."""
+        self.lever_pins.catch_up()
+        self.table.catch_up()
+
+    def _changed(self) -> None:
+        """The game on the board has changed something."""
         self._publish()
         self._wake.set()
 
@@ -344,8 +374,9 @@ class ClockController:
                     self.preferences.save()
             self.service.start(Side.WHITE)
         else:
-            age = min(max(age_ms, 0), MAX_AGE_MS)
-            self.service.press(side, earlier_ns=int(age * 1_000_000))
+            earlier_ns = int(min(max(age_ms, 0), MAX_AGE_MS) * 1_000_000)
+            if not self.table.takes_press(side, self.service.now_ns() - earlier_ns):
+                self.service.press(side, earlier_ns=earlier_ns)
         self._publish()
         self._wake.set()
 
@@ -377,7 +408,7 @@ class ClockController:
             self.service.start(Side.WHITE, earlier_ns=now - moment_ns)
         elif snapshot.phase is Phase.PAUSED:
             self.service.set_turn(side.other)
-        else:
+        elif not self.table.takes_press(side, moment_ns):
             self.service.press(side, earlier_ns=now - moment_ns)
         self._publish()
         self._wake.set()
@@ -555,6 +586,26 @@ class ClockController:
             self.preferences.lever = wanted
             self.preferences.save()
 
+    def _do_board(self, message: Dict[str, Any]) -> None:
+        """What the electronic board does for two players."""
+        self.table.set_mode(message["mode"])
+        self.preferences.board = self.table.mode
+        self.preferences.save()
+
+    def _do_names(self, message: Dict[str, Any]) -> None:
+        self.table.set_names(message["white"], message["black"])
+
+    def _do_result(self, message: Dict[str, Any]) -> None:
+        self.table.set_result(message["result"])
+
+    def _do_show(self, message: Dict[str, Any]) -> None:
+        """Load the game into PicoChess, to look at it with an engine."""
+        self.table.show()
+
+    def _do_promote(self, message: Dict[str, Any]) -> None:
+        """Which piece a pawn became, for a board that cannot tell."""
+        self.table.promote(message["piece"])
+
     def _do_try_sound(self, message: Dict[str, Any]) -> None:
         # Without a name: the tone that this clock gives when a time is up.
         gong = self.preferences.gong
@@ -576,6 +627,8 @@ class ClockController:
         analog = self._analog(snapshot)
         if event.kind in ANEW:
             self._generation += 1
+        if event.kind is EventKind.PAUSED:  # perhaps by a mate on the board, long after the last command
+            self._last_command_ns = self.service.now_ns()
         ended = False
         if event.kind is EventKind.FLAG:
             ended = bool(event.data.get("first")) and (analog or mode != "off")
@@ -635,6 +688,7 @@ class ClockController:
         if task is not None:
             task.cancel()
             await asyncio.wait([task])
+        await self.table.close()
         await self.service.close()
         await self.preferences.close()
         await self.player.close()
@@ -655,6 +709,9 @@ class ClockController:
                 waits = [self._warnings.wait_ns(snapshot), display_wait_ns(snapshot, tenths) if self._views else None]
                 if self._ticking(snapshot):
                     waits.append(display_wait_ns(snapshot, tenths=False))
+                held = self.service.held_ns()
+                if held is not None:
+                    waits = [held]  # it stands right before a flag: nothing changes until then
                 due = [wait for wait in waits if wait is not None]
                 # A millisecond late, so that the moment has passed for sure.
                 alarm = loop.call_later(min(due) / NS_PER_SECOND + 0.001, self._wake.set) if due else None
