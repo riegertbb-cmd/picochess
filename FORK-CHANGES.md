@@ -74,6 +74,7 @@ Modified files of the original program:
 - `web/picoweb/static/js/app.js`: browser engine and games database are locked too.
 - `web/picoweb/templates/clock.html`: menu entry "App Board"; a new number behind
   `app.js`, so that no browser keeps the old file.
+- `web/menu_translate.py`: this entry in all languages of the menu.
 - `test-requirements.txt`: Bumble, for the tests of the Bluetooth side;
   `pylama.ini`, `mypy.ini`: the environment in `appboard/venv` is not checked.
 - `AGENTS.md`, `README.md`: documentation.
@@ -82,7 +83,8 @@ Modified files of this fork: `lichess/host.py`, `lichess/texts.py` (Lichess and 
 app board exclude each other), `tests/test_lichess.py` (order of the Game menu);
 `appliance/system.py`, `appliance/packages.txt`,
 `appliance/units/picochess-appliance-autocheck.service`, `docs/appliance.md` and
-`tests/test_appliance.py` (the Bluetooth service on an appliance).
+`tests/test_appliance.py` (the Bluetooth service on an appliance);
+`appliance/update.html` (says that the app board holds back an update).
 
 ## 2026-12-24: Lichess direkt vom Brett spielen
 

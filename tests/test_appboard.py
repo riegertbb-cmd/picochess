@@ -64,6 +64,7 @@ from picotalker import PicoTalkerDisplay
 from server import APPBOARD_REFUSES, AppBoardActionHandler, ChannelHandler, WebServer, _lichess_fair_play_lock
 from timecontrol import TimeControl
 from uci.engine import FairPlayLock
+from web.menu_translate import SUPPORTED_LANGUAGES, get_menu_source_map
 
 REPO = pathlib.Path(__file__).parent.parent
 START = chess.STARTING_BOARD_FEN
@@ -1014,6 +1015,10 @@ class WebTest(unittest.IsolatedAsyncioTestCase):
         page = (REPO / "web/picoweb/templates/clock.html").read_text(encoding="utf-8")
         self.assertIn("value:'appboard'", page)
         self.assertIn("item.value === 'appboard'", page)
+        self.assertIn("App Board'", page)
+        for language in SUPPORTED_LANGUAGES:
+            translated = get_menu_source_map(language)["App Board"]
+            self.assertEqual(translated == "App Board", language == "en", language)
 
 
 class PagesTest(tornado.testing.AsyncHTTPTestCase):

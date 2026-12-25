@@ -90,7 +90,7 @@ haben sich geändert. Noch einmal ausführen schadet nie.
 
 - **Am Handy oder Rechner:** im Browser `http://<Name-oder-Adresse-des-Pi>/appboard`
   öffnen und eines der drei Bretter antippen. Die Seite steht auch im Menü der
-  Weboberfläche (System).
+  Weboberfläche (System, dann „App-Brett").
 - **An der Uhr:** Menü, dann „Partie", dann „AppBrett", dann das Brett.
 - Oder dauerhaft: `app-board = chessnut` in `picochess.ini` (oder `pegasus`
   oder `millennium`). Dann ist das App-Brett nach jedem Start an.
