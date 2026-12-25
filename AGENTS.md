@@ -1161,6 +1161,90 @@ small, because upstream is merged into this fork by merge commit.
   of them fails after a merge from upstream, a hook got lost on the way: put it
   back, do not adapt the test.
 
+## Appliance: Kiosk, Updates And Switching Off (Fork Feature)
+
+`install-appliance.sh` turns a Raspberry Pi OS Lite into a chess computer: PicoChess
+fills the connected display, and is updated and switched off from there. The user guide
+is [`docs/appliance.md`](docs/appliance.md). The code is the `appliance/` package plus
+small hooks in upstream files. Every hook asks `appliance.common.installed()` first, so
+that a computer without the appliance behaves as upstream does.
+
+- Rights are narrow on purpose. The user of PicoChess may run exactly the five commands
+  in `appliance.common.COMMANDS` without a password. None takes an argument, and
+  `reboot` is allowed only without one (`""` in sudoers). Do not add a command with a
+  free argument, a script that the user can write to, or a general `NOPASSWD`.
+- Root never runs or reads as code anything from the PicoChess folder, which belongs to
+  the user, and does not trust what a process of the user printed: `installed()` accepts
+  a commit hash only. The units run the copy in `/usr/local/lib/picochess-appliance`;
+  the updater takes new system files from its own mirror in
+  `/var/lib/picochess-appliance`. What it does inside the PicoChess folder it does as
+  that user (`as_user=True`).
+- Whatever a later version needs in the system goes into the repository in a form that an
+  update applies by itself: Debian packages into `appliance/packages.txt`, units into
+  `appliance/units/`, everything else into `appliance.system.refresh()`. A change that
+  asks the player to run a command by SSH is not finished.
+- Updates are looked for by a timer and only announced. Nothing is installed without a
+  tap, and neither a notice nor an installation may come during a game.
+  `appliance.web.game_running()` decides that; when it cannot tell, a game is running.
+  Lichess and the emulated boards for other apps count as a game as long as they are
+  switched on. A new feature with games of its own has to be added there.
+- The power can go at any moment, also during a mere search. `recover()` removes the locks
+  that a Git which was cut off leaves behind, all Git commands of the updater wait for the
+  disk (`core.fsync=all`), and a folder gets its final name only after `os.sync()`. Keep to
+  this for new steps: whoever finds the final name trusts that the content is complete.
+- The updater prepares and tests the new version beside the running one, and stops
+  PicoChess only to exchange them. From then on `journal.json` says how to get back;
+  `take_back()` is used when the new version does not start and, after a power cut, by
+  `picochess-appliance-recover.service` before PicoChess starts. A new step between
+  writing and deleting the journal has to be undone there. An updater that was killed is
+  cleaned up by `ExecStopPost` (`tidy`) of its unit, and by the next one before it begins.
+  A power cut can hit Git itself while it writes: `reset_after_a_break()` removes the locks
+  that such a Git leaves (`index.lock`, `HEAD.lock`, the lock of the branch) and an index
+  that cannot be read, before it resets. Without that the reset fails and the journal is
+  deleted all the same, so that nothing tries again.
+- When PicoChess is on the display while an update begins, the new version has to get
+  there too: the kiosk is started again, and its page has to touch the file
+  `common.page_seen_file()` (`wait_for_display()`). A player without SSH could not get
+  out of a broken kiosk otherwise.
+- A version that failed is remembered as `refused` and not announced again. The update
+  page still offers it.
+- An appliance keeps its engines. The engine update of the original program
+  (`Event.UPDATE_ENGINES`: clock menu, `sys_update_engines` of `/channel`) moves the engine
+  folder with the user's own entries to a backup and fetches the large package, which
+  contains ROMs, at the next start. On an appliance `update_pico_engines()` does nothing,
+  the clock shows `not here`, and the computer is not restarted. Nothing on an appliance
+  fetches the large package by itself. The guide tells how the owner gets it if he decides
+  to: with `update-engines.py large`, which keeps what is there.
+- The operating system is updated with `apt-get --with-new-pkgs upgrade`, never
+  `dist-upgrade`, and without removing anything. Packages of Python lose the file
+  capabilities that `install-picochess.sh` gives it, so `after_system_update()` puts
+  them back.
+- `appliance/kiosk.py` and `appliance/update.py` are programs of their own. They run
+  outside of PicoChess and its event loop, may block and use a thread, and must not
+  import modules of PicoChess that do more than `appliance/common.py`. In
+  `appliance/web.py`, which runs inside PicoChess, the rules of the event loop apply.
+- The kiosk waits for a connected display and must never keep PicoChess or SSH from
+  running. It opens the browser anew when the page has gone silent (`page_silent` in
+  `/update/status`), when PicoChess was restarted, or when it does not answer.
+- Chromium may show only `127.0.0.1`, by policy. A page that needs another address will
+  not work on the display; neither will a file dialog, a new tab or a download.
+- `appliance.js` is added to every page by `ApplianceTransform`. jQuery may run a script
+  again when it moves the page around; the guard at its top is needed.
+- Every reason and step that `update.py` reports needs its wording in `update.html`; a
+  test compares them.
+- `config.txt` and `cmdline.txt` are changed by `appliance/boot.py` only: a marked block,
+  a backup beside each file, and the same result however often it runs.
+- `install-appliance.sh` may break off anywhere and be run again. It checks what is
+  there instead of remembering what it did, fetches engines into a folder of their own
+  and moves only complete ones into place, and ends with a check of its own. Exit codes:
+  0 done, 1 stopped with a reason, 2 wrong option. `install-picochess.sh` reports success
+  even when a step failed, so never rely on its exit code.
+- Everything the kiosk installs comes from the package sources of the operating system,
+  free software only.
+- `HooksTest` in `tests/test_appliance.py` checks the hooks in the upstream files. When
+  one fails after a merge from upstream, put the hook back, do not adapt the test. The
+  tests use stubs for every command that needs root.
+
 ## Chess Clock On The Display (Fork Feature)
 
 The package `chessclock/` is a chess clock that will replace the DGT 3000 on
@@ -1211,6 +1295,9 @@ PicoChess does not use it yet, and no file of the original was changed for it.
   and adapt them to the current codebase.
 
 ## Touch Points
+
+- `install-appliance.sh`, `appliance/`
+  - installation, kiosk, updates, boot settings (fork feature)
 
 - `lichess/`
   - Lichess Board API client, session and `MainLoop` mixin (fork feature)

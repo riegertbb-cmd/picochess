@@ -275,6 +275,36 @@ Changed files of this fork:
   none of them gets lost in a later merge.
 - `docs/lichess.md`, `AGENTS.md`: guide and rules.
 
+## 2026-12-25: Schachcomputer mit eigenem Display, Updates und Ausschalten per Tippen
+
+`install-appliance.sh` turns a Raspberry Pi OS Lite into an appliance: PicoChess fills
+the connected display after power-on, nobody gets to the operating system from there,
+and updates of PicoChess and of the operating system are announced, never during a
+game, and installed with a tap. Guide: [`docs/appliance.md`](docs/appliance.md).
+
+New files (each carries a GPL-3.0-or-later header or note):
+
+- `install-appliance.sh`
+- `appliance/` (`common.py`, `system.py`, `boot.py`, `kiosk.py`, `update.py`, `web.py`,
+  `appliance.js`, `update.html`, `waiting.html`, `packages.txt`, `units/`)
+- `tests/test_appliance.py`, `docs/appliance.md`
+
+Modified files of the original program. Without the appliance they behave as before:
+
+- `server.py`: pages `/update`, `/update/status`, `/update/action`, `/update/appliance.js`;
+  `ApplianceTransform` adds the script to the pages; the old update command starts the new
+  update; the command that replaces the engines does nothing.
+- `web/picoweb/templates/clock.html`: the entry "Update" opens the update page, "Exit" is
+  called "Restart PicoChess".
+- `web/menu_translate.py`: the text of that entry in six languages.
+- `mainloop.py`: the update command of the clock starts the new update; the command that
+  replaces the engines shows "not here".
+- `dgt/menu.py`: the update commands of the clock do not restart the computer.
+- `utilities.py`: the update at the start of PicoChess is left to the appliance; the
+  engines are not moved away and replaced by the large package.
+- `picochess.py`: tells the web server whether a game is running.
+- `AGENTS.md`, `README.md`, `.gitignore`: documentation, and the folders of an unfinished update.
+
 ## 2026-12-25: Schachuhr, Rechenkern / chess clock, core
 
 A chess clock that can replace the DGT 3000 later, on the display and without

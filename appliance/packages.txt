@@ -1,0 +1,20 @@
+# Part of the riegertbb-cmd/picochess fork of PicoChess, licence GPL-3.0-or-later.
+#
+# Debian packages of the PicoChess appliance; an update installs those that are missing.
+# A change that needs another system package adds it here.
+git
+sudo
+libcap2-bin
+alsa-utils
+build-essential
+python3-dev
+
+# only when PicoChess has a display of its own
+[display]
+labwc
+wlr-randr
+chromium
+chromium-sandbox
+fonts-dejavu-core
+fonts-noto-color-emoji
+libpam-systemd
