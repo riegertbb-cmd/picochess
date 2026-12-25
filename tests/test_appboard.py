@@ -231,6 +231,15 @@ class SessionTest(unittest.IsolatedAsyncioTestCase):
         await until(lambda: self.helper.closed)
         self.assertEqual(self.board.state, "off")
 
+    async def test_stopping_while_it_starts(self):
+        starting = asyncio.create_task(self.board.start("pegasus", START))
+        await asyncio.sleep(0)  # on its way to the helper
+        await self.board.stop()
+        await starting
+        await until(lambda: self.helper.closed)
+        self.assertEqual(self.helper.requests, [])
+        self.assertEqual(self.board.state, "off")
+
 
 class Host(AppBoardHostMixin):
     """The part of the main loop that the app board needs."""
@@ -375,6 +384,41 @@ class HostTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.shown, [])  # the page shows the reason by itself
         await self.command("on", "pegasus", from_clock=True)
         self.assertEqual(self.shown[0].text_string, "K20_appboard_not_now")
+
+    async def test_lichess_is_just_being_switched(self):
+        """It is not online then, but the lock on the engines is its own."""
+        for is_on, answer in ((True, "switch Lichess off first"), (False, "")):
+            with self.subTest(is_on=is_on):
+                self.host.lichess_is_on = False
+                FairPlayLock.set_active(True)
+                switching = asyncio.create_task(self.command("on", "pegasus"))
+                await asyncio.sleep(0.05)
+                self.assertFalse(appboard_on(self.host))
+                self.host.lichess_is_on = is_on
+                FairPlayLock.set_active(is_on)
+                self.assertEqual(await switching, answer)
+                self.assertEqual(appboard_on(self.host), not is_on)
+                self.assertTrue(FairPlayLock.active())
+        await self.command("off")
+        FairPlayLock.set_active(True)
+        with patch("appboard.host.LICHESS_TIME", 0.0):  # it does not come to an end
+            self.assertEqual(await self.command("on", "pegasus"), "switch Lichess off first")
+
+    async def test_a_second_tap_waits_for_its_turn(self):
+        """The main loop handles its events at the same time, and stopping the clock takes a moment."""
+
+        async def stop_search_and_clock() -> None:
+            await asyncio.sleep(0.05)
+
+        self.host.stop_search_and_clock = stop_search_and_clock
+        await asyncio.gather(self.command("on", "pegasus"), self.command("on", "chessnut"))
+        await until(lambda: len(self.helper.requests) == 2)
+        self.assertEqual([request["board"] for request in self.helper.requests], ["pegasus", "chessnut"])
+        self.assertEqual(self.host.appboard.key, "chessnut")
+        await asyncio.gather(self.command("off"), self.command("on", "pegasus"), self.command("off"))
+        await until(lambda: self.helper.closed == 3)
+        self.assertFalse(appboard_on(self.host))
+        self.assertFalse(FairPlayLock.active())
 
     async def test_another_board_takes_over_the_position(self):
         await self.switch_on("pegasus")

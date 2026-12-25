@@ -25,7 +25,9 @@ else: the app holds the game, its rules and its clock.
 - Everything else that would start or change a game here is refused.
 """
 
+import asyncio
 import logging
+import time
 from typing import Any
 
 import chess
@@ -77,6 +79,8 @@ DROPPED = (
 )
 # The engine or the remote player has the board in these modes.
 OTHER_MODES = (Mode.REMOTE, Mode.ENGINE_MATCH)
+# Switching Lichess on or off takes about a second. The app board waits this long for it.
+LICHESS_TIME = 3.0
 
 STATE_TEXTS = {
     "starting": "appboard_starting",
@@ -95,6 +99,7 @@ class AppBoardHostMixin:
     """The app board for MainLoop. See the module text."""
 
     appboard: AppBoard | None = None
+    _appboard_turn: asyncio.Lock | None = None  # commands run one after the other
     _appboard_message = ""  # why the last command was refused
     _appboard_shown_state = ""
 
@@ -109,11 +114,11 @@ class AppBoardHostMixin:
         """Show one of the boards to the phones around. Returns "" or a short reason why not."""
         if key not in BOARDS:
             return "unknown board"
-        if self.lichess_online():  # type: ignore[attr-defined]
+        before = self.appboard
+        if before is None and not await self._appboard_lichess_is_off():
             return "switch Lichess off first"
         if self.state.interaction_mode in OTHER_MODES:
             return "not in this playing mode"
-        before = self.appboard
         # From here on the events of the board and of the pages are kept from the game.
         self.appboard = AppBoard(self, str(getattr(self.args, "app_board_socket", "") or SOCKET_PATH))
         if before is not None:
@@ -126,6 +131,15 @@ class AppBoardHostMixin:
         await self.appboard.start(key, placement, name, bool(getattr(self.args, "app_board_classic", True)))
         logger.info("the board is shown to apps as %s", BOARDS[key].label)
         return ""
+
+    async def _appboard_lichess_is_off(self) -> bool:
+        """Return whether Lichess is off. While it is being switched, only the lock on the engines tells."""
+        end = time.monotonic() + LICHESS_TIME
+        while FairPlayLock.active() and not self.lichess_online():  # type: ignore[attr-defined]
+            if time.monotonic() >= end:
+                return False
+            await asyncio.sleep(0.1)
+        return not self.lichess_online()  # type: ignore[attr-defined]
 
     async def appboard_disable(self) -> None:
         """Give Bluetooth back and go on with the game of PicoChess."""
@@ -218,27 +232,42 @@ class AppBoardHostMixin:
     # -------------------------------------------------------------- commands
 
     async def appboard_handle_action(self, event: Any) -> None:
-        """Run a command from the web page or the clock and remember why it was refused, if it was."""
-        action, value = event.action, event.value
-        board = self.appboard
-        error = ""
+        """Run a command from the web page or the clock and remember why it was refused, if it was.
+
+        MainLoop handles its events at the same time, and switching on or off takes a
+        moment. A second tap must not get in between.
+        """
+        if self._appboard_turn is None:
+            self._appboard_turn = asyncio.Lock()
+        async with self._appboard_turn:
+            error = await self._appboard_run(event.action, event.value)
+            self._appboard_message = error
+            if error:
+                logger.info("app board command %s refused: %s", event.action, error)
+                if event.from_clock:
+                    await self._appboard_notice("appboard_not_now")
+            self.appboard_status_changed()
+
+    async def _appboard_run(self, action: str, value: str) -> str:
+        """Run one command. Returns "" or a short reason why not."""
         if action == "on":
-            error = await self.appboard_enable(value)
-        elif action == "off":
+            return await self.appboard_enable(value)
+        if action == "off":
             await self.appboard_disable()
-        elif action == "announce":
-            error = await self._appboard_set_announce(value)
-        elif board is None:
-            error = "the app board is switched off"
-        elif not self._appboard_is_virtual():
-            error = "the pieces are moved on the real board"
-        elif action == "move":
-            error = await self._appboard_virtual_move(board, value)
-        elif action == "app_move":
+            return ""
+        if action == "announce":
+            return await self._appboard_set_announce(value)
+        board = self.appboard
+        if board is None:
+            return "the app board is switched off"
+        if not self._appboard_is_virtual():
+            return "the pieces are moved on the real board"
+        if action == "move":
+            return await self._appboard_virtual_move(board, value)
+        if action == "app_move":
             if board.reader.announced is None:
-                error = "the app has not shown a move"
-            else:
-                await board.make_move(board.reader.board.copy(), board.reader.announced)
+                return "the app has not shown a move"
+            await board.make_move(board.reader.board.copy(), board.reader.announced)
         elif action == "new_game":
             board.set_placement(chess.STARTING_BOARD_FEN)
         elif action == "takeback":
@@ -247,13 +276,8 @@ class AppBoardHostMixin:
                 earlier.pop()
                 board.set_placement(earlier.board_fen())
         else:
-            error = "unknown command"
-        self._appboard_message = error
-        if error:
-            logger.info("app board command %s refused: %s", action, error)
-            if event.from_clock:
-                await self._appboard_notice("appboard_not_now")
-        self.appboard_status_changed()
+            return "unknown command"
+        return ""
 
     async def _appboard_set_announce(self, value: str) -> str:
         if value not in ANNOUNCE:

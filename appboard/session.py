@@ -91,7 +91,11 @@ class AppBoard:
         try:
             await self._link.open()
         except OSError as problem:
-            self._set_state("error", "no helper", str(problem))
+            if self.state != "off":
+                self._set_state("error", "no helper", str(problem))
+            return
+        if self.state == "off":  # stopped in the meantime
+            await self._link.close()
             return
         self._link.start(key, placement, name, classic)
 

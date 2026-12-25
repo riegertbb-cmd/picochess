@@ -27,12 +27,15 @@ This needs the right CAP_NET_ADMIN and nothing else.
 
 import asyncio
 import collections
+import contextlib
 import ctypes
 import errno
 import fcntl
 import os
 import socket
 import struct
+from collections.abc import Iterator
+from pathlib import Path
 
 from bumble.transport.common import ParserSource, Transport
 
@@ -42,6 +45,7 @@ AF_BLUETOOTH = 31
 BTPROTO_HCI = 1
 HCI_CHANNEL_USER = 1
 HCI_DEVICE_DOWN = 0x400448CA  # _IOW('H', 202, int)
+ADAPTERS = Path("/sys/class/bluetooth")
 
 # Something else may switch the adapter on again just when it was switched off.
 TAKE_TIMEOUT = 6.0
@@ -115,6 +119,27 @@ async def open_adapter(index: int = 0) -> Transport:
     except BaseException:
         hci.close()
         raise
+
+
+@contextlib.contextmanager
+def unblocked(adapter: str) -> Iterator[bool]:
+    """Lift the software lock (rfkill) of an adapter for a while. Yields whether there was one.
+
+    Raspberry Pi OS comes with Bluetooth locked. Only root may lift the lock, so this
+    is for the test program; for the service, systemd does it.
+    """
+    lifted = []
+    for lock in ADAPTERS.glob(f"hci{adapter}/rfkill*/soft"):
+        with contextlib.suppress(OSError):
+            if lock.read_text().strip() == "1":
+                lock.write_text("0")
+                lifted.append(lock)
+    try:
+        yield bool(lifted)
+    finally:
+        for lock in lifted:
+            with contextlib.suppress(OSError):
+                lock.write_text("1")
 
 
 class _Source(ParserSource):

@@ -108,11 +108,6 @@ systemctl reset-failed "$SOCKET_UNIT" "$SERVICE_UNIT" >/dev/null 2>&1 || true
 systemctl enable "$SOCKET_UNIT" >/dev/null 2>&1
 systemctl start "$SOCKET_UNIT"
 
-if command -v rfkill >/dev/null 2>&1 && rfkill list bluetooth 2>/dev/null | grep -q "Soft blocked: yes"; then
-    echo "Bluetooth is blocked on this computer. Unblocking it ..."
-    rfkill unblock bluetooth
-    sleep 2
-fi
 if [ ! -e "$SYSTEM_ROOT/sys/class/bluetooth/hci0" ]; then
     echo "Warning: there is no Bluetooth adapter on this computer, or it is switched off" >&2
     echo "(on a Raspberry Pi: dtoverlay=disable-bt in /boot/firmware/config.txt)." >&2

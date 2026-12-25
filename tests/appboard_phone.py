@@ -364,13 +364,80 @@ class Air:
 
         self.link = LocalLink()
 
+    def controller(self, address: str, **options):
+        """Return a simulated adapter that reports advertisements the way real ones do.
+
+        The one of Bumble shows the advertisement a second time where the answer to a
+        scan request belongs, and calls all of them new-style advertisements. Phones
+        leave those out unless an app insists, so this makes a difference.
+        """
+        from bumble import hci
+        from bumble.controller import Controller
+
+        Properties = hci.HCI_LE_Set_Extended_Advertising_Parameters_Command.AdvertisingProperties
+        Event = hci.HCI_LE_Extended_Advertising_Report_Event
+        OldEvent = hci.HCI_LE_Advertising_Report_Event
+
+        class Adapter(Controller):
+            def send_advertising_pdu(self, packet) -> None:
+                if hasattr(packet, "data"):
+                    packet.response, packet.legacy = self.le_legacy_advertiser.scan_response_data, True
+                    for shown in self.advertising_sets.values():
+                        if shown.enabled and shown.parameters and shown.address == packet.advertiser_address:
+                            packet.response = shown.scan_response_data
+                            properties = shown.parameters.advertising_event_properties
+                            packet.legacy = bool(properties & Properties.USE_LEGACY_ADVERTISING_PDUS)
+                super().send_advertising_pdu(packet)
+
+            def on_hci_le_set_extended_scan_parameters_command(self, command):
+                self.le_scan_type = command.scan_types[0]
+                return super().on_hci_le_set_extended_scan_parameters_command(command)
+
+            def on_advertising_pdu(self, pdu) -> None:
+                scanning, self.le_scan_enable = self.le_scan_enable, False
+                super().on_advertising_pdu(pdu)  # connects, if the host waits for this address
+                self.le_scan_enable = scanning
+                if scanning and pdu.legacy:
+                    self._report(pdu, False, bytes(pdu.data))
+                    if self.le_scan_type:
+                        self._report(pdu, True, bytes(pdu.response))
+
+            def _report(self, pdu, response: bool, data: bytes) -> None:
+                address = pdu.advertiser_address
+                if self.le_features & hci.LeFeatureMask.LE_EXTENDED_ADVERTISING:
+                    kind = Event.EventType.CONNECTABLE_ADVERTISING | Event.EventType.SCANNABLE_ADVERTISING
+                    kind |= Event.EventType.LEGACY_ADVERTISING_PDU_USED
+                    if response:
+                        kind |= Event.EventType.SCAN_RESPONSE
+                    report = Event.Report(
+                        event_type=kind,
+                        address_type=address.address_type,
+                        address=address,
+                        primary_phy=hci.Phy.LE_1M,
+                        secondary_phy=0,
+                        advertising_sid=Event.NO_ADI_FIELD_PROVIDED,
+                        tx_power=Event.TX_POWER_INFORMATION_NOT_AVAILABLE,
+                        rssi=-50,
+                        periodic_advertising_interval=0,
+                        direct_address_type=0,
+                        direct_address=hci.Address.ANY,
+                        data=data,
+                    )
+                    self.send_hci_packet(Event([report]))
+                else:
+                    old_kind = OldEvent.EventType.SCAN_RSP if response else OldEvent.EventType.ADV_IND
+                    self.send_hci_packet(
+                        OldEvent([OldEvent.Report(old_kind, address.address_type, address, data=data, rssi=-50)])
+                    )
+
+        return Adapter(address, link=self.link, public_address=address, **options)
+
     def adapter(self, address: str = "B8:27:EB:00:00:01", old: bool = False):
         """Return a simulated adapter, as ``open_adapter()`` would. ``old``: one with Bluetooth 4."""
         from bumble import hci
-        from bumble.controller import Controller
         from bumble.transport.common import AsyncPipeSink, Transport
 
-        controller = Controller(address, link=self.link, public_address=address)
+        controller = self.controller(address)
         if old:
             controller.le_features &= ~hci.LeFeatureMask.LE_EXTENDED_ADVERTISING
         link = self.link

@@ -21,13 +21,14 @@ lässt sich einzeln abschalten.
 
 > **Stand:** Getestet ist das bisher nur ohne echte Geräte: mit einem
 > nachgebauten Handy über nachgebauten Funk, mit einem nachgebauten DGT-Brett
-> samt Uhr und auf einem virtuellen Rechner mit dem echten Bluetooth-Dienst von
-> Linux. Ob eine bestimmte App mitspielt, zeigt erst der Versuch.
+> samt Uhr und auf einem virtuellen Rechner, in dem das echte Bluetooth von Linux
+> mitspielt, auf der Seite des Pi und auf der des Handys. Ob eine bestimmte App
+> mitspielt, zeigt erst der Versuch.
 
 ## Was du brauchst
 
-- Den Raspberry Pi mit PicoChess und eingeschaltetem Bluetooth. Der eingebaute
-  Adapter des Pi 3, 4 und 5 reicht.
+- Den Raspberry Pi mit PicoChess. Der eingebaute Bluetooth-Adapter des Pi 3, 4
+  und 5 reicht.
 - Das DGT-Brett **per USB-Kabel** am Pi. Über Bluetooth angeschlossene Bretter
   gehen nicht, weil der Adapter für das Handy gebraucht wird.
 - Ein Handy oder Tablet mit einer Schach-App, die eines der drei Bretter über
@@ -66,6 +67,10 @@ Das Skript richtet einen kleinen Dienst ein, der das Bluetooth des Pi bedient,
 und lädt dafür rund 15 MB Python-Pakete. Zum Schluss zeigt es jedes der drei
 Bretter für einen Moment und schreibt, ob das geklappt hat. Danach PicoChess
 einmal neu starten, wenn es gerade erst aktualisiert wurde.
+
+Raspberry Pi OS sperrt Bluetooth am Anfang (rfkill). Darum musst du dich nicht
+kümmern: Der Dienst hebt die Sperre auf, sobald er gebraucht wird. Danach bleibt
+Bluetooth am Pi eingeschaltet.
 
 Der Dienst läuft nur, solange er gebraucht wird. Ein Update von PicoChess
 braucht das Skript nicht noch einmal, außer die Liste in
@@ -161,7 +166,8 @@ beendet es. Alles, was App und Brett gesprochen haben, steht danach in der Datei
 sein.
 
 Das geht auch, ohne vorher etwas einzurichten. Dann spricht das Testprogramm
-selbst mit dem Adapter und braucht dafür `sudo`:
+selbst mit dem Adapter und braucht dafür `sudo`. Eine Sperre von Bluetooth hebt es
+für seine Laufzeit auf:
 
 ```sh
 python3 -m venv appboard/venv
@@ -176,8 +182,9 @@ werden, ohne Handy und ohne Eingaben.
 
 - **Die Seite nennt den Grund,** wenn PicoChess das Brett nicht zeigen kann.
   „Nicht eingerichtet": `sudo ./install-appboard.sh` ausführen. „Gesperrt
-  (rfkill)": `sudo rfkill unblock bluetooth`. „Kein Bluetooth-Adapter": In
-  `/boot/firmware/config.txt` darf kein `dtoverlay=disable-bt` stehen.
+  (rfkill)": Bluetooth wurde gesperrt, während der Dienst lief. Mit
+  `sudo rfkill unblock bluetooth` ist es wieder frei. „Kein Bluetooth-Adapter":
+  In `/boot/firmware/config.txt` darf kein `dtoverlay=disable-bt` stehen.
 - **Die App findet das Brett nicht:** Bluetooth am Handy an? Hat die App die
   Berechtigung für „Geräte in der Nähe" (bis Android 11: Standort, und der
   Standort muss eingeschaltet sein)? Ist das richtige Brett gewählt? Ein Brett

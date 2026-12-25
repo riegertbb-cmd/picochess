@@ -1043,6 +1043,8 @@ Processes and packages:
 - The helper serves one client at a time; the next one waits a few seconds for
   its turn. It is started by its systemd socket and ends when nobody needs it.
   The units in `etc/` take every other right away from it.
+- Raspberry Pi OS comes with Bluetooth blocked (rfkill). The service lifts that at
+  every start (`ExecStartPre` in its unit), the test program only while it runs.
 - Every board has a static random address of its own, made from a seed in the
   state directory. It must stay the same, and it must also be the identity that
   is given out when a phone pairs, or the phone does not find the board again.
@@ -1074,6 +1076,14 @@ Behaviour inside PicoChess (`appboard/host.py`, mixed into `MainLoop`):
   and `Message.APPBOARD` brings it to the clock and the voice. Lamps that are not
   a move are shown as squares after a short wait. A promotion is taken as a
   queen, because lamps show only squares.
+- Lamps whose move was made on the board mean nothing more until the app changes
+  them. Not every app switches them off, and nearly every piece could go back the
+  way it came, so reading them again would announce moves that nobody has made.
+  An app that lets its lamps blink gets `STALE_TIME` to stop. Before changing
+  `LampReader`, think of apps that keep lamps on, blink, light one square after the
+  other, or add the last move, and of a player who answers at once.
+- Commands from the page and the clock run one after the other. `MainLoop` starts a
+  task for every event, and switching on or off takes a moment each.
 - `appboard/clock.py` (`AppBoardClockMixin`) owns the clock while the mode is on:
   it always shows the last move or how things stand, and the whole clock menu is
   replaced by a small one of its own. Lever and middle buttons do nothing.

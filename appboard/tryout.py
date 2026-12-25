@@ -50,6 +50,10 @@ TEXTS = {
     "title": ("Bluetooth test with a virtual board", "Bluetooth-Test mit einem virtuellen Brett"),
     "choose": ("Which board shall the phone see?", "Welches Brett soll das Handy sehen?"),
     "starting": ("Taking over Bluetooth ...", "Übernehme Bluetooth ..."),
+    "unblocked": (
+        "Bluetooth is blocked on this computer (rfkill). It is free while this program runs.",
+        "Bluetooth ist auf diesem Rechner gesperrt (rfkill). Solange dieses Programm läuft, ist es frei.",
+    ),
     "waiting": (
         'The phone can see the board "{}" now. Choose {} in the app and connect.',
         'Das Handy kann jetzt das Brett "{}" sehen. In der App {} wählen und verbinden.',
@@ -337,9 +341,11 @@ async def run(options: argparse.Namespace, tryout: Tryout, key: str) -> bool:
 
     if not options.direct:
         return await do_it(options.socket)
-    from appboard import helper  # needs the package bumble
+    from appboard import adapter, helper  # these need the package bumble
 
-    with tempfile.TemporaryDirectory() as directory:
+    with tempfile.TemporaryDirectory() as directory, adapter.unblocked(options.adapter) as was_blocked:
+        if was_blocked:
+            tryout.say(tryout.text("unblocked"))
         path = os.path.join(directory, "socket")
         server = asyncio.create_task(
             helper.serve(

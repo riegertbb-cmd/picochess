@@ -20,6 +20,7 @@ These tests need the package bumble, which PicoChess itself does not use. Withou
 it they are skipped.
 """
 
+import argparse
 import asyncio
 import contextlib
 import errno
@@ -255,6 +256,18 @@ class TestOverTheAir(RadioCase):
                 await self.links.pop().close()
                 self.events.clear()
 
+    async def test_the_name_is_seen(self):
+        """Many apps go by the name. It may come with the answer to a scan request."""
+        for self.old in (False, True):
+            for key, board in BOARDS.items():
+                with self.subTest(board=key, old=self.old):
+                    link = await self.show(key)
+                    await self.new_phone()
+                    name = core.AdvertisingData.Type.COMPLETE_LOCAL_NAME
+                    await self.phone.look_for(lambda seen: seen.data.get(name) == board.default_name)
+                    await link.close()
+                    await until(lambda: self.helper.unused.is_set())
+
     async def test_a_phone_that_goes_and_comes_back(self):
         await self.show("millennium")
         for _ in range(3):
@@ -285,7 +298,6 @@ class TestOverTheAir(RadioCase):
             await self.phone.disconnect()
             await link.close()
             await until(lambda: self.helper.unused.is_set())
-        self.assertEqual(stat.S_IMODE(os.stat(self.directory / "seed").st_mode) & 0o077 & ~0o044, 0)
 
     async def test_the_serial_port_of_the_millennium_board(self):
         for self.old in (False, True):
@@ -530,6 +542,24 @@ class TestAdapter(unittest.IsolatedAsyncioTestCase):
         await transport.close()
         self.assertEqual(ours.fileno(), -1)
 
+    async def test_a_blocked_adapter_is_free_for_a_while(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(adapter, "ADAPTERS", Path(directory)):
+            locks = [Path(directory, *name) / "soft" for name in (("hci0", "rfkill3"), ("hci1", "rfkill4"))]
+            for lock in locks:
+                lock.parent.mkdir(parents=True)
+                lock.write_text("1\n")
+            with adapter.unblocked("0") as was_blocked:
+                self.assertTrue(was_blocked)
+                self.assertEqual([lock.read_text().strip() for lock in locks], ["0", "1"])
+            self.assertEqual([lock.read_text().strip() for lock in locks], ["1", "1"])
+            with patch.object(Path, "write_text", side_effect=PermissionError), adapter.unblocked("0") as was_blocked:
+                self.assertFalse(was_blocked)  # and the reason comes when the adapter is taken
+            locks[0].write_text("0\n")
+            for other in ("0", "7", "tcp-client:127.0.0.1:6500"):
+                with self.subTest(adapter=other), adapter.unblocked(other) as was_blocked:
+                    self.assertFalse(was_blocked)
+            self.assertEqual([lock.read_text().strip() for lock in locks], ["0", "1"])
+
 
 @needs_bumble
 class TestStateDirectory(unittest.TestCase):
@@ -545,6 +575,11 @@ class TestStateDirectory(unittest.TestCase):
             os.environ["STATE_DIRECTORY"] = "/var/lib/picochess-appboard"  # systemd says it
             self.assertEqual(helper.make_state_directory(), Path("/var/lib/picochess-appboard"))
             self.assertEqual(helper.make_state_directory("/tmp/own"), Path("/tmp/own"))
+
+    def test_nobody_else_can_read_it(self):
+        with tempfile.TemporaryDirectory() as directory:
+            made = helper.make_state_directory(f"{directory}/some/where")
+            self.assertEqual(stat.S_IMODE(made.stat().st_mode), 0o700)
 
 
 class TestTypedMoves(unittest.TestCase):
@@ -636,6 +671,26 @@ class TestTryout(RadioCase):
             lines,
             [f'{board.label}: visible as "{board.default_name}"' for board in BOARDS.values()],
         )
+
+    async def test_without_the_service(self):
+        """It brings a helper of its own, and lifts the lock of the adapter for as long as it runs."""
+        lock = self.directory / "hci0" / "rfkill0" / "soft"
+        lock.parent.mkdir(parents=True)
+        lock.write_text("1")
+        options = argparse.Namespace(check=True, direct=True, adapter="0", state=str(self.directory / "own"))
+        output = io.StringIO()
+        with (
+            contextlib.redirect_stdout(output),
+            patch.object(tryout, "CHECK_TIME", 0.0),
+            patch.object(adapter, "ADAPTERS", self.directory),
+            patch.object(helper, "adapter_opener", return_value=self.open_adapter) as opener,
+        ):
+            self.assertTrue(await tryout.run(options, tryout.Tryout(True), ""))
+        opener.assert_called_once_with("0")
+        self.assertIn("Bluetooth ist auf diesem Rechner gesperrt", output.getvalue())
+        self.assertEqual(output.getvalue().count("sichtbar als"), len(BOARDS))
+        self.assertEqual(lock.read_text(), "1")
+        self.assertTrue((self.directory / "own" / "seed").exists())
 
     async def test_a_check_says_why_it_does_not_work(self):
         fine, lines = await self.check(str(self.directory / "nobody"), german=True)

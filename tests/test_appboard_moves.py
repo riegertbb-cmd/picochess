@@ -22,7 +22,6 @@ from appboard.emulation import Lights
 from appboard.millennium import corner_lamps
 from appboard.moves import (
     SQUARES_AFTER,
-    STALE_TIME,
     LampReader,
     Pieces,
     Reading,
@@ -56,10 +55,10 @@ class Table:
         """The position the reader has in mind."""
         return self.reader.board
 
-    def light(self, names: str) -> Reading | None:
+    def light(self, names: str, brief: bool = False) -> Reading | None:
         """Switch these lamps on and all others off."""
         lit = lamps_of(squares(names), self.corners)
-        self.reader.set_lights(Lights(tuple(sorted(lit)), self.corners), self.now)
+        self.reader.set_lights(Lights(tuple(sorted(lit)), self.corners, brief), self.now)
         return self.reader.look(self.now)
 
     def wait(self, seconds: float) -> list[Reading]:
@@ -132,13 +131,48 @@ class TestMovesOfTheApp(unittest.TestCase):
         table = Table()
         table.make("g1f3")
         table.light("g8 f6")
+        table.wait(2)
         table.make("g8f6")
-        table.wait(STALE_TIME)
         table.light("")
         table.make("f3g1")
-        # right after a move the same lamps could still be the old ones, so this takes a moment
-        readings = [table.light("f6 g8")] + table.wait(STALE_TIME + 0.2)
-        self.assertEqual([reading.move.uci() for reading in readings if reading], ["f6g8"])
+        self.assertEqual(table.light("f6 g8").move.uci(), "f6g8")
+
+    def test_lamps_that_blink_a_little_too_long(self):
+        """The player answers before the app has seen that its move was made."""
+        table = Table()
+        table.make("g1f3")
+        readings = []
+
+        def blink(times: int) -> None:
+            for names in ("g8 f6", "") * times:
+                readings.append(table.light(names))
+                readings.extend(table.wait(0.3))
+
+        blink(4)
+        table.make("g8f6")
+        table.make("d2d4")
+        blink(2)
+        self.assertEqual([reading.move.uci() for reading in readings if reading], ["g8f6"])
+        blink(3)  # this long means that the app wants to have the knight back
+        self.assertEqual([reading.move.uci() for reading in readings if reading], ["g8f6", "f6g8"])
+
+    def test_lamps_that_take_turns_a_little_too_long(self):
+        """The first square of a move does not belong to the last one of the move before."""
+        table = Table("rnbqkbnr/ppp1pppp/3p4/8/8/7P/PPPPPPP1/RNBQKBNR b KQkq - 0 2")
+        readings = []
+
+        def take_turns(*squares_shown: str) -> None:
+            for name in squares_shown:
+                readings.append(table.light(name))
+                readings.extend(table.wait(0.5))
+
+        take_turns("c8", "e6", "c8", "e6")
+        table.make("c8e6")
+        table.make("g1f3")
+        take_turns("c8", "")
+        table.wait(0.5)
+        take_turns("e6", "h3", "e6", "h3")
+        self.assertEqual([reading.move.uci() for reading in readings if reading], ["c8e6", "e6h3"])
 
     def test_the_lamps_of_the_last_move_are_not_a_move_back(self):
         """An app switches its lamps off a moment after the move was made, or shows the last move for ever."""
@@ -151,10 +185,112 @@ class TestMovesOfTheApp(unittest.TestCase):
         self.assertIsNone(table.light("e2 e4"))  # the app confirms the player's own move
         self.assertEqual(table.wait(5), [])
 
+    def test_an_app_that_never_switches_its_lamps_off(self):
+        """The lamps of a move stay on until the next one is shown. Every piece could go back, but does not."""
+        for corners in (False, True):
+            with self.subTest(corners=corners):
+                table = Table(corners=corners)
+                table.make("e2e4")
+                self.assertEqual(table.light("b8 c6").move.uci(), "b8c6")
+                table.make("b8c6")
+                self.assertEqual(table.wait(5), [])
+                table.make("g1f3")
+                self.assertEqual(table.wait(10), [])
+                self.assertEqual(table.light("g8 f6").move.uci(), "g8f6")
+                table.make("g8h6")  # the wrong square ...
+                self.assertEqual(table.wait(5), [Reading(squares=lit_squares(table.reader._lights))])
+                corrected = table.board.copy()
+                corrected.pop()
+                corrected.push_uci("g8f6")
+                table.lift("h6")
+                self.assertIs(table.put(corrected.board_fen()), Pieces.APP_MOVE)  # ... corrected
+                table.make("d2d4")
+                self.assertEqual(table.wait(10), [])
+
+    def test_the_lamps_of_the_players_own_move_stay_on(self):
+        table = Table()
+        table.make("g1f3")
+        table.light("g1 f3")
+        self.assertEqual(table.wait(5), [])
+        table.make("g8f6")  # the app has not shown this one
+        self.assertEqual(table.wait(10), [])
+
+    def test_the_answer_comes_before_the_lamps_go_off(self):
+        table = Table()
+        self.assertEqual(table.light("g1 f3").move.uci(), "g1f3")
+        after = chess.Board()
+        after.push_uci("g1f3")
+        after.push_uci("e7e5")
+        table.put(after.board_fen())
+        self.assertEqual(table.wait(10), [])
+
+    def test_lamps_that_go_off_by_themselves(self):
+        """A Pegasus ends a flash alone. The app says the same again when the piece goes back."""
+        table = Table()
+        table.make("g1f3")
+        self.assertEqual(table.light("g8 f6", brief=True).move.uci(), "g8f6")
+        table.wait(3)
+        self.assertIsNone(table.light("g8 f6", brief=True))  # the app gets impatient
+        table.make("g8f6")
+        self.assertEqual(table.wait(5), [])
+        table.make("f3g1")
+        self.assertEqual(table.wait(5), [])
+        self.assertEqual(table.light("f6 g8", brief=True).move.uci(), "f6g8")
+
+    def test_a_move_that_is_taken_back_and_still_wanted(self):
+        table = Table()
+        table.make("e2e4")
+        before = table.board.board_fen()
+        table.light("g8 f6")
+        table.make("g8f6")
+        self.assertEqual(table.wait(3), [])
+        self.assertIs(table.put(before), Pieces.TAKEBACK)
+        self.assertEqual([reading.move.uci() for reading in table.wait(3)], ["g8f6"])
+
+    def test_the_first_move_is_shown_before_the_pieces_are_set_up(self):
+        table = Table("4k3/8/8/8/8/8/4R3/4K3 w - - 0 1")
+        self.assertEqual(table.light("e2 e4").move.uci(), "e2e4")  # a rook, as far as one can tell
+        self.assertIs(table.put(chess.STARTING_BOARD_FEN), Pieces.NEW_GAME)
+        self.assertEqual([reading.board.piece_type_at(chess.E2) for reading in table.wait(3)], [chess.PAWN])
+
+    def test_black_does_not_begin(self):
+        """Lamps of the game before are still on when the pieces are set up for the next one."""
+        table = Table("4k1n1/8/8/8/8/8/8/4K3 b - - 0 40")
+        table.light("g8 f6")
+        table.put(chess.STARTING_BOARD_FEN)
+        self.assertEqual([reading.move for reading in table.wait(5)], [None])
+
     def test_the_lamps_of_the_last_move_may_stay_on_next_to_the_new_ones(self):
         table = Table()
         table.make("e2e4")
         self.assertEqual(table.light("e2 e4 e7 e5").move, chess.Move.from_uci("e7e5"))
+
+    def test_lamps_that_could_mean_two_moves(self):
+        """They are shown as squares. Once one of the moves was made, they mean nothing more."""
+        table = Table("4k3/8/8/8/8/6r1/8/4K1R1 b - - 0 1")
+        table.make("g3g7")
+        self.assertIsNone(table.light("g3 g7 g1"))  # the last move next to g1g3, or to g1g7
+        self.assertEqual(table.wait(5), [Reading(squares=(chess.G1, chess.G3, chess.G7))])
+        table.make("g1g3")
+        self.assertEqual(table.wait(5), [])
+
+    def test_the_piece_is_pushed_over_the_squares_between(self):
+        for lamps in (("a1 a4",), ("a1", "a4", "a1")):
+            with self.subTest(lamps=lamps):
+                table = Table("4k3/8/8/8/8/8/8/R3K3 w - - 0 1")
+                readings = []
+                for names in lamps:
+                    readings.append(table.light(names))
+                    readings.extend(table.wait(0.5))
+                self.assertEqual([reading.move.uci() for reading in readings if reading], ["a1a4"])
+                on_the_way = [f"4k3/8/8/8/{rows}/4K3" for rows in ("8/8/R7", "8/R7/8", "R7/8/8")]
+                self.assertEqual(
+                    [table.put(placement) for placement in on_the_way],
+                    [Pieces.OWN_MOVE, Pieces.OWN_MOVE, Pieces.APP_MOVE],
+                )
+                self.assertEqual(table.board.move_stack, [chess.Move.from_uci("a1a4")])
+                table.make("e8e7")
+                self.assertEqual(table.wait(5), [])
 
     def test_the_app_corrects_itself(self):
         table = Table()

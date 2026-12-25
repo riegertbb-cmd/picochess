@@ -27,6 +27,10 @@ Type=simple
 User=pi
 WorkingDirectory=/opt/picochess
 Environment=PYTHONDONTWRITEBYTECODE=1
+# Raspberry Pi OS comes with Bluetooth blocked. Lifting that takes more rights than the
+# service has ("+"), and a device that PrivateDevices would otherwise refuse.
+ExecStartPre=-+/usr/sbin/rfkill unblock bluetooth
+DeviceAllow=/dev/rfkill rw
 ExecStart=/opt/picochess/appboard/venv/bin/python -m appboard.helper --idle 30
 StateDirectory=picochess-appboard
 StateDirectoryMode=0700

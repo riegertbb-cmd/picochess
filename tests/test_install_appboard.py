@@ -33,10 +33,8 @@ UNITS = ("picochess-appboard.socket", "picochess-appboard.service")
 STAND_INS = {
     "id": 'echo "$FAKE_UID"',
     "logname": '[ -n "$FAKE_LOGNAME" ] && echo "$FAKE_LOGNAME"',
-    "sleep": "exit 0",
     "systemctl": 'echo "systemctl $*" >> "$CALLS"',
     "sudo": 'echo "sudo $*" >> "$CALLS"\ncase "$*" in *"$FAKE_FAILURE"*) exit 1 ;; esac',
-    "rfkill": 'echo "rfkill $*" >> "$CALLS"\n[ "$1" = list ] && echo "        Soft blocked: $FAKE_BLOCKED" || true',
 }
 
 
@@ -69,7 +67,6 @@ class TestInstaller(unittest.TestCase):
             "FAKE_UID": "0",
             "FAKE_LOGNAME": "",
             "FAKE_FAILURE": "pip --version",  # no environment yet
-            "FAKE_BLOCKED": "no",
         }
 
     def install(self, *arguments: str, **env: str) -> subprocess.CompletedProcess:
@@ -102,7 +99,6 @@ class TestInstaller(unittest.TestCase):
                 "systemctl reset-failed picochess-appboard.socket picochess-appboard.service",
                 "systemctl enable picochess-appboard.socket",
                 "systemctl start picochess-appboard.socket",
-                "rfkill list bluetooth",
                 f"{python} -m appboard.tryout --check",
             ],
         )
@@ -117,6 +113,9 @@ class TestInstaller(unittest.TestCase):
             f"ExecStart={self.repo}/appboard/venv/bin/python -m appboard.helper --idle 30",
             service,
         )
+        # with all rights ("+"), and a computer without this command does without it ("-")
+        self.assertIn("ExecStartPre=-+/usr/sbin/rfkill unblock bluetooth", service)
+        self.assertIn("DeviceAllow=/dev/rfkill rw", service)  # without it PrivateDevices stops the line above
         for unit in UNITS:
             original = (REPO_ROOT / "etc" / unit).read_text().splitlines()
             self.assertEqual(len(original), len((self.units / unit).read_text().splitlines()))
@@ -154,11 +153,6 @@ class TestInstaller(unittest.TestCase):
         self.assertEqual(done.returncode, 1)
         self.assertIn("could not be shown", done.stderr)
         self.assertTrue((self.units / UNITS[0]).exists())
-
-    def test_bluetooth_that_is_blocked(self):
-        done = self.install(FAKE_BLOCKED="yes")
-        self.assertEqual(done.returncode, 0)
-        self.assertIn("rfkill unblock bluetooth", self.calls())
 
     def test_a_computer_without_an_adapter(self):
         self.adapter.rmdir()
