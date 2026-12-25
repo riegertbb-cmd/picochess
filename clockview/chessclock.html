@@ -69,9 +69,11 @@ button.big { font-size: 6vmin; min-height: 17vmin; min-width: 40vmin; }
 #paused h2, #paused .note { margin: 0; padding: .4vmin 2.5vmin; border-radius: 1.5vmin; background: #101214; color: #fff; }
 #paused h2 { font-size: 5vmin; }
 #paused .note { max-width: 160vmin; font-size: 3.4vmin; }
+#paused.asks h2 { display: none; }  /* the times stay readable */
+#paused.asks button.big { min-height: 10vmin; font-size: 4.5vmin; }
 nav.behind { visibility: hidden; }
 /* What the electronic board has to say: a line of its own that covers nothing. */
-#boardnote { display: flex; gap: 1.5vmin; align-items: center; justify-content: center; flex-wrap: wrap; margin: 0 1.5vmin 1vmin;
+#boardnote { position: relative; z-index: 15; display: flex; gap: 1.5vmin; align-items: center; justify-content: center; flex-wrap: wrap; margin: 0 1.5vmin 1vmin;
              padding: 1vmin 2vmin; border-radius: 1.5vmin; background: #7a5a00; color: #fff; font-size: 3.4vmin; text-align: center; }
 #moves { font-size: 3.6vmin; line-height: 1.5; user-select: text; }
 #game input { font: inherit; font-size: 3.6vmin; min-height: 9vmin; width: 60vmin; max-width: 100%; padding: 1vmin 2vmin; border-radius: 1.5vmin;
@@ -509,7 +511,9 @@ nav.behind { visibility: hidden; }
         byId('boardnote-text').textContent = text;
         show('boardnote', !!text);
         show('promotion', game.promotion);
-        show('ask-result', state.phase === 'paused' && ['set_up', 'checkmate', 'stalemate', 'no_material'].indexOf(game.notice) >= 0);
+        var asks = state.phase === 'paused' && ['set_up', 'checkmate', 'stalemate', 'no_material'].indexOf(game.notice) >= 0;
+        show('ask-result', asks);
+        byId('paused').classList.toggle('asks', asks);
     }
 
     function drawGame() {

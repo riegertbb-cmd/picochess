@@ -2506,6 +2506,47 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn(EventKind.FLAG, kinds(event for event, _ in self.heard))
         await service.close()
 
+    async def test_a_flag_is_held_back_for_a_move_that_is_not_reported_yet(self):
+        service = self._service(simple(Method.TIME, 300))
+        service.grace_ns = S // 2
+        service.run()
+        service.start()
+        started = self.now
+        self.now = started + 300 * S - 1
+        self.assertIsNone(service.held_ns())
+        self.now = started + 300 * S + S // 5
+        await self._settle(service)
+        self.assertEqual(kinds(event for event, _ in self.heard), [EventKind.STARTED])
+        self.assertEqual(service.held_ns(), S // 2 - S // 5)
+        shown = service.snapshot().side(W)
+        self.assertEqual((shown.main_ns, shown.expired), (1, False))
+        service.press(W, earlier_ns=S // 5 + 7)  # made right before the flag
+        self.assertIsNone(service.held_ns())
+        snapshot = service.snapshot()
+        self.assertEqual((snapshot.turn, snapshot.side(W).main_ns, snapshot.side(W).expired), (B, 7, False))
+        # Nobody moves: the flag falls a little late, but with its own moment.
+        due = service.clock.next_event_ns()
+        self.now = due + S // 2 - 1
+        await self._settle(service)
+        self.assertNotIn(EventKind.FLAG, kinds(event for event, _ in self.heard))
+        self.now = due + S // 2
+        await self._settle(service)
+        flags = [event for event, _ in self.heard if event.kind is EventKind.FLAG]
+        self.assertEqual([event.at_ns for event in flags], [due])
+        await service.close()
+
+    async def test_a_press_that_was_none(self):
+        service = self._service(simple(Method.FISCHER, 300, bonus=3))
+        service.start()
+        before = service.snapshot().side(W).main_ns
+        self.now += 10 * S
+        service.press(W)
+        self.now += 2 * S
+        service.retract()
+        snapshot = service.snapshot()
+        self.assertEqual((snapshot.turn, snapshot.side(W).main_ns), (W, before - 12 * S))
+        self.assertEqual(self.heard[-1][0].kind, EventKind.RETRACTED)
+
     async def test_restore_takes_the_saved_clock_or_a_new_one(self):
         fresh = ClockService.restore(self.store, simple(Method.TIME, 300))
         self.assertEqual(fresh.snapshot().phase, Phase.IDLE)

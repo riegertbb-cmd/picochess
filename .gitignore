@@ -159,5 +159,7 @@ lichess.token
 # saved state of the chess clock
 chessclock.json
 chessclock-view.json
+chessclock-game.json
 chessclock.json.*
 chessclock-view.json.*
+chessclock-game.json.*

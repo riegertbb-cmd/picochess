@@ -50,6 +50,7 @@ from lichess.texts import (
 from uci.engine import FairPlayLock
 from pgn import ModeInfo
 from timecontrol import TimeControl
+from twoplayers.host import two_players_hold
 from utilities import DisplayMsg, Observable, write_picochess_ini
 
 logger = logging.getLogger(__name__)
@@ -317,6 +318,8 @@ class LichessHostMixin:
         """Switch Lichess on. Returns "" or a short reason why not."""
         if self.lichess_online():
             return ""
+        if two_players_hold(self):
+            return "two players use the board beside the chess clock"
         if self.state.interaction_mode != Mode.NORMAL:
             return "Lichess needs the normal playing mode"
         if self.state.variant != "chess":

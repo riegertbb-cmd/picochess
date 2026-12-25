@@ -71,7 +71,7 @@ TAP_AGAIN = 10 * NS_PER_SECOND
 #: While the board works the clock, a flag waits so long for a last move that
 #: the board has not reported yet.
 GRACE = 300 * MS
-#: In a pause: how often to see whether the players have left.
+#: How often to see whether the players have left.
 ANYBODY_THERE = 60 * NS_PER_SECOND
 #: So many squares are named at most when the board shows no legal move.
 NAMED_SQUARES = 4
@@ -97,6 +97,10 @@ class Host:
     def placement(self) -> Optional[str]:
         """What the board shows, as far as that is known."""
         return None
+
+    def assume(self, placement: str) -> None:
+        """The players go on from this position. A board that reports moves only
+        cannot say whether it shows it, so take it for granted there."""
 
     def hold(self) -> None:
         """Stop the game of PicoChess and all engines."""
@@ -167,6 +171,8 @@ class Table:
         self._pressed: Tuple[int, int] = (0, 0)
         self._tap: Optional[Tuple[Side, int]] = None
         self._refused: Tuple[int, int] = (0, 0)
+        #: The players went on although the pieces were set up again.
+        self._set_up_known = False
         self._correcting = False
         #: The game as it was before its last changes, each with its moment.
         self._earlier: List[Tuple[int, bool, ClockGame]] = []
@@ -254,7 +260,7 @@ class Table:
         elif kind is EventKind.RETRACTED:
             if self.stage is Stage.PLAYING and self.game is not None and event.side is not None:
                 self.game.retracted(event.side)
-        elif kind is EventKind.PAUSED:
+        elif kind is EventKind.PAUSED or (kind is EventKind.FLAG and not self._running()):
             self._tap = None
             self._look_after(ANYBODY_THERE)
         self._changed()
@@ -305,8 +311,12 @@ class Table:
             if shown is not None and self._oriented(shown) != self.game.board.board_fen():
                 self._turned ^= _turned(self._oriented(shown)) == self.game.board.board_fen()
             self.game.result = "*"
+            self.host.assume(self._oriented(self.game.board.board_fen()))
             self._hold()
-        if self.stage is Stage.PLAYING:
+        if self.stage is Stage.PLAYING and self.game is not None:
+            self._set_up_known = self.notice == "set_up"
+            if self._set_up_known:
+                self.host.assume(self._oriented(self.game.board.board_fen()))
             self._agree(self.service.now_ns())
             self.look()
 
@@ -438,8 +448,7 @@ class Table:
         except Exception:  # the clock has to go on
             logger.exception("the game on the board cannot be followed any more")
             if self.game is not None:
-                self.game.by_hand = True
-            self._say("by_hand")
+                self._by_hand_from_here(self.game)
             return
         if wait is not None:
             self._look_after(wait)
@@ -474,13 +483,15 @@ class Table:
             if not self._step(now, waits):
                 self._see_to_tap(now, waits)
                 if not self._game_over_on_board(now, waits):
-                    return min(waits) if waits else None
-        if self.stage is Stage.PLAYING and not self._running():
-            if not self._in_use():
-                self._let_go()
-                return None
-            return ANYBODY_THERE
-        return None
+                    if waits:
+                        return min(waits)
+                    break
+        if self.stage is not Stage.PLAYING:
+            return None
+        if not self._in_use():  # nobody has come back to a pause or a flag
+            self._let_go()
+            return None
+        return ANYBODY_THERE
 
     def _stays(self, now: int) -> List[Stay]:
         """What stood on the board since the game was at its present position."""
@@ -509,6 +520,10 @@ class Table:
                     self._say()
                 continue
             if reading.kind is Kind.UNKNOWN:
+                if stay.last:
+                    self._wait_for_sense(stay, waits)
+                continue
+            if reading.kind is Kind.SET_UP and self._set_up_known:
                 if stay.last:
                     self._wait_for_sense(stay, waits)
                 continue
@@ -570,13 +585,15 @@ class Table:
         self._since = moment
         self._readings.clear()
         self.promotion = None
-        if self.notice in ("unknown", "no_move", "not_set_up"):
+        if self.notice in ("unknown", "no_move", "not_set_up", "set_up"):
             self._say()
 
     def _happened(self, reading: Reading, stays: List[Stay]) -> None:
         assert self.game is not None
         stay = stays[-1]
         self._agree(stay.start)
+        self._say()
+        self._set_up_known = False
         if reading.kind is not Kind.SET_UP:
             self._keep_earlier(reading, stay.start)
         if reading.kind is Kind.SET_UP:
@@ -591,7 +608,7 @@ class Table:
                 retracted = self._retract()
                 old = None if retracted else self.game.times[-1]
                 self.game.pop()
-            first_seen = {}
+            first_seen: Dict[str, int] = {}
             for seen in stays:
                 first_seen.setdefault(seen.placement, seen.start)
             for move in reading.moves:
@@ -738,16 +755,19 @@ class Table:
         ply, refused = self._refused
         if self.notice == "no_move" and ply == len(self.game) and now - refused < TAP_AGAIN:
             logger.info("the clock is worked by hand from here on")
-            self.game.by_hand = True
-            self.service.grace_ns = 0
-            self._say("by_hand")
-            self._stop_timer()
-            self._save()
+            self._by_hand_from_here(self.game)
             return False
         if self._tap is None:
             self._tap = (side, moment_ns)
         self.look()
         return True
+
+    def _by_hand_from_here(self, game: ClockGame) -> None:
+        game.by_hand = True
+        self.service.grace_ns = 0
+        self._say("by_hand")
+        self._save()
+        self._look_after(ANYBODY_THERE)
 
     def _see_to_tap(self, now: int, waits: List[int]) -> None:
         if self._tap is None or self.game is None:

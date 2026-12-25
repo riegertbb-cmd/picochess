@@ -130,6 +130,12 @@ class TwoPlayersHost(Host):
             last = self.feed.last()
         return None if last is None else last[0]
 
+    def assume(self, placement: str) -> None:
+        # A new game that somebody asked for on the web page looks just like
+        # pieces set up on such a board, and after a restart it reports nothing.
+        if self._reports_moves:
+            self.feed.settled(placement)
+
     def hold(self) -> None:
         FairPlayLock.set_active(True)
         self._do(self._follow())
@@ -242,7 +248,14 @@ def install(main: Any, chess_clock: Any) -> None:
     _host.table = chess_clock.table
     chess_clock.table.host = _host
     loop, table = asyncio.get_running_loop(), chess_clock.table
-    feed.heard = lambda: loop.call_soon_threadsafe(table.glimpse)
+
+    def heard() -> None:
+        try:  # called from the threads of the drivers
+            loop.call_soon_threadsafe(table.glimpse)
+        except RuntimeError:  # the loop has ended: PicoChess is on its way out
+            pass
+
+    feed.heard = heard
 
 
 def two_players_hold(main: Any) -> bool:
