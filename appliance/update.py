@@ -451,8 +451,7 @@ class Updater:
             return False
         if restart:
             self.attempt(self.service, "stop")
-        self.attempt(self.run, ["rm", "-f", self.repo / ".git" / "index.lock"], code="git", as_user=True)
-        self.attempt(self.git, "reset", "-q", "--hard", journal["old"])
+        self.attempt(self.reset_after_a_break, journal["old"])
         if journal.get("backup"):
             self.attempt(self.run, ["cp", "-a", f"{journal['backup']}/.", self.repo], code="space", as_user=True)
         if self.old_venv.is_dir():
@@ -469,6 +468,21 @@ class Updater:
             self.attempt(self.service, "start")
             self.attempt(self.restart_kiosk)
         return True
+
+    def reset_after_a_break(self, commit: str) -> None:
+        """Put the files of a version back, also when Git itself was cut off in the middle of its work.
+
+        The Git that was writing then has left its locks behind, which keep every later one from
+        working, and it can have left an index that no Git reads any more.
+        """
+        folder = self.repo / ".git"
+        locks = [folder / "index.lock", folder / "HEAD.lock", folder / "refs" / "heads" / f"{self.config.branch}.lock"]
+        self.attempt(self.run, ["rm", "-f", "--", *locks], code="git", as_user=True)
+        try:
+            self.git("ls-files")
+        except UpdateError:  # the index cannot be read; the reset writes a new one
+            self.attempt(self.run, ["rm", "-f", "--", folder / "index"], code="git", as_user=True)
+        self.git("reset", "-q", "--hard", commit)
 
     @staticmethod
     def attempt(step: Any, *arguments: Any, **options: Any) -> None:

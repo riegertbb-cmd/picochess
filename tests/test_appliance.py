@@ -264,6 +264,34 @@ class UpdaterTest(ApplianceTestCase):
         self.assertEqual("interrupted", common.read_status()["result"]["code"])
         self.assertEqual("idle", common.read_status()["state"])
 
+    def power_cut_while_git_writes(self, left_behind: dict) -> None:
+        """Cut the power in the middle of the exchange, leave what Git leaves then, and start anew."""
+        self.publish("new", settings__txt="new\n")
+        self.write("picochess/settings.txt", "changed here\n")
+
+        class PowerCut(BaseException):
+            pass
+
+        with patch.object(self.updater, "apply_system_files", Mock(side_effect=PowerCut)):
+            with self.assertRaises(PowerCut), self.updater.alone():
+                self.updater.update_pico()
+        self.assertNotEqual(self.old, self.installed())
+        for name, content in left_behind.items():
+            self.write(f"picochess/.git/{name}", content)
+        with self.updater.alone():
+            self.updater.recover(running=False)
+        self.assertEqual(self.old, self.installed())
+        self.assertEqual("changed here\n", (self.repo / "settings.txt").read_text())
+        self.assertEqual("M settings.txt", git(self.repo, "status", "--short"))
+        self.assertEqual("language = de\n", (self.repo / "picochess.ini").read_text())
+        self.assertEqual("a ROM\n", (self.repo / "engines/rom.zip").read_text())
+
+    def test_the_locks_of_a_git_that_was_cut_off_do_not_keep_the_old_version_away(self):
+        self.power_cut_while_git_writes({"index.lock": "", "HEAD.lock": "", "refs/heads/master.lock": ""})
+
+    def test_an_index_that_was_cut_off_does_not_keep_the_old_version_away(self):
+        self.power_cut_while_git_writes({"index": "DIRC"})
+
     def test_an_updater_that_was_killed_is_cleaned_up_without_a_restart_of_the_computer(self):
         self.publish("new")
 

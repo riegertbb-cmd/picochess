@@ -1194,6 +1194,10 @@ that a computer without the appliance behaves as upstream does.
   `picochess-appliance-recover.service` before PicoChess starts. A new step between
   writing and deleting the journal has to be undone there. An updater that was killed is
   cleaned up by `ExecStopPost` (`tidy`) of its unit, and by the next one before it begins.
+  A power cut can hit Git itself while it writes: `reset_after_a_break()` removes the locks
+  that such a Git leaves (`index.lock`, `HEAD.lock`, the lock of the branch) and an index
+  that cannot be read, before it resets. Without that the reset fails and the journal is
+  deleted all the same, so that nothing tries again.
 - When PicoChess is on the display while an update begins, the new version has to get
   there too: the kiosk is started again, and its page has to touch the file
   `common.page_seen_file()` (`wait_for_display()`). A player without SSH could not get
