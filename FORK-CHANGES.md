@@ -444,3 +444,26 @@ own work, nothing taken from elsewhere.
 
 Modified files are those of the clock itself and `AGENTS.md`; no file of the
 original program besides.
+
+## 2026-12-25: Uhrwippe am Raspberry Pi / the lever of the clock
+
+The chess clock reads the lever of the case: two Hall sensors at GPIO 5 and 6.
+Switched off until it is switched on in the page of the clock. Guide:
+[`docs/chessclock.md`](docs/chessclock.md).
+
+New files (each carries a GPL-3.0-or-later header): `clockview/lever.py`,
+`clockview/lever_check.py`, `tests/test_lever.py`,
+`tests/clock_page_test.js`.
+
+Modified files of the original program:
+
+- `requirements.txt`: the library `gpiod` 2.6.0 (LGPL-2.1-or-later, Bartosz
+  Golaszewski and others), on 64-bit Linux only; listed in
+  `licenses/components.json` and `THIRD-PARTY.md`.
+- `AGENTS.md`: rules.
+
+Modified files of this fork: `clockview/controller.py`, `clockview/rocker.py`,
+`clockview/chessclock.html`, `docs/chessclock.md`, `chessclock/service.py` (a
+press made before a flag is read first), `appliance/system.py` (the user may
+read the pins), `clockview/web.py` (the page says that its hands are being set),
+`tests/test_appliance.py`, `tests/test_clockview.py`.

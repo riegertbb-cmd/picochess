@@ -2010,6 +2010,19 @@
   },
   {
    "section": "python",
+   "id": "py-gpiod",
+   "name": "gpiod",
+   "version": "2.6.0",
+   "author": "Bartosz Golaszewski",
+   "license": "LGPL-2.1-or-later",
+   "source": "https://pypi.org/project/gpiod/",
+   "status": "clear",
+   "texts": [
+    "LGPL-2.1"
+   ]
+  },
+  {
+   "section": "python",
    "id": "py-idna",
    "name": "idna",
    "version": "3.22",
