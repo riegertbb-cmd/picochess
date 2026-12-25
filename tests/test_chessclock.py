@@ -1061,7 +1061,7 @@ class AgainstTheTickClockTest(unittest.TestCase):
             action = rng.choice(
                 ["turn"] * 8
                 + ["other", "pause", "resume", "resume", "start", "start", "poll", "look"]
-                + ["time", "add", "moves", "period", "side", "restart"]
+                + ["time", "add", "moves", "period", "side", "restart", "wrong", "wrong"]
             )
             trail.append((ticks, action))
             turn = clock.snapshot(now).turn
@@ -1116,7 +1116,22 @@ class AgainstTheTickClockTest(unittest.TestCase):
                 told(clock.poll(now))
                 clock = ChessClock.from_dict(json.loads(json.dumps(clock.to_dict(now))))
                 reference.pause_as_after_restart()
+            elif action == "wrong":
+                # A command with a value that cannot be: nothing may change,
+                # and a flag that fell unseen must still be told afterwards.
+                what, command = rng.choice(_wrong_commands(clock, now, rng.choice(list(Side))))
+                trail.append(what)
+                before = _all_of(clock, now)
+                try:
+                    events = command()
+                except ValueError:
+                    self.assertEqual(_all_of(clock, now), before, trail)
+                else:
+                    self.assertEqual(events[-1].kind, EventKind.IGNORED, trail)
+                    told(events)
             self._same(clock, reference, now, trail)
+            # Whatever state the clock is in, it can be saved and read.
+            ChessClock.from_dict(clock.to_dict(now))
         told(clock.poll(ticks * self.TICK))
         self.assertEqual(flags, [(tick * self.TICK, side) for tick, side in reference.flags_fell_at], trail)
 
@@ -1127,6 +1142,240 @@ class AgainstTheTickClockTest(unittest.TestCase):
     def test_long_random_games(self):
         for seed in range(1000, 1010):
             self._game(seed, 1500)
+
+
+def _all_of(clock, now):
+    """Everything a command could have changed."""
+    return (
+        clock.to_dict(now),
+        clock.phase,
+        clock.next_event_ns(),
+        clock.corrections,
+        clock.settings,
+        clock._last_ns,
+        clock.snapshot(now),
+    )
+
+
+def _wrong_commands(clock, now, side):
+    """Commands with a value that cannot be, each with what is wrong."""
+    count = len(clock.settings.periods)
+    other = simple(Method.FISCHER, 77, bonus=7)
+    return [
+        ("main below 0", lambda: clock.set_time(now, side, -1)),
+        ("main too large", lambda: clock.set_time(now, side, MAX_NS + 1)),
+        ("main not whole", lambda: clock.set_time(now, side, 1.5)),
+        ("main missing", lambda: clock.set_time(now, side, None)),
+        ("delay too long", lambda: clock.set_time(now, side, 9 * S, delay_ns=MAX_NS)),
+        ("delay below 0", lambda: clock.set_time(now, side, 9 * S, delay_ns=-1)),
+        ("delay not whole", lambda: clock.set_time(now, side, 9 * S, delay_ns=True)),
+        ("add not whole", lambda: clock.add_time(now, side, 0.5)),
+        ("moves below 0", lambda: clock.set_moves(now, side, -1)),
+        ("moves too many", lambda: clock.set_moves(now, side, MAX_COUNTED_MOVES + 1)),
+        ("moves not whole", lambda: clock.set_moves(now, side, "3")),
+        ("period too high", lambda: clock.set_period(now, side, count)),
+        ("period below 0", lambda: clock.set_period(now, side, -1)),
+        ("period not whole", lambda: clock.set_period(now, side, False)),
+        ("press of a colour", lambda: clock.press(now, True)),
+        ("turn of a number", lambda: clock.set_turn(now, 1)),
+        ("start of a number", lambda: clock.start(now, 0)),
+        ("new game for a number", lambda: clock.reset(now, first=1)),
+        ("new setting for a number", lambda: clock.reset(now, other, first=1)),
+        ("new game without a setting", lambda: clock.reset(now, "blitz")),
+        ("pause at no moment", lambda: clock.pause(1.0)),
+        ("time for no side", lambda: clock.set_time(now, 0, 9 * S)),
+    ]
+
+
+class RefusedCommandsTest(unittest.TestCase):
+    """A command that is refused with an error changes nothing at all."""
+
+    def test_a_refused_delay_leaves_the_main_time(self):
+        clock = ChessClock(simple(Method.FISCHER, 10))
+        clock.start(0)
+        clock.poll(10 * S)  # the flag, frozen
+        with self.assertRaises(ValueError):
+            clock.set_time(11 * S, W, 60 * S, delay_ns=5 * S)  # FISCHER has no delay
+        snapshot = clock.snapshot(11 * S)
+        self.assertEqual((snapshot.side(W).main_ns, snapshot.side(W).expired), (0, True))
+        self.assertEqual((snapshot.phase, snapshot.flag), (Phase.FROZEN, W))
+        self.assertEqual(clock.corrections, [])
+        again = ChessClock.from_dict(clock.to_dict(11 * S))  # and it can still be saved and read
+        self.assertEqual(again.snapshot(0).flag, W)
+
+    def test_a_refused_delay_leaves_a_main_time_that_differs(self):
+        clock = ChessClock(simple(Method.DELAY, 300, bonus=10))
+        clock.start(0)
+        clock.pause(4 * S)
+        before = _all_of(clock, 4 * S)
+        with self.assertRaises(ValueError):
+            clock.set_time(5 * S, W, 200 * S, delay_ns=11 * S)  # one second more than the delay
+        with self.assertRaises(ValueError):
+            clock.set_time(5 * S, B, 200 * S, delay_ns=1)  # Black is not on the move
+        self.assertEqual(_all_of(clock, 4 * S), before)
+        self.assertEqual(times(clock, 5 * S), (300 * S, 300 * S))
+
+    def test_a_refused_correction_does_not_lose_the_flag(self):
+        for wrong in (
+            lambda clock: clock.set_moves(20 * S, W, -1),
+            lambda clock: clock.set_period(20 * S, W, 5),
+            lambda clock: clock.set_time(20 * S, W, -1),
+            lambda clock: clock.set_time(20 * S, W, 5 * S, delay_ns=S),
+            lambda clock: clock.add_time(20 * S, W, "x"),
+        ):
+            clock = ChessClock(simple(Method.FISCHER, 10))
+            clock.start(0)
+            with self.assertRaises(ValueError):
+                wrong(clock)  # nobody has looked at the clock since the flag fell
+            events = clock.poll(21 * S)
+            self.assertEqual(kinds(events), [EventKind.FLAG, EventKind.FROZEN])
+            self.assertEqual([event.at_ns for event in events], [10 * S, 10 * S])
+            self.assertEqual(clock.poll(22 * S), [])
+
+    def _clocks(self):
+        """Clocks in every state a command can meet, with the present moment."""
+        delay = ClockSettings(
+            (Period(Method.DELAY, 30, 5, moves=2), Period(Method.FISCHER, 30, 3), Period(Method.TIME, 9))
+        )
+        idle = ChessClock(delay)
+        yield "idle", idle, 0
+        running = ChessClock(delay)
+        running.start(0)
+        running.press(3 * S, W)
+        yield "running", running, 7 * S
+        unseen = ChessClock(simple(Method.DELAY, 10, bonus=2))
+        unseen.start(0)
+        yield "flag not seen yet", unseen, 15 * S
+        through = ChessClock(simple(Method.TIME, 10, 20, freeze=False))
+        through.start(0)
+        yield "period and flag not seen yet", through, 45 * S
+        paused = ChessClock(delay)
+        paused.start(0)
+        paused.press(3 * S, W)
+        paused.pause(5 * S)
+        paused.set_moves(6 * S, B, 4)
+        yield "paused", paused, 8 * S
+        frozen = ChessClock(simple(Method.FISCHER, 10, bonus=1))
+        frozen.start(0)
+        frozen.poll(12 * S)
+        yield "frozen", frozen, 13 * S
+        restored = ChessClock.from_dict(running.to_dict(7 * S))
+        yield "restored", restored, 0
+
+    def test_every_refused_command_changes_nothing(self):
+        refused = 0
+        for state, _, _ in self._clocks():
+            for index in range(len(_wrong_commands(ChessClock(simple(Method.TIME, 1)), 0, W))):
+                for side in Side:
+                    # A clock of its own for every case, and a twin that is left alone.
+                    clock, now = next((c, n) for name, c, n in self._clocks() if name == state)
+                    twin = next(c for name, c, _ in self._clocks() if name == state)
+                    what, command = _wrong_commands(clock, now, side)[index]
+                    before = _all_of(clock, now)
+                    try:
+                        events = command()
+                    except ValueError:
+                        refused += 1
+                        self.assertEqual(_all_of(clock, now), before, (state, what))
+                    else:
+                        # A command that does not fit the state is ignored before
+                        # its value is looked at. Nothing gets lost with it either.
+                        self.assertEqual(events[-1].kind, EventKind.IGNORED, (state, what))
+                        self.assertEqual(events[:-1] + clock.poll(now), twin.poll(now), (state, what))
+                    # From here on both clocks have to go the same way.
+                    told = [
+                        [
+                            each.poll(now + S),
+                            each.pause(now + 2 * S),
+                            each.resume(now + 3 * S),
+                            each.press(now + 4 * S, each.snapshot(now + 4 * S).turn),
+                            each.poll(now + 900 * S),
+                        ]
+                        for each in (clock, twin)
+                    ]
+                    self.assertEqual(told[0], told[1], (state, what))
+                    self.assertEqual(clock.snapshot(now + 901 * S), twin.snapshot(now + 901 * S), (state, what))
+                    self.assertEqual(clock.to_dict(now + 901 * S), twin.to_dict(now + 901 * S), (state, what))
+        self.assertGreater(refused, 280)
+
+    def test_a_new_game_for_no_side_keeps_the_setting(self):
+        three = ClockSettings((Period(Method.TIME, 10), Period(Method.TIME, 10), Period(Method.TIME, 10)))
+        clock = ChessClock(three)
+        clock.start(0)
+        clock.pause(25 * S)  # both sides are in the third period
+        with self.assertRaises(ValueError):
+            clock.reset(26 * S, simple(Method.TIME, 300), first=1)
+        self.assertIs(clock.settings, three)
+        snapshot = clock.snapshot(26 * S)  # a setting with one period would have no third
+        self.assertEqual((snapshot.side(W).period, snapshot.side(W).main_ns), (2, 5 * S))
+        clock.reset(26 * S, simple(Method.TIME, 300), first=B)
+        self.assertEqual((clock.snapshot(26 * S).turn, times(clock, 26 * S)), (B, (300 * S, 300 * S)))
+
+    def test_the_largest_times_can_be_started_saved_and_read(self):
+        most = 100 * 3600 - 1
+        for settings in (
+            simple(Method.FISCHER, most, bonus=1),
+            simple(Method.FISCHER, most, bonus=most),
+            simple(Method.US_DELAY, most, bonus=most),
+            simple(Method.TIME, most, most),
+            ClockSettings((Period(Method.FISCHER, most, most, moves=1), Period(Method.FISCHER, most, most))),
+        ):
+            clock = ChessClock(settings)
+            self.assertLessEqual(max(times(clock, 0)), MAX_NS)
+            ChessClock.from_dict(clock.to_dict(0))
+            clock.start(0)
+            clock.press(S, W)
+            clock.press(2 * S, B)
+            self.assertLessEqual(max(times(clock, 3 * S)), MAX_NS)
+            again = ChessClock.from_dict(json.loads(json.dumps(clock.to_dict(3 * S))))
+            self.assertEqual(again.snapshot(0).sides, clock.snapshot(3 * S).sides)
+        clock = ChessClock(simple(Method.FISCHER, most, bonus=1))
+        self.assertEqual(times(clock, 0), (MAX_NS, MAX_NS))  # 100 hours less one nanosecond
+
+    def test_a_move_counter_corrected_there_and_back_ends_the_period_as_before(self):
+        settings = ClockSettings(
+            (Period(Method.TIME, 600, moves=1), Period(Method.TIME, 600, moves=3), Period(Method.TIME, 600))
+        )
+        clock = ChessClock(settings)
+        clock.start(0)
+        clock.press(1 * S, W)  # White is in the second period, which ends with move 4
+        clock.pause(2 * S)
+        clock.set_moves(2 * S, W, 0)
+        self.assertEqual(clock.snapshot(2 * S).side(W).period_moves, -1)
+        again = ChessClock.from_dict(json.loads(json.dumps(clock.to_dict(2 * S))))
+        self.assertEqual(again.snapshot(0).side(W).period_moves, -1)
+        clock.set_moves(2 * S, W, 1)
+        self.assertEqual(clock.snapshot(2 * S).side(W).period_moves, 0)
+        clock.resume(2 * S)
+        now = 2 * S
+        entered = []
+        for _ in range(3):
+            now += S
+            clock.press(now, B)
+            now += S
+            entered.append(EventKind.PERIOD in kinds(clock.press(now, W)))
+        self.assertEqual(entered, [False, False, True])  # with move 4, as without the correction
+        self.assertEqual(clock.snapshot(now).side(W).moves, 4)
+
+    def test_a_move_counter_corrected_downwards_moves_the_end_of_the_period_along(self):
+        settings = ClockSettings(
+            (Period(Method.TIME, 600, moves=1), Period(Method.TIME, 600, moves=3), Period(Method.TIME, 600))
+        )
+        clock = ChessClock(settings)
+        clock.start(0)
+        clock.press(1 * S, W)
+        clock.pause(2 * S)
+        clock.set_moves(2 * S, W, 0)  # the press did not count: White has made no move
+        clock.set_turn(2 * S, W)
+        clock.resume(2 * S)
+        now = 2 * S
+        entered = []
+        for _ in range(4):
+            now += S
+            entered.append(EventKind.PERIOD in kinds(clock.press(now, W)))
+            now += S
+            clock.press(now, B)
+        self.assertEqual(entered, [False, False, False, True])  # still with move 4 of the game
 
 
 class ForViewsTest(unittest.TestCase):
@@ -1290,7 +1539,8 @@ class SavedStateTest(unittest.TestCase):
             {"main": [-1, 0]},
             {"moves": [0, -1]},
             {"moves": [MAX_COUNTED_MOVES + 1, 0]},
-            {"period_moves": [-1, 0]},
+            {"period_moves": [-MAX_COUNTED_MOVES - 1, 0]},
+            {"period_moves": [good["moves"][0] + 1, 0]},  # more moves in the period than in the game
             {"used": [-1, 0]},
             {"overtime": [0, -5]},
             {"period_flag_age": -1},
@@ -1641,15 +1891,181 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
     def test_an_older_state_does_not_replace_a_newer_one(self):
         clock = ChessClock(simple(Method.TIME, 300))
         clock.start(0)
-        self.store.save(clock.to_dict(20 * S), 2)
-        self.store.save(clock.to_dict(10 * S), 1)  # its thread came too late
+        first, second = self.store.number(), self.store.number()
+        self.assertEqual((first, second), (1, 2))
+        self.store.save(clock.to_dict(20 * S), second)
+        self.store.save(clock.to_dict(10 * S), first)  # its thread came too late
         self.assertEqual(self.store.load().snapshot(0).side(W).main_ns, 280 * S)
-        self.store.save(clock.to_dict(15 * S), 2)  # the same number again: too late as well
+        self.store.save(clock.to_dict(15 * S), second)  # the same number again: too late as well
         self.assertEqual(self.store.load().snapshot(0).side(W).main_ns, 280 * S)
-        self.store.save(clock.to_dict(30 * S), 3)
+        self.store.save(clock.to_dict(30 * S), self.store.number())
         self.assertEqual(self.store.load().snapshot(0).side(W).main_ns, 270 * S)
-        self.store.save(clock.to_dict(40 * S))  # without a number: always
+        self.store.save(clock.to_dict(40 * S))  # without a number: the newest at this moment
         self.assertEqual(self.store.load().snapshot(0).side(W).main_ns, 260 * S)
+        self.store.save(clock.to_dict(50 * S))
+        self.assertEqual(self.store.load().snapshot(0).side(W).main_ns, 250 * S)
+        self.assertEqual(self.store.number(), 6)  # a save without a number took one as well
+
+    def test_a_number_taken_before_a_save_without_one_is_older(self):
+        clock = ChessClock(simple(Method.TIME, 300))
+        clock.start(0)
+        early = self.store.number()
+        self.store.save(clock.to_dict(20 * S))
+        self.store.save(clock.to_dict(10 * S), early)
+        self.assertEqual(self.store.load().snapshot(0).side(W).main_ns, 280 * S)
+
+    async def test_a_second_service_on_the_same_store_is_saved(self):
+        # The numbers of the saves must not begin anew with a service: the
+        # store would take them for old ones and drop them without a word.
+        first = self._service(simple(Method.TIME, 300))
+        first.start()
+        for _ in range(3):
+            self.now += S
+            first.press(first.snapshot().turn)
+            await first._save()
+        await first.close()
+        second = ClockService.restore(self.store, simple(Method.TIME, 300), now_ns=lambda: self.now)
+        self.assertEqual(second.snapshot().side(W).moves, 2)
+        second.resume()
+        second.press(B)
+        await second.close()
+        saved = self.store.load().snapshot(0)
+        self.assertEqual((saved.side(W).moves, saved.side(B).moves), (2, 2))
+
+    async def test_a_new_game_on_the_same_store_is_saved(self):
+        service = self._service(simple(Method.TIME, 300))
+        service.start()
+        await service.close()
+        other = ClockService(ChessClock(simple(Method.FISCHER, 180, bonus=2)), self.store, now_ns=lambda: self.now)
+        await other.close()
+        self.assertEqual(self.store.load().settings.periods[0].method, Method.FISCHER)
+
+    async def test_close_right_after_a_command(self):
+        # Up to Python 3.11 ``asyncio.wait_for`` kept a cancellation to
+        # itself when it arrived together with what it waited for. The
+        # watcher then went on and ``close`` waited for it for ever.
+        for command in ("pause", "press", "reset", "nothing"):
+            service = self._service(simple(Method.TIME, 300))
+            service.run()
+            service.start()
+            await asyncio.sleep(0.02)  # the watcher waits
+
+            async def stop():
+                if command == "press":
+                    service.press(W)
+                elif command != "nothing":
+                    getattr(service, command)()
+                await service.close()
+
+            task = asyncio.get_running_loop().create_task(stop())
+            done, _ = await asyncio.wait([task], timeout=5)
+            still = [left for left in asyncio.all_tasks() if left is not asyncio.current_task()]
+            for left in still:  # so that a failure does not hold up the other tests
+                left.cancel()
+            if still:
+                await asyncio.wait(still, timeout=5)
+            self.assertTrue(done, command)
+            self.assertIsNone(task.exception())
+            self.assertIsNone(service._task)
+            self.assertEqual(still, [], command)
+
+    async def test_close_while_the_watcher_recovers_from_an_error(self):
+        service = self._service(simple(Method.TIME, 300))
+        service._seconds_to_wait = lambda now: 1 / 0
+        with self.assertLogs("chessclock.service", level="ERROR"):
+            task = service.run()
+            await asyncio.sleep(0.02)
+        closing = asyncio.get_running_loop().create_task(service.close())
+        done, _ = await asyncio.wait([closing], timeout=5)
+        self.assertTrue(done)
+        self.assertTrue(task.cancelled())
+
+    def test_the_watcher_does_not_wait_with_wait_for(self):
+        """See ``test_close_right_after_a_command``: on Python 3.12 and later
+        that test passes with ``wait_for`` as well."""
+        from chessclock import service as service_module
+
+        with open(service_module.__file__, encoding="utf-8") as handle:
+            tree = ast.parse(handle.read())
+        used = [node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)]
+        self.assertNotIn("wait_for", used)
+        self.assertIn("call_later", used)
+
+    async def test_a_command_of_a_listener_is_told_after_its_cause(self):
+        service = self._service(simple(Method.TIME, 300))
+        answers = []
+
+        def arbiter(event, snapshot):
+            if event.kind is EventKind.PRESSED:
+                answers.append(kinds(service.pause()))  # the command gets its answer at once
+
+        early, late = [], []
+        service._listeners.insert(0, lambda event, snapshot: early.append((event.kind, snapshot.phase)))
+        service._listeners.insert(1, arbiter)
+        service.subscribe(lambda event, snapshot: late.append((event.kind, snapshot.phase)))
+        service.start()
+        self.now += S
+        service.press(W)
+        expected = [
+            (EventKind.STARTED, Phase.RUNNING),
+            (EventKind.PRESSED, Phase.RUNNING),
+            (EventKind.PAUSED, Phase.PAUSED),
+        ]
+        self.assertEqual(early, expected)
+        self.assertEqual(late, expected)  # not: paused before pressed
+        self.assertEqual([(event.kind, snapshot.phase) for event, snapshot in self.heard], expected)
+        self.assertEqual(answers, [[EventKind.PAUSED]])
+        self.assertFalse(service._telling)
+        self.assertEqual(len(service._to_tell), 0)
+
+    async def test_a_listener_that_fails_does_not_block_what_is_told_later(self):
+        service = self._service(simple(Method.TIME, 300))
+
+        def broken(event, snapshot):
+            if event.kind is EventKind.STARTED:
+                service.pause()
+                raise RuntimeError("view gone")
+
+        service._listeners.insert(0, broken)
+        with self.assertLogs("chessclock.service", level="ERROR"):
+            service.start()
+        self.assertEqual(kinds(event for event, _ in self.heard), [EventKind.STARTED, EventKind.PAUSED])
+        service.resume()
+        self.assertEqual(self.heard[-1][0].kind, EventKind.RESUMED)
+
+    async def test_waking_up_does_not_shorten_the_time_given_back(self):
+        # A board reports a move a moment after it was made. In between the
+        # watcher may have woken up, to save or for nothing at all; that must
+        # not fix the time of the player for good.
+        service = self._service(simple(Method.TIME, 300), save_every=5.0)
+        service.run()
+        service.start()
+        started = self.now
+        self.now = started + 15 * S + 20_000_000
+        await self._settle(service)  # woken, and the save every 5 s is due
+        self.assertEqual(self.store.load().snapshot(0).side(W).main_ns, 285 * S - 20_000_000)
+        self.now = started + 15 * S + 200_000_000
+        service.press(W, earlier_ns=300_000_000)
+        snapshot = service.snapshot()
+        self.assertEqual(snapshot.side(W).main_ns, 300 * S - (15 * S - 100_000_000))
+        self.assertEqual(snapshot.side(B).main_ns, 300 * S - 300_000_000)
+        await service.close()
+
+    async def test_time_is_not_given_back_past_what_the_clock_did(self):
+        settings = ClockSettings((Period(Method.TIME, 10), Period(Method.TIME, 60)))
+        service = self._service(settings)
+        service.run()
+        service.start()
+        started = self.now
+        self.now = started + 10 * S + 50_000_000
+        await self._settle(service)  # the period ended at 10 s, and that was told
+        self.assertEqual(kinds(event for event, _ in self.heard).count(EventKind.PERIOD), 2)
+        self.now = started + 10 * S + 100_000_000
+        service.press(W, earlier_ns=S)  # asks for a moment before the end of the period
+        snapshot = service.snapshot()
+        self.assertEqual(snapshot.side(W).main_ns, 60 * S - 50_000_000)
+        self.assertEqual(snapshot.side(B).main_ns, 70 * S - 50_000_000)
+        await service.close()
 
     async def test_a_failing_listener_does_not_stop_the_others(self):
         service = self._service(simple(Method.TIME, 300))
@@ -1821,17 +2237,19 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
 
         service.clock.poll = failing_once
         pause = service_module.RETRY_AFTER_ERROR
-        service_module.RETRY_AFTER_ERROR = 0.2
+        service_module.RETRY_AFTER_ERROR = 0.5
         self.addCleanup(setattr, service_module, "RETRY_AFTER_ERROR", pause)
         self.assertEqual(pause, 1.0)
         with self.assertLogs("chessclock.service", level="ERROR"):
             service.run()
             await asyncio.sleep(0.1)
-            self.assertEqual(len(calls), 1)  # it waits before it goes on
+            self.assertEqual(calls, [])  # nothing is due, so it does not look
             service.start()
-            await asyncio.sleep(1.3)
+            await asyncio.sleep(1.25)  # the time was up after 1 s
+            self.assertEqual(len(calls), 1)  # it waits before it goes on
+            await asyncio.sleep(0.6)
+        self.assertEqual(len(calls), 2)  # and does not spin
         self.assertIn(EventKind.FLAG, kinds(event for event, _ in self.heard))
-        self.assertLess(len(calls), 20)  # and does not spin
         await service.close()
 
     async def test_restore_takes_the_saved_clock_or_a_new_one(self):
@@ -1950,8 +2368,8 @@ class IndependenceTest(unittest.TestCase):
 
     def test_only_the_standard_library_is_imported(self):
         allowed = {
-            "__future__", "asyncio", "dataclasses", "enum", "json", "logging", "os", "threading", "time", "typing",
-            "chessclock",
+            "__future__", "asyncio", "collections", "dataclasses", "enum", "functools", "json", "logging", "os",
+            "threading", "time", "typing", "chessclock",
         }  # fmt: skip
         folder = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "chessclock")
         files = [name for name in os.listdir(folder) if name.endswith(".py")]

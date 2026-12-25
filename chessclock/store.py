@@ -41,32 +41,49 @@ MAX_FILE_BYTES = 1_000_000
 
 
 class ClockStore:
-    """One saved clock in one file."""
+    """One saved clock in one file. Use one ``ClockStore`` for a file: two of
+    them would know nothing of each other's saves."""
 
     def __init__(self, path: str) -> None:
         self.path = os.path.abspath(path)
         # Two writers at once would share the file beside the saved one.
         self._writing = threading.Lock()
-        self._written: Optional[int] = None
+        self._numbering = threading.Lock()
+        self._last_number = 0
+        self._written = 0
+
+    def number(self) -> int:
+        """The number of a state that is about to be saved. Take it at the
+        moment the state is read: the state with the highest number is the
+        newest, whoever saves it and however long the way to the disk is.
+
+        The numbers come from the store and not from its users, so that a
+        second user of the same store does not begin at 1 again and has its
+        saves dropped as old ones.
+        """
+        with self._numbering:  # never held while the disk is written
+            self._last_number += 1
+            return self._last_number
 
     def save(self, state: Dict[str, Any], number: Optional[int] = None) -> None:
         """Write what ``ChessClock.to_dict`` gave. Raises ``OSError`` when the
         file cannot be written; the file of before is still there then.
 
-        ``number`` puts saves in order when several are under way in threads:
-        a state with a lower number than one already written is dropped
-        instead of replacing the newer one.
+        ``number`` (from ``number()``) puts saves in order when several are
+        under way in threads: a state with a lower number than one already
+        written is dropped instead of replacing the newer one. Without it the
+        state counts as the newest at this moment.
         """
+        if number is None:
+            number = self.number()
         record = dict(state)
         record["saved_at"] = time.time()  # for people; never used to calculate
         text = json.dumps(record, separators=(",", ":"))
         with self._writing:
-            if number is not None:
-                if self._written is not None and number <= self._written:
-                    return
+            if number <= self._written:
+                return
             self._write(text)
-            if number is not None:
-                self._written = number
+            self._written = number
 
     def _write(self, text: str) -> None:
         folder = os.path.dirname(self.path)

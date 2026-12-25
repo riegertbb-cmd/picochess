@@ -44,7 +44,8 @@ class TickClock:
         self.delay = [0, 0]
         self.period = [0, 0]
         self.moves = [0, 0]
-        self.period_moves = [0, 0]
+        # The number of moves of the game with which a side's period began.
+        self.period_since = [0, 0]
         self.expired = [False, False]
         self.overtime = [0, 0]
         self.used = [0, 0]
@@ -59,6 +60,11 @@ class TickClock:
             if first_period.method.value == "fischer":
                 self.main[side] += first_period.bonus[side] * TICKS
         self._new_move(first)
+
+    @property
+    def period_moves(self) -> List[int]:
+        """Moves of each side in its period, counted from the moves of the game."""
+        return [self.moves[side] - self.period_since[side] for side in (WHITE, BLACK)]
 
     def _is_delay(self, side: int) -> bool:
         return self.periods[self.period[side]].method.value in ("delay", "us-delay")
@@ -111,7 +117,7 @@ class TickClock:
         for member in (side, 1 - side):
             if self.period[member] == number and not self.expired[member]:
                 self.period[member] = number + 1
-                self.period_moves[member] = 0
+                self.period_since[member] = self.moves[member]
                 self.main[member] += there.time[member] * TICKS
                 if other_kind and _kind(there) == "fischer":
                     self.main[member] += there.bonus[member] * TICKS
@@ -136,12 +142,11 @@ class TickClock:
         if self.phase != "running" or side != self.turn:
             return
         self.moves[side] += 1
-        self.period_moves[side] += 1
         if not self.expired[side]:
             here = self.periods[self.period[side]]
-            if here.moves > 0 and self.period_moves[side] >= here.moves:
+            if here.moves > 0 and self.moves[side] >= self.period_since[side] + here.moves:
                 self.period[side] += 1
-                self.period_moves[side] = 0
+                self.period_since[side] = self.moves[side]
                 self.main[side] += self.periods[self.period[side]].time[side] * TICKS
             now_in = self.periods[self.period[side]]
             if _kind(now_in) == "fischer":
@@ -181,14 +186,15 @@ class TickClock:
     def set_moves(self, side: int, moves: int) -> None:
         if self.phase == "running":
             return
-        self.period_moves[side] = max(0, self.period_moves[side] + moves - self.moves[side])
+        # The period began with the same move of the game as before, and so
+        # it ends with the same one.
         self.moves[side] = moves
 
     def set_period(self, side: int, number: int) -> None:
         if self.phase == "running" or number == self.period[side]:
             return
         self.period[side] = number
-        self.period_moves[side] = 0
+        self.period_since[side] = self.moves[side]
         if side == self.turn:
             limit = self.periods[number].bonus[side] * TICKS if self._is_delay(side) else 0
             self.delay[side] = min(self.delay[side], limit)

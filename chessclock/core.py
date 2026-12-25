@@ -51,17 +51,23 @@ The rules, as on the DGT 3000 unless said otherwise:
   in the display only, which gets main time and delay separately.
 * The clock never decides a game. It shows what happened to the times.
 
-Assumptions where the manual of the DGT 3000 is silent (they only matter for
-own settings that mix methods): a side that enters a FISCHER or a delay period
-because a clock reached 0.00, coming from another kind of period, gets the
-bonus or the delay for the move that is under way or comes next.
+A side that enters a FISCHER period because a clock reached 0.00, coming from
+another kind of period, gets the bonus for its next move with the time of the
+period, as the manual of the DGT 3000 says. Assumptions where that manual is
+silent (they only matter for own settings): a delay period entered the same
+way gives the side on the move the delay for the move under way, and a side
+that reaches 0.00 before it has made the moves of its period has used up its
+time for good.
+
+A command that raises ``ValueError`` leaves the clock exactly as it was.
 """
 
 from __future__ import annotations
 
 import enum
+import functools
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple, TypeVar, cast
 
 from chessclock.settings import MAX_SECONDS, NS_PER_SECOND, ClockSettings, Method, Period, Side
 
@@ -124,7 +130,10 @@ class SideSnapshot:
     delay_ns: int  # what is left of the delay of the move under way
     period: int  # index of the period the side is in, from 0
     moves: int  # completed moves
-    period_moves: int  # completed moves in this period
+    #: Completed moves in this period. Below 0 after the move counter was
+    #: corrected downwards past the beginning of the period: the side then has
+    #: that many more moves to make before a period with a number of moves ends.
+    period_moves: int
     expired: bool  # the time is up for good
     overtime_ns: int  # time on the move after that
     used_ns: int  # all the time this side was on the move
@@ -265,6 +274,29 @@ def _side(value: Any) -> Side:
     return value
 
 
+_Command = TypeVar("_Command", bound=Callable[..., Any])
+
+
+def _all_or_nothing(command: _Command) -> _Command:
+    """A command that raises leaves the clock as it was before the command.
+
+    Without this a correction that is refused for one of its values could
+    leave the other one set, or lose what the clock had done by itself up to
+    the moment of the command (a flag that fell).
+    """
+
+    @functools.wraps(command)
+    def guarded(self: "ChessClock", *args: Any, **kwargs: Any) -> Any:
+        kept = (self._settings, self._s.copy(), self._last_ns, self._restored, list(self._corrections))
+        try:
+            return command(self, *args, **kwargs)
+        except BaseException:
+            self._settings, self._s, self._last_ns, self._restored, self._corrections = kept
+            raise
+
+    return cast(_Command, guarded)
+
+
 class ChessClock:
     """A chess clock for two sides.
 
@@ -314,6 +346,7 @@ class ChessClock:
             state.main[side] = _ns(opening.time[side])
             if opening.method is Method.FISCHER:
                 state.main[side] += _ns(opening.bonus[side])
+            state.main[side] = min(MAX_NS, state.main[side])
         self._begin_move(state, first)
         return state
 
@@ -474,6 +507,7 @@ class ChessClock:
         until = self._until_event(self._s)
         return None if until is None else self._s.anchor_ns + until
 
+    @_all_or_nothing
     def poll(self, now_ns: int) -> List[ClockEvent]:
         """What the clock did by itself up to ``now_ns``."""
         now_ns = self._moment(now_ns)
@@ -493,6 +527,7 @@ class ChessClock:
     def _ignored(self, now_ns: int, reason: str, side: Optional[Side] = None) -> List[ClockEvent]:
         return [ClockEvent(EventKind.IGNORED, now_ns, side, {"reason": reason})]
 
+    @_all_or_nothing
     def start(self, now_ns: int, first: Optional[Side] = None) -> List[ClockEvent]:
         """Start a clock that was set. ``first`` names the side to move, if it
         is not the one the clock was set for."""
@@ -514,6 +549,7 @@ class ChessClock:
         state.turn = side
         self._begin_move(state, side)
 
+    @_all_or_nothing
     def set_turn(self, now_ns: int, side: Side) -> List[ClockEvent]:
         """Say which side is on the move. Not while the clock runs.
 
@@ -536,6 +572,7 @@ class ChessClock:
             return events  # nothing has happened yet that could be corrected
         return events + self._corrected(now_ns, side, "turn", before.name.lower(), side.name.lower())
 
+    @_all_or_nothing
     def press(self, now_ns: int, side: Side) -> List[ClockEvent]:
         """``side`` has completed its move: its clock stops, the other starts.
 
@@ -579,6 +616,7 @@ class ChessClock:
             events.append(ClockEvent(EventKind.PERIOD, now_ns, side, {"period": entered, "by": "moves"}))
         return events
 
+    @_all_or_nothing
     def pause(self, now_ns: int) -> List[ClockEvent]:
         now_ns = self._moment(now_ns)
         events: List[ClockEvent] = []
@@ -590,6 +628,7 @@ class ChessClock:
         events.append(ClockEvent(EventKind.PAUSED, now_ns, state.turn))
         return events
 
+    @_all_or_nothing
     def resume(self, now_ns: int) -> List[ClockEvent]:
         now_ns = self._moment(now_ns)
         state = self._s
@@ -601,16 +640,18 @@ class ChessClock:
         self._restored = False
         return [ClockEvent(EventKind.RESUMED, now_ns, state.turn)]
 
+    @_all_or_nothing
     def reset(
         self, now_ns: int, settings: Optional[ClockSettings] = None, first: Optional[Side] = None
     ) -> List[ClockEvent]:
         """Set the clock anew: the same setting once more, or another one."""
         now_ns = self._moment(now_ns)
+        first = Side.WHITE if first is None else _side(first)
         if settings is not None:
             if not isinstance(settings, ClockSettings):
                 raise ValueError("a clock needs a ClockSettings")
             self._settings = settings
-        self._s = self._fresh_state(Side.WHITE if first is None else _side(first))
+        self._s = self._fresh_state(first)
         self._corrections = []
         self._restored = False
         self._last_ns = now_ns
@@ -647,6 +688,7 @@ class ChessClock:
         if state.phase is Phase.FROZEN and state.flag is None:
             state.phase = Phase.PAUSED
 
+    @_all_or_nothing
     def set_time(self, now_ns: int, side: Side, main_ns: int, delay_ns: Optional[int] = None) -> List[ClockEvent]:
         """Set the main time of a side, and if wanted what is left of the delay
         of the move under way. Not while the clock runs.
@@ -656,29 +698,34 @@ class ChessClock:
         """
         now_ns = self._moment(now_ns)
         side = _side(side)
-        events: List[ClockEvent] = []
-        if not self._correctable(now_ns, events):
-            return events
         for value in (main_ns,) if delay_ns is None else (main_ns, delay_ns):
             if isinstance(value, bool) or not isinstance(value, int):
                 raise ValueError(f"a time is a whole number of nanoseconds, not {value!r}")
         if not 0 <= main_ns <= MAX_NS:
             raise ValueError(f"the time has to be within 0..{MAX_NS} ns")
+        events: List[ClockEvent] = []
+        if not self._correctable(now_ns, events):
+            return events
         state = self._s
+        if delay_ns is not None:
+            # Only now is it known which period the side is in and whose move
+            # it is. A refusal here undoes what the clock did by itself up to
+            # this moment (see ``_all_or_nothing``); the next command or
+            # ``poll`` does it again and reports it.
+            limit = self._delay_limit(state, side) if side is state.turn else 0
+            if not 0 <= delay_ns <= limit:
+                raise ValueError(f"the delay has to be within 0..{limit} ns")
         before = state.main[side]
         state.main[side] = main_ns
         events += self._corrected(now_ns, side, "main_ns", before, main_ns)
         if delay_ns is not None:
-            period = self._period_of(state, side)
-            limit = _ns(period.bonus[side]) if period.method.is_delay and side is state.turn else 0
-            if not 0 <= delay_ns <= limit:
-                raise ValueError(f"the delay has to be within 0..{limit} ns")
             before = state.delay[side]
             state.delay[side] = delay_ns
             events += self._corrected(now_ns, side, "delay_ns", before, delay_ns)
         self._time_changed(side)
         return events
 
+    @_all_or_nothing
     def add_time(self, now_ns: int, side: Side, delta_ns: int) -> List[ClockEvent]:
         """Give a side time, or take it away with a negative amount. The time
         does not go below 0. Not while the clock runs."""
@@ -692,9 +739,11 @@ class ChessClock:
         target = max(0, min(MAX_NS, self._s.main[side] + delta_ns))
         return events + self.set_time(now_ns, side, target)
 
+    @_all_or_nothing
     def set_moves(self, now_ns: int, side: Side, moves: int) -> List[ClockEvent]:
         """Correct the number of completed moves of a side. The moves made in
-        its period change by the same amount. Not while the clock runs.
+        its period change by the same amount, so the period still ends with
+        the same move of the game. Not while the clock runs.
 
         A period that ends after a number of moves is not left by a
         correction: the next press of the side does that if the number is
@@ -702,28 +751,30 @@ class ChessClock:
         """
         now_ns = self._moment(now_ns)
         side = _side(side)
+        if isinstance(moves, bool) or not isinstance(moves, int) or not 0 <= moves <= MAX_COUNTED_MOVES:
+            raise ValueError(f"the number of moves has to be within 0..{MAX_COUNTED_MOVES}")
         events: List[ClockEvent] = []
         if not self._correctable(now_ns, events):
             return events
-        if isinstance(moves, bool) or not isinstance(moves, int) or not 0 <= moves <= MAX_COUNTED_MOVES:
-            raise ValueError(f"the number of moves has to be within 0..{MAX_COUNTED_MOVES}")
         state = self._s
         before = state.moves[side]
-        state.period_moves[side] = max(0, min(MAX_COUNTED_MOVES, state.period_moves[side] + moves - before))
+        # No limit at 0: see the note on ``period_moves`` in ``SideSnapshot``.
+        state.period_moves[side] += moves - before
         state.moves[side] = moves
         return events + self._corrected(now_ns, side, "moves", before, moves)
 
+    @_all_or_nothing
     def set_period(self, now_ns: int, side: Side, period: int) -> List[ClockEvent]:
         """Put a side into another period. Its time stays as it is and the
         moves of the period count from 0. Not while the clock runs."""
         now_ns = self._moment(now_ns)
         side = _side(side)
-        events: List[ClockEvent] = []
-        if not self._correctable(now_ns, events):
-            return events
         count = len(self._settings.periods)
         if isinstance(period, bool) or not isinstance(period, int) or not 0 <= period < count:
             raise ValueError(f"the period has to be within 0..{count - 1}")
+        events: List[ClockEvent] = []
+        if not self._correctable(now_ns, events):
+            return events
         state = self._s
         before = state.period[side]
         if before == period:
@@ -792,7 +843,9 @@ class ChessClock:
             state.main = _pair_of(data["main"], 0, MAX_NS)
             state.period = _pair_of(data["period"], 0, count - 1)
             state.moves = _pair_of(data["moves"], 0, MAX_COUNTED_MOVES)
-            state.period_moves = _pair_of(data["period_moves"], 0, MAX_COUNTED_MOVES)
+            state.period_moves = _pair_of(data["period_moves"], -MAX_COUNTED_MOVES, MAX_COUNTED_MOVES)
+            if any(state.period_moves[side] > state.moves[side] for side in Side):
+                raise ValueError("a saved clock has more moves in a period than in the game")
             state.expired = _flags_of(data["expired"])
             state.overtime = _pair_of(data["overtime"], 0, None)
             state.used = _pair_of(data["used"], 0, None)

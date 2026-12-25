@@ -28,9 +28,10 @@ was given, and what it does by itself carries its exact moment.
 from __future__ import annotations
 
 import asyncio
+import collections
 import logging
 import time
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Deque, Dict, List, Optional, Tuple
 
 from chessclock.core import ChessClock, ClockEvent, ClockSnapshot, EventKind, Phase
 from chessclock.settings import NS_PER_SECOND, ClockSettings, Side
@@ -66,12 +67,13 @@ class ClockService:
         self._save_every = save_every
         self._save_not_before = save_not_before
         self._listeners: List[Listener] = []
+        self._to_tell: Deque[Tuple[ClockEvent, ClockSnapshot]] = collections.deque()
+        self._telling = False
         self._wake = asyncio.Event()
         self._task: Optional["asyncio.Task[None]"] = None
         self._unsaved = False
         self._last_save_ns: Optional[int] = None
         self._save_failed = False
-        self._save_number = 0
         self._saving: Optional["asyncio.Task[None]"] = None
 
     @classmethod
@@ -86,7 +88,11 @@ class ClockService:
 
     def subscribe(self, listener: Listener) -> None:
         """Call ``listener(event, snapshot)`` for everything that happens.
-        Listeners are called in the event loop and must not wait."""
+        Listeners are called in the event loop and must not wait.
+
+        A listener may give the clock a command. What that command does is
+        told after the event that is being told, to every listener in the
+        same order, so the last snapshot a view gets is the latest one."""
         if listener not in self._listeners:
             self._listeners.append(listener)
 
@@ -95,17 +101,29 @@ class ClockService:
             self._listeners.remove(listener)
 
     def _tell(self, events: List[ClockEvent]) -> List[ClockEvent]:
-        if events:
-            snapshot = self.clock.snapshot(self._now_ns())
-            for event in events:
+        if not events:
+            return events
+        snapshot = self.clock.snapshot(self._now_ns())
+        self._to_tell.extend((event, snapshot) for event in events)
+        if any(event.kind is not EventKind.IGNORED for event in events):
+            self._unsaved = True
+        self._wake.set()
+        if self._telling:
+            # A listener gave this command. Its events wait for their turn:
+            # told at once they would reach the other listeners before the
+            # event that caused them.
+            return events
+        self._telling = True
+        try:
+            while self._to_tell:
+                event, snapshot = self._to_tell.popleft()
                 for listener in list(self._listeners):
                     try:
                         listener(event, snapshot)
                     except Exception:  # a view must not stop the clock
                         logger.exception("a listener of the clock failed")
-            if any(event.kind is not EventKind.IGNORED for event in events):
-                self._unsaved = True
-            self._wake.set()
+        finally:
+            self._telling = False
         return events
 
     # --------------------------------------------------------------- commands
@@ -118,7 +136,9 @@ class ClockService:
 
     def press(self, side: Side, earlier_ns: int = 0) -> List[ClockEvent]:
         """``side`` completed its move. ``earlier_ns`` gives time back: the
-        move counts as completed that long ago (see ``ChessClock``)."""
+        move counts as completed that long ago, but not before the last
+        command or the last thing the clock did by itself (see
+        ``ChessClock``)."""
         return self._tell(self.clock.press(self._now_ns() - max(0, earlier_ns), side))
 
     def pause(self) -> List[ClockEvent]:
@@ -158,30 +178,38 @@ class ClockService:
         task, self._task = self._task, None
         if task is not None:
             task.cancel()
-            try:
-                await task
-            except asyncio.CancelledError:
-                pass
+            await asyncio.wait([task])
         saving = self._saving
         if saving is not None and not saving.done():
             await asyncio.wait([saving])
         await self._save()
 
     async def _watch(self) -> None:
+        loop = asyncio.get_running_loop()
         while True:
             try:
                 now = self._now_ns()
-                self._tell(self.clock.poll(now))
+                due = self.clock.next_event_ns()
+                if due is not None and due <= now:
+                    # Only when the clock has something to do. ``poll`` fixes
+                    # the moment for good, and a press that gives time back
+                    # (``earlier_ns``) could not reach behind it any more.
+                    self._tell(self.clock.poll(now))
                 if self._save_is_due(now):
                     # Not awaited: a slow disk must not make a flag late.
-                    self._saving = asyncio.get_running_loop().create_task(self._save())
+                    self._saving = loop.create_task(self._save())
                     self._saving.add_done_callback(lambda _task: self._wake.set())
                 wait = self._seconds_to_wait(self._now_ns())
                 self._wake.clear()
+                # Not ``asyncio.wait_for``: up to Python 3.11 it swallows a
+                # cancellation that arrives together with the wake-up, and
+                # ``close`` would wait for this task for ever.
+                alarm = None if wait is None else loop.call_later(wait, self._wake.set)
                 try:
-                    await asyncio.wait_for(self._wake.wait(), timeout=wait)
-                except asyncio.TimeoutError:
-                    pass
+                    await self._wake.wait()
+                finally:
+                    if alarm is not None:
+                        alarm.cancel()
             except asyncio.CancelledError:
                 raise
             except Exception:  # the clock has to go on
@@ -228,9 +256,9 @@ class ClockService:
         state: Dict[str, Any] = self.clock.to_dict(now)
         self._unsaved = False
         self._last_save_ns = now
-        self._save_number += 1
+        number = self._store.number()  # with the state, not when the disk is free
         try:
-            await asyncio.get_running_loop().run_in_executor(None, self._store.save, state, self._save_number)
+            await asyncio.get_running_loop().run_in_executor(None, self._store.save, state, number)
         except Exception as error:  # the clock goes on without its file
             # Try again at the slow pace, and say so once only.
             self._unsaved = True
