@@ -69,7 +69,15 @@ button.big { font-size: 6vmin; min-height: 17vmin; min-width: 40vmin; }
 #paused h2, #paused .note { margin: 0; padding: .4vmin 2.5vmin; border-radius: 1.5vmin; background: #101214; color: #fff; }
 #paused h2 { font-size: 5vmin; }
 #paused .note { max-width: 160vmin; font-size: 3.4vmin; }
+#paused.asks h2 { display: none; }  /* the times stay readable */
+#paused.asks button.big { min-height: 10vmin; font-size: 4.5vmin; }
 nav.behind { visibility: hidden; }
+/* What the electronic board has to say: a line of its own that covers nothing. */
+#boardnote { position: relative; z-index: 15; display: flex; gap: 1.5vmin; align-items: center; justify-content: center; flex-wrap: wrap; margin: 0 1.5vmin 1vmin;
+             padding: 1vmin 2vmin; border-radius: 1.5vmin; background: #7a5a00; color: #fff; font-size: 3.4vmin; text-align: center; }
+#moves { font-size: 3.6vmin; line-height: 1.5; user-select: text; }
+#game input { font: inherit; font-size: 3.6vmin; min-height: 9vmin; width: 60vmin; max-width: 100%; padding: 1vmin 2vmin; border-radius: 1.5vmin;
+              border: .35vmin solid var(--line); background: var(--card); color: var(--text); user-select: text; }
 #btn-pause { min-width: 40vmin; }
 #told { position: fixed; left: 50%; bottom: 3vmin; transform: translateX(-50%); z-index: 35; padding: 2vmin 3vmin; max-width: 94vw;
         border-radius: 2vmin; background: #a8321f; color: #fff; font-size: 3.6vmin; text-align: center; }
@@ -106,6 +114,15 @@ nav.behind { visibility: hidden; }
         <span class="name" id="setting"></span>
         <span id="indicators"></span>
     </header>
+    <div class="hidden" id="boardnote" role="status">
+        <span id="boardnote-text"></span>
+        <span class="row hidden" id="promotion">
+            <button data-piece="q" data-t="p_q"></button>
+            <button data-piece="r" data-t="p_r"></button>
+            <button data-piece="b" data-t="p_b"></button>
+            <button data-piece="n" data-t="p_n"></button>
+        </span>
+    </div>
     <main>
         <div class="field" id="left" data-at="left"></div>
         <div class="field" id="right" data-at="right"></div>
@@ -117,6 +134,7 @@ nav.behind { visibility: hidden; }
         <button data-cmd="swap" data-t="swap" id="btn-swap"></button>
         <button data-open="correct" data-t="correct" id="btn-correct"></button>
         <button data-set data-t="hands" id="btn-hands" class="hidden"></button>
+        <button data-open="game" data-t="game" id="btn-game"></button>
         <button data-open="settings" data-t="sound"></button>
         <button data-cmd="start" data-t="start" id="btn-start" class="primary"></button>
         <button data-cmd="pause" data-t="pause" id="btn-pause" class="primary"></button>
@@ -136,8 +154,14 @@ nav.behind { visibility: hidden; }
     <div class="box">
         <h2 id="paused-title"></h2>
         <p class="note hidden" id="restored" data-t="restored"></p>
+        <div class="row hidden" id="ask-result">
+            <button class="primary" data-result="1-0">1 : 0</button>
+            <button class="primary" data-result="1/2-1/2">&frac12; : &frac12;</button>
+            <button class="primary" data-result="0-1">0 : 1</button>
+        </div>
         <button class="big primary" data-cmd="resume" data-t="resume" id="btn-resume"></button>
         <div class="row">
+            <button data-open="game" data-t="game"></button>
             <button data-open="correct" data-t="correct"></button>
             <button data-ask="again" data-t="again"></button>
             <button data-open="choose" data-t="choose"></button>
@@ -191,6 +215,45 @@ nav.behind { visibility: hidden; }
 <div class="sheet hidden" id="correct">
     <div class="head"><h2 data-t="correct"></h2><button class="primary" data-close data-t="done"></button></div>
     <div class="body"><div class="sides" id="correct-sides"></div></div>
+</div>
+
+<div class="sheet hidden" id="game">
+    <div class="head"><h2 data-t="game"></h2><button class="primary" data-close data-t="done"></button></div>
+    <div class="body">
+        <h3 data-t="b_title"></h3>
+        <div class="row" style="justify-content:flex-start">
+            <button data-board="write" data-t="b_write"></button>
+            <button data-board="switch" data-t="b_switch"></button>
+            <button data-board="off" data-t="b_off"></button>
+        </div>
+        <div id="reminder">
+            <h3 data-t="remind"></h3>
+            <div class="row" style="justify-content:flex-start">
+                <button data-remind="0" data-t="l_off"></button>
+                <button data-remind="1" data-t="l_on"></button>
+            </div>
+        </div>
+        <p class="note" id="board-now" style="color:var(--muted)"></p>
+        <div id="this-game">
+            <h3 data-t="players"></h3>
+            <div class="row" style="justify-content:flex-start">
+                <input id="name-white" maxlength="40" autocomplete="off">
+                <input id="name-black" maxlength="40" autocomplete="off">
+                <button id="btn-names" data-t="take_names"></button>
+            </div>
+            <h3 data-t="result"></h3>
+            <div class="row" style="justify-content:flex-start">
+                <button data-result="1-0">1 : 0</button>
+                <button data-result="1/2-1/2">&frac12; : &frac12;</button>
+                <button data-result="0-1">0 : 1</button>
+                <button data-result="*" data-t="open_result"></button>
+            </div>
+            <h3 data-t="movelist"></h3>
+            <p id="moves"></p>
+            <button id="btn-show" data-t="show"></button>
+            <p class="note" data-t="shownote" style="color:var(--muted)"></p>
+        </div>
+    </div>
 </div>
 
 <div class="sheet hidden" id="settings">
@@ -281,7 +344,22 @@ nav.behind { visibility: hidden; }
               facenote: 'The clock with hands shows times without bonus or delay only. The present time control appears on the digital clock.',
               gong: 'Gong of the clock with hands', g_off: 'Off', g_1: 'Deep gong', g_2: 'Middle gong', g_3: 'Bright gong',
               hands_more: 'Clock with hands', d_off: 'Hands only', d_on: 'Figures too', tick_on: 'Ticking', tick_off: 'No ticking', delay: 'Star waits for the tick', red_on: 'Red when time is up', red_off: 'No red',
-              mute: 'Sound off', flag: '\u2691', movecount: 'moves' },
+              mute: 'Sound off', flag: '\u2691', movecount: 'moves',
+              game: 'Game', b_title: 'What does the electronic board do?', b_switch: 'Switch the clock and write down', b_write: 'Write down only', b_off: 'Nothing',
+              b_none: 'No electronic board is ready. The clock is pressed by hand.', b_ready: 'The pieces stand ready. The game begins with the clock.',
+              b_other: 'Set the pieces up before you start the clock.', b_playing: 'The game is being written down. No engine is working.',
+              m_switch: 'Board switches', m_write: 'Board writes', m_hand: 'By hand',
+              players: 'Names (White, Black)', take_names: 'Save names', result: 'Result', open_result: 'Open', movelist: 'Moves', no_moves: 'No move yet',
+              show: 'Look at it in PicoChess', shownote: 'You can look at it once the result is entered. All games are kept in the folder "games" in the file clock_games.pgn.',
+              n_not_set_up: 'The pieces are not set up for a new game. Set them up now, or press the clock by hand.',
+              n_online: 'The board is in use for Lichess or an app. The clock is pressed by hand.',
+              n_not_pressed: 'The clock was not pressed.', remind: 'Remind after 10 s when the clock was not pressed',
+              n_other_position: 'The board shows another position than this game. The clock is pressed by hand.',
+              n_unknown: 'The board shows no legal move. Check', n_no_move: 'The board shows no move. Press once more to go on without the board.',
+              n_by_hand: 'The clock is pressed by hand from here on, the board writes nothing down any more.',
+              n_set_up: 'The pieces are set up again. How did the game end?', n_checkmate: 'Checkmate. Enter the result?',
+              n_stalemate: 'Stalemate. Enter the result?', n_no_material: 'Nobody can give mate any more. Enter the result?',
+              n_promotion: 'What does the pawn become?', p_q: 'Queen', p_r: 'Rook', p_b: 'Bishop', p_n: 'Knight', pieces: 'KQRBN' },
         de: { back: '\u265f Zum Brett', choose: 'Bedenkzeit', swap: 'Seiten tauschen', sound: 'Ton & Aussehen', start: 'Start', pause: 'Pause',
               again: 'Neue Partie', resume: 'Weiter', correct: 'Korrigieren', close: 'Schlie\u00dfen', done: 'Fertig', paused: 'Pause',
               over: 'Zeit abgelaufen', restored: 'Nach einem Neustart wiederhergestellt. Pr\u00fcfe die Zeiten, bevor es weitergeht.',
@@ -306,7 +384,22 @@ nav.behind { visibility: hidden; }
               facenote: 'Die Analoguhr zeigt nur Bedenkzeiten ohne Zuschlag und Aufschub. Die jetzige Bedenkzeit erscheint auf der digitalen Uhr.',
               gong: 'Gong der Analoguhr', g_off: 'Aus', g_1: 'Tiefer Gong', g_2: 'Mittlerer Gong', g_3: 'Heller Gong',
               hands_more: 'Analoguhr', d_off: 'Nur Zeiger', d_on: 'Auch Ziffern', tick_on: 'Ticken', tick_off: 'Ohne Ticken', delay: 'Stern wartet auf den Ton', red_on: 'Rot bei Zeit\u00fcberschreitung', red_off: 'Ohne Rot',
-              mute: 'Ton aus', flag: '\u2691', movecount: 'Z\u00fcge' }
+              mute: 'Ton aus', flag: '\u2691', movecount: 'Z\u00fcge',
+              game: 'Partie', b_title: 'Was macht das elektronische Brett?', b_switch: 'Uhr umschalten und mitschreiben', b_write: 'Nur mitschreiben', b_off: 'Nichts',
+              b_none: 'Kein elektronisches Brett bereit. Die Uhr wird von Hand gedr\u00fcckt.', b_ready: 'Die Figuren stehen bereit. Die Partie beginnt mit der Uhr.',
+              b_other: 'Stelle die Figuren auf, bevor du die Uhr startest.', b_playing: 'Die Partie wird mitgeschrieben. Keine Engine rechnet.',
+              m_switch: 'Brett schaltet', m_write: 'Brett schreibt mit', m_hand: 'Von Hand',
+              players: 'Namen (Wei\u00df, Schwarz)', take_names: 'Namen speichern', result: 'Ergebnis', open_result: 'Offen', movelist: 'Z\u00fcge', no_moves: 'Noch kein Zug',
+              show: 'In PicoChess ansehen', shownote: 'Ansehen geht, sobald das Ergebnis eingetragen ist. Alle Partien stehen im Ordner \u201egames\u201c in der Datei clock_games.pgn.',
+              n_not_set_up: 'Die Figuren stehen nicht in der Grundstellung. Stelle sie jetzt auf, oder dr\u00fccke die Uhr von Hand.',
+              n_online: 'Das Brett wird f\u00fcr Lichess oder eine App gebraucht. Die Uhr wird von Hand gedr\u00fcckt.',
+              n_not_pressed: 'Uhr nicht gedr\u00fcckt.', remind: 'Nach 10 s erinnern, wenn die Uhr nicht gedr\u00fcckt wurde',
+              n_other_position: 'Das Brett zeigt eine andere Stellung als diese Partie. Die Uhr wird von Hand gedr\u00fcckt.',
+              n_unknown: 'Das Brett zeigt keinen erlaubten Zug. Pr\u00fcfe', n_no_move: 'Das Brett zeigt keinen Zug. Noch einmal dr\u00fccken: weiter ohne Brett.',
+              n_by_hand: 'Ab jetzt wird die Uhr von Hand gedr\u00fcckt, das Brett schreibt nicht mehr mit.',
+              n_set_up: 'Die Figuren stehen wieder in der Grundstellung. Wie ging die Partie aus?', n_checkmate: 'Matt. Ergebnis eintragen?',
+              n_stalemate: 'Patt. Ergebnis eintragen?', n_no_material: 'Niemand kann mehr mattsetzen. Ergebnis eintragen?',
+              n_promotion: 'Was wird aus dem Bauern?', p_q: 'Dame', p_r: 'Turm', p_b: 'L\u00e4ufer', p_n: 'Springer', pieces: 'KDTLS' }
     };
     function t(key) { return TEXT[LANG][key] || TEXT.en[key] || key; }
     function byId(id) { return document.getElementById(id); }
@@ -326,16 +419,17 @@ nav.behind { visibility: hidden; }
     var told = false;     // whether the server knows that: the lever then starts no game
     var wood = AnalogClock(byId('wood'), send, t);
 
-    var PLAYING = ['here', 'tap', 'start', 'pause', 'resume'];
+    var PLAYING = ['here', 'tap', 'start', 'pause', 'resume', 'promote'];
 
     // What belongs to playing goes the short way. The rest asks another device for the password of PicoChess.
-    function send(message) {
+    function send(message, then) {
         if (PLAYING.indexOf(message.cmd) >= 0) {
             if (socket && socket.readyState === WebSocket.OPEN) { socket.send(JSON.stringify(message)); }
             return;
         }
         fetch('/chessclock/command', { method: 'POST', body: JSON.stringify(message) }).then(function (answer) {
             if (answer.status === 401 || answer.status === 503) { tell(t('password')); }
+            else if (answer.ok && then) { then(); }
         }).catch(function () {});  // "No connection" shows by itself
     }
 
@@ -401,8 +495,55 @@ nav.behind { visibility: hidden; }
         var parts = [t('moves') + ': ' + side.moves];
         if (side.period) { parts.push(t('period') + ' ' + side.period); }
         if (side.over) { parts.push(side.over); }
+        var move = lastMove(side.color);
+        if (move) { parts.push(move); }
         var delay = el('div', 'delay', side.delay);
         [color, time, delay, flag, el('div', 'info', parts.join('   \u00b7   '))].forEach(function (n) { field.appendChild(n); });
+    }
+
+    /* -- the game on the electronic board -- */
+
+    // Moves come with English letters: a rook is R there and T in German.
+    function letters(san) {
+        return san.replace(/[KQRBN]/g, function (piece) { return t('pieces').charAt('KQRBN'.indexOf(piece)); });
+    }
+
+    function lastMove(color) {
+        var game = state.game;
+        if (!game.plies || !game.last) { return ''; }
+        var back = (game.plies % 2 === 1) === (color === 'white') ? 1 : 2;  // half-moves ago
+        var san = game.last[game.last.length - back];
+        return san ? letters(san) : '';
+    }
+
+    function drawNote() {
+        var game = state.game, text = game.promotion ? t('n_promotion') : (game.notice ? t('n_' + game.notice) : '');
+        if (!game.promotion && game.squares) { text += ': ' + game.squares; }
+        byId('boardnote-text').textContent = text;
+        show('boardnote', !!text);
+        show('promotion', game.promotion);
+        var asks = state.phase === 'paused' && ['set_up', 'checkmate', 'stalemate', 'no_material'].indexOf(game.notice) >= 0;
+        show('ask-result', asks);
+        byId('paused').classList.toggle('asks', asks);
+    }
+
+    function drawGame() {
+        var game = state.game, playing = game.stage === 'playing';
+        all('[data-board]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-board') === game.mode); });
+        all('[data-remind]').forEach(function (b) { b.classList.toggle('on', (b.getAttribute('data-remind') === '1') === game.remind); });
+        show('reminder', game.mode === 'write');
+        byId('board-now').textContent = game.mode === 'off' && !playing ? '' : t(game.by_hand ? 'n_by_hand' : 'b_' + (playing ? 'playing' : game.board));
+        show('this-game', game.result !== undefined);
+        if (game.result === undefined) { return; }
+        ['white', 'black'].forEach(function (color) {
+            var field = byId('name-' + color);
+            field.placeholder = t(color);
+            if (document.activeElement !== field && field.dataset.sent !== game[color]) { field.value = field.dataset.sent = game[color]; }
+        });
+        all('#game [data-result]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-result') === game.result); });
+        var text = (game.moves || []).map(function (san, i) { return (i % 2 ? '' : (i / 2 + 1) + '. ') + letters(san); }).join(' ');
+        byId('moves').textContent = text ? text + (game.result === '*' ? '' : ' ' + game.result) : t('no_moves');
+        byId('btn-show').disabled = !text || game.result === '*';  // no help in a game that may go on
     }
 
     function draw() {
@@ -427,11 +568,18 @@ nav.behind { visibility: hidden; }
         var marks = [];
         if (state.freeze) { marks.push(t('freeze')); }
         if (analog ? state.gong === 'off' && !state.tick : state.sound === 'off') { marks.push(t('mute')); }
+        var game = state.game;
+        if (game.result && game.result !== '*') { marks.push(game.result); }
+        else if (game.by_hand) { marks.push(t('m_hand')); }
+        else if (game.stage === 'playing' || (idle && game.mode !== 'off' && game.board === 'ready')) { marks.push(t('m_' + game.mode)); }
+        if (analog && game.plies) { marks.push(letters(game.last[game.last.length - 1])); }
         byId('indicators').textContent = marks.join(' \u00b7 ');
         show('btn-back', state.phase !== 'running');  // a hand that slips must not leave the clock
         show('btn-start', idle);
         show('btn-choose', idle || state.phase === 'frozen' || (analog && state.phase === 'paused'));
         show('btn-swap', idle);
+        show('btn-game', state.phase !== 'running');
+        drawNote();
         show('btn-pause', state.phase === 'running');
         show('btn-again', state.phase === 'frozen');
         show('btn-correct', state.phase === 'frozen' || (analog && state.phase === 'paused'));
@@ -460,6 +608,7 @@ nav.behind { visibility: hidden; }
             if (state.phase === 'paused' || state.phase === 'frozen') { drawCorrect(); } else { close(); }
         }
         if (open === 'settings') { drawSettings(); }
+        if (open === 'game') { if (state.phase === 'running') { close(); } else { drawGame(); } }
     }
 
     function drawCorrect() {
@@ -607,6 +756,10 @@ nav.behind { visibility: hidden; }
             send({ cmd: 'gong', mode: gong });
             if (gong !== 'off') { send({ cmd: 'try_sound', tone: gong }); }  // choosing lets it be heard
         }
+        else if (node.hasAttribute('data-board')) { send({ cmd: 'board', mode: node.getAttribute('data-board') }); }
+        else if (node.hasAttribute('data-remind')) { send({ cmd: 'remind', on: node.getAttribute('data-remind') === '1' }); }
+        else if (node.hasAttribute('data-result')) { send({ cmd: 'result', result: node.getAttribute('data-result') }); }
+        else if (node.hasAttribute('data-piece')) { send({ cmd: 'promote', piece: node.getAttribute('data-piece') }); }
         else if (node.hasAttribute('data-digits')) { send({ cmd: 'digits', on: node.getAttribute('data-digits') === '1' }); }
         else if (node.hasAttribute('data-tick')) { send({ cmd: 'tick', on: node.getAttribute('data-tick') === '1' }); }
         else if (node.hasAttribute('data-tick-delay')) {
@@ -620,12 +773,19 @@ nav.behind { visibility: hidden; }
     byId('btn-own').onclick = function () {
         setAnew({ cmd: 'own', method: own.method, white: own.white, black: own.black, bonus: own.bonus });
     };
+    byId('btn-names').onclick = function () {
+        send({ cmd: 'names', white: byId('name-white').value, black: byId('name-black').value });
+    };
+    byId('btn-show').onclick = function () {
+        send({ cmd: 'show' }, function () { location.href = '/'; });
+    };
     byId('confirm-yes').onclick = function () { answer(true); };
     byId('confirm-no').onclick = function () { answer(false); };
 
     var KEYS = { ShiftLeft: 'left', ArrowLeft: 'left', KeyA: 'left', ShiftRight: 'right', ArrowRight: 'right', KeyL: 'right' };
 
     document.addEventListener('keydown', function (event) {
+        if (event.target.tagName === 'INPUT') { return; }  // a name is being written
         if (event.ctrlKey || event.altKey || event.metaKey) { return; }
         if (event.code === 'Space' || event.code === 'Enter' || KEYS[event.code]) { event.preventDefault(); }
         if (event.repeat || !state) { return; }
@@ -637,6 +797,7 @@ nav.behind { visibility: hidden; }
         } else if (event.code === 'Enter' && state.phase === 'idle') { send({ cmd: 'start' }); }
     });
     document.addEventListener('keyup', function (event) {
+        if (event.target.tagName === 'INPUT') { return; }
         if (event.code === 'Space' || event.code === 'Enter') { event.preventDefault(); }  // no click of a button with focus
     });
 

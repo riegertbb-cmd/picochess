@@ -32,6 +32,7 @@ from dgt.board import Rev2Info
 from dgt.translate import DgtTranslate
 from lichess.texts import clock_is_corrected, lichess_is_on
 from lichess.texts import waiting_text_id as lichess_waiting_text_id
+from twoplayers.host import two_players_take_message
 import pairing_ipc
 
 logger = logging.getLogger(__name__)
@@ -1367,6 +1368,8 @@ class DgtDisplay(DisplayMsg):
 
     async def _process_message(self, message):
         """message task consumer"""
+        if two_players_take_message(message, self):
+            return  # fork: a position for the game of two players beside the chess clock
         if lichess_is_on() and isinstance(
             message, (Message.CLOCK_STOP, Message.COMPUTER_MOVE, Message.GAME_ENDS, Message.START_NEW_GAME)
         ):

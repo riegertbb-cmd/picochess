@@ -74,6 +74,12 @@ class ClockService:
         #: flag: a press that was made before, but has not been read yet, is to
         #: be given now. Must not raise.
         self.before_due: Optional[Callable[[], None]] = None
+        #: So long the clock waits before it does something by itself. A board
+        #: needs a moment to report a move: one that was made before a time
+        #: was up, but is reported just after it, can still be given with its
+        #: moment. What the clock then does carries its exact moment all the
+        #: same.
+        self._grace_ns = 0
         self._to_tell: Deque[Tuple[ClockEvent, ClockSnapshot]] = collections.deque()
         self._telling = False
         self._wake = asyncio.Event()
@@ -141,6 +147,16 @@ class ClockService:
             self._telling = False
         return events
 
+    @property
+    def grace_ns(self) -> int:
+        return self._grace_ns
+
+    @grace_ns.setter
+    def grace_ns(self, value: int) -> None:
+        if value != self._grace_ns:
+            self._grace_ns = value
+            self._wake.set()  # the watcher sleeps until the old moment
+
     # --------------------------------------------------------------- commands
 
     def now_ns(self) -> int:
@@ -148,7 +164,19 @@ class ClockService:
         return self._now_ns()
 
     def snapshot(self) -> ClockSnapshot:
-        return self.clock.snapshot(self._now_ns())
+        """The clock now. While a flag is held back (``grace_ns``) it stands
+        right before it."""
+        now = self._now_ns()
+        due = self.clock.next_event_ns()
+        if due is not None and due <= now < due + self.grace_ns:
+            now = due - 1
+        return self.clock.snapshot(now)
+
+    def held_ns(self) -> Optional[int]:
+        """While something the clock does by itself is held back: how long still."""
+        now = self._now_ns()
+        due = self.clock.next_event_ns()
+        return due + self.grace_ns - now if due is not None and due <= now < due + self.grace_ns else None
 
     def start(self, first: Optional[Side] = None, earlier_ns: int = 0) -> List[ClockEvent]:
         return self._tell(self.clock.start(self._now_ns() - max(0, earlier_ns), first))
@@ -160,8 +188,13 @@ class ClockService:
         ``ChessClock``)."""
         return self._tell(self.clock.press(self._now_ns() - max(0, earlier_ns), side))
 
-    def pause(self) -> List[ClockEvent]:
-        return self._tell(self.clock.pause(self._now_ns()))
+    def retract(self) -> List[ClockEvent]:
+        """The last press was none (see ``ChessClock.retract``)."""
+        return self._tell(self.clock.retract(self._now_ns()))
+
+    def pause(self, earlier_ns: int = 0) -> List[ClockEvent]:
+        """``earlier_ns``: the game stopped that long ago (see ``press``)."""
+        return self._tell(self.clock.pause(self._now_ns() - max(0, earlier_ns)))
 
     def resume(self) -> List[ClockEvent]:
         return self._tell(self.clock.resume(self._now_ns()))
@@ -215,16 +248,8 @@ class ClockService:
         loop = asyncio.get_running_loop()
         while True:
             try:
+                self.do_due()
                 now = self._now_ns()
-                due = self.clock.next_event_ns()
-                if due is not None and due <= now and self.before_due is not None:
-                    self.before_due()
-                    due = self.clock.next_event_ns()  # a press may have come first
-                if due is not None and due <= now:
-                    # Only when the clock has something to do. ``poll`` fixes
-                    # the moment for good, and a press that gives time back
-                    # (``earlier_ns``) could not reach behind it any more.
-                    self._tell(self.clock.poll(now))
                 if self._save_is_due(now):
                     # Not awaited: a slow disk must not make a flag late.
                     self._saving = loop.create_task(self._save())
@@ -245,6 +270,21 @@ class ClockService:
             except Exception:  # the clock has to go on
                 logger.exception("the clock service failed, going on")
                 await asyncio.sleep(RETRY_AFTER_ERROR)
+
+    def do_due(self) -> None:
+        """Let the clock do what it does by itself, if it is time for that."""
+        now = self._now_ns()
+        while True:
+            due = self.clock.next_event_ns()
+            if due is not None and due + self.grace_ns <= now and self.before_due is not None:
+                self.before_due()
+                due = self.clock.next_event_ns()  # a press may have come first
+            if due is None or due + self.grace_ns > now:
+                return
+            # Only when the clock has something to do, and only as far as that.
+            # ``poll`` fixes the moment for good, and a press that gives time
+            # back (``earlier_ns``) could not reach behind it any more.
+            self._tell(self.clock.poll(due))
 
     def _seconds_to_save(self, now: int) -> Optional[float]:
         """Seconds until the state should be saved (0 or less: now), or None
@@ -273,7 +313,7 @@ class ClockService:
         waits: List[float] = []
         due = self.clock.next_event_ns()
         if due is not None:
-            waits.append((due - now) / NS_PER_SECOND)
+            waits.append((due + self.grace_ns - now) / NS_PER_SECOND)
         save = self._seconds_to_save(now)
         if save is not None:
             waits.append(save)

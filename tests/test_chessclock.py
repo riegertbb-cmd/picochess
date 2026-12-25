@@ -915,6 +915,77 @@ class MomentsTest(unittest.TestCase):
         self.assertEqual(clock.snapshot(301 * S).flag, W)
 
 
+class RetractTest(unittest.TestCase):
+    """A press that was none, of a board that took a piece on its way for moved."""
+
+    def _clock(self, method=Method.FISCHER, seconds=60, bonus=5, **more):
+        clock = ChessClock(simple(method, seconds, bonus=bonus, **more))
+        clock.start(0)
+        return clock
+
+    def test_the_clock_is_as_if_nothing_had_been_pressed(self):
+        pressed, never = self._clock(), self._clock()
+        pressed.press(10 * S, W)
+        events = pressed.retract(12 * S)
+        self.assertEqual([(event.kind, event.side) for event in events], [(EventKind.RETRACTED, W)])
+        self.assertEqual(pressed.snapshot(12 * S), never.snapshot(12 * S))
+        # The real press may carry a moment that lies before the taking back.
+        pressed.press(11 * S, W)
+        never.press(11 * S, W)
+        self.assertEqual(pressed.to_dict(20 * S), never.to_dict(20 * S))
+        self.assertEqual(pressed.snapshot(20 * S).side(W).main_ns, (65 - 11 + 5) * S)
+
+    def test_only_the_last_press_and_only_at_once(self):
+        def ignored(clock, now=9 * S):
+            before = clock.to_dict(now)
+            self.assertEqual([event.kind for event in clock.retract(now)], [EventKind.IGNORED])
+            self.assertEqual(clock.to_dict(now), before)
+
+        ignored(ChessClock(simple(Method.TIME, 60)))
+        ignored(self._clock())
+        clock = self._clock()
+        clock.press(1 * S, W)
+        clock.retract(2 * S)
+        ignored(clock)
+        clock.press(3 * S, W)
+        clock.pause(4 * S)
+        ignored(clock)
+        clock.resume(5 * S)
+        ignored(clock)
+        clock.press(6 * S, B)
+        clock.reset(7 * S)
+        clock.start(8 * S)
+        ignored(clock)
+
+    def test_a_press_out_of_turn_changes_nothing(self):
+        clock = self._clock()
+        clock.press(1 * S, W)
+        clock.press(2 * S, W)
+        clock.poll(3 * S)
+        self.assertEqual(clock.retract(4 * S)[0].kind, EventKind.RETRACTED)
+        self.assertEqual(clock.snapshot(4 * S).side(W).main_ns, 61 * S)
+
+    def test_not_after_a_flag_that_was_told(self):
+        clock = self._clock(Method.TIME, 10, 0)
+        clock.press(1 * S, W)
+        self.assertEqual([event.kind for event in clock.poll(12 * S)], [EventKind.FLAG])
+        self.assertEqual(clock.retract(12 * S)[0].kind, EventKind.IGNORED)
+
+    def test_the_time_of_the_side_that_pressed_can_run_out(self):
+        clock = self._clock(Method.TIME, 10, 0)
+        clock.press(9 * S, W)
+        clock.retract(11 * S)
+        events = clock.poll(11 * S)
+        self.assertEqual([(event.kind, event.side, event.at_ns) for event in events], [(EventKind.FLAG, W, 10 * S)])
+
+    def test_a_restart_keeps_nothing_to_take_back(self):
+        clock = self._clock()
+        clock.press(1 * S, W)
+        again = ChessClock.from_dict(clock.to_dict(2 * S))
+        again.resume(3 * S)
+        self.assertEqual(again.retract(4 * S)[0].kind, EventKind.IGNORED)
+
+
 class LongRunTest(unittest.TestCase):
     """Hours and many presses must not cost or bring one nanosecond."""
 
@@ -1063,12 +1134,16 @@ class AgainstTheTickClockTest(unittest.TestCase):
                 ["turn"] * 8
                 + ["other", "pause", "resume", "resume", "start", "start", "poll", "look"]
                 + ["time", "add", "moves", "period", "side", "restart", "wrong", "wrong"]
+                + ["retract", "retract"]
             )
             trail.append((ticks, action))
             turn = clock.snapshot(now).turn
             if action == "turn":
                 told(clock.press(now, turn))
                 reference.press(int(turn))
+            elif action == "retract":
+                told(clock.retract(now))
+                reference.retract()
             elif action == "other":
                 told(clock.press(now, turn.other))
                 reference.press(int(turn.other))
@@ -1084,6 +1159,7 @@ class AgainstTheTickClockTest(unittest.TestCase):
                 reference.start(None if side is None else int(side))
             elif action == "poll":
                 told(clock.poll(now))
+                reference.settle()
             elif action == "look":
                 clock.snapshot(now + rng.randrange(0, 50) * self.TICK)
             elif action == "time":
@@ -1130,6 +1206,8 @@ class AgainstTheTickClockTest(unittest.TestCase):
                 else:
                     self.assertEqual(events[-1].kind, EventKind.IGNORED, trail)
                     told(events)
+                    if what != "start of a number":  # a start that is ignored does not look at the time
+                        reference.settle()
             self._same(clock, reference, now, trail)
             # Whatever state the clock is in, it can be saved and read.
             ChessClock.from_dict(clock.to_dict(now))
@@ -1154,6 +1232,7 @@ def _all_of(clock, now):
         clock.corrections,
         clock.settings,
         clock._last_ns,
+        None if clock._before is None else {name: getattr(clock._before, name) for name in clock._before.__slots__},
         clock.snapshot(now),
     )
 
@@ -2148,8 +2227,25 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
         self.now = started + 10 * S + 100_000_000
         service.press(W, earlier_ns=S)  # asks for a moment before the end of the period
         snapshot = service.snapshot()
-        self.assertEqual(snapshot.side(W).main_ns, 60 * S - 50_000_000)
-        self.assertEqual(snapshot.side(B).main_ns, 70 * S - 50_000_000)
+        # Back to the end of the period, not only to the moment the watcher woke up.
+        self.assertEqual(snapshot.side(W).main_ns, 60 * S)
+        self.assertEqual(snapshot.side(B).main_ns, 70 * S - 100_000_000)
+        await service.close()
+
+    async def test_the_watcher_hears_of_a_shorter_wait(self):
+        service = self._service(simple(Method.TIME, 10))
+        asked = []
+        service.before_due = lambda: asked.append(self.now)
+        service.grace_ns = 3600 * S
+        service.run()
+        service.start()
+        self.now += 11 * S
+        await self._settle(service)
+        self.assertEqual((asked, service.held_ns()), ([], 3599 * S))
+        service.grace_ns = S // 2
+        await self._settle(service)
+        self.assertEqual(asked, [self.now])
+        self.assertEqual(kinds(event for event, _ in self.heard)[-1], EventKind.FLAG)
         await service.close()
 
     async def test_a_failing_listener_does_not_stop_the_others(self):
@@ -2426,6 +2522,47 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(calls), 2)  # and does not spin
         self.assertIn(EventKind.FLAG, kinds(event for event, _ in self.heard))
         await service.close()
+
+    async def test_a_flag_is_held_back_for_a_move_that_is_not_reported_yet(self):
+        service = self._service(simple(Method.TIME, 300))
+        service.grace_ns = S // 2
+        service.run()
+        service.start()
+        started = self.now
+        self.now = started + 300 * S - 1
+        self.assertIsNone(service.held_ns())
+        self.now = started + 300 * S + S // 5
+        await self._settle(service)
+        self.assertEqual(kinds(event for event, _ in self.heard), [EventKind.STARTED])
+        self.assertEqual(service.held_ns(), S // 2 - S // 5)
+        shown = service.snapshot().side(W)
+        self.assertEqual((shown.main_ns, shown.expired), (1, False))
+        service.press(W, earlier_ns=S // 5 + 7)  # made right before the flag
+        self.assertIsNone(service.held_ns())
+        snapshot = service.snapshot()
+        self.assertEqual((snapshot.turn, snapshot.side(W).main_ns, snapshot.side(W).expired), (B, 7, False))
+        # Nobody moves: the flag falls a little late, but with its own moment.
+        due = service.clock.next_event_ns()
+        self.now = due + S // 2 - 1
+        await self._settle(service)
+        self.assertNotIn(EventKind.FLAG, kinds(event for event, _ in self.heard))
+        self.now = due + S // 2
+        await self._settle(service)
+        flags = [event for event, _ in self.heard if event.kind is EventKind.FLAG]
+        self.assertEqual([event.at_ns for event in flags], [due])
+        await service.close()
+
+    async def test_a_press_that_was_none(self):
+        service = self._service(simple(Method.FISCHER, 300, bonus=3))
+        service.start()
+        before = service.snapshot().side(W).main_ns
+        self.now += 10 * S
+        service.press(W)
+        self.now += 2 * S
+        service.retract()
+        snapshot = service.snapshot()
+        self.assertEqual((snapshot.turn, snapshot.side(W).main_ns), (W, before - 12 * S))
+        self.assertEqual(self.heard[-1][0].kind, EventKind.RETRACTED)
 
     async def test_restore_takes_the_saved_clock_or_a_new_one(self):
         fresh = ClockService.restore(self.store, simple(Method.TIME, 300))

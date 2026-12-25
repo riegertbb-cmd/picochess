@@ -51,7 +51,11 @@ Computers für die Verbindung zum Handy. Solange es an ist, erreicht PicoChess e
 
 **Certabo.** PicoChess lernt bei jedem Start in der Grundstellung, welche Figur welchen Chip hat. Zusätzliche
 Damen für Umwandlungen stellst du dabei auf d3 (weiß) und d6 (schwarz) dazu; sobald die Lampen ausgehen, nimmst du
-sie weg. Andere Figuren lernt es auch später noch, sobald sie einige Sekunden in der Grundstellung stehen.
+sie weg.
+
+Mit einem anderen Figurensatz startest du PicoChess neu. Es lernt ihn, sobald er einige Sekunden in der Grundstellung
+steht, auch wenn du ihn erst nach dem Start aufbaust. Hat es seit dem Start schon einen Satz gelernt, sucht es nach
+keinem weiteren.
 
 Startest du PicoChess mitten in einer Partie neu, gilt, was es beim letzten Mal gelernt hat; bis die Figuren erkannt
 sind, vergehen einige Sekunden. Kommt in dieser Zeit ein Zug des Gegners dazu, zeigt PicoChess „Figuren aufstellen"
@@ -68,8 +72,9 @@ es von da an.
 
 - Beim Umwandeln fragt PicoChess auf dem Display oder im Browser nach der Figur.
 - Schlägst du, müssen beide Felder einen Moment lang leer sein. Tauschst du die Figuren in einem Griff, sieht das Brett
-  den Zug nicht; hebe dann beide Figuren noch einmal ab. Schlägt der Gegner und du tauschst seine Figuren so, dauert es nur
-  zwei Sekunden länger.
+  den Zug nicht. Du merkst es nur an der Lampe: Das Ausgangsfeld deiner Figur leuchtet weiter, und deine Zeit läuft. Heb
+  die Figur auf dem Zielfeld dann kurz an und stell sie wieder hin. Schlägt der Gegner und du tauschst seine Figuren in
+  einem Griff, dauert es nur zwei Sekunden länger.
 - Hältst du die schlagende Figur des Gegners länger als zwei Sekunden in der Hand, gilt der Zug als gemacht. Das schadet
   nicht: Stellst du sie zurück, leuchten seine Felder wieder, und du machst den Zug, wann du willst.
 - Eine Stellung, die PicoChess nicht kennt, kann es nicht einlesen. Auch Zeichen mit den Königen in der Brettmitte

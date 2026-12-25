@@ -16,6 +16,8 @@ from threading import Timer
 
 import chess  # type: ignore
 
+from twoplayers.feed import feed as board_feed
+
 
 class MoveDebouncer(object):
     """
@@ -49,6 +51,7 @@ class MoveDebouncer(object):
 
         :param short_fen: short fen to forward to the callback
         """
+        board_feed.note(short_fen)  # fork: when a move was made, for the chess clock
         if self.debounce_time_millis <= 0:
             self.callback(short_fen)
             return

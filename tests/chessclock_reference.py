@@ -24,6 +24,7 @@ difference; a rule that both got wrong does not, the tests of the single
 rules are there for that.
 """
 
+import copy
 from typing import List, Optional, Tuple
 
 from chessclock.settings import ClockSettings
@@ -53,7 +54,9 @@ class TickClock:
         self.period_flag: Optional[Tuple[int, int]] = None
         self.period_flag_age = 0
         self.flags_fell_at: List[Tuple[int, int]] = []  # (tick, side)
+        self.zeros = 0  # how often a clock reached 0.00
         self.now = 0
+        self.before: Optional["TickClock"] = None  # right before the last press, if it can be taken back
         for side in (WHITE, BLACK):
             first_period = self.periods[0]
             self.main[side] = first_period.time[side] * TICKS
@@ -101,6 +104,7 @@ class TickClock:
         self.look()
 
     def _at_zero(self, side: int) -> None:
+        self.zeros += 1
         number = self.period[side]
         here = self.periods[number]
         is_last = number == len(self.periods) - 1
@@ -137,10 +141,28 @@ class TickClock:
             self._new_move(first)
         self.phase = "running"
 
-    def press(self, side: int) -> None:
+    def settle(self) -> None:
+        """What a command does first: after something that the clock did by
+        itself the last press cannot be taken back any more."""
         self.look()
+        if self.before is not None and self.zeros != self.before.zeros:
+            self.before = None
+
+    def retract(self) -> None:
+        if self.before is None:
+            return
+        before, now = self.before, self.now
+        self.__dict__.update(before.__dict__)
+        self.before = None
+        while self.now < now:  # the time since then was the time of the side that pressed
+            self.tick()
+
+    def press(self, side: int) -> None:
+        self.settle()
         if self.phase != "running" or side != self.turn:
             return
+        self.before = None
+        self.before = copy.deepcopy(self)
         self.moves[side] += 1
         if not self.expired[side]:
             while True:
@@ -159,15 +181,17 @@ class TickClock:
         self._new_move(self.turn)
 
     def pause(self) -> None:
-        self.look()
+        self.settle()
         if self.phase == "running":
             self.phase = "paused"
+            self.before = None
 
     def resume(self) -> None:
         if self.phase == "paused":
             self.phase = "running"
 
     def set_time(self, side: int, ticks: int) -> None:
+        self.settle()
         if self.phase == "running":
             return
         self.main[side] = ticks
@@ -180,6 +204,7 @@ class TickClock:
             self.phase = "paused"
 
     def set_turn(self, side: int) -> None:
+        self.settle()
         if self.phase == "running" or side == self.turn:
             return
         self.delay[self.turn] = 0
@@ -187,6 +212,7 @@ class TickClock:
         self._new_move(side)
 
     def set_moves(self, side: int, moves: int) -> None:
+        self.settle()
         if self.phase == "running":
             return
         # The period began with the same move of the game as before, and so
@@ -194,6 +220,7 @@ class TickClock:
         self.moves[side] = moves
 
     def set_period(self, side: int, number: int) -> None:
+        self.settle()
         if self.phase == "running" or number == self.period[side]:
             return
         self.period[side] = number
@@ -203,7 +230,8 @@ class TickClock:
             self.delay[side] = min(self.delay[side], limit)
 
     def pause_as_after_restart(self) -> None:
-        self.look()
+        self.settle()
+        self.before = None
         if self.phase == "running":
             self.phase = "paused"
 

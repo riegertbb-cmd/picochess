@@ -500,7 +500,8 @@ Modified files of the original program:
   a USB cable is found when there is none with Bluetooth, and connects again after a restart.
 - `eboard/certabo/protocol.py`, `eboard/certabo/parser.py`: the pieces that were learned are kept
   for a start in the middle of a game; a board that was turned while it learned is recognized;
-  the lamps stay on until the pieces are known; other pieces are learned at any time.
+  the lamps stay on until the pieces are known; other pieces than those of the last time are
+  learned whenever they come to stand in the starting position.
 - `eboard/certabo/sentio.py`, `eboard/certabo/certabo_agent.py`, `eboard/certabo/board.py`: the
   Sentio works turned round, follows a restart in the middle of a game and several moves taken back
   at once, and recognizes quick castling and announced captures in one grip; promotion by
@@ -517,3 +518,29 @@ Modified files of the original program:
 Modified files of this fork: `install-appliance.sh` (`board=citrine`, `port=`), `appliance/system.py`
 (Bluetooth is switched on for boards that need it, access to serial ports), `appliance/packages.txt`
 (`rfkill`), `docs/appliance.md`, `docs/lichess.md`, `tests/test_appliance.py`, `tests/test_lichess.py`.
+
+## 2026-12-25: Das Brett schaltet die Schachuhr / the board works the chess clock
+
+The electronic board writes down the game of two players beside the chess clock on
+the display and, if chosen, switches the clock as soon as it shows a move, with
+every board that PicoChess reads (DGT, Chessnut, Millennium, Certabo, iChessOne,
+Citrine). No engine works meanwhile. Guide: [`docs/chessclock.md`](docs/chessclock.md), "The electronic board".
+
+New files (each with a GPL-3.0-or-later header): `twoplayers/__init__.py`,
+`twoplayers/feed.py`, `twoplayers/follow.py`, `twoplayers/record.py`,
+`twoplayers/table.py`, `twoplayers/host.py`, `tests/test_twoplayers.py`.
+
+Modified files of the original program:
+
+- `mainloop.py`: events pass a gate, and no analysis starts, while two players
+  have the board.
+- `dgt/display.py`: positions of the board go to their game instead.
+- `dgt/board.py`, `eboard/move_debouncer.py`, `eboard/chesslink/chess_link.py`:
+  tell when a position first stood on the board.
+- `picochess.py`: brings clock and board together.
+- `AGENTS.md`, `.gitignore`.
+
+Modified files of this fork: `chessclock/core.py` (a press can be taken back),
+`chessclock/service.py` (a flag can wait a moment, a pause can date back), `clockview/controller.py`,
+`clockview/chessclock.html`, `lichess/host.py` and `lichess/texts.py` (Lichess waits
+for the end of such a game), `docs/chessclock.md` and the tests.
