@@ -120,7 +120,8 @@ Display 2 takes only 5 V and ground
 ([Raspberry Pi](https://www.raspberrypi.com/documentation/accessories/touch-display-2.html)),
 the fan GPIO 14.
 
-To check the wiring and the adjusting screws, watch the sheet of the page, or
+To check the wiring and the adjusting screws, watch the sheet of the page (the
+first press starts the clock behind it; pause it and set it anew afterwards), or
 switch the lever off there and run in the folder of PicoChess:
 
 ```
