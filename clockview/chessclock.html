@@ -200,7 +200,7 @@ nav.behind { visibility: hidden; }
             <button data-face="digital" data-t="f_digital"></button>
             <button data-face="analog" data-t="f_analog"></button>
         </div>
-        <p class="note hidden" id="face-note" data-t="analognote" style="color:var(--muted)"></p>
+        <p class="note hidden" id="face-note" data-t="facenote" style="color:var(--muted)"></p>
         <h3 data-t="when"></h3>
         <div class="row" style="justify-content:flex-start">
             <button data-sound="off" data-t="s_off"></button>
@@ -250,7 +250,8 @@ nav.behind { visibility: hidden; }
               password: 'From another device this needs the password of the computer.',
               hands: 'Set hands', remaining: 'remaining', fallen: 'flag has fallen', equal: 'Both like', oneperiod: 'Set by hand there is one time only, without further periods.',
               setask: 'Change the hands of the game in progress?', look: 'Look', f_digital: 'Digital', f_analog: 'Classic clock with hands',
-              analognote: 'The clock with hands shows fixed times only (further periods in full hours). With a bonus or delay the digital clock appears.',
+              analognote: 'The clock with hands is chosen: here are the times without bonus or delay. For the others choose Digital under "Sound & look".',
+              facenote: 'The clock with hands shows times without bonus or delay only. The present time control appears on the digital clock.',
               gong: 'Gong of the clock with hands', g_off: 'Off', g_1: 'Deep gong', g_2: 'Middle gong', g_3: 'Bright gong',
               hands_more: 'Clock with hands', d_off: 'Hands only', d_on: 'Figures too',
               mute: 'Sound off', flag: '\u2691', movecount: 'moves' },
@@ -268,7 +269,8 @@ nav.behind { visibility: hidden; }
               password: 'Von einem anderen Ger\u00e4t aus braucht das die Anmeldung am Schachcomputer.',
               hands: 'Zeiger stellen', remaining: 'noch', fallen: 'F\u00e4hnchen gefallen', equal: 'Beide wie', oneperiod: 'Von Hand gestellt gilt eine Bedenkzeit ohne weitere Phasen.',
               setask: 'Die Zeiger der laufenden Partie verstellen?', look: 'Aussehen', f_digital: 'Digital', f_analog: 'Klassische Analoguhr',
-              analognote: 'Die Analoguhr zeigt nur feste Bedenkzeiten (weitere Phasen in vollen Stunden). Mit Zuschlag oder Aufschub erscheint die digitale Uhr.',
+              analognote: 'Die Analoguhr ist gew\u00e4hlt: Hier stehen die Bedenkzeiten ohne Zuschlag und Aufschub. F\u00fcr die anderen unter \u201eTon & Aussehen\u201c auf Digital wechseln.',
+              facenote: 'Die Analoguhr zeigt nur Bedenkzeiten ohne Zuschlag und Aufschub. Die jetzige Bedenkzeit erscheint auf der digitalen Uhr.',
               gong: 'Gong der Analoguhr', g_off: 'Aus', g_1: 'Tiefer Gong', g_2: 'Mittlerer Gong', g_3: 'Heller Gong',
               hands_more: 'Analoguhr', d_off: 'Nur Zeiger', d_on: 'Auch Ziffern',
               mute: 'Ton aus', flag: '\u2691', movecount: 'Z\u00fcge' }
@@ -407,7 +409,11 @@ nav.behind { visibility: hidden; }
             byId('btn-equal').textContent = t('equal') + ' ' + t(state.sides[wood.last()].color);
             byId('btn-equal').disabled = !state.sides[wood.last()].left_s;
         }
-        show('analog-note', state.face_chosen === 'analog');
+        // With the clock with hands chosen only what hands can show is offered, from the same list.
+        var hands = state.face_chosen === 'analog';
+        show('analog-note', hands);
+        all('[data-digital-only], [data-method]:not([data-method=time])').forEach(function (b) { b.classList.toggle('hidden', hands); });
+        if (hands && own.method !== 'time') { own.method = 'time'; drawOwn(); }
         byId('paused-title').textContent = t('paused');
         show('restored', state.restored);
         if (open === 'correct') {
@@ -490,6 +496,7 @@ nav.behind { visibility: hidden; }
             group.presets.forEach(function (item) {
                 var button = el('button', '', item.label);
                 if (item.dgt) { button.appendChild(el('small', '', 'DGT ' + (item.dgt < 10 ? '0' : '') + item.dgt)); }
+                if (!item.analog) { button.setAttribute('data-digital-only', ''); }
                 button.onclick = function () { setAnew({ cmd: 'preset', key: item.key }); };
                 grid.appendChild(button);
             });

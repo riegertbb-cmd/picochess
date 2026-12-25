@@ -208,7 +208,12 @@ class ClockController:
             {
                 "name": GROUP_NAMES[self.language][group],
                 "presets": [
-                    {"key": item.key, "label": item.label(self.language), "dgt": item.dgt_number}
+                    {
+                        "key": item.key,
+                        "label": item.label(self.language),
+                        "dgt": item.dgt_number,
+                        "analog": suits_analog(item.settings),
+                    }
                     for item in groups[group]
                 ],
             }

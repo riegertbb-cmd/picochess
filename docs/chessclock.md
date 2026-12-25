@@ -72,11 +72,18 @@ drawn by the page itself; it carries no name and no mark of a real clock.
   that ends a time is marked: red ring and red plate, and the gong. The fall of
   the other side's flag, if its time is up too, gets neither, so it stays clear
   who was first.
-- **Only fixed times.** With a bonus or a delay, with a period that ends after
-  a number of moves, or with a further period that is not a whole number of
-  hours (DGT 06 and 08: no flag would fall at its end) the digital clock is
-  shown, whatever look was chosen. A further period does not move the hands:
-  its end lies that much later on the dial (7 o'clock after a further hour).
+- **Only fixed times.** With a bonus, a delay or a period that ends after a
+  number of moves the digital clock is shown, whatever look was chosen. While
+  the clock with hands is chosen, "Time control" offers from the same list only
+  what it can show: DGT 3000 options 01 to 09 and the times of PicoChess
+  without bonus, and own times without bonus or delay. Fischer, Bronstein delay
+  and US delay (DGT 10 to 18 and 22 to 24) are left out: hands cannot show
+  what a move adds or waits. To play them, choose the digital clock.
+- **Further periods**: a whole number of hours does not move the hands, its end
+  lies that much later on the dial (7 o'clock after a further hour). The rest
+  of a period turns the hands back at the control, as an arbiter does with a
+  mechanical clock, so that a flag falls at its end too: in DGT 06 (2 h + 30
+  min) they go back from 6:00 to 5:30.
 - **Set hands** (German: "Zeiger stellen"), before the start or in a pause
   (then after a question): turn a minute hand with a finger, in full minutes,
   or use the buttons -10, -1, +1, +10 (exactly so many minutes more or less),

@@ -510,10 +510,10 @@ class DialTest(unittest.TestCase):
         return tuple(dial_seconds(snapshot.settings, side, snapshot.side(side)) for side in Side)
 
     def test_which_settings_the_hands_can_show(self):
-        for number in (1, 2, 3, 4, 5, 7, 9):
+        for number in (1, 2, 3, 4, 5, 6, 7, 8, 9):
             self.assertTrue(suits_analog(preset(f"dgt-{number:02d}").settings), number)
-        # A bonus, a delay, or a further period of half an hour (no flag falls there).
-        for number in (6, 8, 10, 13, 15, 22, 24):
+        # A bonus or a delay.
+        for number in (10, 13, 15, 22, 24):
             self.assertFalse(suits_analog(preset(f"dgt-{number:02d}").settings), number)
         self.assertFalse(suits_analog(ClockSettings((Period(Method.TIME, H, moves=40), Period(Method.TIME, H)))))
 
@@ -540,6 +540,21 @@ class DialTest(unittest.TestCase):
         self.assertEqual(self._dials(clock, end_of_white), (6 * H, black_before))
         self.assertEqual(self._dials(clock, end_of_white + 60 * S), (6 * H + 60, black_before))
         self.assertEqual(self._dials(clock, end_of_white + H * S)[0], 7 * H)  # the next control
+
+    def test_the_rest_of_a_period_turns_the_hands_back(self):
+        clock = ChessClock(preset("dgt-08").settings)  # 2 h + 1 h + 30 min
+        clock.start(0)
+        first = 2 * H * S
+        self.assertEqual(self._dials(clock, first - S)[0], 6 * H - 1)
+        self.assertEqual(self._dials(clock, first)[0], 6 * H)  # the next hour is added: the hands stay
+        self.assertEqual(self._dials(clock, first + H * S - S)[0], 7 * H - 1)
+        self.assertEqual(self._dials(clock, first + H * S)[0], 7 * H - 1800)  # half an hour: turned back
+        self.assertEqual(self._dials(clock, first + H * S + 1800 * S)[0], 7 * H)
+
+        clock = ChessClock(preset("dgt-06").settings)  # 2 h + 30 min
+        clock.start(0)
+        self.assertEqual(self._dials(clock, first)[0], 6 * H - 1800)
+        self.assertEqual(self._dials(clock, first + 1800 * S)[0], 6 * H)
 
 
 class AnalogControllerTest(unittest.IsolatedAsyncioTestCase):
@@ -681,6 +696,16 @@ class AnalogControllerTest(unittest.IsolatedAsyncioTestCase):
         controller.command({"cmd": "hands", "at": "left", "by": 10})
         side = controller.view()["sides"]["left"]
         self.assertEqual((side["flag"], side["passed"]), ("period", False))  # the hands stand before it again
+        await controller.close()
+
+    async def test_the_list_says_which_times_the_hands_can_show(self):
+        controller = self._controller()
+        items = [item for group in controller.choices() for item in group["presets"]]
+        self.assertEqual({item["key"] for item in items if item["analog"]},
+                         {f"dgt-{number:02d}" for number in range(1, 10)}
+                         | {f"pico-time-{minutes}" for minutes in (1, 3, 15, 30, 90)})  # fmt: skip
+        for item in items:
+            self.assertEqual(item["analog"], suits_analog(preset(item["key"]).settings), item["key"])
         await controller.close()
 
     async def test_listen_gives_the_tone_of_the_clock_on_the_display(self):
