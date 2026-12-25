@@ -16,14 +16,16 @@
 """The piece sets and boards of the web page: only free ones, complete and named everywhere."""
 
 import ast
+import asyncio
 import importlib.util
 import json
 import re
 import unittest
 from pathlib import Path
+from unittest.mock import MagicMock
 from xml.etree import ElementTree
 
-from server import WEB_PIECE_SETS
+from server import WEB_BOARD_THEMES, WEB_PIECE_SETS, ChessBoardHandler
 
 ROOT = Path(__file__).resolve().parent.parent
 STATIC = ROOT / "web/picoweb/static"
@@ -34,6 +36,18 @@ FILES = {colour + piece + ".svg" for colour in "wb" for piece in "PNBRQK"}
 
 def read(path: str) -> str:
     return (ROOT / path).read_text(encoding="utf-8")
+
+
+def shown(shared: dict) -> dict:
+    """What the main page is drawn with for these settings."""
+    handler = ChessBoardHandler.__new__(ChessBoardHandler)
+    handler.theme, handler.pieces, handler.board = "dark", "merida", "natural_wood"
+    handler.shared, handler.theme_resolver = shared, None
+    handler.set_header, handler.render = MagicMock(), MagicMock()
+    handler._get_web_audio_backend_setting = lambda: False
+    handler._get_web_speech_setting = lambda: True
+    asyncio.run(handler.get())
+    return handler.render.call_args.kwargs
 
 
 class PieceSetsTest(unittest.TestCase):
@@ -63,6 +77,14 @@ class PieceSetsTest(unittest.TestCase):
         listed = re.search(r'normalized === "pieces"\) \{\s*return (\[[^\]]*\]);', settings).group(1)
         self.assertEqual(wanted, sorted(ast.literal_eval(listed)))
 
+    def test_a_set_that_is_gone_shows_merida(self):
+        for saved in ("alpha", "Cburnett", ""):
+            self.assertEqual("merida", shown({"pieces": saved})["pieces"], saved)
+        self.assertEqual("fantasy", shown({"pieces": "fantasy"})["pieces"])
+
+    def test_the_pictures_of_the_removed_sets_stay_removed(self):
+        self.assertFalse((ROOT / "docs/piecesets.pdf").exists())
+
     def test_every_set_is_in_the_list_of_licences(self):
         components = json.loads(read("licenses/components.json"))["components"]
         clear = {entry["id"] for entry in components if entry["status"] == "clear"}
@@ -82,6 +104,19 @@ class BoardsTest(unittest.TestCase):
             ElementTree.fromstring(text.encode())
         # a1 is dark: the bottom left square of the picture
         self.assertIn((0, 700), make_boards.squares(dark=True))
+
+    def test_an_unknown_board_shows_natural_wood(self):
+        for saved in ("darkwood", "natural-wood", ""):
+            self.assertEqual("natural_wood", shown({"web-board-theme": saved})["board"], saved)
+        for name in WEB_BOARD_THEMES:
+            self.assertEqual(name, shown({"web-board-theme": name})["board"])
+
+    def test_the_boards_offered_have_a_style_sheet_and_are_named_everywhere(self):
+        for name in WEB_BOARD_THEMES:
+            self.assertTrue((CHESSGROUND / f"theme_{name}.css").is_file(), name)
+        settings = read("web/picoweb/templates/settings.html")
+        listed = re.search(r'normalized === "web-board-theme"\) \{\s*return (\[[^\]]*\]);', settings).group(1)
+        self.assertEqual(sorted(WEB_BOARD_THEMES), sorted(ast.literal_eval(listed)))
 
     def test_every_board_picture_of_a_style_sheet_is_there(self):
         for sheet in CHESSGROUND.glob("theme_*.css"):

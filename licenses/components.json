@@ -287,8 +287,8 @@
    "source": "https://github.com/LexLuengas/chessnut-pieces (2b8eaf14a31e)",
    "status": "clear",
    "note": {
-    "de": "Copyright 2015 Alexis Luengas. Dateien unverändert.",
-    "en": "Copyright 2015 Alexis Luengas. Files unchanged."
+    "de": "Copyright 2015 Alexis Luengas. Dateien bis auf die Zeilenenden unverändert.",
+    "en": "Copyright 2015 Alexis Luengas. Files unchanged except for line endings."
    },
    "texts": [
     "Apache-2.0"
@@ -545,15 +545,15 @@
   {
    "section": "data",
    "id": "docs-files",
-   "name": "docs: picochess_move_cycle.pdf, picotutor_constants.xlsx, piecesets.pdf",
+   "name": "docs: picochess_move_cycle.pdf, picotutor_constants.xlsx",
    "version": "",
    "author": "",
    "license": "",
    "source": "docs/",
    "status": "unclear",
    "note": {
-    "de": "Verfasser nicht genannt. piecesets.pdf zeigt möglicherweise fremde Figurensätze.",
-    "en": "No author stated. piecesets.pdf may show piece sets of others."
+    "de": "Verfasser nicht genannt.",
+    "en": "No author stated."
    }
   },
   {

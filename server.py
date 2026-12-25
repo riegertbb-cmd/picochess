@@ -2409,6 +2409,8 @@ class BookHandler(ServerRequestHandler):
 
 # fork: the piece sets that the web page can draw, see images/pieces
 WEB_PIECE_SETS = ("cburnett", "chessnut", "fantasy", "merida", "rhosgfx")
+# fork: the boards that the web page can draw, see theme_<name>.css
+WEB_BOARD_THEMES = ("blue", "green", "metal", "natural_wood", "newspaper", "soft", "wood")
 
 
 async def _resolve_web_theme(theme_setting, fallback_theme, theme_resolver):
@@ -2450,6 +2452,8 @@ class ChessBoardHandler(ServerRequestHandler):
         if pieces not in WEB_PIECE_SETS:  # fork: a set that is gone would show an empty board
             pieces = "merida"
         board = self.shared.get("web-board-theme", self.board) if self.shared else self.board
+        if board not in WEB_BOARD_THEMES:  # fork: without its style sheet the pieces stand on nothing
+            board = "natural_wood"
         theme_setting = self.shared.get("theme", self.theme) if self.shared else self.theme
         theme = await _resolve_web_theme(theme_setting, self.theme, self.theme_resolver)
         theme_menu_setting = theme_setting if theme_setting in ("auto", "dark", "light", "time") else theme

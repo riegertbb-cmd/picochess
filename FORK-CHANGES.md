@@ -434,11 +434,16 @@ New files: the four folders under `web/picoweb/static/css/chessground/images/pie
 Replaced: the pictures in `.../images/board/` and `web/picoweb/static/img/favicon.ico`.
 
 Removed: the five old piece folders, `images/board/chess_com.svg` and
-`theme_darkwood.css` (offered nowhere).
+`theme_darkwood.css` (offered nowhere), `docs/piecesets.pdf` (pictures of the removed sets).
+An unknown board in `picochess.ini` shows `natural_wood`.
+
+Also corrected: after a selected engine failed to start, `engine-level` in `picochess.ini`
+keeps the level that belongs to the engine that stays (`mainloop.py`,
+`tests/test_retro_roms.py`, `tests/test_retro_speed.py`).
 
 `tests/test_server.py` expects the new version numbers of `app.js` and `base.css`.
 
 Modified files of the original program: `server.py`, `configuration.py`, the five
 `picochess.ini.example-*`, `base.css`, `custom.css`, `chessground/theme.css`, `app.js`,
-`clock.html`, `settings.html`, `AGENTS.md`; fork files: `licenses/components.json`,
+`clock.html`, `settings.html`, `mainloop.py`, `manual/user-manual-en-GB.md`, `AGENTS.md`; fork files: `licenses/components.json`,
 `THIRD-PARTY.md`.

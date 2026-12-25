@@ -57,7 +57,7 @@ Status: on record = belegt, likely = wahrscheinlich, unclear = ungeklärt, restr
 - **MDB UI Kit (free):** mdb.min.js is identical to the one in the npm package mdb-ui-kit 6.0.0. / mdb.min.js ist bytegleich mit dem npm-Paket mdb-ui-kit 6.0.0.
 - **chess960.min.js:** Probably derived from chess.js (BSD licence), without a notice. Not proven. / Vermutlich aus chess.js abgeleitet (BSD-Lizenz), ohne Vermerk. Nicht belegt.
 - **FreeSerif:** Whether the font exception applies was not checked. / Ob die Schriftausnahme gilt, wurde nicht geprüft.
-- **Chess pieces "chessnut":** Copyright 2015 Alexis Luengas. Files unchanged. / Copyright 2015 Alexis Luengas. Dateien unverändert.
+- **Chess pieces "chessnut":** Copyright 2015 Alexis Luengas. Files unchanged except for line endings. / Copyright 2015 Alexis Luengas. Dateien bis auf die Zeilenenden unverändert.
 - **Chess pieces "fantasy":** From https://github.com/maurimo/chess-art, in the version of lila. / Aus https://github.com/maurimo/chess-art, in der Fassung von lila.
 - **Photos of the DGT 3000:** No permission on record. Brand and design belong to DGT. To be removed. / Keine Erlaubnis belegt. Marke und Gestaltung gehören DGT. Sollen entfernt werden.
 
@@ -79,7 +79,7 @@ Status: on record = belegt, likely = wahrscheinlich, unclear = ungeklärt, restr
 | books.ini (list of the books) | – | PicoChess contributors | unknown | Release v4.2.0, https://github.com/JohanSjoblom/picochess/releases | unclear |
 | Scripts of the games database (get_games.tcl, start.sh, README.md) | – | PicoChess contributors | unknown | Release v4.2.0, https://github.com/JohanSjoblom/picochess/releases | unclear |
 | Syzygy tablebases (optional download by hand) | – | Ronald de Man; Ballicora | unknown | https://archive.org/compress/Syzygy345 | unclear |
-| docs: picochess_move_cycle.pdf, picotutor_constants.xlsx, piecesets.pdf | – | unknown | unknown | docs/ | unclear |
+| docs: picochess_move_cycle.pdf, picotutor_constants.xlsx | – | unknown | unknown | docs/ | unclear |
 | Python packages of mcp-server (mcp, websockets), installed by hand | – | unknown | unknown | mcp-server/requirements.txt | unclear |
 
 - **24 PGN files of the PGN engine:** Comments by third parties were not checked. / Kommentare Dritter wurden nicht geprüft.
@@ -89,7 +89,7 @@ Status: on record = belegt, likely = wahrscheinlich, unclear = ungeklärt, restr
 - **books.ini (list of the books):** No licence of its own is stated. / Keine eigene Lizenz genannt.
 - **Scripts of the games database (get_games.tcl, start.sh, README.md):** Author and licence are not stated. / Urheber und Lizenz sind nicht genannt.
 - **Syzygy tablebases (optional download by hand):** Not part of the installation. tablebases/download-syzygy345.sh downloads them. / Nicht Teil der Installation. tablebases/download-syzygy345.sh lädt sie.
-- **docs: picochess_move_cycle.pdf, picotutor_constants.xlsx, piecesets.pdf:** No author stated. piecesets.pdf may show piece sets of others. / Verfasser nicht genannt. piecesets.pdf zeigt möglicherweise fremde Figurensätze.
+- **docs: picochess_move_cycle.pdf, picotutor_constants.xlsx:** No author stated. / Verfasser nicht genannt.
 - **Python packages of mcp-server (mcp, websockets), installed by hand:** Only for the MCP server used for testing. Licences not surveyed. / Nur für den MCP-Server zum Testen. Lizenzen nicht erhoben.
 
 ## Voices / Stimmen

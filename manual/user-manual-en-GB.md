@@ -668,8 +668,8 @@ Natural Wood, Newspaper, Soft, and Wood.
 
 ### Pieces
 
-Selects the piece set. Examples include Alpha, Berlin, Leipzig, Merida, Neo,
-and USCF.
+Selects the piece set: Cburnett, Chessnut, Fantasy, Merida (the default), or
+RhosGFX.
 
 ### Theme
 
