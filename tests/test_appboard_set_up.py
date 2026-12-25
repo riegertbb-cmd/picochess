@@ -145,6 +145,46 @@ class TestAPositionThatIsSetUp(SetUpCase):
                         app.make("e2e4")
                         self.assert_caught_up(table, app)
 
+    def test_the_last_lamp_goes_out_a_moment_after_the_piece_has_come(self):
+        """Until then the lamps look like a move of that piece. An app that lights all differences does not mean it."""
+        # two moves can be read in several ways from lamps on corners, so nothing is known about this app yet
+        table, app = self.table_and_app(board="Millennium")
+        self.assertEqual(app.play("g2g4 g7g5", pause=3), ["g2 g4 g6 g7"])
+        pawn = app.lift("g2")
+        app.lift("g7")
+        app.set_down(pawn, "g4")
+        app.wait(1)
+        self.assert_no_move_was_said(app)
+
+        # the board was switched on in this position, and the app has begun a new game
+        table, app = self.table_and_app(fen=after("a2a4 g8f6") + " w KQkq - 0 1", board="Chessnut")
+        app.game = chess.Board()
+        app.look()
+        app.wait(3)
+        self.assertEqual(app.new_words(), ["a2 a4 f6 g8"])
+        app.carry("f6 g8")
+        self.assertEqual(app.carry("a4 a2"), Pieces.NEW_GAME)
+        app.wait(1)
+        self.assertEqual(app.new_words(), [])
+
+    def test_the_app_has_a_move_when_the_last_piece_comes(self):
+        """This app only lights its move, so the lamps stay on. It is said a moment later."""
+        for board in ("Chessnut", "Millennium"):
+            for moves, uci in (("", "c2c3"), (ITALIAN, "d7d5")):
+                with self.subTest(board=board, moves=moves):
+                    table, _ = self.table_and_app(OTHER_GAME, board=board)
+                    self.assertIsNone(table.light(f"{uci[:2]} {uci[2:]}"))
+                    game = position(moves)
+                    pieces = game.copy()
+                    for square in squares("d1 b8"):  # the last ones to come
+                        pieces.remove_piece_at(square)
+                    table.put(pieces.board_fen())
+                    pieces.set_piece_at(chess.D1, game.piece_at(chess.D1))
+                    table.put(pieces.board_fen())
+                    table.put(game.board_fen())
+                    self.assertIsNone(table.look())
+                    self.assertEqual([reading.move.uci() for reading in table.wait(1)], [uci])
+
     def test_two_pieces_can_take_each_other(self):
         """Then nobody knows whose turn it is, so the squares are shown. The move itself makes it clear."""
         for board in ("Chessnut", "Millennium"):

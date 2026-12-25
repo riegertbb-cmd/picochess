@@ -66,7 +66,9 @@ MOST_CHANGES = 4
 # is more than 20 half-moves ahead. With only a few ways that happens much earlier.
 MOST_WAYS = 100
 MOST_FOUND = 1000  # the search for them ends here,
-MOST_TRIED = 10000  # or after so many positions, because nothing else happens in PicoChess while it goes on
+# or after so many positions in one ``look()``, because nothing else happens in PicoChess while it goes on. A Raspberry
+# Pi 4 needs half a second for them.
+MOST_TRIED = 3000
 WAYS_TO_TELL = 3  # so many of them are written into the log
 # What a pawn may have become. Lamps do not tell. It is taken for a queen, unless the moves after it are not possible
 # then. A rook comes next, because that is what a player takes when a queen would be stalemate.
@@ -493,13 +495,19 @@ def legal_beginning(board: chess.Board, moves: Iterable[chess.Move]) -> Way:
     return way
 
 
-def other_promotions(board: chess.Board, ways: Iterable[Way]) -> Iterator[Way]:
-    """Return the ways with another piece for a pawn, as far as they are legal then."""
+def other_promotions(board: chess.Board, ways: Iterable[Way], tries: Iterator[int]) -> Iterator[Way]:
+    """Return the ways with another piece for a pawn, as far as they are legal then.
+
+    That ends once there are no more ``tries``, one for each position.
+    """
     for way in ways:
         moves = [step.move for step in way]
         for number, move in enumerate(moves):
             for piece in PROMOTIONS:
                 if move.promotion not in (None, piece):
+                    positions = len(moves) - number
+                    if len(list(islice(tries, positions))) < positions:
+                        return
                     other = chess.Move(move.from_square, move.to_square, piece)
                     start, rest = way[:number], moves[number + 1 :]  # noqa: E203
                     yield start + legal_beginning(end_of(board, start), (other, *rest))
@@ -582,6 +590,7 @@ class LampReader:
         self._seen_with_sign: tuple[chess.BaseBoard, ...] = self._placements
         self._on_since = self._off_since = 0.0
         self._other_square: Lights | None = None  # the one square lit just before this one
+        self._tries = iter(range(0))  # what is left of the ``MOST_TRIED`` positions
         self._to_check = False  # something has changed since the lamps were compared with what is known
         self._explained = False  # they only show moves that are known
         self._by_hand = False  # they are on because of a piece that was lifted
@@ -959,7 +968,7 @@ class LampReader:
         lights = self._lights
         if lights.brief and self.shows_all:
             lights = self._sign  # the board has switched them off, but the app has not
-        self.found = Pieces.NOTHING
+        self.found, self._tries = Pieces.NOTHING, iter(range(MOST_TRIED))
         if not self._settled and now - max(self._sign_since, self._pieces_since) > LATENCY:
             self._settled = self._to_check = self._to_read = True
             self._placements = (self.pieces,)  # now it is certain what the app has seen
@@ -1241,7 +1250,7 @@ class LampReader:
         seen = self._placements[:1] if now_only else self._placements
         ways = self._what_became_of(known, lights, seen, fewest, most, (chess.QUEEN,))
         if not ways:
-            others = tuple(other_promotions(board, known))
+            others = tuple(other_promotions(board, known, self._tries))
             if others or any(can_promote(end_of(board, way)) for way in known):
                 ways = self._what_became_of((*known, *others), lights, seen, fewest, most, PROMOTIONS)
         whole = line.whole or self.shows_all or all(len(way) > 1 for way in ways) or self._answers_hand(lights)
@@ -1284,13 +1293,12 @@ class LampReader:
         ``seen`` is what the app may have seen of the pieces, the latest first.
         """
         board, line = self._line()
-        tries = iter(range(MOST_TRIED))  # for all of the search
 
         def changed(pieces: chess.BaseBoard, changes: int) -> list[Way]:
             # as long as it is not certain that the lamps show differences, they may be about a piece in the hand
             held = 0 if line.whole else changed_squares(board, pieces)
             ways = (changed_ways(board, way, pieces, lights, changes, held, promotions) for way in known)
-            found = (way for _, way in zip(tries, chain.from_iterable(ways)) if way is not None)
+            found = (way for _, way in zip(self._tries, chain.from_iterable(ways)) if way is not None)
             return list(islice(found, MOST_FOUND))
 
         ways: list[Way] = []
@@ -1498,6 +1506,8 @@ class LampReader:
                 continue  # this side cannot be to move, it would take the king
             if since_before and self.app_colour not in (None, board.turn):
                 continue  # the pieces have moved since, but the app cannot have a move for the other side
+            if since_before and not self._settled and (changed_squares(self.board, board) or not self._moved_at):
+                return False  # somebody sets up a position; if the app lights all differences, it will answer first
             moves = moves_shown(board, lights, self._repeated() if board is self.board else frozenset())
             if len(moves) != 1:
                 continue

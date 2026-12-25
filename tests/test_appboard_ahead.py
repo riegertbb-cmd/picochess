@@ -21,7 +21,16 @@ from unittest import mock
 import chess
 
 from appboard.emulation import Lights
-from appboard.moves import MOST_WAYS, LampReader, Line, Pieces, changed_squares, placements_during
+from appboard.moves import (
+    MOST_WAYS,
+    LampReader,
+    Line,
+    Pieces,
+    Reading,
+    changed_squares,
+    placements_during,
+    position_after,
+)
 from tests import appboard_records
 from tests.appboard_table import AheadTestCase, Mirror, Table, after, line_of, names_of, squares
 
@@ -296,6 +305,30 @@ class TestAnAppThatIsAhead(AheadTestCase):
                 with self.subTest(limit=limit, most=most), mock.patch("appboard.moves." + limit, most):
                     _table, app = self.table_and_app()
                     self.assertEqual(app.play("e2e4 e7e5", pause=3), said)
+
+    def test_the_searches_of_one_look_share_the_limit(self):
+        """There are several of them, above all when a pawn may have become anything."""
+        chance, look, most = random.Random(3), LampReader.look, 0
+
+        def counted(reader: LampReader, now: float) -> Reading | None:
+            nonlocal most
+            made.reset_mock()
+            reading = look(reader, now)
+            most = max(most, made.call_count)
+            return reading
+
+        with (
+            mock.patch("appboard.moves.MOST_TRIED", 100),
+            mock.patch("appboard.moves.position_after", wraps=position_after) as made,
+            mock.patch.object(LampReader, "look", counted),
+        ):
+            _table, app = self.table_and_app(fen="7k/PP4PP/8/8/8/8/pp4pp/7K w - - 0 1")
+            for _ in range(14):
+                app.game.push(chance.choice(list(app.game.legal_moves)))
+                app.look()
+                app.wait(1)
+        self.assertLess(20, most)
+        self.assertLessEqual(most, 100)
 
     def test_lamps_without_a_meaning(self):
         table = Table("4k3/8/8/8/8/8/8/4K3 w - - 0 1")

@@ -1323,7 +1323,9 @@ Behaviour inside PicoChess (`appboard/host.py`, mixed into `MainLoop`):
   pieces on the board are the new position (`Pieces.AGREED`). `_agreed_on` holds what they
   were like in that moment, until a move is made or said. Nobody knows whose turn it is
   (`turn_known`): lamps that fit moves of both sides are only shown as squares
-  (`_other_side_may()`). `tests/test_appboard_set_up.py` and the evening game in
+  (`_other_side_may()`). Lamps that are older than the pieces of such a position are not read
+  as a move before nothing has changed for `LATENCY`: the app may switch the last one off a
+  moment after the piece has come. `tests/test_appboard_set_up.py` and the evening game in
   `tests/appboard_records.py` are about that.
 - When the phone disconnects (`app_left()`), only the position is kept. The next app may
   have other habits.
@@ -1339,9 +1341,10 @@ Behaviour inside PicoChess (`appboard/host.py`, mixed into `MainLoop`):
   from the board and light its squares until then. This is never a move of the app, not
   even back.
 - The search for the ways runs in the shared event loop, several times for each
-  picture. Keep it quick (`MOST_CHANGES`, `MOST_WAYS`, `MOST_TRIED`): a Raspberry Pi 4
-  needs five to six times as long as a PC. A `Step` keeps the position after its move, so
-  that long lines are not played through again for every picture.
+  picture. Keep it quick (`MOST_CHANGES`, `MOST_WAYS`): a Raspberry Pi 4 needs five to six
+  times as long as a PC. All searches of one `look()` share `MOST_TRIED` positions, about
+  half a second there. A `Step` keeps the position after its move, so that long lines are
+  not played through again for every picture.
 - Hands make mistakes: a wrong square, an illegal move, a second try, everything
   back. Some apps then light what is wrong on the board. Such lamps are never read as
   a move (`_corrects()`), nor are lamps that are older than the last move on the
