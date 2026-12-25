@@ -224,6 +224,7 @@ Status: on record = belegt, likely = wahrscheinlich, unclear = ungeklärt, restr
 | Flask | 3.1.2 | Pallets | BSD-3-Clause | https://pypi.org/project/Flask/ | on record |
 | geographiclib | 2.1 | Charles Karney | MIT | https://pypi.org/project/geographiclib/ | on record |
 | geopy | 2.4.1 | geopy authors | MIT | https://pypi.org/project/geopy/ | on record |
+| gpiod | 2.6.0 | Bartosz Golaszewski | LGPL-2.1-or-later | https://pypi.org/project/gpiod/ | on record |
 | idna | 3.22 | Kim Davies and contributors | BSD-3-Clause | https://pypi.org/project/idna/ | on record |
 | itsdangerous | 2.2.0 | Pallets | BSD | https://pypi.org/project/itsdangerous/ | on record |
 | Jinja2 | 3.1.6 | Pallets | BSD | https://pypi.org/project/Jinja2/ | on record |

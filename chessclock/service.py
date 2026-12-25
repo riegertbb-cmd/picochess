@@ -70,6 +70,10 @@ class ClockService:
         self._save_every = save_every
         self._save_not_before = save_not_before
         self._listeners: List[Listener] = []
+        #: Called before the clock does something by itself, such as dropping a
+        #: flag: a press that was made before, but has not been read yet, is to
+        #: be given now. Must not raise.
+        self.before_due: Optional[Callable[[], None]] = None
         self._to_tell: Deque[Tuple[ClockEvent, ClockSnapshot]] = collections.deque()
         self._telling = False
         self._wake = asyncio.Event()
@@ -146,8 +150,8 @@ class ClockService:
     def snapshot(self) -> ClockSnapshot:
         return self.clock.snapshot(self._now_ns())
 
-    def start(self, first: Optional[Side] = None) -> List[ClockEvent]:
-        return self._tell(self.clock.start(self._now_ns(), first))
+    def start(self, first: Optional[Side] = None, earlier_ns: int = 0) -> List[ClockEvent]:
+        return self._tell(self.clock.start(self._now_ns() - max(0, earlier_ns), first))
 
     def press(self, side: Side, earlier_ns: int = 0) -> List[ClockEvent]:
         """``side`` completed its move. ``earlier_ns`` gives time back: the
@@ -162,8 +166,10 @@ class ClockService:
     def resume(self) -> List[ClockEvent]:
         return self._tell(self.clock.resume(self._now_ns()))
 
-    def reset(self, settings: Optional[ClockSettings] = None, first: Optional[Side] = None) -> List[ClockEvent]:
-        return self._tell(self.clock.reset(self._now_ns(), settings, first))
+    def reset(
+        self, settings: Optional[ClockSettings] = None, first: Optional[Side] = None, earlier_ns: int = 0
+    ) -> List[ClockEvent]:
+        return self._tell(self.clock.reset(self._now_ns() - max(0, earlier_ns), settings, first))
 
     def set_turn(self, side: Side) -> List[ClockEvent]:
         return self._tell(self.clock.set_turn(self._now_ns(), side))
@@ -211,6 +217,9 @@ class ClockService:
             try:
                 now = self._now_ns()
                 due = self.clock.next_event_ns()
+                if due is not None and due <= now and self.before_due is not None:
+                    self.before_due()
+                    due = self.clock.next_event_ns()  # a press may have come first
                 if due is not None and due <= now:
                     # Only when the clock has something to do. ``poll`` fixes
                     # the moment for good, and a press that gives time back

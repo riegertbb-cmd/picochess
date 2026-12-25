@@ -117,6 +117,7 @@ def handlers(base: Any, shared: Optional[dict], allowed: Callable, foreign: Call
                 command = json.loads(message)
                 name = command.get("cmd") if isinstance(command, dict) else None
                 if name == "here":  # a page asks whether the connection still lives
+                    self.clock.hands_being_set(self.view, command.get("setting") is True)
                     self._send(self.clock.view())
                 elif name in tuple(PLAYING):
                     self.clock.command(command)

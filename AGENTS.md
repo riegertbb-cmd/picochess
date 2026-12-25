@@ -1290,8 +1290,17 @@ it yet.
 - The page draws the strings it is given. It does not count time down: the
   controller sends a new state when a shown string changes. Keep it that way;
   a time counted in the browser would drift and disagree with the clock.
-- Lever, tap and keyboard all end in `ClockController.lever()` or a command of
-  the same class. A new input goes there too, not to `ChessClock`.
+- Tap and keyboard end in `ClockController.lever()`, the real lever in
+  `rocker()`, everything else in a command of the same class. A new input goes
+  there too, not to `ChessClock`. `rocker()` differs because a real lever stays
+  down: the clock of the end that is up has to be the next one to run.
+- `clockview/lever.py` reads GPIO 5 and 6 with `gpiod` inside the event loop. No
+  thread, no polling. Keep the moment of the kernel's edge as the moment of the
+  press, and call `LeverPins.catch_up()` before anything a press may have come
+  before (every command, `ClockService.before_due`). Nothing that goes wrong
+  there may reach PicoChess: it ends in `LeverPins.state`, which needs its words
+  (`l_...`) in `chessclock.html`. Only chips in `CHIP_LABELS` are touched, and
+  only when the lever is switched on.
 - Tones are played on the computer by a program of their own, never through the
   talker queue of PicoChess (they would wait behind announcements) and never in
   the browser (a phone on the network must not beep). `clockview/sounds/*.wav`
