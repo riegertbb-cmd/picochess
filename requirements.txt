@@ -17,3 +17,4 @@ numpy==2.3.5
 sounddevice==0.5.3
 soundfile==0.13.1
 audiotsm==0.1.2
+gpiod==2.6.0; platform_system == "Linux" and platform_machine in "aarch64 x86_64"

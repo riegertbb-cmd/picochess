@@ -222,6 +222,12 @@ nav.behind { visibility: hidden; }
             <button data-volume="3" data-t="loud"></button>
             <button data-cmd="try_sound" data-t="listen"></button>
         </div>
+        <h3 data-t="lever"></h3>
+        <div class="row" style="justify-content:flex-start">
+            <button data-lever="0" data-t="l_off"></button>
+            <button data-lever="1" data-t="l_on"></button>
+            <span class="note" id="lever-state" style="color:var(--text)"></span>
+        </div>
         <h3 data-t="hands_more"></h3>
         <div class="row" style="justify-content:flex-start">
             <button data-digits="0" data-t="d_off"></button>
@@ -262,6 +268,12 @@ nav.behind { visibility: hidden; }
               take: 'Use these times', m_time: 'Time', m_fischer: 'Fischer', m_delay: 'Delay', m_us: 'US delay',
               when: 'When does the clock sound?', s_off: 'Never', s_flag: 'When a time is up', s_dgt: 'Like the DGT 3000',
               volume: 'Volume', quiet: 'Quiet', medium: 'Medium', loud: 'Loud', listen: 'Listen',
+              lever: 'Lever of the case', l_off: 'Off', l_on: 'On', l_left: 'Left end is down', l_right: 'Right end is down',
+              l_middle: 'No end is down, or the cable is off', l_fault: 'Fault: both ends at once. Check the wiring.',
+              l_no_pins: 'This computer has no pins for it.', l_no_library: 'The program "gpiod" is missing.',
+              l_denied: 'PicoChess may not use the pins (group "gpio").', l_busy: 'Another program uses the pins.',
+              l_noise: 'A fast signal at the pins: switched off. Check the wiring.',
+              l_failed: 'The pins cannot be read. The log says why.',
               password: 'From another device this needs the password of the computer.',
               hands: 'Set hands', remaining: 'remaining', equal: 'Both like', oneperiod: 'Set by hand there is one time only, without further periods.',
               setask: 'Change the hands of the game in progress?', look: 'Look', f_digital: 'Digital', f_analog: 'Classic clock with hands',
@@ -281,6 +293,12 @@ nav.behind { visibility: hidden; }
               take: 'Diese Zeiten nehmen', m_time: 'Zeit', m_fischer: 'Fischer', m_delay: 'Aufschub', m_us: 'US-Aufschub',
               when: 'Wann gibt die Uhr Ton?', s_off: 'Nie', s_flag: 'Bei Zeitablauf', s_dgt: 'Wie DGT 3000',
               volume: 'Lautst\u00e4rke', quiet: 'Leise', medium: 'Mittel', loud: 'Laut', listen: 'Probe h\u00f6ren',
+              lever: 'Wippe im Geh\u00e4use', l_off: 'Aus', l_on: 'Ein', l_left: 'Links ist unten', l_right: 'Rechts ist unten',
+              l_middle: 'Keine Seite ist unten, oder das Kabel ist ab', l_fault: 'Fehler: beide Seiten zugleich. Verdrahtung pr\u00fcfen.',
+              l_no_pins: 'Dieser Computer hat keine Anschl\u00fcsse daf\u00fcr.', l_no_library: 'Das Programm \u201egpiod\u201c fehlt.',
+              l_denied: 'PicoChess darf die Anschl\u00fcsse nicht benutzen (Gruppe \u201egpio\u201c).', l_busy: 'Ein anderes Programm benutzt die Anschl\u00fcsse.',
+              l_noise: 'Dauersignal an den Anschl\u00fcssen: abgeschaltet. Verdrahtung pr\u00fcfen.',
+              l_failed: 'Die Anschl\u00fcsse lassen sich nicht lesen. Der Grund steht im Protokoll.',
               password: 'Von einem anderen Ger\u00e4t aus braucht das die Anmeldung am Schachcomputer.',
               hands: 'Zeiger stellen', remaining: 'noch', equal: 'Beide wie', oneperiod: 'Von Hand gestellt gilt eine Bedenkzeit ohne weitere Phasen.',
               setask: 'Die Zeiger der laufenden Partie verstellen?', look: 'Aussehen', f_digital: 'Digital', f_analog: 'Klassische Analoguhr',
@@ -305,6 +323,7 @@ nav.behind { visibility: hidden; }
     var state = null, socket = null, open = null, asked = null, heard = 0, last = null, again = null;
     var own = { method: 'fischer', white: 5, black: 5, bonus: 3 };
     var setting = false;  // the hands are being set
+    var told = false;     // whether the server knows that: the lever then starts no game
     var wood = AnalogClock(byId('wood'), send, t);
 
     var PLAYING = ['here', 'tap', 'start', 'pause', 'resume'];
@@ -320,6 +339,12 @@ nav.behind { visibility: hidden; }
         }).catch(function () {});  // "No connection" shows by itself
     }
 
+    // Asks for the present state. The server forgets after a few seconds that the hands are being set.
+    function here() {
+        told = setting;
+        send({ cmd: 'here', setting: setting });
+    }
+
     var telling = null;
     function tell(text) {
         byId('told').textContent = text;
@@ -330,6 +355,7 @@ nav.behind { visibility: hidden; }
 
     function connect() {
         again = null;
+        told = false;  // the server forgot it with the old connection
         heard = performance.now();
         socket = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/chessclock/ws');
         socket.onmessage = function (event) {
@@ -357,7 +383,7 @@ nav.behind { visibility: hidden; }
     // "Continue" tapped on such a page would start the clock whenever the network is back.
     setInterval(function () {
         if (performance.now() - heard > (state && state.phase === 'running' ? 3000 : 5000)) { lost(); }
-        else if (state && state.phase !== 'running') { send({ cmd: 'here' }); }
+        else if (state && state.phase !== 'running') { here(); }
     }, 1000);
 
     /* -- drawing -- */
@@ -383,6 +409,7 @@ nav.behind { visibility: hidden; }
         if (!state) { return; }
         var analog = state.face === 'analog';
         if (!analog || state.phase === 'running') { setting = false; }
+        if (setting !== told) { here(); }
         if (analog) { wood.draw(state, setting); }
         else {
             drawField('left', state.sides.left);
@@ -464,6 +491,8 @@ nav.behind { visibility: hidden; }
     function drawSettings() {
         all('[data-sound]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-sound') === state.sound); });
         all('[data-volume]').forEach(function (b) { b.classList.toggle('on', Number(b.getAttribute('data-volume')) === state.volume); });
+        all('[data-lever]').forEach(function (b) { b.classList.toggle('on', (b.getAttribute('data-lever') === '1') === (state.lever !== 'off')); });
+        byId('lever-state').textContent = state.lever === 'off' ? '' : t('l_' + state.lever);
         all('[data-face]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-face') === state.face_chosen); });
         all('[data-gong]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-gong') === state.gong); });
         all('[data-digits]').forEach(function (b) { b.classList.toggle('on', (b.getAttribute('data-digits') === '1') === state.digits); });
@@ -570,6 +599,7 @@ nav.behind { visibility: hidden; }
         else if (node.hasAttribute('data-ask')) { setAnew({ cmd: node.getAttribute('data-ask') }); }
         else if (node.hasAttribute('data-sound')) { send({ cmd: 'sound', mode: node.getAttribute('data-sound') }); }
         else if (node.hasAttribute('data-volume')) { send({ cmd: 'volume', level: Number(node.getAttribute('data-volume')) }); }
+        else if (node.hasAttribute('data-lever')) { send({ cmd: 'lever', on: node.getAttribute('data-lever') === '1' }); }
         else if (node.hasAttribute('data-set')) { setHands(); }
         else if (node.hasAttribute('data-face')) { send({ cmd: 'face', face: node.getAttribute('data-face') }); }
         else if (node.hasAttribute('data-gong')) {

@@ -595,6 +595,15 @@ class SystemTest(ApplianceTestCase):
         self.assertIn("User=tester", self.read(system.UNITS + "/picochess.service"))
         system.subprocess.run.assert_any_call(["loginctl", "enable-linger", "tester"], check=False)
 
+    def test_the_user_may_read_the_lever_of_the_clock(self):
+        command = ["usermod", "-aG", "gpio", "tester"]
+        for members, wanted in ((["pi"], True), (["pi", "tester"], False), (None, False)):
+            found = Mock(side_effect=KeyError) if members is None else Mock(return_value=Mock(gr_mem=members))
+            system.subprocess.run.reset_mock()
+            with self.subTest(members=members), patch.object(system.grp, "getgrnam", found):
+                self.install()
+                self.assertEqual(wanted, unittest.mock.call(command, check=False) in system.subprocess.run.mock_calls)
+
     def test_remove_brings_everything_back(self):
         self.write("boot/config.txt", "arm_boost=1\n")
         self.write("boot/cmdline.txt", "console=serial0,115200 console=tty1 root=X rootwait\n")

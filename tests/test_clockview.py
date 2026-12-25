@@ -138,10 +138,11 @@ class RockerTest(unittest.TestCase):
         self.assertIsNone(rocker.levels(0, 0))  # a fault
         self.assertEqual(rocker.levels(0, 1), "left")
 
-    def test_the_first_press_counts_after_a_middle_position(self):
+    def test_the_first_end_is_no_press_after_a_middle_position_either(self):
         rocker = Rocker()
         self.assertIsNone(rocker.levels(1, 1))
-        self.assertEqual(rocker.levels(0, 1), "left")
+        self.assertIsNone(rocker.levels(0, 1))  # the cable was plugged in
+        self.assertEqual(rocker.levels(1, 0), "right")
 
 
 class WarningsTest(unittest.TestCase):
@@ -621,6 +622,15 @@ class AnalogPageTest(unittest.TestCase):
         page = folder.parent / "clockview" / "analog.html"
         run = subprocess.run(
             ["node", str(folder / "analog_page_test.js"), str(page)], capture_output=True, text=True, timeout=60
+        )
+        self.assertEqual(run.returncode, 0, run.stderr)
+
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_a_new_connection_says_at_once_that_the_hands_are_being_set(self):
+        folder = Path(__file__).parent
+        page = folder.parent / "clockview" / "chessclock.html"
+        run = subprocess.run(
+            ["node", str(folder / "clock_page_test.js"), str(page)], capture_output=True, text=True, timeout=60
         )
         self.assertEqual(run.returncode, 0, run.stderr)
 
@@ -1167,6 +1177,12 @@ class PageTest(tornado.testing.AsyncHTTPTestCase):
         for _ in range(2):
             socket.write_message(json.dumps({"cmd": "here"}))
             self.assertEqual(await socket.read_message(), first)  # the same text: the page draws nothing anew
+        # It also says whether the hands are being set on it, and the lever then starts no game.
+        for setting, phase in ((True, "idle"), (False, "running")):
+            socket.write_message(json.dumps({"cmd": "here", "setting": setting}))
+            self.assertEqual(await socket.read_message(), first)
+            clock.rocker("left", clock.service.now_ns())
+            self.assertEqual(clock.view()["phase"], phase)
         socket.close()
         await clock.close()
 
