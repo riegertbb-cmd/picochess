@@ -102,7 +102,7 @@ for word in "$@"; do
         check|remove) ACTION="$word" ;;
         board=*) BOARD="${word#*=}"; one_of board "$BOARD" dgt certabo chesslink chessnut ichessone noeboard ;;
         clock=*) CLOCK="${word#*=}"; one_of clock "$CLOCK" dgt3000 dgtpi none ;;
-        engines=large) # contains ROMs of old chess computers, no permission to pass them on is known
+        engines=large) # contains ROMs that are not free software, the guide says how to get them
             echo "engines: small none (the large package contains ROMs, see docs/appliance.md)" >&2; exit 2 ;;
         engines=*) ENGINES="${word#*=}"; one_of engines "$ENGINES" small none ;;
         language=*) LANGUAGE="${word#*=}"; one_of language "$LANGUAGE" en de nl fr es it ;;
