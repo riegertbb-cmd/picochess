@@ -814,7 +814,8 @@ class ChessClock:
             if period_flag is not None:
                 if not isinstance(period_flag, list) or len(period_flag) != 2:
                     raise ValueError("unknown form of a saved period flag")
-                state.period_flag = (Side(_whole(period_flag[0], 0, 1)), _whole(period_flag[1], 0, count - 1))
+                # Only a period that has a next one can have ended at 0.00.
+                state.period_flag = (Side(_whole(period_flag[0], 0, 1)), _whole(period_flag[1], 0, count - 2))
             state.period_flag_age = _whole(data["period_flag_age"], 0, None)
             corrections = data["corrections"]
             if not isinstance(corrections, list) or not all(isinstance(entry, dict) for entry in corrections):

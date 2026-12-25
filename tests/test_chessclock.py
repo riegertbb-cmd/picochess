@@ -743,6 +743,21 @@ class PauseAndCorrectionTest(unittest.TestCase):
         self.assertEqual(clock.phase, Phase.FROZEN)
         self.assertIsNone(clock.next_event_ns())
 
+    def test_only_a_delay_period_has_a_delay_to_set(self):
+        clock = ChessClock(simple(Method.FISCHER, 300, bonus=10))
+        clock.start(0)
+        clock.pause(4 * S)
+        with self.assertRaises(ValueError):
+            clock.set_time(4 * S, W, 200 * S, delay_ns=1)
+        clock.set_time(4 * S, W, 200 * S, delay_ns=0)
+
+    def test_starting_with_the_side_already_chosen_keeps_what_was_set(self):
+        clock = ChessClock(simple(Method.DELAY, 300, bonus=10))
+        clock.set_time(0, W, 100 * S, delay_ns=3 * S)
+        clock.start(0, first=W)
+        snapshot = clock.snapshot(0)
+        self.assertEqual((snapshot.side(W).main_ns, snapshot.side(W).delay_ns), (100 * S, 3 * S))
+
     def test_times_can_be_set_before_the_start(self):
         clock = ChessClock(simple(Method.TIME, 300))
         clock.set_time(0, B, 180 * S)
@@ -1263,6 +1278,12 @@ class SavedStateTest(unittest.TestCase):
             {"expired": [0, 0]},
             {"expired": [False, False, False]},
             {"period_flag": [0, 5]},
+            {"period_flag": [0, 1]},  # the last period cannot have ended at 0.00
+            {"period_flag": [0, 2]},
+            {"moves": [True, 0]},
+            {"main": [600 * S, False]},
+            {"expired": [True, False], "flag": 0, "main": [1, 500 * S], "delay": [0, 0]},
+            {"expired": [True, False], "flag": 0, "main": [0, 500 * S], "delay": [2 * S, 0], "period": [0, 0]},
             {"period_flag": [2, 0]},
             {"period_flag": [0]},
             {"corrections": [1]},
@@ -1273,6 +1294,22 @@ class SavedStateTest(unittest.TestCase):
             data.update(change)
             with self.assertRaises(ValueError, msg=str(change)):
                 ChessClock.from_dict(data)
+
+    def test_a_period_flag_is_kept(self):
+        clock = ChessClock(simple(Method.TIME, 10, 60))
+        clock.start(0)
+        again = ChessClock.from_dict(json.loads(json.dumps(clock.to_dict(15 * S))))
+        snapshot = again.snapshot(0)
+        self.assertEqual((snapshot.period_flag, snapshot.period_flag_age_ns), ((W, 0), 5 * S))
+
+    def test_a_time_that_is_up_is_kept(self):
+        clock = ChessClock(simple(Method.TIME, 10))
+        clock.start(0)
+        clock.press(15 * S, W)
+        again = ChessClock.from_dict(json.loads(json.dumps(clock.to_dict(30 * S))))
+        snapshot = again.snapshot(0)
+        self.assertEqual((snapshot.flag, snapshot.side(W).expired, snapshot.side(B).expired), (W, True, True))
+        self.assertEqual((snapshot.side(W).overtime_ns, snapshot.side(B).overtime_ns), (5 * S, 5 * S))
 
     def test_the_file_is_replaced_as_a_whole(self):
         with tempfile.TemporaryDirectory() as folder:
