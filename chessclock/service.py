@@ -45,6 +45,8 @@ Listener = Callable[[ClockEvent, ClockSnapshot], None]
 SAVE_EVERY = 5.0
 #: After a command the state is saved at once, but not more often than this.
 SAVE_NOT_BEFORE = 0.5
+#: Pause after something went wrong in the watcher, in seconds.
+RETRY_AFTER_ERROR = 1.0
 
 
 class ClockService:
@@ -184,7 +186,7 @@ class ClockService:
                 raise
             except Exception:  # the clock has to go on
                 logger.exception("the clock service failed, going on")
-                await asyncio.sleep(1)
+                await asyncio.sleep(RETRY_AFTER_ERROR)
 
     def _seconds_to_save(self, now: int) -> Optional[float]:
         """Seconds until the state should be saved (0 or less: now), or None

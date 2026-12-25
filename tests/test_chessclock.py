@@ -92,6 +92,27 @@ class SettingsTest(unittest.TestCase):
             with self.assertRaises(ValueError, msg=f"case {number}"):
                 make()
 
+    def test_what_is_allowed_at_the_limits(self):
+        from chessclock.settings import MAX_MOVES, MAX_PERIODS, MAX_SECONDS
+
+        self.assertEqual((MAX_MOVES, MAX_PERIODS, MAX_SECONDS), (999, 8, 359999))
+        ClockSettings((Period(Method.FISCHER, MAX_SECONDS, MAX_SECONDS, moves=MAX_MOVES), Period(Method.TIME, 0)))
+        ClockSettings((Period(Method.TIME, 300),) * MAX_PERIODS)
+        for wrong in ((1.5, 2), (2, 1.5), (True, 2), (2, False), ("1", 2), (None, 2), MAX_SECONDS + 1):
+            with self.assertRaises(ValueError, msg=repr(wrong)):
+                Period(Method.FISCHER, wrong, 1)
+            with self.assertRaises(ValueError, msg=repr(wrong)):
+                Period(Method.FISCHER, 300, wrong)
+        for wrong in (True, 1.0, "1", None):
+            with self.assertRaises(ValueError, msg=repr(wrong)):
+                Period(Method.FISCHER, 300, 2, moves=wrong)
+
+    def test_bonus_and_moves_may_be_missing_in_written_settings(self):
+        settings = ClockSettings.from_dict({"periods": [{"method": "time", "time": [300, 180]}]})
+        self.assertEqual(settings.periods, (Period(Method.TIME, (300, 180), (0, 0), 0),))
+        self.assertIs(settings.freeze, False)
+        self.assertEqual(settings.name, "")
+
     def test_a_delay_alone_is_a_time(self):
         ClockSettings((Period(Method.DELAY, 0, 10),))
 
@@ -1335,6 +1356,74 @@ class SavedStateTest(unittest.TestCase):
             self.assertEqual(os.listdir(folder), ["clock.json"])
             self.assertEqual(store.load().snapshot(0).sides, clock.snapshot(23 * S).sides)
 
+    def test_the_state_is_forced_onto_the_disk(self):
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "clock.json")
+            before = os.umask(0)
+            self.addCleanup(os.umask, before)
+            with mock.patch("os.fsync", wraps=os.fsync) as fsync, mock.patch("os.close", wraps=os.close) as close:
+                with mock.patch("os.replace", wraps=os.replace) as replace:
+                    ClockStore(path).save(self._played().to_dict(23 * S))
+            os.umask(before)
+            replace.assert_called_once_with(path + ".new", path)
+            if os.name == "posix":
+                self.assertEqual(fsync.call_count, 2)  # the file, then its folder
+                self.assertEqual(close.call_count, 1)  # the folder is closed again
+                self.assertEqual(os.stat(path).st_mode & 0o777, 0o644)
+            else:
+                self.assertGreaterEqual(fsync.call_count, 1)
+
+    def test_a_write_that_fails_half_way_leaves_nothing_behind(self):
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as folder:
+            store = ClockStore(os.path.join(folder, "clock.json"))
+            clock = self._played()
+            store.save(clock.to_dict(23 * S))
+            with mock.patch("os.replace", side_effect=OSError("no space")):
+                with self.assertRaises(OSError):
+                    store.save(clock.to_dict(24 * S))
+            self.assertEqual(os.listdir(folder), ["clock.json"])
+            self.assertEqual(store.load().snapshot(0).sides, clock.snapshot(23 * S).sides)
+
+    def test_a_folder_that_cannot_be_opened_is_no_error(self):
+        """Not every system lets a folder be forced onto the disk."""
+        from unittest import mock
+
+        real_open = os.open
+
+        def no_folders(path, flags, *more, **kwargs):
+            if os.path.isdir(path):
+                raise PermissionError(path)
+            return real_open(path, flags, *more, **kwargs)
+
+        with tempfile.TemporaryDirectory() as folder:
+            store = ClockStore(os.path.join(folder, "clock.json"))
+            with mock.patch("os.open", side_effect=no_folders):
+                store.save(self._played().to_dict(23 * S))
+            self.assertIsNotNone(store.load())
+            with mock.patch("os.fsync", side_effect=[None, OSError("not here")]):
+                store.save(self._played().to_dict(24 * S))
+            self.assertIsNotNone(store.load())
+
+    def test_only_a_file_of_a_sensible_size_is_read(self):
+        from chessclock.store import MAX_FILE_BYTES
+
+        text = json.dumps(self._played().to_dict(23 * S))
+        for size, usable in ((MAX_FILE_BYTES, True), (MAX_FILE_BYTES + 1, False)):
+            with tempfile.TemporaryDirectory() as folder:
+                path = os.path.join(folder, "clock.json")
+                with open(path, "w", encoding="utf-8") as handle:
+                    handle.write(text + " " * (size - len(text)))
+                self.assertEqual(os.path.getsize(path), size)
+                if usable:
+                    self.assertIsNotNone(ClockStore(path).load())
+                else:
+                    with self.assertLogs("chessclock.store", level="WARNING"):
+                        self.assertIsNone(ClockStore(path).load())
+
     def test_a_damaged_file_is_set_aside(self):
         for content in (b"", b"{", b"[1,2]", b'{"version":1}', b"\xff\xfe\x00", b"null", b"[" * 100000):
             with tempfile.TemporaryDirectory() as folder:
@@ -1503,6 +1592,7 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
             service.start()
             await self._settle(service)
             self.assertEqual(len(calls), 1)
+            self.assertEqual(len(logs.output), 1)
             service.press(W)
             await self._settle(service)
             self.assertEqual(len(calls), 1)  # a disk that refused is not asked all the time
@@ -1546,6 +1636,8 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
         self.store.save(clock.to_dict(20 * S), 2)
         self.store.save(clock.to_dict(10 * S), 1)  # its thread came too late
         self.assertEqual(self.store.load().snapshot(0).side(W).main_ns, 280 * S)
+        self.store.save(clock.to_dict(15 * S), 2)  # the same number again: too late as well
+        self.assertEqual(self.store.load().snapshot(0).side(W).main_ns, 280 * S)
         self.store.save(clock.to_dict(30 * S), 3)
         self.assertEqual(self.store.load().snapshot(0).side(W).main_ns, 270 * S)
         self.store.save(clock.to_dict(40 * S))  # without a number: always
@@ -1562,8 +1654,177 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
             service.start()
         self.assertEqual(len(self.heard), 1)
         service.unsubscribe(broken)
-        service.pause()
+        service.unsubscribe(broken)  # twice does no harm
+        with self.assertNoLogs("chessclock.service", level="ERROR"):
+            service.pause()
         self.assertEqual(len(self.heard), 2)
+        service.subscribe(self.heard.append)
+        service.subscribe(self.heard.append)  # a listener is told once
+        self.assertEqual(len(service._listeners), 2)
+
+    # The tests below let real time pass and do not nudge the service.
+
+    def _real(self, settings, **options):
+        """A service on the real clock whose saves are counted."""
+        options.setdefault("save_every", 0.05)
+        options.setdefault("save_not_before", 0.01)
+        service = ClockService(ChessClock(settings), self.store, **options)
+        saved = []
+        real_save = self.store.save
+
+        def counting(state, number=None):
+            real_save(state, number)
+            saved.append(state)
+
+        self.store.save = counting
+        return service, saved
+
+    async def test_a_command_is_saved_soon_without_anybody_asking(self):
+        service, saved = self._real(simple(Method.TIME, 300), save_every=60.0)
+        service.run()
+        await asyncio.sleep(0.05)
+        self.assertEqual(saved, [])  # a clock that was only set has nothing to save
+        service.start()
+        await asyncio.sleep(0.1)
+        self.assertEqual(len(saved), 1)
+        service.press(W)
+        await asyncio.sleep(0.1)
+        self.assertEqual(len(saved), 2)
+        self.assertEqual(saved[-1]["moves"], [1, 0])
+        service.press(W)  # refused: nothing to save
+        await asyncio.sleep(0.1)
+        self.assertEqual(len(saved), 2)
+        service.pause()
+        await asyncio.sleep(0.1)
+        self.assertEqual(len(saved), 3)
+        self.assertEqual(saved[-1]["phase"], "paused")
+        await service.close()
+        self.assertEqual(len(saved), 4)  # once more at the end
+
+    async def test_a_running_clock_is_saved_at_its_pace_and_a_paused_one_is_not(self):
+        service, saved = self._real(simple(Method.TIME, 300), save_every=0.05)
+        service.run()
+        service.start()
+        await asyncio.sleep(0.52)
+        self.assertGreaterEqual(len(saved), 5)  # every 0.05 s, with room for a slow machine
+        self.assertLessEqual(len(saved), 11)
+        mains = [state["main"][0] for state in saved]
+        self.assertEqual(mains, sorted(mains, reverse=True))
+        self.assertLess(mains[-1], mains[0])
+        service.pause()
+        await asyncio.sleep(0.1)
+        count = len(saved)
+        await asyncio.sleep(0.3)
+        self.assertEqual(len(saved), count)
+        task = service.run()
+        self.assertIs(service.run(), task)  # one watcher only
+        await service.close()
+        self.assertTrue(task.done())
+        self.assertIsNot(service.run(), task)  # and a new one after the end
+        await service.close()
+
+    async def test_what_happens_during_a_save_is_saved_after_it(self):
+        import threading
+
+        service, saved = self._real(simple(Method.TIME, 300), save_every=60.0)
+        counting = self.store.save
+        release = threading.Event()
+
+        def slow(state, number=None):
+            release.wait(5)
+            counting(state, number)
+
+        self.store.save = slow
+        service.run()
+        service.start()
+        await asyncio.sleep(0.05)  # the first save hangs
+        service.press(W)
+        service.press(B)
+        await asyncio.sleep(0.05)
+        self.assertEqual(saved, [])
+        release.set()
+        await asyncio.sleep(0.15)
+        self.assertEqual([state["moves"] for state in saved], [[0, 0], [1, 1]])
+        release.clear()
+        service.press(W)
+        await asyncio.sleep(0.05)
+        closing = asyncio.ensure_future(service.close())  # with a save under way
+        await asyncio.sleep(0.05)
+        self.assertFalse(closing.done())
+        release.set()
+        await closing
+        self.assertEqual(saved[-1]["moves"], [2, 1])
+        self.assertEqual(self.store.load().snapshot(0).side(W).moves, 2)
+
+    async def test_a_paused_clock_is_saved_again_after_the_disk_refused(self):
+        service = ClockService(ChessClock(simple(Method.TIME, 300)), self.store, save_every=0.1, save_not_before=0.01)
+        real_save = self.store.save
+        refused = []
+
+        def failing(state, number=None):
+            refused.append(state)
+            raise OSError("disk full")
+
+        self.store.save = failing
+        service.run()
+        with self.assertLogs("chessclock.service", level="WARNING") as logs:
+            service.start()
+            service.pause()
+            await asyncio.sleep(0.05)
+            self.assertEqual(len(logs.output), 1)  # said at the first refusal
+            await asyncio.sleep(0.3)
+        self.assertGreaterEqual(len(refused), 2)  # asked again, though nothing runs
+        self.assertLessEqual(len(refused), 5)  # at the slow pace
+        self.assertEqual(len(logs.output), 1)
+        self.store.save = real_save
+        await asyncio.sleep(0.2)
+        self.assertEqual(self.store.load().phase, Phase.PAUSED)
+        self.store.save = failing
+        with self.assertLogs("chessclock.service", level="WARNING") as logs:
+            service.resume()
+            await asyncio.sleep(0.1)
+        self.assertEqual(len(logs.output), 1)  # a new refusal is said again
+        self.store.save = real_save
+        await service.close()
+
+    async def test_without_a_file_nothing_is_saved_and_nothing_complained(self):
+        service = ClockService(ChessClock(simple(Method.TIME, 300)), None, save_every=0.01, save_not_before=0.0)
+        service.run()
+        with self.assertNoLogs("chessclock.service", level="WARNING"):
+            service.start()
+            service.press(W)
+            await asyncio.sleep(0.05)
+            await service.close()
+        self.assertEqual(os.listdir(self.folder.name), [])
+
+    async def test_the_watcher_survives_an_error(self):
+        from chessclock import service as service_module
+
+        service = ClockService(ChessClock(ClockSettings((Period(Method.TIME, 1),))), None)
+        service.subscribe(lambda event, snapshot: self.heard.append((event, snapshot)))
+        real_poll = service.clock.poll
+        calls = []
+
+        def failing_once(now_ns):
+            calls.append(now_ns)
+            if len(calls) == 1:
+                raise RuntimeError("once")
+            return real_poll(now_ns)
+
+        service.clock.poll = failing_once
+        pause = service_module.RETRY_AFTER_ERROR
+        service_module.RETRY_AFTER_ERROR = 0.2
+        self.addCleanup(setattr, service_module, "RETRY_AFTER_ERROR", pause)
+        self.assertEqual(pause, 1.0)
+        with self.assertLogs("chessclock.service", level="ERROR"):
+            service.run()
+            await asyncio.sleep(0.1)
+            self.assertEqual(len(calls), 1)  # it waits before it goes on
+            service.start()
+            await asyncio.sleep(1.3)
+        self.assertIn(EventKind.FLAG, kinds(event for event, _ in self.heard))
+        self.assertLess(len(calls), 20)  # and does not spin
+        await service.close()
 
     async def test_restore_takes_the_saved_clock_or_a_new_one(self):
         fresh = ClockService.restore(self.store, simple(Method.TIME, 300))
@@ -1633,6 +1894,12 @@ class PresetsTest(unittest.TestCase):
     def test_groups_and_plain_words(self):
         groups = presets.by_group()
         self.assertEqual(sum(len(members) for members in groups.values()), len(presets.ALL_PRESETS))
+        for members in groups.values():
+            self.assertGreater(len(members), 5)
+            lengths = [presets._game_seconds(item.settings) for item in members]
+            self.assertEqual(lengths, sorted(lengths))  # shortest game first
+        self.assertEqual(groups["blitz"][0].key, "pico-time-1")
+        self.assertEqual(groups["classical"][-1].key, "dgt-09")
         self.assertEqual(presets.dgt_preset(10).group, "blitz")
         self.assertEqual(presets.dgt_preset(2).group, "blitz")
         self.assertEqual(presets.dgt_preset(3).group, "rapid")
