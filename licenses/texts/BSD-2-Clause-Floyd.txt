@@ -1,4 +1,7 @@
-Copyright (c) <year> <owner> 
+Floyd
+BSD 2-Clause License
+
+Copyright (C) 2015-2016, Marcel van Kervinck
 
 Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
 

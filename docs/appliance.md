@@ -88,10 +88,10 @@ sudo systemctl start picochess
 
 Vorhandene ROMs und die eigene Auswahl alter Schachcomputer bleiben dabei erhalten.
 
-**Lizenzen.** Was du selbst nachinstallierst (zum Beispiel Stimmen, Figuren, Eröffnungsbücher,
-Netze, Schachprogramme oder ROMs, auch mit dem Paket `large`), gehört nicht zu diesem Projekt.
-Die Rechte daran können ungeklärt oder eingeschränkt sein. Du bist selbst dafür
-verantwortlich, dass du es nutzen darfst. Was PicoChess selbst mitbringt oder lädt, samt
+**Lizenzen.** Das Paket `large` kommt vom Originalprojekt; bei einem Teil davon sind die Rechte
+ungeklärt oder eingeschränkt. Was du selbst hinzufügst (zum Beispiel Stimmen, Figuren,
+Eröffnungsbücher, Netze, Schachprogramme oder ROMs), gehört nicht zu diesem Projekt. In beiden
+Fällen bist du selbst dafür verantwortlich, dass du es nutzen darfst. Was PicoChess selbst mitbringt oder lädt, samt
 Lizenz und Quelle, steht in der Weboberfläche unter „Lizenzen und Quellen“ und in
 [THIRD-PARTY.md](../THIRD-PARTY.md).
 

@@ -1,0 +1,6 @@
+Tcl json package (Tcllib)
+
+Copyright (c) 2006 ActiveState Software Inc
+Copyright (c) 2009 Thomas Maeder, Glue Software Engineering AG
+Copyright (c) 2009-2013, 2015 Andreas Kupries
+Copyright (c) 2013 Mikhail Teterin

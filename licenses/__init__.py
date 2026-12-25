@@ -71,6 +71,13 @@ PAGE = {
     "unknown": ("unbekannt", "unknown"),
     "texts": ("Lizenztexte", "Licence texts"),
     "back": ("♟ Zum Brett", "♟ To the board"),
+    "list": ("‹ Alle Lizenzen", "‹ All licences"),
+    "broken": (
+        "Die Liste der Lizenzen kann nicht gelesen werden. Sie liegt im Quelltext dieses Forks unter "
+        "https://github.com/riegertbb-cmd/picochess.",
+        "The list of licences cannot be read. It is in the source of this fork at "
+        "https://github.com/riegertbb-cmd/picochess.",
+    ),
 }
 
 

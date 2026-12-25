@@ -15,6 +15,8 @@
 
 """The list of third-party components, its page and the notes beside the engines."""
 
+import hashlib
+import json
 import os
 import re
 import subprocess
@@ -22,6 +24,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import tornado.testing
 import tornado.web
@@ -53,6 +56,33 @@ class ComponentsTest(unittest.TestCase):
                     self.assertIn(name, licenses.text_names())
                 if entry["status"] == "clear":
                     self.assertTrue(entry["license"], "on record needs a licence")
+
+    def test_the_copyright_notices_are_filled_in(self):
+        for name in licenses.text_names():
+            if name.startswith(("MIT", "BSD")) and name != "MIT-0":
+                with self.subTest(name):
+                    content = (licenses.TEXTS / f"{name}.txt").read_text(encoding="utf-8")
+                    self.assertNotRegex(content, r"<(year|owner|copyright holders)>")
+                    self.assertIn("opyright", content)
+
+    def test_every_licence_that_is_on_record_has_its_text(self):
+        for entry in licenses.components():
+            # Debian brings the texts of its packages itself
+            if entry["section"] != "system" and entry["status"] in ("clear", "likely") and entry["license"] != "public domain":
+                if entry["license"]:
+                    with self.subTest(entry["id"]):
+                        self.assertTrue(entry.get("texts"))
+
+    def test_checksums_belong_to_engine_files(self):
+        for entry in licenses.components():
+            for name, sums in entry.get("sha256", {}).items():
+                with self.subTest(name):
+                    self.assertIn(name, entry["engine_files"])
+                    for value in sums:
+                        self.assertRegex(value, r"^[0-9a-f]{64}$")
+        recorded = {name for e in licenses.components() for name in e.get("sha256", {})}
+        for name in ("a-stockf", "NNUE/StockfishNN", "lc0v0321", "maia-1500.pb.gz", "792013-192x15.txt", "c-patricia"):
+            self.assertIn(name, recorded)
 
     def test_every_python_requirement_is_listed_with_its_version(self):
         listed = {e["name"].lower(): e["version"] for e in licenses.components() if e["section"] == "python"}
@@ -89,10 +119,64 @@ class EngineNotesTest(unittest.TestCase):
         path.chmod(mode)
         return path
 
+    def survey(self, *names: str) -> None:
+        """Take the small files of these tests for the surveyed ones."""
+        entries = licenses.components()
+        for entry in entries:
+            for name in entry.get("engine_files", ()):
+                if name in names:
+                    entry.setdefault("sha256", {})[name] = [hashlib.sha256(b"x").hexdigest()]
+        patcher = patch.object(engine_notes, "components", lambda: entries)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def read(self, name: str) -> str:
+        return (self.engines / name).read_text(encoding="utf-8")
+
+    def test_an_engine_that_was_replaced_is_not_called_by_the_old_name(self):
+        engine = self.make("aarch64/a-stockf")
+        engine.write_text("something of my own")
+        engine_notes.write_notes(self.engines)
+        note = self.read("aarch64/a-stockf.source.txt")
+        self.assertIn("This is not the surveyed file", note)
+        self.assertNotIn("Licence / Lizenz", note)
+        self.assertFalse((self.engines / "aarch64/COPYING.GPL-3.0.txt").exists())
+
+    def test_other_machines_are_told_that_nothing_was_compared(self):
+        self.make("x86_64/a-stockf")
+        engine_notes.write_notes(self.engines)
+        note = self.read("x86_64/a-stockf.source.txt")
+        self.assertIn("was not compared", note)
+        self.assertIn("Licence / Lizenz: GPL-3.0-or-later", note)
+
+    def test_the_default_net_and_a_net_of_the_owner(self):
+        self.make("lc0_weights/792013-192x15.txt", 0o644)
+        self.make("lc0_weights/mine.pb.gz", 0o644)
+        self.make("lc0_weights/readme.txt", 0o644)
+        self.survey("792013-192x15.txt")
+        engine_notes.write_notes(self.engines)
+        notes = self.read("lc0_weights/SOURCES.txt")
+        self.assertIn("== 792013-192x15.txt ==", notes)
+        self.assertIn("792013-192x15 is the default", notes)
+        self.assertIn("mine.pb.gz\n\nHerkunft und Lizenz sind nicht erfasst", notes)
+        self.assertNotIn("readme.txt", notes)
+
+    def test_the_engines_stay_as_they_are(self):
+        engine = self.make("aarch64/a-stockf", 0o750)
+        before = engine.read_bytes(), engine.stat().st_mode, engine.stat().st_mtime_ns
+        engine_notes.write_notes(self.engines)
+        self.assertEqual(before, (engine.read_bytes(), engine.stat().st_mode, engine.stat().st_mtime_ns))
+
+    def test_a_damaged_list_is_reported_and_nothing_breaks(self):
+        self.make("aarch64/a-stockf")
+        with patch.object(engine_notes, "components", side_effect=json.JSONDecodeError("broken", "", 0)):
+            self.assertEqual(1, engine_notes.main([str(self.engines)]))
+
     def test_notes_and_texts_are_put_beside_the_engines(self):
         for name in ("aarch64/a-stockf", "aarch64/NNUE/StockfishNN", "aarch64/own-engine", "lc0_weights/maia-1100.pb.gz"):
             self.make(name)
         self.make("aarch64/engines.ini")
+        self.survey("a-stockf", "NNUE/StockfishNN", "maia-1100.pb.gz")
         self.make("aarch64/a-stockf.uci")
         (self.engines / "aarch64/classic").symlink_to("a-stockf")
         (self.engines / "script_engines/sunfish").mkdir(parents=True)
@@ -146,11 +230,33 @@ class LicensesPageTest(tornado.testing.AsyncHTTPTestCase):
                 # the display of the appliance may open no other address
                 self.assertEqual([], re.findall(r'(?:href|src)="(?:https?:)?//[^"]*"', body))
 
-    def test_licence_texts(self):
-        response = self.fetch("/licenses/text/GPL-3.0")
+    def test_a_damaged_list_leaves_a_way_back(self):
+        with patch.object(licenses, "components", side_effect=json.JSONDecodeError("broken", "", 0)):
+            response = self.fetch("/licenses?lang=en")
         self.assertEqual(200, response.code)
-        self.assertIn("text/plain", response.headers["Content-Type"])
-        self.assertIn(b"GNU GENERAL PUBLIC LICENSE", response.body)
+        self.assertIn(b'href="/"', response.body)
+        self.assertIn(b"cannot be read", response.body)
+
+    def test_the_warning_colour_can_be_read_on_white(self):
+        style = (ROOT / "web/picoweb/templates/licenses_style.html").read_text(encoding="utf-8")
+        light = re.search(r'--warn: {{ "(#[0-9a-f]{6})" if theme == "light"', style)[1]
+        channel = [int(light[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+        linear = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in channel]
+        luminance = 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+        self.assertGreaterEqual(1.05 / (luminance + 0.05), 4.5)
+
+    def test_licence_texts(self):
+        response = self.fetch("/licenses/text/GPL-3.0?lang=de")
+        self.assertEqual(200, response.code)
+        # a page, not a bare text: the display has no back button, and only pages get the one of the appliance
+        self.assertIn("text/html", response.headers["Content-Type"])
+        body = response.body.decode()
+        self.assertIn("GNU GENERAL PUBLIC LICENSE", body)
+        self.assertIn('href="/licenses?lang=de"', body)
+        self.assertIn('href="/"', body)
+        self.assertIn("</body>", body)
+        self.assertIn("Copyright (c) 2024 Adam Kulju", self.fetch("/licenses/text/MIT-Patricia").body.decode())
+        self.assertIn("&lt;", self.fetch("/licenses/text/GPL-3.0").body.decode())  # the text is masked
         for name in licenses.text_names():
             self.assertEqual(200, self.fetch(f"/licenses/text/{name}").code, name)
         for bad in ("nothing", "..", "..%2F__init__.py", "../__init__.py"):

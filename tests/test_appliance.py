@@ -540,6 +540,27 @@ class SystemTest(ApplianceTestCase):
         library = self.root / system.LIBRARY / "appliance"
         self.assertEqual((ROOT / "appliance/update.py").read_text(), (library / "update.py").read_text())
 
+    def test_the_engines_get_their_source_notes_as_the_user_of_picochess(self):
+        self.install()
+        ran = [c.args[0] for c in system.subprocess.run.call_args_list]
+        self.assertEqual([], [command for command in ran if "runuser" in command])  # nothing to run yet
+        self.write("root/opt/picochess/licenses/engine_notes.py", "")
+        system.subprocess.run.reset_mock()
+        system.refresh(ROOT, Config.load())
+        ran = [c.args[0] for c in system.subprocess.run.call_args_list]
+        repo = self.root / "opt/picochess"
+        self.assertIn(
+            ["runuser", "-u", "tester", "--", "/usr/bin/python3", "-I", str(repo / "licenses/engine_notes.py"),
+             str(repo / "engines")], ran
+        )
+
+    def test_source_notes_that_fail_do_not_stop_an_update(self):
+        self.write("root/opt/picochess/licenses/engine_notes.py", "")
+        system.subprocess.run.return_value = Mock(returncode=1, stdout="", stderr="no space")
+        with patch("builtins.print") as printed:
+            system.note_engine_sources(Config(user="tester", repo="/opt/picochess"))
+        self.assertIn("no space", printed.call_args.args[0])
+
     def test_the_kiosk_is_switched_on_and_off(self):
         self.install()
         self.assertIn(("enable", system.KIOSK_UNIT), self.calls)

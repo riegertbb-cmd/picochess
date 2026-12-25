@@ -332,10 +332,11 @@ New files (the code files carry a GPL-3.0-or-later header): `licenses/__init__.p
 `licenses/__main__.py`, `licenses/engine_notes.py`, `licenses/components.json`,
 `licenses/notice.de.txt`, `licenses/notice.en.txt`, `licenses/texts/` (the licence texts of
 their owners), `THIRD-PARTY.md`, `web/picoweb/templates/licenses.html`,
-`tests/test_licenses.py`.
+`licenses_text.html`, `licenses_style.html`, `tests/test_licenses.py`.
 
 Modified files of the original program: `server.py` (pages `/licenses` and
 `/licenses/text/...`), `web/picoweb/templates/clock.html`, `help.html`, `settings.html`
 (links and the note), `install-engines.sh`, `install-picochess.sh` (source notes and the note),
+`appliance/system.py` (an update writes the source notes too), `tests/test_appliance.py`,
 `requirements.txt`, `README.md`, `install-engines.md`, `AGENTS.md`.
 

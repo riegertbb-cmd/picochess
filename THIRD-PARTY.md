@@ -6,9 +6,9 @@ PicoChess is free software under the GNU General Public License, version 3 or la
 
 PicoChess ist freie Software unter der GNU General Public License, Version 3 oder später, ohne jede Gewährleistung. Der Quelltext dieses Forks liegt unter https://github.com/riegertbb-cmd/picochess. Einige Bestandteile, die PicoChess heute noch mitbringt oder herunterlädt, haben ungeklärte oder eingeschränkte Rechte. Sie sind unten so gekennzeichnet. Diese Liste ist keine Rechtsberatung. Stand: 25.12.2026.
 
-A note on licences: what you add yourself (for example voices, chess pieces, opening books, nets, chess engines or ROMs, also with the "large" package) is not part of this project. The rights to it may be unclear or restricted. It is your own responsibility that you may use it.
+A note on licences: not everything that may be on this device is free software. The package "large" is downloaded by the installer from the original project; for part of it the rights are unclear or restricted. What you add yourself (for example voices, chess pieces, opening books, nets, chess engines or ROMs) is not part of this project. In both cases it is your own responsibility that you may use it.
 
-Hinweis zu den Lizenzen: Was du selbst nachinstallierst (zum Beispiel Stimmen, Figuren, Eröffnungsbücher, Netze, Schachprogramme oder ROMs, auch mit dem Paket "large"), gehört nicht zu diesem Projekt. Die Rechte daran können ungeklärt oder eingeschränkt sein. Du bist selbst dafür verantwortlich, dass du es nutzen darfst.
+Hinweis zu den Lizenzen: Nicht alles, was auf diesem Gerät liegen kann, ist freie Software. Das Paket "large" lädt das Installationsskript vom Originalprojekt; bei einem Teil davon sind die Rechte ungeklärt oder eingeschränkt. Was du selbst hinzufügst (zum Beispiel Stimmen, Figuren, Eröffnungsbücher, Netze, Schachprogramme oder ROMs), gehört nicht zu diesem Projekt. In beiden Fällen bist du selbst dafür verantwortlich, dass du es nutzen darfst.
 
 Licence texts / Lizenztexte: [`licenses/texts/`](licenses/texts).
 
@@ -19,23 +19,23 @@ Status: on record = belegt, likely = wahrscheinlich, unclear = ungeklärt, restr
 | Component / Bestandteil | Version / Version | Author / Urheber | Licence / Lizenz | Source / Quelle | Status / Stand |
 |---|---|---|---|---|---|
 | PicoChess (with the changes of this fork) | 4.4.1 | J.-F. Romang, Johan Sjöblom and contributors; fork: Andreas Rieger and Claude (AI by Anthropic) | GPL-3.0-or-later | https://github.com/riegertbb-cmd/picochess | on record |
-| Certabo and ChessLink drivers (parts) | 2018 | Dominik Schlösser | MIT | eboard/certabo, eboard/chesslink | on record |
+| Certabo and ChessLink drivers (parts) | 2018 | Dominik Schlösser | MIT; usb_transport.py: MIT and GPL-3.0-or-later | eboard/certabo, eboard/chesslink | on record |
 | Citrine and OSA drivers | – | contributed by "Etienne" (Git history) | unknown | eboard/citrine, eboard/osa | unclear |
 | PGN engine | – | PicoChess ("molli") | GPL-3.0-or-later (project licence) | engines/pgn_engine | likely |
 | dgtpicom, dgtpicom.so | – | Lucas van der Ploeg (AUTHORS) | unknown | https://github.com/lucasvdp/dgtpi | unclear |
 
 - **PicoChess (with the changes of this fork):** The changes of the fork are listed in FORK-CHANGES.md. / Die Änderungen des Forks stehen in FORK-CHANGES.md.
 - **Citrine and OSA drivers:** No licence stated. / Keine Lizenz genannt.
-- **dgtpicom, dgtpicom.so:** Two binaries for the DGT Pi. The source there is under GPL-3.0-or-later. It is not proven that the files were built from it. / Zwei Programmdateien für die DGT Pi. Der Quelltext dort steht unter GPL-3.0-or-later. Nicht belegt ist, dass die Dateien daraus gebaut sind.
+- **dgtpicom, dgtpicom.so:** Two binaries for the DGT Pi. The source there is under GPL-3.0-or-later. It is not proven that the files were built from it. The files carry the notice "Copyright 2015 DGT". / Zwei Programmdateien für die DGT Pi. Der Quelltext dort steht unter GPL-3.0-or-later. Nicht belegt ist, dass die Dateien daraus gebaut sind. Die Dateien tragen den Vermerk "Copyright 2015 DGT".
 
 ## Web client: scripts, fonts, images / Weboberfläche: Skripte, Schriften, Bilder
 
 | Component / Bestandteil | Version / Version | Author / Urheber | Licence / Lizenz | Source / Quelle | Status / Stand |
 |---|---|---|---|---|---|
-| Stockfish.js (WASM, lite single) | 18 | Chess.com LLC and the Stockfish developers; nets: Linmiao Xu | GPL-3.0 | https://github.com/nmrugg/stockfish.js | on record |
+| Stockfish.js (WASM, lite single) | 18 | Chess.com LLC, Antonio MP and the Stockfish developers; nets: Linmiao Xu | GPL-3.0 | https://github.com/nmrugg/stockfish.js | on record |
 | jQuery | 3.6.1 | OpenJS Foundation and contributors | MIT | https://github.com/jquery/jquery | on record |
 | Bootstrap | 5.2.2 | The Bootstrap Authors | MIT | https://github.com/twbs/bootstrap | on record |
-| DataTables with Bootstrap 5 and Select | 1.12.1 | SpryMedia Ltd. | MIT | https://datatables.net | on record |
+| DataTables with Bootstrap 5 and Select | 1.12.1 | SpryMedia Ltd. | MIT | https://datatables.net | likely |
 | MDB UI Kit (free) | 6.0.0 | MDBootstrap | MIT | https://github.com/mdbootstrap/mdb-ui-kit | likely |
 | chessground | 7.1.3 | lichess.org (Thibault Duplessis and contributors) | GPL-3.0-or-later | https://github.com/lichess-org/chessground | likely |
 | chess960.min.js | – | unknown | unknown | – | unclear |
@@ -69,7 +69,7 @@ Status: on record = belegt, likely = wahrscheinlich, unclear = ungeklärt, restr
 | DGT Electronic Board protocol (PDF) | – | probably DGT | unknown | manual/ | unclear |
 | ShortManual.pdf | – | unknown | unknown | web/picoweb/static/manual | unclear |
 | 24 PGN files of the PGN engine | – | various | unknown | engines/pgn_engine/pgn_games | unclear |
-| chess-eco_pos.txt | – | unknown | GPL-2.0-or-later (notice of the Free Software Foundation in the file) | repository | likely |
+| chess-eco_pos.txt | – | Mario Lang; Free Software Foundation (2008) | GPL-2.0-or-later | repository | on record |
 | opening_name_fen.txt, online_game.txt | – | unknown | unknown | repository | unclear |
 | Opening books h-varied, j-performance, w-elo2400, x-gm2600 | – | Marc Lacrosse, Pascal Georges | ask the authors before reuse (Scid) | Release v4.2.0, https://github.com/JohanSjoblom/picochess/releases | restricted or conflicting |
 | All other opening books | – | Leperlier, Deville, Dekker, "Shivaji", unknown | unknown | Release v4.2.0, https://github.com/JohanSjoblom/picochess/releases | unclear |
@@ -77,11 +77,21 @@ Status: on record = belegt, likely = wahrscheinlich, unclear = ungeklärt, restr
 | tcscid | – | Scid | GPL-2.0 | https://github.com/benini/scid | likely |
 | Tcl json package and wapp.tcl | – | Andreas Kupries (Tcllib); D. Richard Hipp | Tcllib licence; BSD-2-Clause | https://github.com/tcltk/tcllib | likely |
 | Opening statistics (opening.data) | – | unknown | unknown | Release v4.2.0, https://github.com/JohanSjoblom/picochess/releases | unclear |
+| books.ini (list of the books) | – | PicoChess contributors | unknown | Release v4.2.0, https://github.com/JohanSjoblom/picochess/releases | unclear |
+| Scripts of the games database (get_games.tcl, start.sh, README.md) | – | PicoChess contributors | unknown | Release v4.2.0, https://github.com/JohanSjoblom/picochess/releases | unclear |
+| Syzygy tablebases (optional download by hand) | – | Ronald de Man; Ballicora | unknown | https://archive.org/compress/Syzygy345 | unclear |
+| docs: picochess_move_cycle.pdf, picotutor_constants.xlsx, piecesets.pdf | – | unknown | unknown | docs/ | unclear |
+| Python packages of mcp-server (mcp, websockets), installed by hand | – | unknown | unknown | mcp-server/requirements.txt | unclear |
 
 - **24 PGN files of the PGN engine:** Comments by third parties were not checked. / Kommentare Dritter wurden nicht geprüft.
 - **Opening books h-varied, j-performance, w-elo2400, x-gm2600:** Identical to the books of Scid. h-varied is the default. / Bytegleich mit den Büchern von Scid. h-varied ist voreingestellt.
 - **Games database:** Source of the games unknown. / Quelle der Partien unbekannt.
-- **tcscid:** The source revision of the binary is not known. / Der Quellstand der Datei ist nicht bekannt.
+- **tcscid:** The source revision of the binary is not known. The tablebase code in it is marked "all rights reserved". / Der Quellstand der Datei ist nicht bekannt. Der Code für Endspieltabellen darin trägt den Vermerk "all rights reserved".
+- **books.ini (list of the books):** No licence of its own is stated. / Keine eigene Lizenz genannt.
+- **Scripts of the games database (get_games.tcl, start.sh, README.md):** Author and licence are not stated. / Urheber und Lizenz sind nicht genannt.
+- **Syzygy tablebases (optional download by hand):** Not part of the installation. tablebases/download-syzygy345.sh downloads them. / Nicht Teil der Installation. tablebases/download-syzygy345.sh lädt sie.
+- **docs: picochess_move_cycle.pdf, picotutor_constants.xlsx, piecesets.pdf:** No author stated. piecesets.pdf may show piece sets of others. / Verfasser nicht genannt. piecesets.pdf zeigt möglicherweise fremde Figurensätze.
+- **Python packages of mcp-server (mcp, websockets), installed by hand:** Only for the MCP server used for testing. Licences not surveyed. / Nur für den MCP-Server zum Testen. Lizenzen nicht erhoben.
 
 ## Voices / Stimmen
 
@@ -122,13 +132,13 @@ Status: on record = belegt, likely = wahrscheinlich, unclear = ungeklärt, restr
 
 | Component / Bestandteil | Version / Version | Author / Urheber | Licence / Lizenz | Source / Quelle | Status / Stand |
 |---|---|---|---|---|---|
-| Stockfish (a-stockf) | 16 | The Stockfish developers | GPL-3.0 | https://github.com/official-stockfish/Stockfish | on record |
-| Stockfish (NNUE/StockfishNN) | 19 | The Stockfish developers | GPL-3.0 | https://github.com/official-stockfish/Stockfish | on record |
+| Stockfish (a-stockf) | 16 | The Stockfish developers | GPL-3.0-or-later | https://github.com/official-stockfish/Stockfish | on record |
+| Stockfish (NNUE/StockfishNN) | 19 | The Stockfish developers | GPL-3.0-or-later | https://github.com/official-stockfish/Stockfish | on record |
 | Stockfish net nn-5af11540bbfe.nnue | – | Stockfish | CC0-1.0 | https://github.com/official-stockfish/networks | on record |
-| Leela Chess Zero (lc0) | 0.32.1 | The LCZero authors | GPL-3.0 | https://github.com/LeelaChessZero/lc0 | likely |
+| Leela Chess Zero (lc0) | 0.32.1 | The LCZero authors | GPL-3.0-or-later | https://github.com/LeelaChessZero/lc0 | likely |
 
-- **Stockfish (a-stockf):** From the package of the original project. Whether the binary was built unmodified is not checked. Source: tag sf_16. / Aus dem Paket des Originalprojekts. Ob die Datei unverändert gebaut wurde, ist nicht geprüft. Quelltext: Marke sf_16.
-- **Stockfish (NNUE/StockfishNN):** From the package of the original project. Whether the binary was built unmodified is not checked. Source: tag sf_19. / Aus dem Paket des Originalprojekts. Ob die Datei unverändert gebaut wurde, ist nicht geprüft. Quelltext: Marke sf_19.
+- **Stockfish (a-stockf):** From release v4.4.1 of JohanSjoblom/picochess. Whether the binary was built unmodified is not checked. Source: tag sf_16. / Aus dem Release v4.4.1 von JohanSjoblom/picochess. Ob die Datei unverändert gebaut wurde, ist nicht geprüft. Quelltext: Marke sf_16.
+- **Stockfish (NNUE/StockfishNN):** From release v4.4.1 of JohanSjoblom/picochess. Whether the binary was built unmodified is not checked. Source: tag sf_19. / Aus dem Release v4.4.1 von JohanSjoblom/picochess. Ob die Datei unverändert gebaut wurde, ist nicht geprüft. Quelltext: Marke sf_19.
 - **Leela Chess Zero (lc0):** Source: tag v0.32.1. The build settings are not known. / Quelltext: Marke v0.32.1. Die Einstellungen beim Bauen sind nicht bekannt.
 
 ## Nets for Lc0 / Netze für Lc0
@@ -152,7 +162,7 @@ Status: on record = belegt, likely = wahrscheinlich, unclear = ungeklärt, restr
 | Lua4chess (Sargon, GarboChess and others) | – | chessforeva and others | unknown | Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases | unclear |
 | MacHack VI (Python), chess05 | – | unknown | unknown | Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases | unclear |
 
-- **PyTuroChamp (adapt, bernstein, turing and others):** Font, pictures and games in the folder have no licence. The book Elo2400.bin in it is by Pascal Georges (Scid: ask the author). / Schrift, Bilder und Partien im Ordner sind ohne Lizenz. Das beigelegte Buch Elo2400.bin stammt von Pascal Georges (Scid: Autor fragen).
+- **PyTuroChamp (adapt, bernstein, turing and others):** Font, pictures and games in the folder have no licence. The book Elo2400.bin in it is by Pascal Georges (Scid: ask the author). There are two statements on the book Elo2400.bin: Scid says to ask the authors, PyTuroChamp calls it GPL. / Schrift, Bilder und Partien im Ordner sind ohne Lizenz. Das beigelegte Buch Elo2400.bin stammt von Pascal Georges (Scid: Autor fragen). Zum Buch Elo2400.bin gibt es zwei Angaben: Scid verlangt, die Autoren zu fragen, PyTuroChamp nennt es GPL.
 
 ## Package large only / Nur im Paket large
 
@@ -176,9 +186,15 @@ Status: on record = belegt, likely = wahrscheinlich, unclear = ungeklärt, restr
 | Vajolet2 | 3.2.0 | Marco Belli | GPL-3.0 | Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases | likely |
 | Crystal | dev-20260226 | Stockfish derivative | GPL-3.0 | Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases | on record |
 | Arasan | 26.1 | Jon Dart | MIT | https://github.com/jdart1/arasan-chess | likely |
-| Wasp | 7.16 | John Stanback | MIT-style permission text | Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases | on record |
+| Wasp | 7.16 | John Stanback | MIT-style permission text; Fathom: MIT | Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases | on record |
 | BlackDiamondNN, BluefishNN, HarmonNN, Honey, Oki-MaguroNN | – | Stockfish derivatives | unknown | Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases | unclear |
-| zurichess, Galjoen, Rodent III, Saruman, RubiChess, Stockfish DD, fics | – | various | unknown | Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases | unclear |
+| zurichess "nidwalden" | – | Alexandru Moșoi | unknown | Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases | unclear |
+| Galjoen 0.41.2 | – | Werner Taelemans | unknown | Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases | unclear |
+| Rodent III 0.289 | – | Koziol | unknown | Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases | unclear |
+| Saruman | – | Terry Bolt, Darragh and Conor Griffin | unknown | Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases | unclear |
+| RubiChess 20240817 | – | Andreas Matthies | unknown | Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases | unclear |
+| Stockfish DD (centaur) | – | Romstad, Costalba, Kiiski | unknown | Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases | unclear |
+| fics | – | unknown | unknown | Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases | unclear |
 | MAME for PicoChess (mess), plugins, artwork | 0.289 | MAMEdev; build: RandyR99; artwork: various | GPL (program); artwork mostly unstated | https://github.com/RandyR99/mame_for_picochess | unclear |
 | ROMs of historic chess computers (10 in the package) | – | Richard Lang, Ed Schröder | not free software | Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases | restricted or conflicting |
 | Rodent personalities, books and manuals | – | various; partly names of real players | unknown | Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases | unclear |
@@ -192,40 +208,40 @@ Status: on record = belegt, likely = wahrscheinlich, unclear = ungeklärt, restr
 
 | Component / Bestandteil | Version / Version | Author / Urheber | Licence / Lizenz | Source / Quelle | Status / Stand |
 |---|---|---|---|---|---|
-| astral | 3.2 | unknown | Apache-2.0 | https://pypi.org/project/astral/ | on record |
-| asyncssh | 2.21.1 | unknown | EPL-2.0 OR GPL-2.0-or-later | https://pypi.org/project/asyncssh/ | on record |
-| audiotsm | 0.1.2 | unknown | MIT | https://pypi.org/project/audiotsm/ | on record |
-| blinker | 1.9.0 | unknown | MIT | https://pypi.org/project/blinker/ | on record |
-| bluepy | 1.3.0 | unknown | public domain; bluepy-helper (BlueZ) GPL-2.0-or-later | https://pypi.org/project/bluepy/ | on record |
-| certifi | 2026.11.20 | unknown | MPL-2.0 | https://pypi.org/project/certifi/ | on record |
-| cffi | 2.1.1 | unknown | MIT-0 | https://pypi.org/project/cffi/ | on record |
-| charset-normalizer | 3.5.3 | unknown | MIT | https://pypi.org/project/charset-normalizer/ | on record |
-| chess | 1.11.2 | unknown | GPL-3.0-or-later | https://pypi.org/project/chess/ | on record |
-| click | 8.5.1 | unknown | BSD-3-Clause | https://pypi.org/project/click/ | on record |
-| ConfigArgParse | 1.7.1 | unknown | MIT | https://pypi.org/project/ConfigArgParse/ | on record |
-| configobj | 5.0.9 | unknown | BSD-3-Clause | https://pypi.org/project/configobj/ | on record |
-| cryptography | 51.0.1 | unknown | Apache-2.0 OR BSD-3-Clause | https://pypi.org/project/cryptography/ | on record |
-| Flask | 3.1.2 | unknown | BSD-3-Clause | https://pypi.org/project/Flask/ | on record |
-| geographiclib | 2.1 | unknown | MIT | https://pypi.org/project/geographiclib/ | on record |
-| geopy | 2.4.1 | unknown | MIT | https://pypi.org/project/geopy/ | on record |
-| idna | 3.22 | unknown | BSD-3-Clause | https://pypi.org/project/idna/ | on record |
-| itsdangerous | 2.2.0 | unknown | BSD | https://pypi.org/project/itsdangerous/ | on record |
-| Jinja2 | 3.1.6 | unknown | BSD | https://pypi.org/project/Jinja2/ | on record |
-| MarkupSafe | 3.0.4 | unknown | BSD-3-Clause | https://pypi.org/project/MarkupSafe/ | on record |
-| numpy | 2.3.5 | unknown | BSD | https://pypi.org/project/numpy/ | on record |
-| pip | 26.3.1 | unknown | MIT | https://pypi.org/project/pip/ | on record |
-| pycparser | 3.12 | unknown | BSD-3-Clause | https://pypi.org/project/pycparser/ | on record |
-| pygame | 2.6.1 | unknown | LGPL | https://pypi.org/project/pygame/ | on record |
-| pyserial | 3.5 | unknown | BSD | https://pypi.org/project/pyserial/ | on record |
-| pyserial-asyncio | 0.6 | unknown | BSD | https://pypi.org/project/pyserial-asyncio/ | on record |
-| python-pam | 2.1.3 | unknown | MIT | https://pypi.org/project/python-pam/ | on record |
-| requests | 2.32.5 | unknown | Apache-2.0 | https://pypi.org/project/requests/ | on record |
-| sounddevice | 0.5.3 | unknown | MIT | https://pypi.org/project/sounddevice/ | on record |
-| soundfile | 0.13.1 | unknown | BSD-3-Clause | https://pypi.org/project/soundfile/ | on record |
-| tornado | 6.5.3 | unknown | Apache-2.0 | https://pypi.org/project/tornado/ | on record |
-| typing_extensions | 4.15.0 | unknown | PSF-2.0 | https://pypi.org/project/typing_extensions/ | on record |
-| urllib3 | 2.8.1 | unknown | MIT | https://pypi.org/project/urllib3/ | on record |
-| Werkzeug | 3.1.9 | unknown | BSD-3-Clause | https://pypi.org/project/Werkzeug/ | on record |
+| astral | 3.2 | Simon Kennedy | Apache-2.0 | https://pypi.org/project/astral/ | on record |
+| asyncssh | 2.21.1 | Ron Frederick | EPL-2.0 OR GPL-2.0-or-later | https://pypi.org/project/asyncssh/ | on record |
+| audiotsm | 0.1.2 | Muges | MIT | https://pypi.org/project/audiotsm/ | on record |
+| blinker | 1.9.0 | Jason Kirtland | MIT | https://pypi.org/project/blinker/ | on record |
+| bluepy | 1.3.0 | Ian Harvey | public domain; bluepy-helper (BlueZ) GPL-2.0-or-later | https://pypi.org/project/bluepy/ | on record |
+| certifi | 2026.11.20 | Kenneth Reitz | MPL-2.0 | https://pypi.org/project/certifi/ | on record |
+| cffi | 2.1.1 | Armin Rigo, Maciej Fijalkowski | MIT-0 | https://pypi.org/project/cffi/ | on record |
+| charset-normalizer | 3.5.3 | Ahmed R. Tahri | MIT | https://pypi.org/project/charset-normalizer/ | on record |
+| chess | 1.11.2 | Niklas Fiekas | GPL-3.0-or-later | https://pypi.org/project/chess/ | on record |
+| click | 8.5.1 | Pallets | BSD-3-Clause | https://pypi.org/project/click/ | on record |
+| ConfigArgParse | 1.7.1 | bw2 | MIT | https://pypi.org/project/ConfigArgParse/ | on record |
+| configobj | 5.0.9 | Rob Dennis, Eli Courtwright, Michael Foord, Nicola Larosa | BSD-3-Clause | https://pypi.org/project/configobj/ | on record |
+| cryptography | 51.0.1 | The Python Cryptographic Authority and individual contributors | Apache-2.0 OR BSD-3-Clause | https://pypi.org/project/cryptography/ | on record |
+| Flask | 3.1.2 | Pallets | BSD-3-Clause | https://pypi.org/project/Flask/ | on record |
+| geographiclib | 2.1 | Charles Karney | MIT | https://pypi.org/project/geographiclib/ | on record |
+| geopy | 2.4.1 | geopy authors | MIT | https://pypi.org/project/geopy/ | on record |
+| idna | 3.22 | Kim Davies and contributors | BSD-3-Clause | https://pypi.org/project/idna/ | on record |
+| itsdangerous | 2.2.0 | Pallets | BSD | https://pypi.org/project/itsdangerous/ | on record |
+| Jinja2 | 3.1.6 | Pallets | BSD | https://pypi.org/project/Jinja2/ | on record |
+| MarkupSafe | 3.0.4 | Pallets | BSD-3-Clause | https://pypi.org/project/MarkupSafe/ | on record |
+| numpy | 2.3.5 | NumPy Developers | BSD | https://pypi.org/project/numpy/ | on record |
+| pip | 26.3.1 | The pip developers | MIT | https://pypi.org/project/pip/ | on record |
+| pycparser | 3.12 | Eli Bendersky | BSD-3-Clause | https://pypi.org/project/pycparser/ | on record |
+| pygame | 2.6.1 | pygame community | LGPL | https://pypi.org/project/pygame/ | on record |
+| pyserial | 3.5 | Chris Liechti | BSD | https://pypi.org/project/pyserial/ | on record |
+| pyserial-asyncio | 0.6 | pySerial-team | BSD | https://pypi.org/project/pyserial-asyncio/ | on record |
+| python-pam | 2.1.3 | David Ford | MIT | https://pypi.org/project/python-pam/ | on record |
+| requests | 2.32.5 | Kenneth Reitz | Apache-2.0 | https://pypi.org/project/requests/ | on record |
+| sounddevice | 0.5.3 | Matthias Geier | MIT | https://pypi.org/project/sounddevice/ | on record |
+| soundfile | 0.13.1 | Bastian Bechtold | BSD-3-Clause | https://pypi.org/project/soundfile/ | on record |
+| tornado | 6.5.3 | Facebook and the Tornado authors | Apache-2.0 | https://pypi.org/project/tornado/ | on record |
+| typing_extensions | 4.15.0 | Guido van Rossum, Jukka Lehtosalo, Łukasz Langa, Michael Lee | PSF-2.0 | https://pypi.org/project/typing_extensions/ | on record |
+| urllib3 | 2.8.1 | Andrey Petrov and contributors | MIT | https://pypi.org/project/urllib3/ | on record |
+| Werkzeug | 3.1.9 | Pallets | BSD-3-Clause | https://pypi.org/project/Werkzeug/ | on record |
 
 ## Operating system and other platforms / Betriebssystem und andere Plattformen
 

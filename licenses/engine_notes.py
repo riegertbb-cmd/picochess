@@ -18,11 +18,14 @@
 
 Usage: engine_notes.py ENGINES_FOLDER. Called by install-engines.sh and
 install-picochess.sh. It only adds files of its own: ``<name>.source.txt`` (for
-Lc0 nets one ``SOURCES.txt``) and ``COPYING.<licence>.txt``. Folders that are
+Lc0 nets one ``SOURCES.txt``) and ``COPYING.<licence>.txt``. The details of the
+list are only claimed for a file whose checksum is the recorded one: an engine of
+the same name that somebody replaced is named as not surveyed. Folders that are
 links are left alone: the engine updater links to the live folders while it works.
 Standard library only.
 """
 
+import hashlib
 import json
 import os
 import shutil
@@ -43,13 +46,44 @@ def known() -> dict[str, dict]:
     return {name: entry for entry in components() for name in entry.get("engine_files", ())}
 
 
-def note(name: str, entry: dict | None, architecture: str = "") -> str:
+def checksum(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as file:
+        while block := file.read(1 << 20):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def compare(path: Path, name: str, entry: dict | None, architecture: str = "") -> str:
+    """Return "same" for the surveyed file, "other" for a different one and "unchecked" when nobody can tell."""
+    recorded = (entry or {}).get("sha256", {}).get(name)
+    if not recorded or not path.is_file():
+        return "unchecked"
+    if checksum(path) in recorded:
+        return "same"
+    # only the files for aarch64 were surveyed; nets are the same on all machines
+    return "unchecked" if architecture not in ("", "aarch64") else "other"
+
+
+def note(name: str, entry: dict | None, state: str = "unchecked") -> str:
     if entry is None:
         lines = [
             f"{name}",
             "",
             "Herkunft und Lizenz sind nicht erfasst, die Rechte sind ungeklärt.",
             "Origin and licence are not on record, the rights are unclear.",
+        ]
+    elif state == "other":
+        lines = [
+            f"{name}",
+            "",
+            "Diese Datei ist nicht die erhobene (die Prüfsumme weicht ab). Ihre Herkunft und Lizenz sind",
+            "nicht erfasst, die Rechte sind ungeklärt.",
+            "This is not the surveyed file (the checksum differs). Its origin and licence are not on record,",
+            "the rights are unclear.",
+            "",
+            "Unter diesem Namen liefert das Release v4.4.1: / Release v4.4.1 ships under this name:",
+            " ".join(part for part in (entry["name"], entry["version"]) if part),
         ]
     else:
         lines = [
@@ -62,8 +96,14 @@ def note(name: str, entry: dict | None, architecture: str = "") -> str:
         if "note" in entry:
             lines += ["", entry["note"]["de"], entry["note"]["en"]]
         lines += [f"Text: COPYING.{text}.txt" for text in entry.get("texts", ())]
-        if architecture and architecture != "aarch64":
-            lines += ["", "Erhoben am Paket für aarch64. / Surveyed for the aarch64 package."]
+        if state != "same":
+            lines += [
+                "",
+                "Diese Angaben gelten für das, was das Release v4.4.1 unter diesem Namen liefert. Was hier liegt,",
+                "wurde damit nicht verglichen.",
+                "These details are for what release v4.4.1 ships under this name. What is here was not compared",
+                "with it.",
+            ]
     return "\n".join(lines) + "\n"
 
 
@@ -83,9 +123,10 @@ def real_folder(path: Path) -> bool:
     return path.is_dir() and not path.is_symlink()
 
 
-def beside(path: Path, entry: dict | None, architecture: str = "") -> None:
-    write(path.with_name(path.name + ".source.txt"), note(path.name, entry, architecture))
-    if entry:
+def beside(path: Path, entry: dict | None, name: str = "", architecture: str = "") -> None:
+    state = compare(path, name, entry, architecture)
+    write(path.with_name(path.name + ".source.txt"), note(path.name, entry, state))
+    if entry and state != "other":
         copy_texts(path.parent, entry)
 
 
@@ -102,7 +143,7 @@ def architecture_engines(folder: Path, entries: dict) -> None:
             # an engine that is on the list, or else any other program
             program = path.is_file() and path.suffix not in NOT_ENGINES and os.access(path, os.X_OK)
             if (entry and path.is_file()) or program:
-                beside(path, entry, folder.name)
+                beside(path, entry, name, folder.name)
 
 
 def write_notes(engines: Path) -> None:
@@ -118,12 +159,20 @@ def write_notes(engines: Path) -> None:
                 beside(path, entries.get(path.name))
     weights = engines / "lc0_weights"
     if real_folder(weights):
-        nets = sorted(p.name for p in weights.iterdir() if p.is_file() and p.name.endswith((".pb.gz", ".pb")))
+        # the default net has the ending .txt, so the known names count as well
+        nets = sorted(
+            p.name for p in weights.iterdir()
+            if p.is_file() and (p.name.endswith((".pb.gz", ".pb")) or p.name in entries)
+        )
         if nets:
-            other = next(entry for entry in components() if entry["id"] == "nets-other")
-            write(weights / "SOURCES.txt", "\n".join(f"== {net} ==\n{note(net, entries.get(net, other))}" for net in nets))
+            notes = []
             for net in nets:
-                copy_texts(weights, entries.get(net, other))
+                entry = entries.get(net)
+                state = compare(weights / net, net, entry)
+                notes.append(f"== {net} ==\n{note(net, entry, state)}")
+                if entry and state != "other":
+                    copy_texts(weights, entry)
+            write(weights / "SOURCES.txt", "\n".join(notes))
     for name in ("mame_emulation", "rodent3", "rodent4"):
         if real_folder(engines / name):
             entry = entries.get("mame_emulation" if name == "mame_emulation" else name)
@@ -136,7 +185,7 @@ def main(argv: list[str]) -> int:
         return 2
     try:
         write_notes(Path(argv[0]))
-    except OSError as error:
+    except (OSError, ValueError, KeyError) as error:  # also a damaged components.json
         print(f"Source notes: {error}", file=sys.stderr)
         return 1
     return 0

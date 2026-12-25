@@ -1,4 +1,6 @@
-A note on licences: what you add yourself (for example voices, chess pieces,
-opening books, nets, chess engines or ROMs, also with the "large" package) is not
-part of this project. The rights to it may be unclear or restricted. It is your
-own responsibility that you may use it.
+A note on licences: not everything that may be on this device is free software.
+The package "large" is downloaded by the installer from the original project; for
+part of it the rights are unclear or restricted. What you add yourself (for
+example voices, chess pieces, opening books, nets, chess engines or ROMs) is not
+part of this project. In both cases it is your own responsibility that you may
+use it.
