@@ -3232,6 +3232,7 @@
                 { label:'♞ Lichess',        value:'lichess' },
                 { label:'📱 App Board',      value:'appboard' },
                 { label:'⏱ Chess Clock',    value:'chessclock' },
+                { label:'⚖️ Licenses',       value:'licenses' },
                 { label:'🔇 Phone Speaker',  value:'phone-speaker' },
                 { label:'🛠 Audio Backend',  value:'audio-backend' },
                 { label:'🔔 DGT Beep',       value:'sound' },
@@ -3278,6 +3279,10 @@
                     }
                     if (item.value === 'chessclock') {
                         window.location.href = '/chessclock';
+                        return;
+                    }
+                    if (item.value === 'licenses') {
+                        window.location.href = '/licenses';
                         return;
                     }
                     navigateTo(function() { showSysCat(item.value); });

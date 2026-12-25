@@ -1427,6 +1427,16 @@ it yet.
 - The package imports only the standard library (a test checks it). Hooks into
   the original files stay small, as for Lichess; `HooksTest` in
   `tests/test_clockview.py` checks them.
+- The clock with hands (`clockview/analog.html`) shows what `dial_seconds()`
+  in `view.py` says; a time that is up stands at 6 o'clock. It is offered only
+  for settings that `suits_analog()` accepts. Its flag is drawn from the dial
+  alone and falls at every full hour; only a time that is up (never a control
+  that the game goes on after) is marked red and gets the gong. Its tick is
+  played by `Ticker`, a player apart, out of the stereo channel of the seat of
+  the running clock. Tick and star step come from the same second of the
+  running side; the page delays the star by `tick_delay` for the start-up of
+  the player. Do not start a tick ahead of its second: a press could then add
+  one that was never completed. It carries no name or mark of a real clock.
 - The page draws the strings it is given. It does not count time down: the
   controller sends a new state when a shown string changes. Keep it that way;
   a time counted in the browser would drift and disagree with the clock.
@@ -1466,6 +1476,20 @@ it yet.
   random games are compared against.
 - The existing `timecontrol.py` stays the clock of engine and Lichess games
   until a later step replaces or connects it on purpose.
+
+## Third-Party Components (Fork Feature)
+
+`licenses/components.json` is the only list of third-party components. Whoever adds, updates
+or removes a library, font, image, voice, book, engine or net changes it too and runs
+`python3 -m licenses`, which writes `THIRD-PARTY.md` (a test compares them). Record unclear
+rights as `unclear`; do not guess a licence.
+
+- A licence that names its owner (MIT, BSD) gets a text of its own for that component, with the
+  real copyright notice; never the empty template.
+- `licenses/engine_notes.py` claims the details only for the surveyed file: `sha256` in
+  `components.json` holds the checksums of the files of release v4.4.1 (aarch64). Whoever takes
+  other engine files or nets into the list updates their checksums, or the notes call them
+  not surveyed.
 
 ## Reference Branches
 

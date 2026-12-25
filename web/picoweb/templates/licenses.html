@@ -1,0 +1,45 @@
+<!doctype html>
+<!-- Part of the riegertbb-cmd/picochess fork of PicoChess, licence GPL-3.0-or-later. -->
+<html lang="{{ language }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{{ text("title") }}</title>
+    <link rel="shortcut icon" type="image/x-icon" href="/static/img/favicon.ico">
+    {% include "licenses_style.html" %}
+</head>
+<body>
+<nav>
+    <a href="/">{{ text("back") }}</a>
+    <a href="/licenses?lang={{ 'en' if language == 'de' else 'de' }}">{{ 'English' if language == 'de' else 'Deutsch' }}</a>
+</nav>
+<h1>{{ text("title") }}</h1>
+<p>{{ text("intro") }}</p>
+<p>{{ text("honest") }}</p>
+<p class="notice">{{ notice }}</p>
+{% for key, entries in sections %}
+<details>
+    <summary><h2>{{ pick(names[key], language) }} ({{ len(entries) }})</h2></summary>
+    <ul class="parts">
+    {% for entry in entries %}
+        <li>
+            <strong>{{ entry["name"] }}</strong>{% if entry["version"] %} {{ entry["version"] }}{% end %}<br>
+            {{ text("author") }}: {{ entry["author"] or text("unknown") }}<br>
+            {{ text("license") }}: {{ entry["license"] or text("unknown") }}<br>
+            {% if entry["source"] %}{{ text("source") }}: {{ entry["source"] }}<br>{% end %}
+            {{ text("status") }}: <span class="{{ entry['status'] }}">{{ pick(statuses[entry["status"]], language) }}</span>
+            {% if "note" in entry %}<br>{{ entry["note"][language] }}{% end %}
+            {% if "texts" in entry %}
+            <span class="texts"><br>{% for name in entry["texts"] %}<a href="/licenses/text/{{ name }}?lang={{ language }}">{{ name }}</a>{% end %}</span>
+            {% end %}
+        </li>
+    {% end %}
+    </ul>
+</details>
+{% end %}
+<details>
+    <summary><h2>{{ text("texts") }}</h2></summary>
+    <p class="texts">{% for name in all_texts %}<a href="/licenses/text/{{ name }}?lang={{ language }}">{{ name }}</a> {% end %}</p>
+</details>
+</body>
+</html>

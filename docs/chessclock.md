@@ -53,6 +53,84 @@ The clock keeps its state in `chessclock.json` and the view its settings in
 `chessclock-view.json`, both beside `picochess.py`. After a restart or a power
 cut the clock comes back paused.
 
+## Classic clock with hands
+
+"Sound & look" (German: "Ton & Aussehen") offers a second look beside the
+digital one: a wooden case with two dials, a red compass star
+at 3 o'clock of each dial that steps on to the right with every second of the
+running side (large enough that the hands never hide it), and a red flag. It is
+drawn by the page itself; it carries no name and no mark of a real clock. No
+pushers are drawn: the lever sits on top of the case and works this view as it
+works the digital one (both end in `ClockController.lever()`; its pins are not
+read yet, see below); without a lever,
+tap a half.
+
+- **The time is up at 6 o'clock.** 5 minutes start at 5:55, 1 h 30 at 4:30.
+  The hands of a side go on after its flag, as on a mechanical clock.
+- **Flag**: it hangs from a pivot at the outer edge of the white dial, left of the 12.
+  5 minutes before every full hour the tip of the minute hand catches it from
+  the left and lifts it; until then, and for the first moments, the hand passes
+  behind it. Then the flag lies on the tip, which slips out at the step in the
+  flag exactly at the 12. Pivot and length follow from those 5 minutes, the angle from where the
+  hand is (`swing()` in `analog.html`).
+- **Time forfeit**: only the fall that means a time is up is marked, with a red
+  ring and plate and the gong. The fall of the other side's flag, if its time
+  is up too, gets neither, so it stays clear who was first. Red can be switched
+  off; the fallen flag and the sign on the plate remain.
+- **A fall that the game goes on after** (the end of a period of DGT 06/08 or
+  of an own setting with several times) gets no gong and no red: the flag
+  falls and the clock runs on. A period with a number of moves is not shown by
+  hands at all; in the digital view, running out of time before those moves
+  are made is a forfeit.
+- **Only fixed times.** With a bonus, a delay or a period that ends after a
+  number of moves the digital clock is shown, whatever look was chosen. While
+  the clock with hands is chosen, "Time control" offers from the same list only
+  what it can show: DGT 3000 options 01 to 09 and the times of PicoChess
+  without bonus, and own times without bonus or delay. Fischer, Bronstein delay
+  and US delay (DGT 10 to 18 and 22 to 24) are left out: hands cannot show
+  what a move adds or waits. To play them, choose the digital clock.
+- **Further periods**: a whole number of hours does not move the hands, its end
+  lies that much later on the dial (7 o'clock after a further hour). The rest
+  of a period turns the hands back at the control, as an arbiter does with a
+  mechanical clock, so that a flag falls at its end too: in DGT 06 (2 h + 30
+  min) they go back from 6:00 to 5:30. The hands of both sides are turned
+  then; those of the other side glide, as when set by hand.
+- **Set hands** (German: "Zeiger stellen"), before the start or in a pause
+  (then after a question): turn a minute hand with a finger, in full minutes,
+  or use the buttons -10, -1, +1, +10 (exactly so many minutes more or less, within 1 to 600),
+  the quick times (before the start only), or "Both like White".
+  While turning, the plate shows how much time that is. A time set by hand
+  before the start is a setting of one period; in a pause it is a correction
+  like any other. Never while the clock runs.
+- **Gong**: three to choose from, or off; factory setting is the bright one. It
+  has a switch of its own, separate from the tones of the digital clock, and
+  there are no warnings before the end. Volume as for the other tones.
+- **Ticking**: with every step of the star the clock ticks like a mechanical
+  movement (made by `make_sounds.py`: three tiny impacts and the ring of a
+  wooden case, tick and tock in turn, four strokes that differ a little). Only
+  while a clock runs and no time is up, silent in a pause. The clock on the
+  left ticks from the left loudspeaker, the one on the right from the right
+  (the files are stereo with one silent channel), also with the colours
+  swapped. It has a player of its own (`aplay` first), so it takes no place
+  from the other tones. Factory setting: on.
+- **The second of a side**: the tick sounds when that side's remaining time
+  completes a second. A press rounds nothing: what was begun is kept, and the
+  side ticks again when its second is full. A press brings no tick of its own.
+- **Star and sound**: a player takes a moment until it is heard, so the star
+  waits before it steps (factory setting 100 ms, 0 to 300 ms in "Sound &
+  look"). The right value depends on the device and is set by ear and eye.
+- **Switches**: ticking, gong and red can be switched off one by one.
+- **Figures**: the remaining time can be shown in figures on the plate as well
+  (factory setting: off). The last minute is hard to read from hands.
+
+| File | What it does |
+|---|---|
+| `clockview/analog.html` | Drawing of the dials and turning the hands; included in `chessclock.html` |
+
+`view.py` says where the hands stand (`dial`: seconds after 12 o'clock); the
+page turns them there and counts no time. `suits_analog()` decides which
+settings can be shown.
+
 ## The view
 
 | File | What it does |
@@ -65,7 +143,8 @@ cut the clock comes back paused.
 | `clockview/make_sounds.py` | Makes the WAV files (own work, nothing taken from elsewhere) |
 
 The page only draws. The controller sends a new state when a string changes:
-once a second, ten times a second in the last ten seconds, and not at all while
+once a second, ten times a second in the last ten seconds where figures are
+shown, and not at all while
 the clock stands. A tap carries how long ago the finger touched the glass (at
 most 0.5 s is given back) and what the page showed of that side then (`seen`:
 phase and number of moves). When this has changed since, the tap is left out: a
@@ -203,8 +282,6 @@ logged).
 
 ## What comes later and where it fits
 
-- **The analogue view** reads `snapshot()` as `clockview/view.py` does.
-  `overtime_ns` is there for its hands, which go on after the flag.
 - **Not on the display yet**: own settings with several periods and names, the
   change of a period by hand, a list of the corrections.
 - **More modes** (hourglass, time per move, gong game, stopwatch, byo-yomi) are
