@@ -97,7 +97,9 @@ facts were taken from it, no text.
   real moves only. `set_moves` shifts the moves of the period by the same
   amount, so a period still ends with the same move of the game. After a
   correction downwards past the beginning of the period `period_moves` is
-  below 0: so many more moves are to be made in it.
+  below 0: so many more moves are to be made in it. After a correction upwards
+  past the end of the period the next press enters the next period and the
+  moves beyond the end count there.
 - The clock never decides a game.
 
 Assumptions where the manual is silent; they only concern own settings:
@@ -131,7 +133,9 @@ from.
 `ClockService.subscribe(listener)` calls `listener(event, snapshot)` in the
 event loop. A listener may give the clock a command; what that command does is
 told after the event being told, to all listeners in the same order. The last
-snapshot a view gets is therefore the latest state.
+snapshot a view gets is therefore the latest state. A listener that answers
+every event with a command is stopped after 1000 events (they are dropped and
+logged).
 
 ## What comes later and where it fits
 

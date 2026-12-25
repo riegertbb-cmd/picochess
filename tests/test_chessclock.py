@@ -22,6 +22,7 @@ import json
 import os
 import random
 import tempfile
+import time
 import unittest
 
 from chessclock import (
@@ -1370,6 +1371,40 @@ class RefusedCommandsTest(unittest.TestCase):
         self.assertEqual(entered, [False, False, True])  # with move 4, as without the correction
         self.assertEqual(clock.snapshot(now).side(W).moves, 4)
 
+    def test_moves_corrected_past_the_end_of_a_period_count_for_the_next_one(self):
+        settings = ClockSettings(
+            (Period(Method.TIME, 600, moves=2), Period(Method.TIME, 600, moves=2), Period(Method.TIME, 600))
+        )
+        clock = ChessClock(settings)
+        clock.start(0)
+        clock.press(1 * S, W)
+        clock.pause(2 * S)
+        clock.set_moves(2 * S, W, 2)  # a press was forgotten
+        clock.set_turn(2 * S, W)
+        clock.resume(2 * S)
+        clock.press(3 * S, W)
+        side = clock.snapshot(3 * S).side(W)
+        self.assertEqual((side.moves, side.period, side.period_moves), (3, 1, 1))
+        clock.press(4 * S, B)
+        clock.press(5 * S, W)  # move 4 ends the second period
+        side = clock.snapshot(5 * S).side(W)
+        self.assertEqual((side.moves, side.period, side.period_moves), (4, 2, 0))
+
+    def test_moves_corrected_past_two_periods_enter_both(self):
+        settings = ClockSettings(
+            (Period(Method.TIME, 600, moves=2), Period(Method.TIME, 60, moves=2), Period(Method.TIME, 30))
+        )
+        clock = ChessClock(settings)
+        clock.start(0)
+        clock.pause(0)
+        clock.set_moves(0, W, 6)
+        clock.resume(0)
+        events = clock.press(0, W)
+        self.assertEqual([e.data["period"] for e in events if e.kind is EventKind.PERIOD], [1, 2])
+        side = clock.snapshot(0).side(W)
+        self.assertEqual((side.period, side.period_moves, side.main_ns), (2, 3, 690 * S))
+        self.assertEqual(ChessClock.from_dict(clock.to_dict(0)).snapshot(0).side(W).period, 2)
+
     def test_a_move_counter_corrected_downwards_moves_the_end_of_the_period_along(self):
         settings = ClockSettings(
             (Period(Method.TIME, 600, moves=1), Period(Method.TIME, 600, moves=3), Period(Method.TIME, 600))
@@ -1733,7 +1768,6 @@ class CrashTest(unittest.TestCase):
     def test_the_saved_clock_is_whole_whenever_the_program_dies(self):
         import subprocess
         import sys
-        import time
 
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         for wait in (0.25, 0.31, 0.4):
@@ -1818,7 +1852,6 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
         await service.close()
 
     async def test_it_wakes_up_by_itself_when_the_time_is_up(self):
-        import time
 
         clock = ChessClock(ClockSettings((Period(Method.DELAY, 0, 1),), freeze=False))
         service = ClockService(clock, None)
@@ -2037,6 +2070,39 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(service._telling)
         self.assertEqual(len(service._to_tell), 0)
 
+    async def test_a_listener_that_commands_on_every_event_does_not_hang(self):
+        service = self._service(simple(Method.TIME, 300))
+        calls = []
+
+        def always(event, snapshot):
+            calls.append(event.kind)
+            service.pause()
+
+        service.subscribe(always)
+        with self.assertLogs("chessclock.service", "ERROR"):
+            service.start()
+        self.assertEqual(len(calls), 1000)
+        # The clock goes on as usual afterwards.
+        service.unsubscribe(always)
+        self.assertEqual(kinds(service.resume()), [EventKind.RESUMED])
+        self.assertEqual(self.heard[-1][0].kind, EventKind.RESUMED)
+
+    async def test_a_command_during_the_last_save_of_close_is_saved(self):
+        store = self.store
+
+        def slow_save(state, number=None):
+            time.sleep(0.2)
+            ClockStore.save(store, state, number)
+
+        store.save = slow_save
+        service = self._service(simple(Method.TIME, 300))
+        service.start()
+        closing = asyncio.get_running_loop().create_task(service.close())
+        await asyncio.sleep(0.05)
+        service.press(W)
+        await closing
+        self.assertEqual(store.load().snapshot(0).side(W).moves, 1)
+
     async def test_a_listener_that_fails_does_not_block_what_is_told_later(self):
         service = self._service(simple(Method.TIME, 300))
 
@@ -2124,7 +2190,6 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
 
     async def _until(self, condition, within=10.0):
         """Wait for something that has to come, however slow thread and disk are."""
-        import time
 
         end = time.monotonic() + within
         while not condition():
@@ -2157,7 +2222,6 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_a_running_clock_is_saved_at_its_pace_and_a_paused_one_is_not(self):
         service, saved = self._real(simple(Method.TIME, 300), save_every=0.05)
-        import time
 
         service.run()
         began = time.monotonic()

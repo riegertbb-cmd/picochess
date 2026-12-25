@@ -48,6 +48,9 @@ SAVE_EVERY = 5.0
 SAVE_NOT_BEFORE = 0.5
 #: Pause after something went wrong in the watcher, in seconds.
 RETRY_AFTER_ERROR = 1.0
+#: So many events are told in one go. A listener that answers every event with
+#: a command would otherwise hold the event loop for ever.
+MAX_EVENTS_IN_A_ROW = 1000
 
 
 class ClockService:
@@ -115,7 +118,14 @@ class ClockService:
             return events
         self._telling = True
         try:
+            told = 0
             while self._to_tell:
+                if told >= MAX_EVENTS_IN_A_ROW:
+                    logger.error("a listener of the clock gives commands without end, %d events dropped",
+                                 len(self._to_tell))
+                    self._to_tell.clear()
+                    break
+                told += 1
                 event, snapshot = self._to_tell.popleft()
                 for listener in list(self._listeners):
                     try:
@@ -174,7 +184,8 @@ class ClockService:
         return self._task
 
     async def close(self) -> None:
-        """Stop watching and save the present state."""
+        """Stop watching and save the present state. Commands given while the
+        disk is busy are saved as well."""
         task, self._task = self._task, None
         if task is not None:
             task.cancel()
@@ -182,7 +193,12 @@ class ClockService:
         saving = self._saving
         if saving is not None and not saving.done():
             await asyncio.wait([saving])
-        await self._save()
+        for _ in range(3):
+            await self._save()
+            # A command given while the disk was busy set ``_unsaved`` again.
+            # After a failed write there is nothing to gain by trying at once.
+            if not self._unsaved or self._save_failed:
+                break
 
     async def _watch(self) -> None:
         loop = asyncio.get_running_loop()
