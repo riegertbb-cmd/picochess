@@ -484,7 +484,7 @@ class Configuration:
             "--pieces",
             type=str,
             default="merida",
-            help='Web chess piece set: "cburnett", "chessnut", "fantasy", "merida" or "rhosgfx", default is "merida"',
+            help='Web chess piece set: "cburnett", "chessnut", "fantasy" or "merida", default is "merida"',
         )
         self.parser.add_argument(
             "--web-board-theme",

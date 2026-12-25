@@ -47,7 +47,6 @@ Status: on record = belegt, likely = wahrscheinlich, unclear = ungeklärt, restr
 | Chess pieces "cburnett" | – | Colin M. L. Burnett | GPL-2.0-or-later | https://github.com/lichess-org/lila (public/piece, faafd1a522d9) | on record |
 | Chess pieces "chessnut" | – | Alexis Luengas | Apache-2.0 | https://github.com/LexLuengas/chessnut-pieces (2b8eaf14a31e) | on record |
 | Chess pieces "fantasy" | – | Maurizio Monge | MIT | https://github.com/lichess-org/lila (public/piece, faafd1a522d9) | on record |
-| Chess pieces "rhosgfx" | – | RhosGFX | CC0-1.0 | https://github.com/lichess-org/lila (public/piece, faafd1a522d9) | on record |
 | Board images (blue, green, metal, newspaper, soft, wood) | – | Andreas Rieger and Claude (AI by Anthropic) | GPL-3.0-or-later | build/make_boards.py | on record |
 | Photos of the DGT 3000 | – | unknown | unknown | web/picoweb/static/img | unclear |
 | favicon.ico | – | Andreas Rieger and Claude (AI by Anthropic) | GPL-3.0-or-later | build/make_boards.py | on record |

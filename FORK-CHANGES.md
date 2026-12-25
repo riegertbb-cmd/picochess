@@ -423,11 +423,11 @@ read the pins), `clockview/web.py` (the page says that its hands are being set),
 
 The piece sets without a free or a known licence (`alpha`, `berlin`, `leipzig`, `neo`,
 `uscf`) are replaced by `cburnett` (Colin M. L. Burnett, GPL-2.0-or-later), `chessnut`
-(Alexis Luengas, Apache-2.0), `fantasy` (Maurizio Monge, MIT) and `rhosgfx` (RhosGFX, CC0).
+(Alexis Luengas, Apache-2.0) and `fantasy` (Maurizio Monge, MIT).
 `merida` stays the default; a saved choice of a removed set shows `merida`. The board
 pictures and the icon of the browser tab are own drawings. Sources: "Licences and sources".
 
-New files: the four folders under `web/picoweb/static/css/chessground/images/pieces/`,
+New files: the three folders under `web/picoweb/static/css/chessground/images/pieces/`,
 `licenses/texts/MIT-chess-art.txt`, and with a GPL-3.0-or-later header
 `build/make_boards.py` and `tests/test_web_pieces.py`.
 

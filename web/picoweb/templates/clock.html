@@ -2198,13 +2198,12 @@
                         ['Cburnett', 'cburnett'],
                         ['Chessnut', 'chessnut'],
                         ['Fantasy',  'fantasy'],
-                        ['Merida',   'merida'],
-                        ['RhosGFX',  'rhosgfx']
+                        ['Merida',   'merida']
                     ],
                     getCurrent: function() {
                         var sec = document.getElementById('xboardsection');
                         if (!sec) return 'merida';
-                        var sets = ['cburnett','chessnut','fantasy','merida','rhosgfx'];
+                        var sets = ['cburnett','chessnut','fantasy','merida'];
                         for (var i = 0; i < sets.length; i++) {
                             if (sec.classList.contains(sets[i])) return sets[i];
                         }
@@ -2213,7 +2212,7 @@
                     apply: function(val) {
                         var sec = document.getElementById('xboardsection');
                         if (!sec) return;
-                        ['cburnett','chessnut','fantasy','merida','rhosgfx'].forEach(function(p) { sec.classList.remove(p); });
+                        ['cburnett','chessnut','fantasy','merida'].forEach(function(p) { sec.classList.remove(p); });
                         sec.classList.add(val);
                         syncKingBadgeIcons();
                         fetch('/settings/save', {method:'POST', headers:{'Content-Type':'application/json'},

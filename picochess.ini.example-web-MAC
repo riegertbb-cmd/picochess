@@ -420,7 +420,7 @@ clockside = left
 #theme = dark
 theme = dark
 
-## Web chess piece set: 'cburnett', 'chessnut', 'fantasy', 'merida' or 'rhosgfx'. Default is 'merida'.
+## Web chess piece set: 'cburnett', 'chessnut', 'fantasy' or 'merida'. Default is 'merida'.
 #pieces = merida
 pieces = merida
 

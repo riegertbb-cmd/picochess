@@ -73,9 +73,11 @@ class PieceSetsTest(unittest.TestCase):
         app = re.search(r"var pieceSets = (\[[^\]]*\]);", read("web/picoweb/static/js/app.js")).group(1)
         self.assertEqual(wanted, sorted(ast.literal_eval(app)))
         clock = read("web/picoweb/templates/clock.html")
-        for listed in re.findall(r"\[(?:'[a-z]+',){4}'[a-z]+'\]", clock):
+        lists = re.findall(r"\[(?:'[a-z]+',){%d}'[a-z]+'\]" % (len(wanted) - 1), clock)
+        self.assertEqual(2, len(lists))
+        for listed in lists:
             self.assertEqual(wanted, sorted(ast.literal_eval(listed)))
-        entries = re.findall(r"\['\w+',\s+'(cburnett|chessnut|fantasy|merida|rhosgfx)'\]", clock)
+        entries = re.findall(r"\['\w+',\s+'(%s)'\]" % "|".join(wanted), clock)
         self.assertEqual(wanted, sorted(entries))
         settings = read("web/picoweb/templates/settings.html")
         listed = re.search(r'normalized === "pieces"\) \{\s*return (\[[^\]]*\]);', settings).group(1)

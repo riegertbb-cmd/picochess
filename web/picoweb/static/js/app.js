@@ -3738,7 +3738,7 @@ function getAllInfo() {
 }
 
 var boardThemes = ['blue', 'green', 'metal', 'natural-wood', 'newspaper', 'soft', 'wood'];
-var pieceSets = ['cburnett', 'chessnut', 'fantasy', 'merida', 'rhosgfx'];
+var pieceSets = ['cburnett', 'chessnut', 'fantasy', 'merida'];
 
 function getCurrentBoardTheme() {
     var section = $('#xboardsection');

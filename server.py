@@ -2408,7 +2408,7 @@ class BookHandler(ServerRequestHandler):
 
 
 # fork: the piece sets that the web page can draw, see images/pieces
-WEB_PIECE_SETS = ("cburnett", "chessnut", "fantasy", "merida", "rhosgfx")
+WEB_PIECE_SETS = ("cburnett", "chessnut", "fantasy", "merida")
 # fork: the boards that the web page can draw, see theme_<name>.css
 WEB_BOARD_THEMES = ("blue", "green", "metal", "natural_wood", "newspaper", "soft", "wood")
 

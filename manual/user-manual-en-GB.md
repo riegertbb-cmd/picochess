@@ -668,8 +668,8 @@ Natural Wood, Newspaper, Soft, and Wood.
 
 ### Pieces
 
-Selects the piece set: Cburnett, Chessnut, Fantasy, Merida (the default), or
-RhosGFX.
+Selects the piece set: Cburnett, Chessnut, Fantasy, or Merida (the
+default).
 
 ### Theme
 

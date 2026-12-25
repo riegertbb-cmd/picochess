@@ -465,20 +465,6 @@ td.result {
 .fantasy .queen.black { background-image: url('chessground/images/pieces/fantasy/bQ.svg') }
 .fantasy .king.black { background-image: url('chessground/images/pieces/fantasy/bK.svg') }
 
-/* RhosGFX pieces */
-.rhosgfx .pawn.white { background-image: url('chessground/images/pieces/rhosgfx/wP.svg') }
-.rhosgfx .knight.white { background-image: url('chessground/images/pieces/rhosgfx/wN.svg') }
-.rhosgfx .bishop.white { background-image: url('chessground/images/pieces/rhosgfx/wB.svg') }
-.rhosgfx .rook.white { background-image: url('chessground/images/pieces/rhosgfx/wR.svg') }
-.rhosgfx .queen.white { background-image: url('chessground/images/pieces/rhosgfx/wQ.svg') }
-.rhosgfx .king.white { background-image: url('chessground/images/pieces/rhosgfx/wK.svg') }
-.rhosgfx .pawn.black { background-image: url('chessground/images/pieces/rhosgfx/bP.svg') }
-.rhosgfx .knight.black { background-image: url('chessground/images/pieces/rhosgfx/bN.svg') }
-.rhosgfx .bishop.black { background-image: url('chessground/images/pieces/rhosgfx/bB.svg') }
-.rhosgfx .rook.black { background-image: url('chessground/images/pieces/rhosgfx/bR.svg') }
-.rhosgfx .queen.black { background-image: url('chessground/images/pieces/rhosgfx/bQ.svg') }
-.rhosgfx .king.black { background-image: url('chessground/images/pieces/rhosgfx/bK.svg') }
-
 /* end promotion */
 /* --- ESTILOS DEL BOTÓN MUTE (GLOBAL) --- */
 

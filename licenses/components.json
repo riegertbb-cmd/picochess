@@ -313,19 +313,6 @@
   },
   {
    "section": "web",
-   "id": "rhosgfx",
-   "name": "Chess pieces \"rhosgfx\"",
-   "version": "",
-   "author": "RhosGFX",
-   "license": "CC0-1.0",
-   "source": "https://github.com/lichess-org/lila (public/piece, faafd1a522d9)",
-   "status": "clear",
-   "texts": [
-    "CC0-1.0"
-   ]
-  },
-  {
-   "section": "web",
    "id": "boards",
    "name": "Board images (blue, green, metal, newspaper, soft, wood)",
    "version": "",

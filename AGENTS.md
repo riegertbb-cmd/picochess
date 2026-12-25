@@ -805,8 +805,8 @@ is to retain the existing behavior and document it, with no code change.
 
 ## Piece Sets And Boards (Fork Feature)
 
-The web page offers only piece sets under a free licence: `merida`, `cburnett`, `chessnut`,
-`fantasy` and `rhosgfx`. The list is `WEB_PIECE_SETS` in `server.py`; the style sheets
+The web page offers only piece sets under a free licence: `merida`, `cburnett`, `chessnut`
+and `fantasy`. The list is `WEB_PIECE_SETS` in `server.py`; the style sheets
 (`base.css`, `custom.css`, `theme.css`), `app.js`, `clock.html`, `settings.html` and
 `configuration.py` name them too. A saved name that is gone falls back to `merida`, an unknown
 board (`WEB_BOARD_THEMES` in `server.py`) to `natural_wood`. The board
