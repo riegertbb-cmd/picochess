@@ -87,9 +87,12 @@ haben sich geändert. Noch einmal ausführen schadet nie.
   oder `millennium`). Dann ist das App-Brett nach jedem Start an.
 
 Die Uhr zeigt „wart App", solange noch keine App verbunden ist, und „App da",
-sobald sie es ist. Jetzt in der App das Brett wählen und verbinden. **Verbinde
-in der App, nicht in den Bluetooth-Einstellungen des Handys:** Dort muss nichts
-gekoppelt werden.
+sobald sie es ist.
+
+Schalte jetzt am Handy Bluetooth ein, öffne die Schach-App und wähle **dort**
+das Brett. Wo das in der App steht, sagen die nächsten beiden Abschnitte. Ein
+Schachbrett wird nicht wie ein Kopfhörer in den Einstellungen des Handys
+gekoppelt: Die App sucht es selbst.
 
 ### Welches Brett für welche App?
 
@@ -109,16 +112,20 @@ beiden anderen.
 
 ### Zum Ausprobieren: Apps ohne Konto
 
-In diesen beiden Android-Apps spielst du ohne Konto gegen das Handy. Sie nennen
-die Bretter ausdrücklich, geprüft ist es mit ihnen aber noch nicht.
+In diesen Apps spielst du ohne Konto gegen das Handy. Sie nennen die Bretter
+ausdrücklich, geprüft ist es mit ihnen aber noch nicht.
 
+- **WhitePawn** (für [Android](https://play.google.com/store/apps/details?id=im.khad.white_pawn)
+  und für [iPhone und iPad](https://apps.apple.com/de/app/white-pawn/id1559535513))
+  kennt alle drei Bretter.
 - **[MoveAPiece](https://f-droid.org/en/packages/de.schliweb.moveapiece)**
-  (deutsch, offener Quelltext) kennt das Chessnut Air und das DGT Pegasus:
+  (Android, deutsch, offener Quelltext) kennt das Chessnut Air und das DGT Pegasus:
   Brett-Knopf neben „Tipp", dann das Brett aus der Liste wählen. Mit dem Pegasus
   dauert es nach dem Verbinden rund 14 Sekunden, bis die App das Brett liest.
-- **[Chess for Android](https://www.aartbik.com)** (englisch) kennt Chessnut,
-  Millennium und DGT: lange auf das Fenster mit den Zügen drücken, „Connect to
-  EBoard", das Brett wählen und die Anzeige mit LEDs einschalten, dann „Connect".
+- **[Chess for Android](https://www.aartbik.com)** (Android, englisch) kennt
+  Chessnut, Millennium und DGT: lange auf das Fenster mit den Zügen drücken,
+  „Connect to EBoard", das Brett wählen und die Anzeige mit LEDs einschalten,
+  dann „Connect".
 
 ## Spielen
 
@@ -217,6 +224,8 @@ werden, ohne Handy und ohne Eingaben.
 - **Millennium verbindet nicht:** Echte ChessLink-Adapter gibt es mit neuem und
   mit altem Bluetooth, deshalb bietet PicoChess beides an. Stört das alte,
   hilft `app-board-classic = false`.
+- **Die App bietet ein Firmware-Update für das Brett an:** ablehnen. Hinter dem
+  nachgeahmten Brett steckt kein echtes, das sie aktualisieren könnte.
 - **Mitschreiben:** `journalctl -u picochess-appboard` zeigt, was der Dienst
   sagt.
 

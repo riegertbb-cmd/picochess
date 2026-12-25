@@ -55,8 +55,10 @@ TEXTS = {
         "Bluetooth ist auf diesem Rechner gesperrt (rfkill). Solange dieses Programm läuft, ist es frei.",
     ),
     "waiting": (
-        'The phone can see the board "{}" now. Choose {} in the app and connect.',
-        'Das Handy kann jetzt das Brett "{}" sehen. In der App {} wählen und verbinden.',
+        'The phone can see the board "{}" now. Choose {} in the chess app and connect there. '
+        "Nothing has to be paired in the settings of the phone.",
+        'Das Handy kann jetzt das Brett "{}" sehen. In der Schach-App {} wählen und dort verbinden. '
+        "In den Einstellungen des Handys wird nichts gekoppelt.",
     ),
     "connected": ("The phone is connected.", "Das Handy ist verbunden."),
     "gone": ("The phone is gone ({}).", "Das Handy ist weg ({})."),
