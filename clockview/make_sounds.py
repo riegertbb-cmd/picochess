@@ -24,6 +24,7 @@ import math
 import random
 import struct
 import wave
+from typing import Dict, List, Tuple
 
 from clockview.sounds import FOLDER, VOLUMES
 
@@ -95,7 +96,7 @@ TICK_NAMES = {"tick-left": 0, "tick-right": 1}
 TICK_PEAK = 0.2  # of full scale, at the loud volume
 #: Movements to choose from. "impacts": (milliseconds, strength). "metal" and
 #: "wood": (frequency in Hz, time constant in milliseconds, strength).
-MOVEMENTS = {
+MOVEMENTS: Dict[int, Dict[str, Tuple[Tuple[float, ...], ...]]] = {
     1: {  # fine and bright, as of a pocket watch
         "impacts": ((0.0, 0.35), (3.6, 0.55), (8.4, 1.0)),
         "metal": ((3900, 0.7, 1.0), (5600, 0.5, 0.8), (8100, 0.35, 0.5)),
@@ -118,7 +119,7 @@ MOVEMENT = 2
 STROKES = ((1.0, 1.0), (0.88, 0.85), (1.02, 0.93), (0.9, 0.9))
 
 
-def stroke(movement: int, number: int) -> list:
+def stroke(movement: int, number: int) -> List[float]:
     """One stroke as values between -1 and 1. ``number`` counts from 1; every
     stroke differs a little, the same way each time the files are made."""
     design = MOVEMENTS[movement]
@@ -145,7 +146,7 @@ def stroke(movement: int, number: int) -> list:
     return [strength * value / peak * min(1.0, (count - 1 - i) / release) for i, value in enumerate(values)]
 
 
-def clock_tick(values: list, channel: int, factor: float) -> bytes:
+def clock_tick(values: List[float], channel: int, factor: float) -> bytes:
     """A stroke on one channel of a stereo file, the other one silent."""
     data = bytearray()
     for value in values:
