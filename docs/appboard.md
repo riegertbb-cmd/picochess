@@ -1,0 +1,234 @@
+# Das DGT-Brett in Schach-Apps benutzen
+
+*English summary: this fork can lend the electronic board to chess apps on a
+phone. PicoChess then shows itself over Bluetooth as a DGT Pegasus, a
+Millennium ChessLink or a Chessnut Air. The moves of the app appear on the DGT
+clock and are spoken, because a DGT board has no lamps. Run
+`sudo ./install-appboard.sh` once, then switch it on at
+`http://<your-pi>/appboard` or in the menu of the clock (Game, App board).
+While it is on, every engine in PicoChess is locked. So far it has only been
+tested with simulated phones.*
+
+Ein DGT-Brett mit USB-Anschluss kennt kaum eine Schach-App auf dem Handy. Drei
+andere Bretter kennen viele: das DGT Pegasus, die Bretter von Millennium mit
+ChessLink und das Chessnut Air. Mit dieser Erweiterung meldet sich PicoChess
+über Bluetooth als eines dieser drei. Die App glaubt, sie spräche mit diesem
+Brett, und bekommt die Figuren deines DGT-Bretts.
+
+Diese Bretter zeigen den Zug des Gegners mit Lampen in den Feldern. Dein Brett
+hat keine. Dafür zeigt die Uhr den Zug an, und die Stimme sagt ihn an. Beides
+lässt sich einzeln abschalten.
+
+> **Stand:** Getestet ist das bisher nur ohne echte Geräte: mit einem
+> nachgebauten Handy über nachgebauten Funk, mit einem nachgebauten DGT-Brett
+> samt Uhr und auf einem virtuellen Rechner mit dem echten Bluetooth-Dienst von
+> Linux. Ob eine bestimmte App mitspielt, zeigt erst der Versuch.
+
+## Was du brauchst
+
+- Den Raspberry Pi mit PicoChess und eingeschaltetem Bluetooth. Der eingebaute
+  Adapter des Pi 3, 4 und 5 reicht.
+- Das DGT-Brett **per USB-Kabel** am Pi. Über Bluetooth angeschlossene Bretter
+  gehen nicht, weil der Adapter für das Handy gebraucht wird.
+- Ein Handy oder Tablet mit einer Schach-App, die eines der drei Bretter über
+  Bluetooth unterstützt.
+
+Für Lichess brauchst du das App-Brett nicht. Dort spielt PicoChess direkt,
+siehe [lichess.md](lichess.md).
+
+## Vorher lesen: Regeln der Anbieter
+
+Ein nachgeahmtes Brett ist nicht das Gleiche wie ein echtes, und die Regeln der
+Anbieter sagen dazu meist nichts. Bei Chess.com zum Beispiel
+([Nutzungsbedingungen](https://www.chess.com/legal/user-agreement)) kommt ein
+nachgeahmtes Brett nicht vor. Verboten sind dort Bots und nicht zugelassene
+Programme, die den Dienst verändern, und Chess.com darf ein Konto auch ohne
+Angabe von Gründen sperren. Das ist eine Grauzone: Du benutzt das App-Brett mit
+deinem Konto auf eigenes Risiko. Probiere es zuerst in einer App aus, die kein
+Konto braucht, oder gegen einen Computergegner.
+
+PicoChess hilft nicht beim Spielen: Solange das App-Brett an ist, sind alle
+Engines, Tipps und Bewertungen gesperrt.
+
+DGT, Pegasus, Millennium, ChessLink und Chessnut sind Namen anderer Firmen.
+Dieses Projekt hat mit ihnen nichts zu tun.
+
+## Einmalig einrichten
+
+Auf dem Pi, im Ordner von PicoChess:
+
+```sh
+cd /opt/picochess
+sudo ./install-appboard.sh
+```
+
+Das Skript richtet einen kleinen Dienst ein, der das Bluetooth des Pi bedient,
+und lädt dafür rund 15 MB Python-Pakete. Zum Schluss zeigt es jedes der drei
+Bretter für einen Moment und schreibt, ob das geklappt hat. Danach PicoChess
+einmal neu starten, wenn es gerade erst aktualisiert wurde.
+
+Der Dienst läuft nur, solange er gebraucht wird. Ein Update von PicoChess
+braucht das Skript nicht noch einmal, außer die Liste in
+`appboard/requirements.txt` oder die beiden Dateien `etc/picochess-appboard.*`
+haben sich geändert. Noch einmal ausführen schadet nie.
+
+## Einschalten
+
+- **Am Handy oder Rechner:** im Browser `http://<Name-oder-Adresse-des-Pi>/appboard`
+  öffnen und eines der drei Bretter antippen. Die Seite steht auch im Menü der
+  Weboberfläche (System).
+- **An der Uhr:** Menü, dann „Partie", dann „AppBrett", dann das Brett.
+- Oder dauerhaft: `app-board = chessnut` in `picochess.ini` (oder `pegasus`
+  oder `millennium`). Dann ist das App-Brett nach jedem Start an.
+
+Die Uhr zeigt „wart App", solange noch keine App verbunden ist, und „App da",
+sobald sie es ist. Jetzt in der App das Brett wählen und verbinden. **Verbinde
+in der App, nicht in den Bluetooth-Einstellungen des Handys:** Dort muss nichts
+gekoppelt werden.
+
+### Welches Brett für welche App?
+
+Nimm das Brett, das die App in ihrer Liste nennt. Nennt sie mehrere, ist das
+Chessnut Air die beste erste Wahl.
+
+| Brett | sichtbar als | was die App erfährt |
+| --- | --- | --- |
+| Chessnut Air | `Chessnut Air` | jede Figur auf jedem Feld |
+| Millennium ChessLink | `MILLENNIUM CHESS` | jede Figur auf jedem Feld |
+| DGT Pegasus | `DGT_PEGASUS_…` | nur, welche Felder besetzt sind |
+
+Bei Chess.com stehen die Bretter unter „Mehr", „Einstellungen", „Connected
+Boards" (oder „Verbundene Bretter"). Ein echtes Pegasus verbindet sich laut
+Berichten im Forum 2026 oft nicht mit der Chess.com-App; nimm dort eines der
+beiden anderen.
+
+## Spielen
+
+1. Figuren in die Grundstellung stellen und in der App eine Partie beginnen.
+   Du spielst in der App, das Brett ist nur dein Eingabegerät.
+2. **Dein Zug:** auf dem Brett ziehen. Die App übernimmt ihn, die Uhr zeigt ihn.
+3. **Der Zug des Gegners:** Die Uhr piept und zeigt ihn, die Stimme sagt ihn
+   an. Führe ihn auf dem Brett aus. Dann zeigt die Uhr „dein Zug".
+
+- **Die Bedenkzeit läuft in der App,** nicht auf der DGT-Uhr. Keines der drei
+  Bretter bekommt sie von der App mitgeteilt.
+- **Umwandlung:** Lampen zeigen nur Felder. Zieht der Gegner einen Bauern auf
+  die letzte Reihe, nimmt PicoChess eine Dame an. Welche Figur es wirklich ist,
+  siehst du in der App.
+- **Lampen, die kein Zug sind** (ein Fehler auf dem Brett, eine Meldung der
+  App): Nach zwei Sekunden zeigt die Uhr die Felder, zum Beispiel „e2 e4 g1".
+- **Zug verpasst?** Der letzte Zug bleibt auf der Uhr stehen. Zeigt sie etwas
+  anderes, bringt die linke Taste ihn für drei Sekunden zurück.
+- **Uhrmenü:** Solange das App-Brett an ist, gibt es dort nur sein eigenes
+  Menü: ein anderes Brett, wie die Züge angesagt werden, und ausschalten. Hebel
+  und mittlere Taste haben keine Aufgabe.
+- **Ansage wählen:** „Uhr und Stimme", „nur Uhr", „nur Stimme" oder „gar nicht",
+  auf der Seite oder im Uhrmenü. Die Wahl bleibt gespeichert.
+- **Ohne DGT-Brett** (`board-type = noeboard`) ziehst du die Figuren auf der
+  Seite: erst die Figur antippen, dann das Feld. So lässt sich eine App auch
+  ohne Brett ausprobieren.
+
+### Was in PicoChess solange passiert
+
+Eine angefangene Partie gegen die Engine ruht: Engine und Uhr stehen, und die
+Züge für die App gehören nicht zu ihr. Nach dem Ausschalten geht sie weiter.
+Stelle dafür die alte Stellung wieder auf und drücke die mittlere Taste
+(Start/Stopp). Stehen die Figuren in der Grundstellung, beginnt eine neue
+Partie.
+
+Bluetooth des Pi gehört solange dem App-Brett. **Bluetooth-Lautsprecher und
+andere Bluetooth-Geräte des Pi machen Pause.** Willst du die Ansagen hören,
+nimm den Kopfhöreranschluss, einen USB-Lautsprecher oder die Weboberfläche
+(`web-audio-backend-remote = true`). Beim Ausschalten bekommt das System das
+Bluetooth zurück.
+
+Lichess und das App-Brett gehen nicht gleichzeitig.
+
+## Testen ohne DGT-Brett und ohne PicoChess
+
+Mit dem Testprogramm bekommt das Handy ein Brett, dessen Figuren du im Terminal
+bewegst. So siehst du in ein paar Minuten, ob eine App mitspielt:
+
+```sh
+cd /opt/picochess
+appboard/venv/bin/python -m appboard.tryout
+```
+
+Das Programm fragt, welches Brett es zeigen soll. Züge gibst du ein wie `e4`,
+`Sf3` oder `e2e4`; Enter führt den Zug der App aus, `?` zeigt alle Befehle, `q`
+beendet es. Alles, was App und Brett gesprochen haben, steht danach in der Datei
+`appboard-tryout.log`. PicoChess darf dabei laufen, nur sein App-Brett muss aus
+sein.
+
+Das geht auch, ohne vorher etwas einzurichten. Dann spricht das Testprogramm
+selbst mit dem Adapter und braucht dafür `sudo`:
+
+```sh
+python3 -m venv appboard/venv
+appboard/venv/bin/pip install -r appboard/requirements.txt
+sudo appboard/venv/bin/python -B -m appboard.tryout --direct
+```
+
+Mit dem Zusatz `--check` prüft das Programm nur, ob die drei Bretter sichtbar
+werden, ohne Handy und ohne Eingaben.
+
+## Wenn es nicht klappt
+
+- **Die Seite nennt den Grund,** wenn PicoChess das Brett nicht zeigen kann.
+  „Nicht eingerichtet": `sudo ./install-appboard.sh` ausführen. „Gesperrt
+  (rfkill)": `sudo rfkill unblock bluetooth`. „Kein Bluetooth-Adapter": In
+  `/boot/firmware/config.txt` darf kein `dtoverlay=disable-bt` stehen.
+- **Die App findet das Brett nicht:** Bluetooth am Handy an? Hat die App die
+  Berechtigung für „Geräte in der Nähe" (bis Android 11: Standort, und der
+  Standort muss eingeschaltet sein)? Ist das richtige Brett gewählt? Ein Brett
+  ist immer nur mit einem Handy verbunden; ist noch eine andere App dran?
+- **Das Handy hat das Brett einmal gekoppelt und findet es nicht mehr:** In den
+  Bluetooth-Einstellungen des Handys „Gerät vergessen" und in der App neu
+  verbinden.
+- **Verbunden, aber es passiert nichts:** In der App muss meist noch eine
+  Partie begonnen und das Brett dafür ausgewählt werden. Auf der Seite zeigt
+  „Was App und Brett miteinander sprechen", ob überhaupt etwas ankommt.
+- **Die App zeigt andere Figuren:** Ausschalten, Grundstellung aufbauen, wieder
+  einschalten. Zeigt auch die Seite eine falsche Stellung, liest PicoChess das
+  Brett falsch, zum Beispiel weil es verkehrt herum liegt.
+- **Millennium verbindet nicht:** Echte ChessLink-Adapter gibt es mit neuem und
+  mit altem Bluetooth, deshalb bietet PicoChess beides an. Stört das alte,
+  hilft `app-board-classic = false`.
+- **Mitschreiben:** `journalctl -u picochess-appboard` zeigt, was der Dienst
+  sagt.
+
+## Einstellungen in picochess.ini
+
+| Zeile | Wirkung |
+| --- | --- |
+| `app-board = chessnut` | App-Brett nach dem Start einschalten (`pegasus`, `millennium`, `chessnut`) |
+| `app-board-announce = both` | Züge der App ansagen: `both`, `clock`, `voice`, `none` |
+| `app-board-name = Mein Brett` | anderer Bluetooth-Name; manche App findet das Brett nur unter dem echten |
+| `app-board-classic = false` | Millennium ohne die serielle Schnittstelle über altes Bluetooth |
+
+## Wieder entfernen
+
+```sh
+sudo ./install-appboard.sh remove
+```
+
+## Wie es funktioniert
+
+- `appboard/` enthält die drei nachgeahmten Bretter, das Ablesen der Züge aus
+  den Lampen und die Verbindung zu PicoChess.
+- Ein eigener kleiner Prozess, `appboard/helper.py`, spricht mit dem Handy. Er
+  nimmt dem Bluetooth-Dienst des Systems den Adapter ab, solange das App-Brett
+  an ist, und gibt ihn danach zurück. Dafür braucht er genau ein Sonderrecht
+  (`CAP_NET_ADMIN`); systemd nimmt ihm alles andere. PicoChess selbst bekommt
+  keine neuen Rechte.
+- Der Umweg über den eigenen Prozess hat einen Grund: Mit BlueZ 5.82 und neueren
+  Kernen, wie auf Raspberry Pi OS Trixie, lassen sich Bretter dieser Art über
+  den Bluetooth-Dienst des Systems nicht zuverlässig sichtbar machen. Den
+  Funkteil übernimmt deshalb [Bumble](https://github.com/google/bumble)
+  (Apache-2.0).
+- Woher das Wissen über die Bretter stammt, steht am Anfang von
+  `appboard/pegasus.py`, `appboard/millennium.py` und `appboard/chessnut.py`:
+  vor allem aus [Universal-Chess](https://github.com/adrian-dybwad/Universal-Chess)
+  und DGTCentaur Mods (beide GPL-3.0-or-later).
+
+Diese Erweiterung steht wie PicoChess unter der GPL-3.0-or-later.

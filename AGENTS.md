@@ -1018,6 +1018,77 @@ small, because upstream is merged into this fork by merge commit.
 - Tests run against `tests/lichess_fake.py`, a local stand-in for the Lichess
   server. Do not write tests that contact lichess.org or need a real token.
 
+## App Board: Chess Apps Use The Board (Fork Feature)
+
+PicoChess can lend the electronic board to a chess app on a phone. It shows
+itself over Bluetooth as one of three boards that apps know (DGT Pegasus,
+Millennium ChessLink, Chessnut Air). The user guide is
+[`docs/appboard.md`](docs/appboard.md). The code is the `appboard/` package
+plus small hooks in upstream files; keep those hooks small, because upstream is
+merged into this fork by merge commit.
+
+Processes and packages:
+
+- Only `appboard/helper.py`, `radio.py` and `adapter.py` import Bumble, the
+  Bluetooth stack. They run in a process of their own with its own environment
+  (`appboard/venv`, `install-appboard.sh`). PicoChess talks to it through
+  `appboard/link.py`: one JSON object per line over the Unix socket
+  `/run/picochess-appboard.sock`. Do not import Bumble anywhere else; PicoChess
+  must run without it.
+- The helper takes the adapter through the HCI user channel of the kernel
+  (`CAP_NET_ADMIN`) and gives it back by closing the socket. Do not register the
+  boards with BlueZ over D-Bus: BlueZ 5.82 with kernel 6.18 or newer (Raspberry
+  Pi OS Trixie) cannot advertise that way. While the mode is on, everything else
+  on the computer that uses Bluetooth pauses.
+- The helper serves one client at a time; the next one waits a few seconds for
+  its turn. It is started by its systemd socket and ends when nobody needs it.
+  The units in `etc/` take every other right away from it.
+- Every board has a static random address of its own, made from a seed in the
+  state directory. It must stay the same, and it must also be the identity that
+  is given out when a phone pairs, or the phone does not find the board again.
+- The emulated boards (`pegasus.py`, `millennium.py`, `chessnut.py`) know nothing
+  about the radio or about PicoChess. Their module texts name the sources of the
+  protocols. Do not decompile chess apps to learn more: some terms of use forbid
+  it. What an app sends to our own board may be looked at.
+
+Behaviour inside PicoChess (`appboard/host.py`, mixed into `MainLoop`):
+
+- While it is on, PicoChess is a board, a clock and a voice and nothing else. The
+  app holds the game, its rules and its clock. The game in PicoChess rests
+  unchanged: engine, clock and timers are stopped. When the mode ends, the
+  current pieces are looked at once (`NEW_GAME` for the starting position, `FEN`
+  otherwise), and the middle button lets the old game go on.
+- Fair play is the first rule, as for Lichess: the app may be playing against a
+  person. `FairPlayLock` is on, `appboard_on()` stops the analyser, the tutor and
+  `analyse()`, `/channel` refuses everything that concerns a game (HTTP 409; the
+  list is `APPBOARD_REFUSES` in `server.py`, new game actions of the original
+  belong there too), and the browser help is locked.
+- `appboard_gate_event()` sees every event first. A position goes to the app
+  board; nothing in it is a command for PicoChess, so `DgtDisplay` skips its maps
+  of special positions. New events of the original that start or change a game are
+  refused by default; add an event to `PASSED_ON` only if it has nothing to do
+  with a game.
+- Lichess and the app board exclude each other, and both say why.
+- A DGT board has no lamps. `appboard/moves.py` reads the move of the opponent
+  from the lamps of the emulated board, because that is all an app tells a board,
+  and `Message.APPBOARD` brings it to the clock and the voice. Lamps that are not
+  a move are shown as squares after a short wait. A promotion is taken as a
+  queen, because lamps show only squares.
+- `appboard/clock.py` (`AppBoardClockMixin`) owns the clock while the mode is on:
+  it always shows the last move or how things stand, and the whole clock menu is
+  replaced by a small one of its own. Lever and middle buttons do nothing.
+- Texts live in `appboard/texts.py`: clock texts in four lengths, reasons and
+  answers in English and German. Tests keep them in step with the code.
+- `--app-board` switches the mode on at the start, `app-board-announce` keeps how
+  moves are announced.
+
+Tests: `tests/test_appboard*.py` and `tests/test_install_appboard.py`. The phone in
+`tests/appboard_phone.py` follows what real apps are known to send. The radio tests
+need Bumble (`test-requirements.txt`) and are skipped without it.
+`python -m appboard.tryout --check` shows each board for a moment on a real
+adapter; without `--check` it offers a virtual board, which is the quickest way to
+find out whether an app works.
+
 ## Reference Branches
 
 - `web-client-424` is a permanent side branch for accessibility reference
@@ -1031,6 +1102,9 @@ small, because upstream is merged into this fork by merge commit.
 
 - `lichess/`
   - Lichess Board API client, session and `MainLoop` mixin (fork feature)
+- `appboard/`
+  - the boards that chess apps see, their Bluetooth helper, and `MainLoop` and
+    `DgtDisplay` mixins (fork feature)
 
 - `mainloop.py`
   - tutor/engine routing policy

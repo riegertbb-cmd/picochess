@@ -1,0 +1,54 @@
+# Copyright (C) 2026 riegertbb-cmd and PicoChess contributors
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/>.
+
+# The only part of PicoChess that may take the Bluetooth adapter away from the
+# system. It runs while an app uses the board and ends by itself afterwards.
+# install-appboard.sh fills in the user and the directory.
+
+[Unit]
+Description=Bluetooth service for the app board of PicoChess
+Requires=picochess-appboard.socket
+After=picochess-appboard.socket
+
+[Service]
+Type=simple
+User=pi
+WorkingDirectory=/opt/picochess
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/picochess/appboard/venv/bin/python -m appboard.helper --idle 30
+StateDirectory=picochess-appboard
+StateDirectoryMode=0700
+UMask=0077
+TimeoutStopSec=10
+
+# the right to take over the adapter, and nothing else
+AmbientCapabilities=CAP_NET_ADMIN
+CapabilityBoundingSet=CAP_NET_ADMIN
+NoNewPrivileges=yes
+RestrictAddressFamilies=AF_BLUETOOTH AF_UNIX
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectControlGroups=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service

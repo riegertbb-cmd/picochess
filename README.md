@@ -8,6 +8,8 @@ PicoChess
 > Engines, Bücher und Partien werden weiterhin von den Releases des Originals geladen.
 >
 > **Lichess:** Dieser Fork kann direkt vom Brett aus auf lichess.org spielen, siehe [docs/lichess.md](docs/lichess.md).
+> **Schach-Apps:** Er kann das DGT-Brett auch Schach-Apps auf dem Handy leihen und meldet sich dafür über Bluetooth
+> als DGT Pegasus, Millennium ChessLink oder Chessnut Air, siehe [docs/appboard.md](docs/appboard.md).
 > Alle Änderungen des Forks stehen wie PicoChess selbst unter der GPL-3.0-or-later und sind in
 > [FORK-CHANGES.md](FORK-CHANGES.md) vermerkt.
 

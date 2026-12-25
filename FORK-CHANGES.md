@@ -12,6 +12,62 @@ the exact changes are in the Git history.
 PicoChess ist freie Software unter der GNU General Public License, Version 3
 oder später. Alle Änderungen dieses Forks stehen unter derselben Lizenz.
 
+## 2026-12-25: The board for chess apps on a phone
+
+PicoChess lends the electronic board to a chess app and shows itself over
+Bluetooth as a DGT Pegasus, a Millennium ChessLink or a Chessnut Air. The moves of
+the app appear on the DGT clock and are spoken, in place of the lamps that a DGT
+board does not have. All engine help is locked meanwhile. Guide:
+[`docs/appboard.md`](docs/appboard.md). What is known about the three protocols
+comes from the sources named in `appboard/pegasus.py`, `appboard/millennium.py` and
+`appboard/chessnut.py`; no code was copied. The Bluetooth stack is the package
+Bumble (Apache-2.0), installed separately by `install-appboard.sh`.
+
+New files (each carries a GPL-3.0-or-later header, except the guide and the list
+of packages):
+
+- `appboard/__init__.py`, `appboard/emulation.py`, `appboard/pegasus.py`,
+  `appboard/millennium.py`, `appboard/chessnut.py`, `appboard/boards.py`: the boards
+- `appboard/moves.py`: reads the move of the opponent from the lamps
+- `appboard/adapter.py`, `appboard/radio.py`, `appboard/helper.py`: Bluetooth, in a
+  process of its own
+- `appboard/link.py`, `appboard/session.py`, `appboard/host.py`, `appboard/clock.py`,
+  `appboard/texts.py`: the side of PicoChess
+- `appboard/tryout.py`: test program with a virtual board
+- `appboard/requirements.txt`, `install-appboard.sh`,
+  `etc/picochess-appboard.service`, `etc/picochess-appboard.socket`
+- `web/picoweb/templates/appboard.html`
+- `tests/appboard_phone.py`, `tests/test_appboard.py`, `tests/test_appboard_boards.py`,
+  `tests/test_appboard_moves.py`, `tests/test_appboard_radio.py`,
+  `tests/test_install_appboard.py`
+- `docs/appboard.md`
+
+Modified files of the original program:
+
+- `mainloop.py`: `MainLoop` uses `AppBoardHostMixin`; while the app board is on,
+  nothing is analysed and every event goes through `appboard_gate_event()` first;
+  new `Event.APPBOARD` handler.
+- `dgt/api.py`: new event and message `APPBOARD`.
+- `dgt/display.py`: while the app board is on, the clock and its buttons belong to
+  `AppBoardClockMixin`, and positions are never commands.
+- `dgt/menu.py`, `dgt/util.py`: clock menu entry "App board" in the Game menu.
+- `dgt/translate.py`: text ids starting with `appboard_` are taken from
+  `appboard/texts.py`.
+- `picotalker.py`: speaks the moves of the app.
+- `configuration.py`: options `app-board`, `app-board-announce`, `app-board-name`,
+  `app-board-classic`, `app-board-socket`.
+- `picochess.py`: publishes the status and honours `app-board`.
+- `server.py`: pages `/appboard`, `/appboard/status`, `/appboard/action`; no book
+  moves and no game actions on the main page while the app board is on.
+- `web/picoweb/static/js/app.js`: browser engine and games database are locked too.
+- `web/picoweb/templates/clock.html`: menu entry "App Board".
+- `test-requirements.txt`: Bumble, for the tests of the Bluetooth side;
+  `pylama.ini`, `mypy.ini`: the environment in `appboard/venv` is not checked.
+- `AGENTS.md`, `README.md`: documentation.
+
+Modified files of this fork: `lichess/host.py`, `lichess/texts.py` (Lichess and the
+app board exclude each other), `tests/test_lichess.py` (order of the Game menu).
+
 ## 2026-12-24: Lichess direkt vom Brett spielen
 
 Play on lichess.org from the electronic board through the Lichess Board API,
