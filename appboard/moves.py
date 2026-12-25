@@ -220,6 +220,7 @@ class LampReader:
         self._passed_over: chess.Move | None = None  # shown by the app, but the last move was another one
         self.app_colour: chess.Color | None = None  # the side the app has shown moves for
         self._last_move: frozenset[int] = frozenset()  # the squares of the last move on the board
+        self._moved_at = 0.0  # lamps that are older say nothing about the position after it
         self._seen: deque[chess.BaseBoard] = deque(maxlen=REMEMBERED_POSITIONS)
 
         self._lights = Lights()  # what is on right now
@@ -256,12 +257,15 @@ class LampReader:
             or self._last_move_corrected(after)
             or self._taken_back(after)
             or self._other_side_moved(after)
-            or self._move_from_set_up_position(after)
         )
         if moved is not None:
             return moved
         if self.in_hand():
             return Pieces.NOTHING
+        if chess.popcount(changed_squares(self.board, after)) > MOVE_SIZE:  # not only a piece on a wrong square
+            moved = self._move_from_set_up_position(after)
+            if moved is not None:
+                return moved
         self._seen.append(after)
         return Pieces.OTHER
 
@@ -278,12 +282,12 @@ class LampReader:
         self._said = False
         self._used = frozenset()
         self._seen.clear()
-        self._last_move = last_squares(board)
+        self._last_move, self._moved_at = last_squares(board), 0.0
 
     def _push(self, move: chess.Move) -> None:
         announced = self.announced is not None and same_squares(move, [self.announced])
         shown = same_squares(move, moves_shown(self.board, self._sign, self._last_move))
-        self._last_move = touched_squares(self.board, move)
+        self._last_move, self._moved_at = touched_squares(self.board, move), self._pieces_since
         self.board.push(move)
         self._passed_over, self.announced = None if announced else self.announced, None
         self._done = self._done or shown or self._shows_last_move(self._sign)
@@ -338,8 +342,11 @@ class LampReader:
         while earlier.move_stack:
             earlier.pop()
             if not changed_squares(earlier, after):
+                asked_for = self._sign_since > self._moved_at and not self._said
                 self._start(earlier)
                 self._done = False  # if the lamps still show the move, the app wants to have it made again
+                if asked_for:  # but lamps that came after a wrong move only wanted to have it taken back
+                    self._moved_at = self._pieces_since
                 return Pieces.TAKEBACK
         return None
 
@@ -349,6 +356,12 @@ class LampReader:
         move = move_between(turned, after) or castling_begun(turned, after)
         if move is None:
             return None
+        if self._passed_over is not None and move.from_square == self.board.peek().to_square:
+            # The piece of the app went to a wrong square and now to the next one.
+            self.board.pop()
+            self._last_move = last_squares(self.board)
+            self.announced, self._passed_over = self._passed_over, None
+            return Pieces.OTHER
         self._start(turned)
         self._push(move)
         return Pieces.OWN_MOVE
@@ -410,7 +423,7 @@ class LampReader:
             if reading is not None:
                 self._said = True
                 return reading
-        if self._squares_shown or now - self._sign_since < SQUARES_AFTER:
+        if self._squares_shown or now - max(self._sign_since, self._moved_at) < SQUARES_AFTER:
             return None
         if self.in_hand() or self._shows_announced(lights):
             return None
@@ -438,8 +451,12 @@ class LampReader:
         wrong = frozenset(chess.scan_forward(changed_squares(self.board, self.pieces)))
         if len(wrong) > MOVE_SIZE:
             return False  # another position, which it may know
-        if self._passed_over is not None:
-            wrong |= self._last_move | {self._passed_over.from_square, self._passed_over.to_square}
+        if self.announced is not None:
+            wrong |= touched_squares(self.board, self.announced)
+        elif self._passed_over is not None:
+            before = self.board.copy(stack=1)
+            before.pop()
+            wrong |= self._last_move | touched_squares(before, self._passed_over)
         return lamps_of(wrong, lights.corners).issuperset(lights.lit)
 
     def _shows_announced(self, lights: Lights) -> bool:
@@ -457,6 +474,8 @@ class LampReader:
 
     def _read(self, lights: Lights) -> Reading | None:
         """Find the move that the lamps show, if it was not announced before."""
+        if self._sign_since < self._moved_at:
+            return None  # they cannot be an answer to a move that was made after them
         if self._follows_hand(lights) or self._shows_announced(lights) or self._corrects(lights):
             return None
         lifted = self.in_hand()
