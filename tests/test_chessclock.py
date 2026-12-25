@@ -1779,10 +1779,16 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
         service.subscribe(lambda event, snapshot: self.heard.append((event, snapshot)))
         return service
 
-    async def _settle(self, service, rounds=20):
+    async def _settle(self, service, rounds=20, wait_for_save=True):
+        """Let the watcher do what is due at the moment of the tests. A save
+        that it starts is waited for: how long a thread and a disk take is
+        not for a test to guess (one run on GitHub read the file too early)."""
         for _ in range(rounds):
             service._wake.set()
             await asyncio.sleep(0.005)
+            saving = service._saving
+            if wait_for_save and saving is not None and not saving.done():
+                await asyncio.wait([saving], timeout=10)
 
     async def test_commands_reach_listeners_and_the_file(self):
         service = self._service(simple(Method.TIME, 300))
@@ -1893,9 +1899,9 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
         self.store.save = slow
         service.run()
         service.start()
-        await self._settle(service)  # the first save hangs in its thread
+        await self._settle(service, wait_for_save=False)  # the first save hangs in its thread
         self.now += 300 * S
-        await self._settle(service)
+        await self._settle(service, wait_for_save=False)
         self.assertIn(EventKind.FLAG, kinds(event for event, _ in self.heard))
         release.set()
         await service.close()
@@ -2116,39 +2122,55 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
         self.store.save = counting
         return service, saved
 
+    async def _until(self, condition, within=10.0):
+        """Wait for something that has to come, however slow thread and disk are."""
+        import time
+
+        end = time.monotonic() + within
+        while not condition():
+            if time.monotonic() > end:
+                self.fail("waited in vain")
+            await asyncio.sleep(0.005)
+
     async def test_a_command_is_saved_soon_without_anybody_asking(self):
         service, saved = self._real(simple(Method.TIME, 300), save_every=60.0)
         service.run()
         await asyncio.sleep(0.05)
         self.assertEqual(saved, [])  # a clock that was only set has nothing to save
         service.start()
+        await self._until(lambda: saved)
         await asyncio.sleep(0.1)
-        self.assertEqual(len(saved), 1)
+        self.assertEqual(len(saved), 1)  # once, not again and again
         service.press(W)
-        await asyncio.sleep(0.1)
-        self.assertEqual(len(saved), 2)
+        await self._until(lambda: len(saved) > 1)
         self.assertEqual(saved[-1]["moves"], [1, 0])
         service.press(W)  # refused: nothing to save
         await asyncio.sleep(0.1)
         self.assertEqual(len(saved), 2)
         service.pause()
+        await self._until(lambda: len(saved) > 2)
+        self.assertEqual(saved[-1]["phase"], "paused")
         await asyncio.sleep(0.1)
         self.assertEqual(len(saved), 3)
-        self.assertEqual(saved[-1]["phase"], "paused")
         await service.close()
         self.assertEqual(len(saved), 4)  # once more at the end
 
     async def test_a_running_clock_is_saved_at_its_pace_and_a_paused_one_is_not(self):
         service, saved = self._real(simple(Method.TIME, 300), save_every=0.05)
+        import time
+
         service.run()
+        began = time.monotonic()
         service.start()
-        await asyncio.sleep(0.52)
-        self.assertGreaterEqual(len(saved), 5)  # every 0.05 s, with room for a slow machine
-        self.assertLessEqual(len(saved), 11)
-        mains = [state["main"][0] for state in saved]
+        await self._until(lambda: len(saved) >= 6)  # by itself, again and again
+        passed = time.monotonic() - began
+        count = len(saved)
+        self.assertLessEqual(count, passed / 0.05 + 2)  # and not more often than every 0.05 s
+        mains = [state["main"][0] for state in saved[:count]]
         self.assertEqual(mains, sorted(mains, reverse=True))
         self.assertLess(mains[-1], mains[0])
         service.pause()
+        await self._until(lambda: saved[-1]["phase"] == "paused")
         await asyncio.sleep(0.1)
         count = len(saved)
         await asyncio.sleep(0.3)
@@ -2189,7 +2211,7 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
         # threads that the board and the voice need as well.
         self.assertEqual(most, [1])
         release.set()
-        await asyncio.sleep(0.15)
+        await self._until(lambda: len(saved) > 1)
         self.assertEqual([state["moves"] for state in saved], [[0, 0], [1, 1]])
         release.clear()
         service.press(W)
@@ -2217,19 +2239,21 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
         with self.assertLogs("chessclock.service", level="WARNING") as logs:
             service.start()
             service.pause()
-            await asyncio.sleep(0.05)
+            await self._until(lambda: logs.output)
             self.assertEqual(len(logs.output), 1)  # said at the first refusal
+            self.assertEqual(len(refused), 1)
             await asyncio.sleep(0.3)
         self.assertGreaterEqual(len(refused), 2)  # asked again, though nothing runs
         self.assertLessEqual(len(refused), 5)  # at the slow pace
         self.assertEqual(len(logs.output), 1)
         self.store.save = real_save
-        await asyncio.sleep(0.2)
+        await self._until(lambda: os.path.exists(self.store.path))
         self.assertEqual(self.store.load().phase, Phase.PAUSED)
         self.store.save = failing
         with self.assertLogs("chessclock.service", level="WARNING") as logs:
             service.resume()
-            await asyncio.sleep(0.1)
+            await self._until(lambda: logs.output)
+            await asyncio.sleep(0.05)
         self.assertEqual(len(logs.output), 1)  # a new refusal is said again
         self.store.save = real_save
         await service.close()
