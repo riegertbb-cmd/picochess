@@ -2227,8 +2227,25 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
         self.now = started + 10 * S + 100_000_000
         service.press(W, earlier_ns=S)  # asks for a moment before the end of the period
         snapshot = service.snapshot()
-        self.assertEqual(snapshot.side(W).main_ns, 60 * S - 50_000_000)
-        self.assertEqual(snapshot.side(B).main_ns, 70 * S - 50_000_000)
+        # Back to the end of the period, not only to the moment the watcher woke up.
+        self.assertEqual(snapshot.side(W).main_ns, 60 * S)
+        self.assertEqual(snapshot.side(B).main_ns, 70 * S - 100_000_000)
+        await service.close()
+
+    async def test_the_watcher_hears_of_a_shorter_wait(self):
+        service = self._service(simple(Method.TIME, 10))
+        asked = []
+        service.before_due = lambda: asked.append(self.now)
+        service.grace_ns = 3600 * S
+        service.run()
+        service.start()
+        self.now += 11 * S
+        await self._settle(service)
+        self.assertEqual((asked, service.held_ns()), ([], 3599 * S))
+        service.grace_ns = S // 2
+        await self._settle(service)
+        self.assertEqual(asked, [self.now])
+        self.assertEqual(kinds(event for event, _ in self.heard)[-1], EventKind.FLAG)
         await service.close()
 
     async def test_a_failing_listener_does_not_stop_the_others(self):

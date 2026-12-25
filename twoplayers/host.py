@@ -256,6 +256,7 @@ def install(main: Any, chess_clock: Any) -> None:
             pass
 
     feed.heard = heard
+    table.arrive()
 
 
 def two_players_hold(main: Any) -> bool:

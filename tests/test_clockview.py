@@ -55,7 +55,7 @@ TENTH = S // 10
 W, B = Side.WHITE, Side.BLACK
 #: Factory settings of the look of the clock.
 FACE = {"face": "digital", "gong": "gong3", "digits": False, "tick": True, "red": True, "tick_delay": 100}
-FACE["board"] = "switch"
+FACE.update(board="write", remind=False)
 H = 3600
 
 
@@ -480,6 +480,7 @@ class BoardTest(unittest.IsolatedAsyncioTestCase):
         controller.player = FakePlayer()
         controller.table.host = self.host
         controller.service.reset(simple(Method.TIME, 300))
+        controller.table.set_mode("switch")
         return controller
 
     def _shows(self, placement):
@@ -530,6 +531,8 @@ class BoardTest(unittest.IsolatedAsyncioTestCase):
         for wrong in (
             {"cmd": "board", "mode": "on"},
             {"cmd": "board"},
+            {"cmd": "remind", "on": 1},
+            {"cmd": "remind"},
             {"cmd": "names", "white": "Anna"},
             {"cmd": "names", "white": 3, "black": ""},
             {"cmd": "result", "result": "2-0"},
@@ -548,9 +551,39 @@ class BoardTest(unittest.IsolatedAsyncioTestCase):
         controller.command({"cmd": "show"})
         controller.command({"cmd": "board", "mode": "write"})
         await controller.close()
-        self.assertEqual(self._controller().view()["game"]["mode"], "write")
+        self.assertEqual(ClockController.create(self.folder.name, "de").view()["game"]["mode"], "write")
         self.assertIn("1. e4", (Path(self.folder.name) / "games" / "last_clock_game.pgn").read_text())
-        self.assertFalse(PLAYING & {"board", "names", "result", "show"})
+        self.assertFalse(PLAYING & {"board", "remind", "names", "result", "show"})
+
+    async def test_which_commands_count_a_move_that_does_not_stand_long_yet(self):
+        """Only those that stop the clock. A piece may be on its way when somebody sets the volume."""
+        for command, counts in (
+            ({"cmd": "volume", "level": 3}, False),
+            ({"cmd": "sound", "mode": "never"}, False),
+            ({"cmd": "names", "white": "Anna", "black": "Bert"}, False),
+            ({"cmd": "tap", "at": "right"}, False),
+            ({"cmd": "tap", "at": "left"}, False),
+            ({"cmd": "result", "result": "3-0"}, False),
+            ({"cmd": "board", "mode": "often"}, False),
+            ({"cmd": "board", "mode": "switch"}, False),
+            ({"cmd": "pause"}, True),
+            ({"cmd": "result", "result": "1-0"}, True),
+            ({"cmd": "board", "mode": "off"}, True),
+        ):
+            self.controller.command({"cmd": "again"})
+            self.controller.command({"cmd": "board", "mode": "switch"})
+            self._shows(self.START)
+            self.controller.command({"cmd": "start"})
+            self.now += 2 * S
+            self.feed.note(self.AFTER_E4)
+            self.now += S // 10
+            try:
+                self.controller.command(command)
+            except ValueError:
+                pass
+            self.assertEqual(self.controller.table.game is not None and len(self.controller.table.game), counts, command)
+            self.assertEqual(self._turn(), B if counts else W, command)
+        await self.controller.close()
 
     async def test_without_a_board_nothing_changes(self):
         self.host.why = "no_board"
@@ -571,7 +604,19 @@ class BoardTest(unittest.IsolatedAsyncioTestCase):
         path.write_text(json.dumps({**preferences.to_dict(), "board": "often"}), encoding="utf-8")
         with self.assertLogs("clockview.controller", "WARNING"):
             preferences.load()
-        self.assertEqual(preferences.board, "switch")
+        self.assertEqual(preferences.board, "write")
+
+    async def test_from_the_factory_the_players_press_the_clock(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        controller = ClockController.create(folder.name, "de")
+        game = controller.view()["game"]
+        self.assertEqual((controller.table.mode, game["mode"], game["remind"]), ("write", "write", False))
+        controller.command({"cmd": "board", "mode": "switch"})
+        controller.command({"cmd": "remind", "on": True})
+        await controller.close()
+        game = ClockController.create(folder.name, "de").view()["game"]
+        self.assertEqual((game["mode"], game["remind"]), ("switch", True))
 
 
 class PlayerTest(unittest.IsolatedAsyncioTestCase):

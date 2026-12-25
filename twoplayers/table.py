@@ -37,8 +37,8 @@ import chess
 
 from chessclock.core import ClockEvent, ClockSnapshot, EventKind, Phase
 from chessclock.service import ClockService
-from chessclock.settings import NS_PER_SECOND, Side
-from twoplayers.feed import Feed
+from chessclock.settings import NS_PER_SECOND, Method, Side
+from twoplayers.feed import KEPT, Feed
 from twoplayers.follow import Kind, Reading, differing, may_become_castling, pieces_of, read
 from twoplayers.record import RESULTS, ClockGame, GameStore, clean_name
 
@@ -58,8 +58,9 @@ OVER_REST = 2000 * MS
 DEEP_AFTER = 1000 * MS
 #: After this the players are told that the board shows no legal move.
 UNKNOWN_AFTER = 6000 * MS
-#: A move that is changed within this time after the clock was switched was not
-#: finished: the clock is set back as if it had not been switched.
+#: A piece that is picked up again within this time after the clock was switched
+#: was not finished: when it goes elsewhere, the clock is set back as if it had
+#: not been switched.
 CHANGED_WITHIN = 3 * NS_PER_SECOND
 #: Pieces that went back to their first squares so long before all of them stood
 #: there were set up, not moved.
@@ -71,12 +72,22 @@ TAP_AGAIN = 10 * NS_PER_SECOND
 #: While the board works the clock, a flag waits so long for a last move that
 #: the board has not reported yet.
 GRACE = 300 * MS
+#: The players press the clock themselves: after this a player who has moved and
+#: not pressed is reminded, if they want that.
+REMIND_AFTER = 10 * NS_PER_SECOND
 #: How often to see whether the players have left.
 ANYBODY_THERE = 60 * NS_PER_SECOND
 #: So many squares are named at most when the board shows no legal move.
 NAMED_SQUARES = 4
+#: When moves are taken back their bonus is taken off again. This much time is
+#: left all the same, if there was that much.
+LEFT_AT_LEAST = NS_PER_SECOND
+#: So many readings are kept. More than positions in the feed, or each of them
+#: would be read anew with every change on the board.
+READINGS = 4 * KEPT
 
-MODES = ("switch", "write", "off")
+#: The first one is the factory setting: the players press the clock themselves.
+MODES = ("write", "switch", "off")
 
 
 class Stage(enum.Enum):
@@ -144,7 +155,7 @@ class Table:
         store: Optional[GameStore] = None,
         changed: Callable[[], None] = lambda: None,
         in_use: Callable[[], bool] = lambda: True,
-        mode: str = "switch",
+        mode: str = MODES[0],
         call_later: Optional[Callable[[float, Callable[[], None]], Any]] = None,
     ) -> None:
         self.service = service
@@ -154,6 +165,10 @@ class Table:
         self._changed = changed
         self._in_use = in_use
         self.mode = mode
+        #: Remind a player who forgets to press the clock.
+        self.remind = False
+        #: Since when a press of each side may be waited for.
+        self._to_press: Dict[Side, int] = {}
         self.stage = Stage.OFF
         self.game: Optional[ClockGame] = None
         self.notice = ""
@@ -162,10 +177,14 @@ class Table:
         self.promotion: Optional[chess.Move] = None
         #: The board is used the other way round.
         self._turned = False
+        #: Which way round it is used is not known: it has not shown anything yet.
+        self._way_unknown = False
         #: Since when the board shows, or showed, the position of the game.
         self._since = 0
         #: The clock runs, but the pieces were not set up yet when it started.
         self._may_begin = False
+        #: What was read from a position, by the moment it appeared: everything
+        #: that was seen before it stays the same.
         self._readings: Dict[Tuple[str, int, bool], Reading] = {}
         #: Half-move and moment of the last press given by the board.
         self._pressed: Tuple[int, int] = (0, 0)
@@ -190,6 +209,17 @@ class Table:
         if self.game is not None and self.game.result == "*":
             self.stage = Stage.OVER  # until the players go on, or set the pieces up
 
+    def arrive(self) -> None:
+        """PicoChess is ready, and the host with it. The page works some seconds
+        earlier: when the clock was started meanwhile, take the board now."""
+        if not self._running() or self.stage is Stage.PLAYING:
+            return
+        if self.game is not None:
+            self._go_on()
+        else:
+            self._take_board()
+        self._changed()
+
     @property
     def by_hand(self) -> bool:
         return self.game is not None and self.game.by_hand
@@ -205,6 +235,7 @@ class Table:
         game = self.game
         state: Dict[str, Any] = {
             "mode": self.mode,
+            "remind": self.remind,
             "stage": self.stage.value,
             "board": self._board_now(),
             "by_hand": self.by_hand,
@@ -257,29 +288,41 @@ class Table:
             if self.stage is Stage.PLAYING and self.game is not None and not self.by_hand and event.side is not None:
                 self.game.pressed(event.side, (snapshot.side(event.side).main_ns, event.data["used_ns"]))
                 self._save()
+                if self.notice == "not_pressed":
+                    self._say()
+                self._to_press[event.side.other] = self.service.now_ns()
+                if self.remind:
+                    self._look_after(0)
         elif kind is EventKind.RETRACTED:
             if self.stage is Stage.PLAYING and self.game is not None and event.side is not None:
                 self.game.retracted(event.side)
         elif kind is EventKind.PAUSED or (kind is EventKind.FLAG and not self._running()):
-            self._tap = None
+            self._wait_for_tap(None)
+            if self.notice == "not_pressed":
+                self._say()
             self._look_after(ANYBODY_THERE)
+        elif kind is EventKind.ADJUSTED and event.data["what"] == "turn" and self.game is not None:
+            self.game.turn_corrected()
         self._changed()
 
     def _begin(self) -> None:
         """The clock was started."""
         self._close_game()
         self._say()
+        self._take_board()
+
+    def _take_board(self) -> None:
+        """A game may begin, if the board is there and shows it."""
         if self.mode == "off":
             return
         why = self.host.why_not()
         if why:
             self._say("" if why == "no_board" else why)
             return
-        placement = self.host.placement()
-        if placement is None:
-            return
-        self._may_begin = True
-        if not self._begin_at(placement):
+        snapshot = self.service.snapshot()
+        self._may_begin = not any(snapshot.side(side).moves for side in Side)
+        placement = self.host.placement()  # None: the board has not reported yet
+        if placement is not None and not (self._may_begin and self._begin_at(placement)):
             self._say("not_set_up")
 
     def _begin_at(self, placement: str) -> bool:
@@ -308,29 +351,49 @@ class Table:
                 self._say("" if why == "no_board" else why)
                 return
             shown = self.host.placement()
-            if shown is not None and self._oriented(shown) != self.game.board.board_fen():
-                self._turned ^= _turned(self._oriented(shown)) == self.game.board.board_fen()
-            self.game.result = "*"
+            fits = shown is not None and self._find_way(shown)
+            if self.stage is Stage.OFF and shown is not None and not fits:
+                # PicoChess has the board back, perhaps for a game of its own.
+                self._say("other_position")
+                return
+            self._way_unknown = not fits
+            if self.game.looked_at:  # with an engine: it is not written on as a game without help
+                self.game.by_hand = True
             self.host.assume(self._oriented(self.game.board.board_fen()))
             self._hold()
+            if self.by_hand:
+                self._say("by_hand")
         if self.stage is Stage.PLAYING and self.game is not None:
             self._set_up_known = self.notice == "set_up"
             if self._set_up_known:
                 self.host.assume(self._oriented(self.game.board.board_fen()))
             self._agree(self.service.now_ns())
+            self._to_press = {side: self.service.now_ns() for side in Side}
             self.look()
+
+    def _find_way(self, placement: str) -> bool:
+        """Turn the board so that it shows the position of the game. False if
+        it does not show it either way."""
+        assert self.game is not None
+        fen = self.game.board.board_fen()
+        if self._oriented(placement) == fen:
+            return True
+        if _turned(self._oriented(placement)) != fen:
+            return False
+        self._turned = not self._turned
+        return True
 
     def _hold(self) -> None:
         self.stage = Stage.PLAYING
-        self.service.grace_ns = GRACE if self.mode == "switch" else 0
+        self._set_grace()
         self.host.hold()
         logger.info("two players use the board")
 
     def _let_go(self) -> None:
         """The game is over, or nobody is there any more."""
         self._stop_timer()
-        self.service.grace_ns = 0
         self._tap = self.promotion = None
+        self.service.grace_ns = 0
         if self.stage is not Stage.PLAYING:
             return
         self.stage = Stage.OVER
@@ -477,11 +540,15 @@ class Table:
 
     def _look(self) -> Optional[int]:
         """Returns in how many nanoseconds to look again, if nothing comes before."""
+        if self._way_unknown and self._follows():
+            last = self.feed.last()
+            self._way_unknown = last is None or not self._find_way(last[0])
         while self._follows() and self._running():
             now = self.service.now_ns()
             waits: List[int] = []
             if not self._step(now, waits):
                 self._see_to_tap(now, waits)
+                self._see_to_press(now, waits)
                 if not self._game_over_on_board(now, waits):
                     if waits:
                         return min(waits)
@@ -516,7 +583,7 @@ class Table:
                 if index:  # a piece was lifted and put back
                     self._agree(stay.start)
                     return True
-                if self.notice == "unknown":
+                if stay.last and self.notice == "unknown":
                     self._say()
                 continue
             if reading.kind is Kind.UNKNOWN:
@@ -534,8 +601,10 @@ class Table:
 
     def _read(self, stays: List[Stay], deep: bool) -> Reading:
         assert self.game is not None
-        key = (stays[-1].placement, len(stays), deep)
+        key = (stays[-1].placement, stays[-1].start, deep)
         if key not in self._readings:
+            if len(self._readings) >= READINGS:
+                self._readings = {old: value for old, value in self._readings.items() if old[1] >= stays[0].start}
             between = [stay.placement for stay in stays[:-1]]
             self._readings[key] = read(self.game.board, stays[-1].placement, between, deep)
         return self._readings[key]
@@ -545,9 +614,9 @@ class Table:
         assert self.game is not None
         if stay.length < DEEP_AFTER:
             waits.append(DEEP_AFTER - stay.length)
-        elif stay.length < UNKNOWN_AFTER:
+        elif stay.length < UNKNOWN_AFTER and self.notice != "unknown":
             waits.append(UNKNOWN_AFTER - stay.length)
-        elif self.promotion is None and self.notice != "unknown":
+        elif self.promotion is None:  # said once, it stays, with the squares of now
             pieces = pieces_of(stay.placement)
             self._say("unknown", () if pieces is None else differing(self.game.board, pieces))
 
@@ -568,15 +637,23 @@ class Table:
         return reading.kind in (Kind.MOVES, Kind.INSTEAD) and self._opponent_goes_on(reading, stay, following)
 
     def _opponent_goes_on(self, reading: Reading, stay: Stay, following: Stay) -> bool:
-        """Whether the opponent already lifts a piece: the move is complete then."""
+        """Whether the opponent already lifts a piece, of their own or one that
+        they take: the move is complete then."""
         assert self.game is not None
-        before, after = pieces_of(stay.placement), pieces_of(following.placement)
-        if before is None or after is None:
+        after = pieces_of(following.placement)
+        if after is None:
             return False
-        first = self.game.board.turn ^ (reading.kind is Kind.INSTEAD)
-        opponent = first ^ (len(reading.moves) % 2 == 1)
-        gone = [before.color_at(square) for square in differing(before, after) if before.piece_at(square)]
-        return bool(gone) and all(color == opponent for color in gone)
+        board = self.game.board.copy()
+        if reading.kind is Kind.INSTEAD:
+            board.pop()
+        for move in reading.moves[:-1]:
+            board.push(move)
+        if may_become_castling(board, reading.moves[-1]):
+            return False  # the king may follow
+        board.push(reading.moves[-1])
+        gone = [square for square in differing(board, after) if board.piece_at(square)]
+        taken = {move.to_square for move in board.legal_moves} - {reading.moves[-1].to_square}
+        return bool(gone) and all(board.color_at(square) == board.turn or square in taken for square in gone)
 
     # ----------------------------------------------------------- what happened
 
@@ -585,38 +662,53 @@ class Table:
         self._since = moment
         self._readings.clear()
         self.promotion = None
-        if self.notice in ("unknown", "no_move", "not_set_up", "set_up"):
+        if self.notice in ("unknown", "no_move", "not_set_up", "set_up", "online", "other_position"):
             self._say()
 
     def _happened(self, reading: Reading, stays: List[Stay]) -> None:
         assert self.game is not None
         stay = stays[-1]
+        # Since when the board does not show the position of the game any more.
+        moved_on = len(stays) > 1 and stays[0].placement == self.game.board.board_fen()
+        left = stays[1 if moved_on else 0].start
         self._agree(stay.start)
         self._say()
         self._set_up_known = False
         if reading.kind is not Kind.SET_UP:
             self._keep_earlier(reading, stay.start)
+            self.game.result = "*"  # they play on
         if reading.kind is Kind.SET_UP:
             self.service.pause()
             self._forget_setting_up(stay.start)
             self._say("set_up")
         elif reading.kind is Kind.BACK:
-            self._take_back(reading.back)
+            self._take_back(reading.back, left)
         else:
+            moments = self._moments(reading, stays)
             old = None
             if reading.kind is Kind.INSTEAD:
-                retracted = self._retract()
+                retracted = self._retract(left)
                 old = None if retracted else self.game.times[-1]
                 self.game.pop()
-            first_seen: Dict[str, int] = {}
-            for seen in stays:
-                first_seen.setdefault(seen.placement, seen.start)
-            for move in reading.moves:
-                board = self.game.board.copy()
-                board.push(move)
-                self._play(move, first_seen.get(board.board_fen(), stay.start), old)
+            for move, moment in zip(reading.moves, moments):
+                self._play(move, moment, old)
                 old = None
         self._save()
+
+    def _moments(self, reading: Reading, stays: List[Stay]) -> List[int]:
+        """Since when each of the moves stood on the board."""
+        assert self.game is not None
+        first_seen: Dict[str, int] = {}
+        for seen in stays:
+            first_seen.setdefault(seen.placement, seen.start)
+        board = self.game.board.copy()
+        if reading.kind is Kind.INSTEAD:
+            board.pop()
+        moments = []
+        for move in reading.moves:
+            board.push(move)
+            moments.append(first_seen.get(board.board_fen(), stays[-1].start))
+        return moments
 
     def _keep_earlier(self, reading: Reading, moment: int) -> None:
         """Remember the game as it is, and whether what comes now may be a piece
@@ -652,7 +744,9 @@ class Table:
         self.game.push(move)
         if times is not None:
             self.game.times[-1] = times
-        tap, self._tap = self._tap, None
+        self._to_press[side] = moment
+        tap = self._tap
+        self._wait_for_tap(None)
         if self.mode != "switch" or self.service.snapshot().turn is not side:
             return
         if tap is not None and tap[0] is side:
@@ -661,18 +755,20 @@ class Table:
         if any(event.kind is EventKind.PRESSED for event in events):
             self._pressed = (len(self.game), moment)
 
-    def _retract(self) -> bool:
-        """The last move was not finished when the clock was switched for it."""
+    def _retract(self, left: int) -> bool:
+        """The last move was not finished when the clock was switched for it, if
+        its piece was picked up again (``left``) so soon. How long the player
+        keeps it in the hand then makes no difference: it is the player's time."""
         assert self.game is not None
         ply, moment = self._pressed
-        if ply != len(self.game) or self.service.now_ns() - moment > CHANGED_WITHIN:
+        if ply != len(self.game) or left - moment > CHANGED_WITHIN:
             return False
         self._pressed = (0, 0)
         return any(event.kind is EventKind.RETRACTED for event in self.service.retract())
 
-    def _take_back(self, back: int) -> None:
+    def _take_back(self, back: int, left: int) -> None:
         assert self.game is not None
-        if back == 1 and self._retract():
+        if back == 1 and self._retract(left):
             self.game.pop()
             return
         gone = {Side.WHITE: 0, Side.BLACK: 0}
@@ -687,15 +783,21 @@ class Table:
             snapshot = self.service.snapshot()
             self.service.set_turn(Side.from_chess(self.game.board.turn))
             for side, count in gone.items():
-                self.service.set_moves(side, max(0, snapshot.side(side).moves - count))
+                before = snapshot.side(side)
+                self.service.set_moves(side, max(0, before.moves - count))
+                period = snapshot.settings.periods[before.period]
+                if period.method is Method.FISCHER and not before.expired:  # it comes again with the next move
+                    bonus = min(count, before.moves) * period.bonus[side] * NS_PER_SECOND
+                    self.service.add_time(side, -max(0, min(bonus, before.main_ns - LEFT_AT_LEAST)))
             self.service.resume()
         finally:
             self._correcting = False
 
-    def _game_over_on_board(self, now: int, waits: List[int]) -> bool:
+    def _game_over_on_board(self, now: int, waits: List[int], due: Optional[int] = None) -> bool:
         """Mate, stalemate and too few pieces end a game at once. The clock is
-        stopped, the result is for the players to enter. A piece may have given
-        mate on its way only, so this takes a moment longer than a move."""
+        stopped as of then, the result is for the players to enter. A piece may
+        have given mate on its way only, so this takes a moment longer than a
+        move, but not until a flag falls (``due``) that has no meaning any more."""
         assert self.game is not None
         board = self.game.board
         if board.is_checkmate():
@@ -708,48 +810,67 @@ class Table:
             return False
         if self.notice == notice:
             return False  # the players went on in spite of it
-        stays = self._stays(now)
-        if len(stays) > 1:
-            return False  # the pieces are being moved
-        left = self._since + OVER_REST - now
-        if left > 0:
-            waits.append(left)
-            return False
-        self.service.pause()
+        if due is not None:
+            if self._since > due:
+                return False
+        else:
+            if len(self._stays(now)) > 1:
+                return False  # the pieces are being moved
+            left = self._since + OVER_REST - now
+            if left > 0:
+                waits.append(left)
+                return False
+        self.service.pause(earlier_ns=now - self._since)
         self._say(notice)
         return True
 
     # ---------------------------------------------------------------- by hand
 
-    def catch_up(self) -> None:
-        """Something is about to happen that a move on the board has to come
-        before: a command, a press by hand, or a flag. A move that stands there,
-        but not long enough yet to be sure of it, counts now."""
-        if not self._follows() or not self._running() or self.mode != "switch":
-            return
-        assert self.game is not None
+    def catch_up(self, stops: bool = False) -> None:
+        """A flag is about to fall, or something ``stops`` the clock. A move that
+        stands on the board now, but not long enough yet to be sure of it,
+        counts before that. A piece that has only touched a square and is in
+        the hand again has not moved."""
         now = self.service.now_ns()
-        self.look()
-        if not self._follows() or not self._running():
-            return
         due = self.service.clock.next_event_ns()
+        flag = due is not None and due <= now
+        if not (stops or flag) or not self._follows() or not self._running():
+            return
+        self.look()
+        if self.mode == "switch" and self._follows() and self._running():
+            self._count_what_stands(now)
+        due = self.service.clock.next_event_ns()  # perhaps a move has saved the time
+        if due is not None and due <= now and self._follows() and self._running():
+            self._game_over_on_board(now, [], due)
+
+    def _count_what_stands(self, now: int) -> None:
+        assert self.game is not None
         stays = self._stays(now)
-        for index in range(len(stays) - 1, 0, -1):
-            reading = self._read(stays[: index + 1], False)
-            if reading.kind is Kind.SAME:
-                return
-            if reading.kind is Kind.MOVES and (due is None or stays[index].start <= due):
-                self._happened(reading, stays[: index + 1])
-                self.look()
-                return
+        if not stays:
+            return
+        reading = self._read(stays, False)
+        if reading.kind not in (Kind.MOVES, Kind.INSTEAD):
+            return
+        moment = self._moments(reading, stays)[0]
+        mover = Side.from_chess(self.game.board.turn ^ (reading.kind is Kind.INSTEAD))
+        if self._tap is not None and self._tap[0] is mover:
+            moment = min(moment, self._tap[1])  # pressed in time, reported too late
+        due = self.service.clock.next_event_ns()
+        if due is None or moment <= due:
+            self._happened(reading, stays)
+            self.look()
 
     def takes_press(self, side: Side, moment_ns: int) -> bool:
-        """The clock is pressed by hand. True: it must not be switched (yet),
-        because the board works it and shows no move."""
+        """The clock is pressed by hand. True: it must not be told (yet), because
+        the board works it and shows no move."""
         if not self._follows() or not self._running() or self.mode != "switch":
             return False
         assert self.game is not None
-        if self.service.snapshot().turn is not side or Side.from_chess(self.game.board.turn) is not side:
+        if self.service.snapshot().turn is not side:
+            # It would change nothing, but fix the moment: the move that the
+            # other player has made just before could not count from its own.
+            return True
+        if Side.from_chess(self.game.board.turn) is not side:
             return False
         now = self.service.now_ns()
         ply, refused = self._refused
@@ -758,13 +879,23 @@ class Table:
             self._by_hand_from_here(self.game)
             return False
         if self._tap is None:
-            self._tap = (side, moment_ns)
+            self._wait_for_tap((side, moment_ns))
         self.look()
         return True
 
+    def _wait_for_tap(self, tap: Optional[Tuple[Side, int]]) -> None:
+        self._tap = tap
+        self._set_grace()
+
+    def _set_grace(self) -> None:
+        """How long a flag waits for a move that the board may still report. A
+        player who has pressed in time has made one, says the hand."""
+        works = self.stage is Stage.PLAYING and self.mode == "switch" and not self.by_hand
+        self.service.grace_ns = 0 if not works else GRACE if self._tap is None else TAP_WAIT
+
     def _by_hand_from_here(self, game: ClockGame) -> None:
         game.by_hand = True
-        self.service.grace_ns = 0
+        self._wait_for_tap(None)
         self._say("by_hand")
         self._save()
         self._look_after(ANYBODY_THERE)
@@ -776,23 +907,48 @@ class Table:
         if left > 0:
             waits.append(left)
             return
-        self._tap = None
+        self._wait_for_tap(None)
         self._refused = (len(self.game), now)
         self._say("no_move")
 
+    def _see_to_press(self, now: int, waits: List[int]) -> None:
+        """A player has moved, but the clock was not pressed."""
+        if not self.remind or self.mode != "write" or self.game is None or self.notice:
+            return
+        snapshot = self.service.snapshot()
+        side = snapshot.turn
+        if snapshot.side(side).expired or not self.game.waits_for_press(side):
+            return
+        left = self._to_press.get(side, now) + REMIND_AFTER - now
+        if left > 0:
+            waits.append(left)
+        else:
+            self._say("not_pressed")
+
     # ------------------------------------------------------ what players enter
+
+    def set_remind(self, on: bool) -> None:
+        if not isinstance(on, bool):
+            raise ValueError("on is yes or no")
+        self.remind = on
+        if self.notice == "not_pressed":
+            self._say()
+        if self._follows() and self._running():
+            self.look()
 
     def set_mode(self, mode: str) -> None:
         if mode not in MODES:
             raise ValueError(f"{mode!r} is not one of {MODES}")
+        if mode != self.mode:
+            self.catch_up(stops=True)
+            if self.notice == "not_pressed":
+                self._say()
         self.mode = mode
-        self._tap = None
+        self._wait_for_tap(None)
         if mode == "off":
             self._may_begin = False
             self._say()
             self._let_go()
-        elif self.stage is Stage.PLAYING:
-            self.service.grace_ns = GRACE if mode == "switch" and not self.by_hand else 0
 
     def set_names(self, white: Any, black: Any) -> None:
         names = {chess.WHITE: clean_name(white), chess.BLACK: clean_name(black)}
@@ -808,6 +964,7 @@ class Table:
         if self.game is None:
             return
         if self._running():
+            self.catch_up(stops=True)
             self.service.pause()
         self.game.result = result
         self._say()
@@ -822,9 +979,14 @@ class Table:
             self._writer.do("last", lambda: store.finished(pgn))
 
     def show(self) -> None:
-        """Look at the game in PicoChess. The clock stands still for that."""
+        """Look at the game in PicoChess, with an engine. Only after its result
+        was entered: nobody gets help in a pause."""
         if self.game is None or self._store is None or not len(self.game) or self._running():
             return
+        if self.game.result == "*":
+            return
+        self.game.looked_at = True
+        self._save()
         self._let_go()
         self.taken_over()
         store, pgn = self._store, self.game.pgn()

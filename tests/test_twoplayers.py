@@ -327,10 +327,7 @@ class Players:
                 break
             self.loop.now = max(self.loop.now, min(moments))
             if due is not None and due + self.service.grace_ns <= self.loop.now:
-                self.service.before_due()
-                due = self.service.clock.next_event_ns()
-                if due is not None and due + self.service.grace_ns <= self.loop.now:
-                    self.service._tell(self.service.clock.poll(self.loop.now))
+                self.service.do_due()
                 continue
             timer = min((timer for timer in self.loop.timers if timer.on), key=lambda timer: timer.when)
             timer.on = False
@@ -610,7 +607,8 @@ class SwitchTest(unittest.TestCase):
         players.wait(0.3)
         self.assertEqual(players.table.notice, "no_move")
         self.assertIs(players.clock.turn, Side.WHITE)
-        self.assertFalse(players.table.takes_press(Side.BLACK, players.loop.now))
+        self.assertTrue(players.table.takes_press(Side.BLACK, players.loop.now))  # not on the move: nothing
+        self.assertFalse(players.table.by_hand)
         # The board is right: the move follows.
         players.play("e4")
         self.assertEqual((players.table.notice, players.moves()), ("", ["e4"]))
@@ -640,7 +638,7 @@ class SwitchTest(unittest.TestCase):
         players.wait(2)
         players.show("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR")
         players.wait(0.2)
-        players.table.catch_up()  # as every command does
+        players.table.catch_up(stops=True)  # as the command does
         players.service.pause()
         self.assertIs(players.clock.turn, Side.BLACK)
         self.assertEqual(players.moves(), ["e4"])
@@ -720,6 +718,241 @@ class SwitchTest(unittest.TestCase):
                 self.assertIs(players.table.stage, Stage.OVER, (freeze, by_hand))
                 self.assertEqual(players.host.calls[-1], "release")
 
+    # What the review of PR 22 has found.
+
+    START_BD2 = ("e4", "e5", "d3", "d6")
+
+    def _bishop(self, settings, **options):
+        """White is on the move and may take the bishop from c1. Returns the
+        positions: in the hand, on d2, on g5."""
+        players = Players(settings, **options).begin()
+        players.play(*self.START_BD2, think=0, hand=0)
+        pieces = chess.BaseBoard(players.board.board_fen())
+        bishop, seen = pieces.remove_piece_at(chess.C1), []
+        seen.append(pieces.board_fen())
+        for square in (chess.D2, chess.G5):
+            pieces.set_piece_at(square, bishop)
+            seen.append(pieces.board_fen())
+            pieces.remove_piece_at(square)
+        return players, seen
+
+    @in_loop
+    def test_a_piece_in_the_hand_saves_no_time(self):
+        """White is short of time, touches d2 and keeps the bishop in the hand."""
+        for freeze in (True, False):
+            settings = ClockSettings((Period(Method.TIME, (60, 60)),), freeze=freeze)
+            for before in (0.2, 0.5, 2, 5, 20):
+                for after in (0.5, 2, 10):
+                    players, (hand, on_d2, on_g5) = self._bishop(settings)
+                    players.wait(players.clock.side(Side.WHITE).main_ns / SECOND - before)
+                    players.show(hand)
+                    players.show(on_d2)
+                    players.wait(0.05)
+                    players.show(hand)
+                    players.wait(before + after)
+                    clock, case = players.clock, (freeze, before, after)
+                    self.assertTrue(clock.side(Side.WHITE).expired, case)
+                    self.assertIs(clock.turn, Side.WHITE, case)
+                    self.assertEqual(len(players.moves()), 4, case)
+                    players.show(on_g5)
+                    players.wait(2)
+                    if not freeze:
+                        self.assertEqual(players.moves()[-1], "Bg5", case)
+                        self.assertGreater(players.clock.side(Side.WHITE).overtime_ns, 0.4 * SECOND, case)
+
+    @in_loop
+    def test_a_piece_that_rests_on_its_way_while_the_time_runs_out(self):
+        """It looks like a move, but the player takes it up again: the flag falls after all."""
+        settings = ClockSettings((Period(Method.TIME, (60, 60)),))
+        players, (hand, on_d2, on_g5) = self._bishop(settings)
+        players.wait(players.clock.side(Side.WHITE).main_ns / SECOND - 0.1)
+        players.show(on_d2)
+        players.wait(0.6)
+        self.assertEqual(players.moves()[-1], "Bd2")
+        players.show(hand)
+        players.wait(10)
+        players.show(on_g5)
+        players.wait(1)
+        self.assertEqual(players.moves()[-1], "Bg5")
+        white = players.clock.side(Side.WHITE)
+        self.assertTrue(white.expired)
+        self.assertEqual(white.overtime_ns, round(10.5 * SECOND))
+
+    @in_loop
+    def test_a_press_in_time_for_a_move_reported_too_late(self):
+        settings = ClockSettings((Period(Method.TIME, (60, 60)),), freeze=True)
+        for early, report, noted, expired in (
+            (0.1, 0.15, True, False),
+            (0.1, 0.6, True, False),  # longer than a flag waits without a press
+            (0.1, 0.25, False, False),
+            (0.1, 1.2, True, True),  # there was no move for so long
+            (-0.1, 0.05, True, True),  # pressed too late
+        ):
+            players = Players(settings, delay=0.25, noted=noted).begin()
+            players.wait(60 - early)
+            self.assertTrue(players.table.takes_press(Side.WHITE, players.loop.now))
+            players.wait(report)
+            players.show("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR")
+            players.wait(3)
+            white, case = players.clock.side(Side.WHITE), (early, report, noted)
+            self.assertEqual(white.expired, expired, case)
+            if not expired:
+                self.assertEqual(white.main_ns, round(early * SECOND), case)
+                self.assertIs(players.clock.turn, Side.BLACK)
+
+    @in_loop
+    def test_stalemate_with_the_last_seconds(self):
+        stalemate = "e3 a5 Qh5 Ra6 Qxa5 h5 h4 Rah6 Qxc7 f6 Qxd7+ Kf7 Qxb7 Qd3 Qxb8 Qh7 Qxc8 Kg6 Qe6".split()
+        for freeze in (True, False):
+            for mode in ("switch", "write"):
+                settings = ClockSettings((Period(Method.TIME, (600, 20)),), freeze=freeze)
+                players = Players(settings, mode=mode).begin()
+                for san in stalemate:
+                    side = Side.from_chess(players.board.turn)
+                    players.play(san, think=0, hand=0, after=0.5)
+                    if mode == "write":
+                        players.service.press(side)
+                    players.wait(1.6 if side is Side.WHITE and san != stalemate[-1] else 0)
+                players.wait(5)
+                clock = players.clock
+                self.assertEqual((clock.phase, players.table.notice), (Phase.PAUSED, "stalemate"), (freeze, mode))
+                self.assertFalse(clock.side(Side.BLACK).expired)
+                self.assertLess(clock.side(Side.BLACK).main_ns, 2 * SECOND)
+                if mode == "switch":
+                    self.assertEqual(clock.side(Side.BLACK).move_used_ns, 0)
+
+    @in_loop
+    def test_a_move_right_after_a_period_has_ended(self):
+        settings = ClockSettings((Period(Method.TIME, (60, 60)), Period(Method.TIME, (30, 30))))
+        players = Players(settings).begin()
+        players.wait(60.1)
+        players.show("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR")
+        players.wait(2)
+        self.assertEqual(players.clock.side(Side.WHITE).main_ns, round(29.9 * SECOND))
+
+    @in_loop
+    def test_the_piece_that_is_taken_is_lifted_first(self):
+        """The opponent takes it at once and holds it for long: the move before was complete."""
+        players = Players(delay=0, direct=True).begin()
+        players.play("e4", "d5", think=0, hand=0)
+        players.show("rnbqkbnr/ppp1pppp/8/3p4/4P3/2N5/PPPP1PPP/R1BQKBNR")
+        players.wait(0.05)
+        players.show("rnbqkbnr/ppp1pppp/8/3p4/8/2N5/PPPP1PPP/R1BQKBNR")
+        self.assertEqual(players.moves(), ["e4", "d5", "Nc3"])
+        self.assertIs(players.clock.turn, Side.BLACK)
+
+    @in_loop
+    def test_a_press_out_of_turn_costs_nobody_time(self):
+        players = Players().begin()
+        players.play("e4", hand=0, after=2)
+        players.show("rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR")
+        players.wait(0.2)
+        self.assertTrue(players.table.takes_press(Side.WHITE, players.loop.now))
+        players.wait(2)
+        self.assertEqual(players.moves(), ["e4", "e5"])
+        self.assertEqual(players.clock.side(Side.BLACK).used_ns, 2 * SECOND)
+
+    @in_loop
+    def test_the_bonus_of_a_move_taken_back(self):
+        before_e4, after_e4 = START, "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR"
+        for wait, back_at in ((2.5, 6), (4, 6)):
+            players = Players().begin()
+            players.show(after_e4)
+            players.wait(wait)
+            players.show(before_e4)
+            players.wait(back_at - wait)
+            self.assertEqual(players.moves(), [])
+            players.show(after_e4)
+            players.wait(3)
+            # As if White had not let go of it, or, later, without the time that was Black's.
+            used = back_at if wait < 3 else back_at - wait - 1
+            self.assertAlmostEqual(
+                players.clock.side(Side.WHITE).main_ns, (306 - used) * SECOND, delta=SECOND // 100, msg=str(wait)
+            )
+            self.assertEqual(players.clock.side(Side.WHITE).moves, 1)
+
+    @in_loop
+    def test_a_bonus_is_not_taken_from_somebody_who_has_nothing(self):
+        settings = ClockSettings((Period(Method.FISCHER, (0, 0), (10, 10)),))
+        players = Players(settings).begin()
+        players.play("e4", "e5", "Nf3", think=0, hand=0, after=5)
+        players.play("Nc6", think=0, hand=0, after=5)
+        players.wait(15.5)
+        self.assertEqual(players.clock.side(Side.WHITE).main_ns, (10 + 10 - 5 + 10 - 5) * SECOND - round(15.5 * SECOND))
+        for _ in range(2):
+            players.board.pop()
+        players.show(players.board.board_fen())
+        players.wait(1.5)
+        self.assertEqual(len(players.moves()), 2)
+        self.assertFalse(players.clock.side(Side.WHITE).expired)
+        self.assertGreater(players.clock.side(Side.WHITE).main_ns, 0)
+
+    @in_loop
+    def test_a_board_that_cannot_be_followed_costs_no_time(self):
+        """Every change is read once, however long the board shows something else."""
+        for mode in ("switch", "write"):
+            players = Players(mode=mode, delay=0).begin()
+            players.play("e4")
+            pieces = chess.BaseBoard(players.board.board_fen())
+            pieces.remove_piece_at(chess.E7)
+            players.show(pieces.board_fen())
+            players.wait(7)
+            self.assertEqual(players.table.squares, ["e7"])
+            with unittest.mock.patch("twoplayers.table.read", side_effect=follow.read) as reading:
+                for number in range(1000):
+                    source, target = (chess.G1, chess.F3) if number % 2 == 0 else (chess.F3, chess.G1)
+                    pieces.set_piece_at(target, pieces.remove_piece_at(source))
+                    players.show(pieces.board_fen())
+                    players.wait(0.2)
+                    if number % 100 == 0:
+                        self.assertEqual(players.table.notice, "unknown")  # it does not go away meanwhile
+                self.assertLessEqual(reading.call_count, 2100, mode)
+            self.assertLess(len(players.table._readings), 1000)
+            players.wait(2)
+            self.assertEqual(players.table.squares, ["e7"])
+            pieces.set_piece_at(chess.E7, chess.Piece.from_symbol("p"))
+            players.show(pieces.board_fen())
+            players.wait(2)
+            self.assertEqual(players.table.notice, "")
+
+    @in_loop
+    def test_the_clock_was_started_before_picochess_was_ready(self):
+        for shown_late in (False, True):
+            for turned in (False, True):
+                players = Players(turned=turned)
+                ready, players.table.host = players.table.host, Host()
+                if not shown_late:
+                    players.show(START)
+                    players.wait(1)
+                players.service.start()
+                self.assertIs(players.table.stage, Stage.OFF)
+                players.table.host = ready
+                players.table.arrive()
+                if shown_late:
+                    players.show(START)
+                    players.wait(1)
+                self.assertIs(players.table.stage, Stage.PLAYING, (shown_late, turned))
+                players.play("e4")
+                self.assertEqual(players.moves(), ["e4"])
+                self.assertIs(players.clock.turn, Side.BLACK)
+
+    @in_loop
+    def test_picochess_is_ready_too_late_or_with_a_clock_that_stands(self):
+        players = Players()
+        players.table.arrive()
+        self.assertEqual((players.table.stage, players.table.notice), (Stage.OFF, ""))
+        ready, players.table.host = players.table.host, Host()
+        players.service.start()
+        players.service.press(Side.WHITE)
+        players.show("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR")
+        players.table.host = ready
+        players.table.arrive()
+        self.assertEqual((players.table.stage, players.table.notice), (Stage.OFF, "not_set_up"))
+        players.service.press(Side.BLACK)
+        players.show(START)
+        players.wait(2)
+        self.assertIs(players.table.stage, Stage.OFF)  # not a new game in the middle of one
+
     @in_loop
     def test_the_board_stops_working_the_clock(self):
         players = Players().begin()
@@ -763,6 +996,105 @@ class WriteTest(unittest.TestCase):
             self.assertTrue(all(times), times)
             self.assertEqual(times[0], (round((303 - 2.5 + 3) * SECOND), round(2.5 * SECOND)))
             self.assertEqual(times[1][1], round(4.5 * SECOND))
+
+    @in_loop
+    def test_a_press_that_was_forgotten(self):
+        """As with any chess clock: the time of the one who forgot it runs on, until it is pressed."""
+        players = Players(mode="write").begin()
+        players.play("e4", think=2, hand=0, after=60)
+        self.assertEqual((players.clock.turn, players.moves()), (Side.WHITE, ["e4"]))
+        self.assertEqual(players.table.notice, "")
+        players.play("e5", think=0, hand=0, after=1)  # Black replies all the same
+        self.assertEqual((players.clock.turn, players.moves()), (Side.WHITE, ["e4", "e5"]))
+        players.service.press(Side.WHITE)
+        players.wait(2)
+        players.service.press(Side.BLACK)
+        clock = players.clock
+        self.assertEqual([clock.side(side).used_ns for side in Side], [63 * SECOND, 2 * SECOND])
+        self.assertIs(clock.turn, Side.WHITE)
+        self.assertEqual([times[1] for times in players.table.game.times], [63 * SECOND, 2 * SECOND])
+        players.play("Nf3", think=5, hand=0, after=1)
+        players.service.press(Side.WHITE)
+        self.assertEqual(players.table.game.times[-1][1], 6 * SECOND)
+        # The other way round: pressed before the board has shown the move.
+        players.service.press(Side.BLACK)
+        players.play("Nc6", think=0, hand=0)
+        self.assertEqual(players.table.game.times[-1][1], 0)
+
+    def _noticed(self, players, seconds):
+        """In how many seconds the reminder comes, or None."""
+        for tenth in range(seconds * 10):
+            if players.table.notice == "not_pressed":
+                return tenth / 10
+            players.wait(0.1)
+        return None
+
+    @in_loop
+    def test_the_reminder(self):
+        players = Players(mode="write").begin()
+        players.table.set_remind(True)
+        self.assertIsNone(self._noticed(players, 30))  # White thinks
+        players.play("e4", think=0, hand=0, after=0)
+        self.assertAlmostEqual(self._noticed(players, 30), 10, delta=0.2)
+        players.service.press(Side.WHITE)
+        self.assertEqual(players.table.notice, "")
+        self.assertIsNone(self._noticed(players, 30))  # Black thinks
+        # Pressed at once, before the board is sure of the move.
+        players.play("e5", think=0, hand=0, after=0)
+        players.service.press(Side.BLACK)
+        self.assertIsNone(self._noticed(players, 30))
+        # Forgotten, and the opponent has replied all the same.
+        players.play("Nf3", think=0, hand=0, after=3)
+        players.play("Nc6", think=0, hand=0, after=0)
+        self.assertAlmostEqual(self._noticed(players, 30), 7, delta=0.2)
+        players.service.press(Side.WHITE)
+        self.assertAlmostEqual(self._noticed(players, 30), 10, delta=0.2)
+        players.service.press(Side.BLACK)
+        self.assertIsNone(self._noticed(players, 30))
+        # Not in a pause; after it from its end on.
+        players.play("Bb5", think=0, hand=0, after=11)
+        self.assertEqual(players.table.notice, "not_pressed")
+        players.service.pause()
+        self.assertEqual(players.table.notice, "")
+        self.assertIsNone(self._noticed(players, 30))
+        players.service.resume()
+        self.assertAlmostEqual(self._noticed(players, 30), 10, delta=0.2)
+        # Put right by hand: nothing to remind of, and later presses are not mixed up.
+        players.service.pause()
+        players.service.set_turn(Side.BLACK)
+        players.service.resume()
+        players.play("a6", think=2, hand=0, after=0)
+        players.service.press(Side.BLACK)
+        self.assertIsNone(self._noticed(players, 30))
+        players.play("Ba4", think=0, hand=0, after=0)
+        players.service.press(Side.WHITE)
+        players.wait(1)
+        times = players.table.game.times
+        self.assertIsNone(times[-3])
+        self.assertEqual([entry[1] for entry in times[-2:]], [2 * SECOND, 30 * SECOND])
+        players.play("Nf6", think=0, hand=0, after=11)
+        self.assertEqual(players.table.notice, "not_pressed")
+        players.table.set_remind(False)
+        self.assertIsNone(self._noticed(players, 30))
+
+    @in_loop
+    def test_no_reminder_unless_wanted_and_needed(self):
+        for mode, remind in (("write", False), ("switch", True)):
+            players = Players(mode=mode).begin()
+            players.table.set_remind(remind)
+            for san in ("e4", "e5"):
+                players.play(san, think=0, hand=0, after=0)
+                self.assertIsNone(self._noticed(players, 30))
+        # A wrong position is more important, and neither hides the other for ever.
+        players = Players(mode="write").begin()
+        players.table.set_remind(True)
+        players.play("e4", think=0, hand=0, after=1)
+        players.show("rnbqkbnr/pppp1ppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR")
+        players.wait(20)
+        self.assertEqual(players.table.notice, "unknown")
+        players.show(players.board.board_fen())
+        players.wait(1)
+        self.assertEqual(players.table.notice, "not_pressed")
 
     @in_loop
     def test_the_board_never_touches_the_clock(self):
@@ -856,6 +1188,66 @@ class GameTest(unittest.TestCase):
 
         asyncio.run(body())
 
+    def test_continued_before_picochess_was_ready(self):
+        async def body():
+            for turned in (False, True):
+                for shown_late in (False, True):
+                    players = Players(store=self.store).begin()
+                    players.play("e4", "e5", "Nf3")
+                    await players.table.close()
+                    again = Players(turned=turned, store=self.store)
+                    again.service.clock.start(again.loop.now)
+                    again.service.clock.press(again.loop.now, Side.WHITE)
+                    again.service.clock.pause(again.loop.now)
+                    again.table.load()
+                    ready, again.table.host = again.table.host, Host()
+                    again.board = players.board
+                    if not shown_late:
+                        again.show(players.board.board_fen())
+                    again.service.resume()
+                    again.wait(2)
+                    self.assertIs(again.table.stage, Stage.OVER)
+                    again.table.host = ready
+                    again.table.arrive()
+                    self.assertIs(again.table.stage, Stage.PLAYING)
+                    self.assertEqual(again.host.calls, ["hold"])
+                    if shown_late:
+                        again.show(players.board.board_fen())
+                    again.wait(1)
+                    self.assertEqual(again.table.notice, "")
+                    again.play("Nc6")
+                    self.assertEqual(again.moves(), ["e4", "e5", "Nf3", "Nc6"], (turned, shown_late))
+                    self.assertIs(again.clock.turn, Side.WHITE)
+                    await again.table.close()
+
+        asyncio.run(body())
+
+    def test_continue_does_not_take_the_board_from_another_game(self):
+        async def body():
+            players = Players(store=self.store).begin()
+            players.play("e4", "e5")
+            players.table.set_result("1-0")
+            players.show(START)
+            players.wait(1)
+            self.assertIs(players.table.stage, Stage.OFF)
+            players.show("rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR")  # against the engine
+            players.wait(1)
+            players.service.resume()
+            self.assertEqual((players.table.stage, players.table.notice), (Stage.OFF, "other_position"))
+            self.assertEqual(players.host.calls, ["hold", "release"])
+            players.service.pause()
+            players.show(players.board.board_fen())
+            players.wait(1)
+            players.service.resume()
+            self.assertEqual((players.table.stage, players.table.notice), (Stage.PLAYING, ""))
+            # What was entered stays until they really play on.
+            self.assertEqual(players.table.game.result, "1-0")
+            players.play("Nf3")
+            self.assertEqual((players.moves()[-1], players.table.game.result), ("Nf3", "*"))
+            await players.table.close()
+
+        asyncio.run(body())
+
     def test_an_unusable_file(self):
         good = ClockGame(FISCHER)
         good.push(chess.Move.from_uci("e2e4"))
@@ -870,6 +1262,7 @@ class GameTest(unittest.TestCase):
             {"times": [[1]]},
             {"date": "yesterday"},
             {"date": None},
+            {"times": [[float("inf"), 1]]},
         ):
             with self.assertRaises(ValueError, msg=str(change)):
                 ClockGame.from_dict({**good.to_dict(), **change})
@@ -898,11 +1291,24 @@ class GameTest(unittest.TestCase):
             players.table.show()  # not while the clock runs
             self.assertEqual(players.host.calls, ["hold"])
             players.service.pause()
+            players.table.show()  # nor in a pause: it may go on
+            self.assertEqual((players.host.calls, players.table.stage), (["hold"], Stage.PLAYING))
+            self.assertFalse(hasattr(players.table._writer, "_after"))
+            players.table.set_result("1-0")
             players.table.show()
             await players.table._writer._after
             self.assertEqual(players.host.calls, ["hold", "release", GameStore.LAST])
             self.assertIs(players.table.stage, Stage.OFF)
             self.assertEqual(len(self._pgn(GameStore.LAST)), 1)
+            # They go on after all: no longer as a game without help, also after a restart.
+            await players.table.close()
+            self.assertTrue(self.store.load().looked_at)
+            players.service.resume()
+            self.assertIs(players.table.stage, Stage.PLAYING)
+            self.assertEqual(players.table.notice, "by_hand")
+            players.play("e5")
+            self.assertEqual((players.moves(), players.table.game.result), (["e4"], "1-0"))
+            await players.table.close()
 
         asyncio.run(body())
 

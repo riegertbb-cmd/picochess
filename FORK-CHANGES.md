@@ -484,10 +484,10 @@ the new `tests/test_engine_level.py`.
 
 ## 2026-12-25: Das Brett schaltet die Schachuhr / the board works the chess clock
 
-The chess clock on the display switches as soon as the electronic board shows a
-move, and the game of two players is written down, with every board that PicoChess
-reads (DGT, Chessnut, Millennium, Certabo, iChessOne, Citrine). No engine works
-meanwhile. Guide: [`docs/chessclock.md`](docs/chessclock.md), "The electronic board".
+The electronic board writes down the game of two players beside the chess clock on
+the display and, if chosen, switches the clock as soon as it shows a move, with
+every board that PicoChess reads (DGT, Chessnut, Millennium, Certabo, iChessOne,
+Citrine). No engine works meanwhile. Guide: [`docs/chessclock.md`](docs/chessclock.md), "The electronic board".
 
 New files (each with a GPL-3.0-or-later header): `twoplayers/__init__.py`,
 `twoplayers/feed.py`, `twoplayers/follow.py`, `twoplayers/record.py`,
@@ -504,6 +504,6 @@ Modified files of the original program:
 - `AGENTS.md`, `.gitignore`.
 
 Modified files of this fork: `chessclock/core.py` (a press can be taken back),
-`chessclock/service.py` (a flag can wait a moment), `clockview/controller.py`,
+`chessclock/service.py` (a flag can wait a moment, a pause can date back), `clockview/controller.py`,
 `clockview/chessclock.html`, `lichess/host.py` and `lichess/texts.py` (Lichess waits
 for the end of such a game), `docs/chessclock.md` and the tests.

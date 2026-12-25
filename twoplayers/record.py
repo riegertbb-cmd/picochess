@@ -87,12 +87,16 @@ class ClockGame:
         #: The clock was pressed by hand although the board showed no move: the
         #: moves end here, the clock goes on without the board.
         self.by_hand = False
+        #: Somebody has looked at it in PicoChess, where an engine works.
+        self.looked_at = False
         #: The moves in the short form, for the page.
         self.sans: List[str] = []
         #: Of each half-move, as far as they are known.
         self.times: List[Optional[Times]] = []
         #: The clock was pressed before the board had shown the move.
         self._early: Dict[chess.Color, Times] = {}
+        #: Half-moves before this one were settled by hand: no press is theirs.
+        self._settled = 0
 
     def __len__(self) -> int:
         return len(self.board.move_stack)
@@ -112,15 +116,31 @@ class ClockGame:
         self.times.pop()
         self.sans.pop()
         self._early.clear()
+        self._settled = min(self._settled, len(self.times))
         return self.board.pop()
 
     def pressed(self, side: Side, times: Times) -> None:
         """The clock says that ``side`` has completed a move."""
         color = chess.WHITE if side is Side.WHITE else chess.BLACK
-        if self.board.turn is color:
+        waiting = self._waiting(color)
+        if waiting is not None:
+            self.times[waiting] = times
+        elif self.board.turn is color:
             self._early[color] = times
-        elif self.times and self.times[-1] is None:
-            self.times[-1] = times
+
+    def _waiting(self, color: chess.Color) -> Optional[int]:
+        """The last move of a side when it was not completed by a press yet,
+        perhaps because the player forgot it and the opponent has replied."""
+        latest = len(self.times) - (1 if self.board.turn is not color else 2)
+        return latest if latest >= self._settled and latest >= 0 and self.times[latest] is None else None
+
+    def waits_for_press(self, side: Side) -> bool:
+        return self._waiting(chess.WHITE if side is Side.WHITE else chess.BLACK) is not None
+
+    def turn_corrected(self) -> None:
+        """The players have said whose clock runs next."""
+        self._settled = len(self.times)
+        self._early.clear()
 
     def retracted(self, side: Side) -> None:
         """The last press of the clock was none."""
@@ -156,6 +176,7 @@ class ClockGame:
             "black": self.names[chess.BLACK],
             "result": self.result,
             "by_hand": self.by_hand,
+            "looked_at": self.looked_at,
             "moves": [move.uci() for move in self.board.move_stack],
             "times": [None if times is None else list(times) for times in self.times],
         }
@@ -173,7 +194,8 @@ class ClockGame:
             game.date = datetime.date.fromisoformat(data["date"])
             game.result = data["result"]
             game.by_hand = data["by_hand"] is True
-            game.sans, game._early = [], {}
+            game.looked_at = data.get("looked_at") is True
+            game.sans, game._early, game._settled = [], {}, 0
             moves, times = data["moves"], data["times"]
             if len(moves) != len(times) or len(moves) > MAX_PLIES:
                 raise ValueError("moves and times do not belong together")
@@ -181,7 +203,7 @@ class ClockGame:
                 game.sans.append(game.board.san_and_push(game.board.parse_uci(text)))
             game.times = [None if entry is None else (int(entry[0]), int(entry[1])) for entry in times]
             return game
-        except (KeyError, TypeError, IndexError, AttributeError) as error:
+        except (KeyError, TypeError, IndexError, AttributeError, OverflowError) as error:
             raise ValueError(f"no saved game: {error!r}") from None
 
 

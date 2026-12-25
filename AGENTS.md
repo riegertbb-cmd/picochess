@@ -1382,7 +1382,15 @@ display and writes the game down; see [`docs/chessclock.md`](docs/chessclock.md)
   the random games in `tests/test_twoplayers.py` depend on it.
 - A move is pressed with `earlier_ns`, a move changed at once is undone with
   `retract()`. `ClockService.grace_ns` holds a flag back for a move that is not
-  reported yet; `table.catch_up()` runs before every command and before a flag.
+  reported yet. `table.catch_up()` runs before a flag and, with `stops=True`,
+  before a command that stops the clock; only a position that still stands may
+  count there, never an earlier one: the piece is in the hand again. A command
+  that has nothing to do with the clock must not make a move count.
+- The factory setting is `write`: the players press the clock, the board never does.
+- Nobody gets help before a result was entered: `show()` refuses, and a game that
+  was looked at (`looked_at`) is not written on.
+- The page works before `install()` is called. `Table.arrive()` takes the board
+  over for a clock that was started meanwhile.
 - The program enters no result and gives no chess knowledge beyond "no legal move"
   and the end by mate, stalemate or lack of pieces.
 - `HooksTest` in `tests/test_twoplayers.py` checks the hooks in the upstream files.

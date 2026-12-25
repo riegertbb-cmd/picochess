@@ -109,9 +109,11 @@ class Preferences:
         self.red = True
         #: Milliseconds the star waits for the sound of its tick to come out.
         self.tick_delay = TICK_DELAY_MS
-        #: What the electronic board does for two players: "switch" the clock
-        #: and write the game down, "write" it down only, or nothing ("off").
+        #: What the electronic board does for two players: "write" the game
+        #: down, "switch" the clock as well, or nothing ("off").
         self.board = BOARD_MODES[0]
+        #: Remind a player who has moved and forgets to press the clock.
+        self.remind = False
         self._unsaved = False
         self._saving: Optional["asyncio.Task[None]"] = None
 
@@ -130,15 +132,16 @@ class Preferences:
             face, gong = data.get("face", self.face), data.get("gong", self.gong)
             digits = data.get("digits", self.digits)
             tick, red = data.get("tick", self.tick), data.get("red", self.red)
+            remind = data.get("remind", self.remind)
             if (
                 face not in FACES
                 or gong not in GONG_MODES
-                or not all(isinstance(value, bool) for value in (digits, tick, red))
+                or not all(isinstance(value, bool) for value in (digits, tick, red, remind))
                 or data.get("board", self.board) not in BOARD_MODES
             ):
                 raise ValueError("unknown values")
             self.face, self.gong, self.digits = face, gong, digits
-            self.tick, self.red = tick, red
+            self.tick, self.red, self.remind = tick, red, remind
             self.board = data.get("board", self.board)
             self.tick_delay = _whole(data.get("tick_delay", self.tick_delay), 0, MAX_TICK_DELAY_MS)
         except FileNotFoundError:
@@ -158,6 +161,7 @@ class Preferences:
             "red": self.red,
             "tick_delay": self.tick_delay,
             "board": self.board,
+            "remind": self.remind,
         }
         return {**values, "lever": True} if self.lever else values
 
@@ -223,6 +227,7 @@ class ClockController:
         self.table = Table(
             service, board_feed, store=games, changed=self._changed, in_use=self.in_use, mode=self.preferences.board
         )
+        self.table.remind = self.preferences.remind
         service.before_due = self._catch_up
         service.subscribe(self._heard)
 
@@ -350,7 +355,10 @@ class ClockController:
         self._wake.set()
 
     def _catch_up(self) -> None:
-        """What the lever or a move on the board did before now counts first."""
+        """What the lever did before now counts first, and before a flag also a
+        move that stands on the board. Commands that stop the clock ask for
+        that move themselves; all others leave the board alone, where a piece
+        may be on its way."""
         self.lever_pins.catch_up()
         self.table.catch_up()
 
@@ -437,6 +445,7 @@ class ClockController:
         self.service.start(Side.WHITE)
 
     def _do_pause(self, message: Dict[str, Any]) -> None:
+        self.table.catch_up(stops=True)
         self.service.pause()
 
     def _do_resume(self, message: Dict[str, Any]) -> None:
@@ -444,10 +453,12 @@ class ClockController:
 
     def _do_again(self, message: Dict[str, Any]) -> None:
         """The same setting once more."""
+        self.table.catch_up(stops=True)
         self.service.reset()
 
     def _do_preset(self, message: Dict[str, Any]) -> None:
         settings = preset(message["key"]).settings
+        self.table.catch_up(stops=True)
         self.service.reset(settings)
 
     def _do_own(self, message: Dict[str, Any]) -> None:
@@ -458,6 +469,7 @@ class ClockController:
         if method is Method.TIME:
             bonus = 0
         settings = ClockSettings((Period(method, (times[0], times[1]), (bonus, bonus)),))
+        self.table.catch_up(stops=True)
         self.service.reset(settings)
 
     def _do_swap(self, message: Dict[str, Any]) -> None:
@@ -590,6 +602,12 @@ class ClockController:
         """What the electronic board does for two players."""
         self.table.set_mode(message["mode"])
         self.preferences.board = self.table.mode
+        self.preferences.save()
+
+    def _do_remind(self, message: Dict[str, Any]) -> None:
+        """Remind a player who forgets to press the clock, or not."""
+        self.table.set_remind(message["on"])
+        self.preferences.remind = self.table.remind
         self.preferences.save()
 
     def _do_names(self, message: Dict[str, Any]) -> None:

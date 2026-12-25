@@ -57,33 +57,55 @@ cut the clock comes back paused.
 
 ## The electronic board
 
-With a connected board the clock switches by itself as soon as a move stands on
-it, and the game is written down with its times. No engine works meanwhile and
-nobody gets a hint: the board only records.
+With a connected board the game is written down with its times. The players press
+the clock as usual, or, if they choose so, it switches by itself as soon as a move
+stands on the board. No engine works meanwhile and nobody gets a hint: the board
+only records.
 
 Set the pieces up and start the clock. That is all; the sheet "Game" (German:
 "Partie") says beforehand whether the pieces stand ready. The board may stand
 either way round (a Certabo Sentio and a Novag Citrine cannot tell that way).
 
-- **What the board does** is chosen in that sheet: switch the clock and write
-  down (factory setting), write down only (the players press the clock), or
-  nothing.
+- **What the board does** is chosen in that sheet: write down only (factory
+  setting), switch the clock and write down, or nothing. The choice is kept.
+- **A piece in the air** or a move that cannot be: after 6 s a line on the page
+  names the squares, until the board shows a legal move. The clock runs on.
+
+Write down only:
+
+- **The players press the clock**, as they do without a board. It switches at
+  once, whatever stands on the board, and the board never changes the clock
+  (except that it stops at the end of a game, see below).
+- **A press that was forgotten**: the time of that player runs on, as with any
+  chess clock. When the opponent replies all the same, both moves are written
+  down; the clock is right again after both have pressed, one after the other.
+- **A reminder** can be switched on in the sheet "Game" (factory setting: off):
+  "The clock was not pressed" appears when a move has stood on the board for 10 s,
+  until the press.
+
+Switch the clock and write down:
+
 - **A move counts from the moment it stood on the board.** What the board and
   the program need after that to be sure of it is given back. A move made just
-  before the time is up saves the time, also when it is reported just after it:
-  a flag therefore waits 0.3 s while the board works the clock.
+  before the time is up saves the time, if it still stands there: a flag
+  therefore waits 0.3 s, or up to 1 s after a press by hand, which counts as the
+  moment of the move. A piece that only touched a square and is in the hand when
+  the time is up has not moved.
 - **Nobody needs to press.** Pressed out of habit after the move, the clock
   ignores it. Pressed without a move, it says that the board shows none; pressed
   a second time within 10 s it believes the player and goes on by hand, without
   the board, until the end of the game.
-- **A move that was not finished.** A piece put on another square, or taken back,
-  within 3 s after the clock was switched: it is as if the clock had not been
-  switched. Later, a move taken back goes out of the record, the player is on
-  the move again and the move counters go back; the time used stays used.
-- **A piece in the air** or a move that cannot be: after 6 s a line on the page
-  names the squares. The clock runs on.
+- **A move that was not finished.** A piece picked up again within 3 s after the
+  clock was switched, and put on another square or back: it is as if the clock had
+  not been switched, however long the piece was in the hand. Later, a move taken
+  back goes out of the record, the player is on the move again, the move counters
+  go back and a bonus is taken off again; the time used stays used.
+
+At the end:
+
 - **Mate, stalemate, too few pieces** stop the clock and the page asks for the
-  result. The program never enters one by itself. "Continue" goes on.
+  result, as of the moment of that move. The program never enters one by itself.
+  "Continue" goes on.
 - **The pieces set up again** while the clock runs: it stops and asks for the
   result. What looked like moves on the way home is taken out of the record.
 - **Result and names** are entered in the sheet "Game", names from a device with
@@ -92,9 +114,15 @@ either way round (a Certabo Sentio and a Novag Citrine cannot tell that way).
   `games/clock_games.pgn` all of them. A game goes to the collection when the
   next one is prepared, with `[%clk]` (time left) and `[%emt]` (time used) of
   each move. "Look at it in PicoChess" loads it there, to go through it with an
-  engine.
+  engine. That works only after the result was entered; a game that somebody has
+  looked at goes on by hand only and is not written on.
+- **"Continue" after a result** keeps the result until the next move.
 - **After a restart** the game is still there. Press "Continue" with the pieces
-  standing as before.
+  standing as before. The page works some seconds before the rest of PicoChess;
+  the board joins in as soon as it is ready, also when the clock already runs.
+- **"Continue" while PicoChess has the board** (the pieces were set up again,
+  perhaps for a game against the engine) takes it only if it shows the position of
+  the game; otherwise the page says so and the clock is pressed by hand.
 
 While they play, PicoChess refuses whatever would need the board (a new game,
 another engine, Lichess); the clock on the table shows "zu zweit" or "for two".
@@ -107,15 +135,18 @@ pieces are set up. A pause that nobody comes back from ends it after 30 min.
 |---|---|
 | DGT (USB, Bluetooth) | at the change of the last square |
 | Chessnut, Millennium (ChessLink), Certabo, iChessOne | at the first report of the position, before the 0.2 to 0.4 s in which the driver waits |
-| Certabo Sentio | when the driver has understood the move; it knows no pieces, so the page asks what a pawn becomes |
-| Novag Citrine | when it reports the move; it reports moves, not positions |
+| Certabo Sentio (*) | when the driver has understood the move; it knows no pieces, so the page asks what a pawn becomes |
+| Novag Citrine (*) | when it reports the move; it reports moves, not positions |
 
 Limits: what a board needs before it reports anything (Bluetooth, its own
-scanning) is not known and not given back. A Sentio or Citrine takes the pieces to
-be set up when it is switched on, so after a restart in the middle of a game the
-clock goes on by hand. A new game asked for on the main page looks on a Citrine
-like pieces set up: "Continue" goes on. Only games from the usual starting
-position are written down.
+scanning) is not known and not given back; with the boards marked (*) a move
+just before the time is up is lost unless the player also presses. A Certabo
+that knows its pieces learns them anew after every start, from the starting
+position. A Sentio or Citrine takes the pieces to be set up when it is switched
+on, so after a restart in the middle of a game the clock goes on by hand (a
+Citrine may stop it once more: "Continue"). A new game asked for on the main
+page looks on a Citrine like pieces set up: "Continue" goes on. Only games from
+the usual starting position are written down.
 
 | File | What it does |
 |---|---|
@@ -125,8 +156,9 @@ position are written down.
 | `twoplayers/table.py` | Clock, board and game together: when a move counts, a press, a mate |
 | `twoplayers/host.py` | PicoChess steps aside and comes back; the functions behind the hooks |
 
-Tested with all these boards simulated at the level of their connection and the
-real program, not yet with a real board.
+The unit tests use a simulated player and board. Beside them whole games were
+played with the real program and all these boards simulated at the level of their
+connection; that rig is not part of the repository. Not yet tested with a real board.
 
 ## Classic clock with hands
 

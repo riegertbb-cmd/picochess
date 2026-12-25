@@ -222,9 +222,16 @@ nav.behind { visibility: hidden; }
     <div class="body">
         <h3 data-t="b_title"></h3>
         <div class="row" style="justify-content:flex-start">
-            <button data-board="switch" data-t="b_switch"></button>
             <button data-board="write" data-t="b_write"></button>
+            <button data-board="switch" data-t="b_switch"></button>
             <button data-board="off" data-t="b_off"></button>
+        </div>
+        <div id="reminder">
+            <h3 data-t="remind"></h3>
+            <div class="row" style="justify-content:flex-start">
+                <button data-remind="0" data-t="l_off"></button>
+                <button data-remind="1" data-t="l_on"></button>
+            </div>
         </div>
         <p class="note" id="board-now" style="color:var(--muted)"></p>
         <div id="this-game">
@@ -343,9 +350,11 @@ nav.behind { visibility: hidden; }
               b_other: 'Set the pieces up before you start the clock.', b_playing: 'The game is being written down. No engine is working.',
               m_switch: 'Board switches', m_write: 'Board writes', m_hand: 'By hand',
               players: 'Names (White, Black)', take_names: 'Save names', result: 'Result', open_result: 'Open', movelist: 'Moves', no_moves: 'No move yet',
-              show: 'Look at it in PicoChess', shownote: 'All games are kept in the folder "games" in the file clock_games.pgn.',
+              show: 'Look at it in PicoChess', shownote: 'You can look at it once the result is entered. All games are kept in the folder "games" in the file clock_games.pgn.',
               n_not_set_up: 'The pieces are not set up for a new game. Set them up now, or press the clock by hand.',
               n_online: 'The board is in use for Lichess or an app. The clock is pressed by hand.',
+              n_not_pressed: 'The clock was not pressed.', remind: 'Remind after 10 s when the clock was not pressed',
+              n_other_position: 'The board shows another position than this game. The clock is pressed by hand.',
               n_unknown: 'The board shows no legal move. Check', n_no_move: 'The board shows no move. Press once more to go on without the board.',
               n_by_hand: 'The clock is pressed by hand from here on, the board writes nothing down any more.',
               n_set_up: 'The pieces are set up again. How did the game end?', n_checkmate: 'Checkmate. Enter the result?',
@@ -381,9 +390,11 @@ nav.behind { visibility: hidden; }
               b_other: 'Stelle die Figuren auf, bevor du die Uhr startest.', b_playing: 'Die Partie wird mitgeschrieben. Keine Engine rechnet.',
               m_switch: 'Brett schaltet', m_write: 'Brett schreibt mit', m_hand: 'Von Hand',
               players: 'Namen (Wei\u00df, Schwarz)', take_names: 'Namen speichern', result: 'Ergebnis', open_result: 'Offen', movelist: 'Z\u00fcge', no_moves: 'Noch kein Zug',
-              show: 'In PicoChess ansehen', shownote: 'Alle Partien stehen im Ordner \u201egames\u201c in der Datei clock_games.pgn.',
+              show: 'In PicoChess ansehen', shownote: 'Ansehen geht, sobald das Ergebnis eingetragen ist. Alle Partien stehen im Ordner \u201egames\u201c in der Datei clock_games.pgn.',
               n_not_set_up: 'Die Figuren stehen nicht in der Grundstellung. Stelle sie jetzt auf, oder dr\u00fccke die Uhr von Hand.',
               n_online: 'Das Brett wird f\u00fcr Lichess oder eine App gebraucht. Die Uhr wird von Hand gedr\u00fcckt.',
+              n_not_pressed: 'Uhr nicht gedr\u00fcckt.', remind: 'Nach 10 s erinnern, wenn die Uhr nicht gedr\u00fcckt wurde',
+              n_other_position: 'Das Brett zeigt eine andere Stellung als diese Partie. Die Uhr wird von Hand gedr\u00fcckt.',
               n_unknown: 'Das Brett zeigt keinen erlaubten Zug. Pr\u00fcfe', n_no_move: 'Das Brett zeigt keinen Zug. Noch einmal dr\u00fccken: weiter ohne Brett.',
               n_by_hand: 'Ab jetzt wird die Uhr von Hand gedr\u00fcckt, das Brett schreibt nicht mehr mit.',
               n_set_up: 'Die Figuren stehen wieder in der Grundstellung. Wie ging die Partie aus?', n_checkmate: 'Matt. Ergebnis eintragen?',
@@ -519,6 +530,8 @@ nav.behind { visibility: hidden; }
     function drawGame() {
         var game = state.game, playing = game.stage === 'playing';
         all('[data-board]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-board') === game.mode); });
+        all('[data-remind]').forEach(function (b) { b.classList.toggle('on', (b.getAttribute('data-remind') === '1') === game.remind); });
+        show('reminder', game.mode === 'write');
         byId('board-now').textContent = game.mode === 'off' && !playing ? '' : t(game.by_hand ? 'n_by_hand' : 'b_' + (playing ? 'playing' : game.board));
         show('this-game', game.result !== undefined);
         if (game.result === undefined) { return; }
@@ -530,7 +543,7 @@ nav.behind { visibility: hidden; }
         all('#game [data-result]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-result') === game.result); });
         var text = (game.moves || []).map(function (san, i) { return (i % 2 ? '' : (i / 2 + 1) + '. ') + letters(san); }).join(' ');
         byId('moves').textContent = text ? text + (game.result === '*' ? '' : ' ' + game.result) : t('no_moves');
-        byId('btn-show').disabled = !text;
+        byId('btn-show').disabled = !text || game.result === '*';  // no help in a game that may go on
     }
 
     function draw() {
@@ -744,6 +757,7 @@ nav.behind { visibility: hidden; }
             if (gong !== 'off') { send({ cmd: 'try_sound', tone: gong }); }  // choosing lets it be heard
         }
         else if (node.hasAttribute('data-board')) { send({ cmd: 'board', mode: node.getAttribute('data-board') }); }
+        else if (node.hasAttribute('data-remind')) { send({ cmd: 'remind', on: node.getAttribute('data-remind') === '1' }); }
         else if (node.hasAttribute('data-result')) { send({ cmd: 'result', result: node.getAttribute('data-result') }); }
         else if (node.hasAttribute('data-piece')) { send({ cmd: 'promote', piece: node.getAttribute('data-piece') }); }
         else if (node.hasAttribute('data-digits')) { send({ cmd: 'digits', on: node.getAttribute('data-digits') === '1' }); }
