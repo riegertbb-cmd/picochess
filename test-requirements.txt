@@ -5,5 +5,7 @@ pylama
 pyflakes
 pytest
 flake8-async
+# The Bluetooth stack of the app board (appboard/requirements.txt). PicoChess itself does not need it.
+bumble==0.0.236
 # Pylama 8.4.1 imports pkg_resources, which newer isolated tox environments omit.
 setuptools<81

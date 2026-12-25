@@ -1,0 +1,384 @@
+# Copyright (C) 2026 riegertbb-cmd and PicoChess contributors
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/>.
+
+"""Try out an emulated board without a chess board: python -m appboard.tryout
+
+The program shows the phone one of the three boards, with pieces that are moved by
+typing. It says how far an app gets with it and writes everything into a file. With
+--direct it needs no installation, only the right to use the Bluetooth adapter
+(sudo). Bluetooth of the computer works as before once the program has ended.
+
+With --check it only shows each of the boards for a moment and says whether that
+works. This needs neither a phone nor any typing.
+"""
+
+import argparse
+import asyncio
+import contextlib
+import os
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+import chess
+
+from appboard.boards import BOARDS
+from appboard.link import SOCKET_PATH
+from appboard.moves import Pieces, Reading
+from appboard.session import AppBoard
+from appboard.texts import detail_text, reason_text
+
+CHECK_TIME = 1.0  # seconds that each board stays visible when only checking
+CHECK_TIMEOUT = 30.0
+
+GERMAN_PIECES = {"S": "N", "L": "B", "T": "R", "D": "Q"}
+
+TEXTS = {
+    "title": ("Bluetooth test with a virtual board", "Bluetooth-Test mit einem virtuellen Brett"),
+    "choose": ("Which board shall the phone see?", "Welches Brett soll das Handy sehen?"),
+    "starting": ("Taking over Bluetooth ...", "Übernehme Bluetooth ..."),
+    "waiting": (
+        'The phone can see the board "{}" now. Choose {} in the app and connect.',
+        'Das Handy kann jetzt das Brett "{}" sehen. In der App {} wählen und verbinden.',
+    ),
+    "connected": ("The phone is connected.", "Das Handy ist verbunden."),
+    "gone": ("The phone is gone ({}).", "Das Handy ist weg ({})."),
+    "spoken": (
+        "The app talks to the board. Start a game there now.",
+        "Die App spricht mit dem Brett. Jetzt dort eine Partie beginnen.",
+    ),
+    "app move": (
+        "The app shows its move: {}. Enter makes it on the board.",
+        "Die App zeigt ihren Zug: {}. Mit Enter wird er auf dem Brett ausgeführt.",
+    ),
+    "app squares": ("The app has lit: {}", "Die App lässt leuchten: {}"),
+    "moved": ("On the board: {}", "Auf dem Brett: {}"),
+    "new game": ("The pieces are in the starting position.", "Die Figuren stehen in der Grundstellung."),
+    "error": ("That did not work: {}", "Das hat nicht geklappt: {}"),
+    "no move": ("The app has not shown a move.", "Die App hat keinen Zug gezeigt."),
+    "wrong": ("{} is no move here. ? shows what can be typed.", "{} ist hier kein Zug. ? zeigt, was man eingeben kann."),
+    "app first": ("First make the move of the app (Enter).", "Erst den Zug der App ausführen (Enter)."),
+    "help": (
+        "Type a move such as e4, Nf3, e2e4 or 0-0.\n"
+        "Enter  makes the move of the app\n"
+        "b      shows the board\n"
+        "z      takes the last move back\n"
+        "n      sets up the starting position\n"
+        "q      ends the program",
+        "Einen Zug eingeben, zum Beispiel e4, Sf3, e2e4 oder 0-0.\n"
+        "Enter  führt den Zug der App aus\n"
+        "b      zeigt das Brett\n"
+        "z      nimmt den letzten Zug zurück\n"
+        "n      stellt die Grundstellung auf\n"
+        "q      beendet das Programm",
+    ),
+    "check": (
+        "Showing each of the three boards for a moment ...",
+        "Zeige jedes der drei Bretter für einen Moment ...",
+    ),
+    "seen": ('{}: visible as "{}"', '{}: sichtbar als "{}"'),
+    "unseen": ("{}: that did not work: {}", "{}: das hat nicht geklappt: {}"),
+    "log": ("What was said is written down in {}", "Das Protokoll steht in {}"),
+    "bye": ("Bluetooth goes back to the system.", "Bluetooth geht an das System zurück."),
+}
+
+
+def read_move(board: chess.Board, text: str) -> chess.Move | None:
+    """Return the legal move that somebody has typed, in English or German, or None."""
+    text = text.strip().rstrip("+#")
+    if set(text) <= set("0oO-"):
+        text = text.upper().replace("0", "O")
+    german = GERMAN_PIECES.get(text[:1], text[:1]) + text[1:]
+    if german[-2:-1] == "=":
+        german = german[:-1] + GERMAN_PIECES.get(german[-1], german[-1])
+    for attempt in (text, german):
+        with contextlib.suppress(ValueError):
+            return board.parse_san(attempt)
+    for attempt in (text.lower().replace("-", ""), text.lower().replace("-", "") + "q"):
+        with contextlib.suppress(ValueError):
+            return board.parse_uci(attempt)
+    return None
+
+
+class Tryout:
+    """The conversation on the terminal."""
+
+    def __init__(self, german: bool, log_file: Path | None = None):
+        self.german = german
+        self.log_file = log_file
+        self.app_board: AppBoard | None = None
+        self._written = 0
+        self._state = ""
+        self._spoken = False
+
+    def text(self, key: str, *arguments: object) -> str:
+        """Return a text in the language of the user."""
+        return TEXTS[key][self.german].format(*arguments)
+
+    def say(self, text: str) -> None:
+        """Write on the terminal and into the file."""
+        print(text, flush=True)
+        self._write(text)
+
+    def _write(self, text: str) -> None:
+        self._write_line(f"{time.strftime('%H:%M:%S')} {text}")
+
+    def _write_line(self, line: str) -> None:
+        if self.log_file is not None:
+            with self.log_file.open("a", encoding="utf-8") as file:
+                file.write(line + "\n")
+
+    def write_down(self) -> None:
+        """Write what the app and the board have said to each other into the file."""
+        if self.app_board is None:
+            return
+        while self.app_board.log:
+            when, text = self.app_board.log.popleft()
+            self._write_line(f"{time.strftime('%H:%M:%S', time.localtime(when))}.{int(when % 1 * 10)}   | {text}")
+
+    # ------------------------------------------------------------ the news
+
+    async def appboard_state(self) -> None:
+        """The state has changed."""
+        board = self.app_board
+        assert board is not None
+        self.write_down()
+        if board.spoken and not self._spoken:
+            self.say(self.text("spoken"))
+        self._spoken = board.spoken
+        if board.state == self._state:
+            return
+        before, self._state = self._state, board.state
+        if board.state == "waiting":
+            if before == "connected":
+                self.say(self.text("gone", detail_text(board.detail, self.german)))
+            self.say(self.text("waiting", board.name, BOARDS[board.key].label))
+        elif board.state == "error":
+            detail = f" ({board.detail})" if board.detail else ""
+            self.say(self.text("error", reason_text(board.reason, self.german) + detail))
+        else:
+            self.say(self.text(board.state))
+
+    async def appboard_shows(self, reading: Reading) -> None:
+        """The app has lit something."""
+        self.write_down()
+        if reading.move is not None and reading.board is not None:
+            self.say("\a" + self.text("app move", self.move_text(reading.board, reading.move)))
+        else:
+            self.say(self.text("app squares", " ".join(chess.square_name(square) for square in reading.squares)))
+
+    async def appboard_moved(self, what: Pieces, move: chess.Move | None) -> None:
+        """Something has happened on the board."""
+        self.write_down()
+        if what is Pieces.NEW_GAME:
+            self.say(self.text("new game"))
+        elif move is not None and self.app_board is not None:
+            before = self.app_board.reader.board.copy()
+            before.pop()
+            self.say(self.text("moved", self.move_text(before, move)))
+
+    def move_text(self, board: chess.Board, move: chess.Move) -> str:
+        """Return a move as "e2-e4 (e4)", with the letters of the language."""
+        san = board.san(move)
+        if self.german:
+            letters = {english: german for german, english in GERMAN_PIECES.items()}
+            san = "".join(letters.get(letter, letter) for letter in san)
+        return f"{chess.square_name(move.from_square)}-{chess.square_name(move.to_square)} ({san})"
+
+    # --------------------------------------------------------- the commands
+
+    def show_board(self) -> None:
+        """Draw the pieces."""
+        assert self.app_board is not None
+        pieces = self.app_board.reader.pieces
+        letters = {"N": "S", "B": "L", "R": "T", "Q": "D", "P": "B"} if self.german else {}
+        lines = []
+        for rank in range(7, -1, -1):
+            line = f" {rank + 1} "
+            for file in range(8):
+                piece = pieces.piece_at(chess.square(file, rank))
+                letter = letters.get(piece.symbol().upper(), piece.symbol().upper()) if piece else "."
+                line += " " + (letter if piece is None or piece.color else letter.lower())
+            lines.append(line)
+        self.say("\n".join(lines) + "\n    a b c d e f g h")
+
+    async def do(self, line: str) -> bool:
+        """Carry out what was typed. Returns False at the end."""
+        app_board = self.app_board
+        assert app_board is not None
+        reader = app_board.reader
+        self._write("> " + line)
+        if line in ("q", "quit", "exit"):
+            return False
+        if line == "?":
+            self.say(self.text("help"))
+        elif line == "b":
+            self.show_board()
+        elif line == "n":
+            app_board.set_placement(chess.STARTING_BOARD_FEN)
+        elif line == "z":
+            if reader.board.move_stack:
+                before = reader.board.copy()
+                before.pop()
+                app_board.set_placement(before.board_fen())
+                self.show_board()
+        elif line == "":
+            if reader.announced is None:
+                self.say(self.text("no move"))
+            else:
+                await app_board.make_move(reader.board.copy(), reader.announced)
+        else:
+            move = read_move(reader.board, line)
+            if move is not None:
+                await app_board.make_move(reader.board.copy(), move)
+            else:
+                self.say(self.text("app first") if reader.announced else self.text("wrong", line))
+        return True
+
+    async def run(self, key: str, path: str, name: str, classic: bool) -> None:
+        """Show the board until the user ends the program."""
+        self.app_board = AppBoard(self, path)
+        lines = asyncio.StreamReader()
+        await asyncio.get_running_loop().connect_read_pipe(lambda: asyncio.StreamReaderProtocol(lines), sys.stdin)
+        self.say(self.text("help"))
+        try:
+            await self.app_board.start(key, chess.STARTING_BOARD_FEN, name, classic)
+            while line := await lines.readline():
+                if not await self.do(line.decode(errors="replace").strip()):
+                    break
+        finally:
+            await self.app_board.stop()
+            self.write_down()
+            self.say(self.text("bye"))
+            self.say(self.text("log", self.log_file))
+
+
+class _Unheard:
+    """Stands in for a listener when only the state counts."""
+
+    async def appboard_state(self) -> None:
+        """Nobody listens."""
+
+    async def appboard_shows(self, reading: Reading) -> None:
+        """Nobody listens."""
+
+    async def appboard_moved(self, what: Pieces, move: chess.Move | None) -> None:
+        """Nobody listens."""
+
+
+async def check(tryout: Tryout, path: str) -> bool:
+    """Show each board for a moment. Returns whether all of them could be seen."""
+    tryout.say(tryout.text("check"))
+    fine = True
+    for key, board_class in BOARDS.items():
+        board = AppBoard(_Unheard(), path)
+        await board.start(key, chess.STARTING_BOARD_FEN)
+        try:
+            with contextlib.suppress(TimeoutError):
+                async with asyncio.timeout(CHECK_TIMEOUT):
+                    while board.state not in ("waiting", "connected", "error"):
+                        await asyncio.sleep(0.1)
+            if board.state in ("waiting", "connected"):
+                tryout.say(tryout.text("seen", board_class.label, board.name))
+                await asyncio.sleep(CHECK_TIME)
+            else:
+                fine = False
+                reason = reason_text(board.reason or "silent", tryout.german)
+                tryout.say(tryout.text("unseen", board_class.label, f"{reason} {board.detail}".strip()))
+        finally:
+            await board.stop()
+    return fine
+
+
+def choose(tryout: Tryout) -> str:
+    """Ask for the board."""
+    print(tryout.text("choose"))
+    keys = list(BOARDS)
+    for number, key in enumerate(keys, 1):
+        print(f"  {number}  {BOARDS[key].label}")
+    while True:
+        answer = input("> ").strip().lower()
+        if answer in keys:
+            return answer
+        if answer.isdecimal() and 1 <= int(answer) <= len(keys):
+            return keys[int(answer) - 1]
+
+
+def make_log_file(path: str) -> Path:
+    """Start the file, and give it to the person behind sudo."""
+    log_file = Path(path).absolute()
+    log_file.write_text("", encoding="utf-8")
+    if os.environ.get("SUDO_UID") and os.geteuid() == 0:
+        os.chown(log_file, int(os.environ["SUDO_UID"]), int(os.environ.get("SUDO_GID", -1)))
+    return log_file
+
+
+async def run(options: argparse.Namespace, tryout: Tryout, key: str) -> bool:
+    """Run the conversation or the check, with the helper of the system or with one of its own."""
+
+    async def do_it(path: str) -> bool:
+        if options.check:
+            return await check(tryout, path)
+        await tryout.run(key, path, options.name, options.classic)
+        return True
+
+    if not options.direct:
+        return await do_it(options.socket)
+    from appboard import helper  # needs the package bumble
+
+    with tempfile.TemporaryDirectory() as directory:
+        path = os.path.join(directory, "socket")
+        server = asyncio.create_task(
+            helper.serve(
+                helper.Helper(helper.adapter_opener(options.adapter), helper.make_state_directory(options.state)), path
+            )
+        )
+        while not os.path.exists(path) and not server.done():
+            await asyncio.sleep(0.05)
+        try:
+            return await do_it(path)
+        finally:
+            server.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await server
+
+
+def main() -> int:
+    """Read the options and run the test. Returns 0 if everything worked."""
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--board", choices=list(BOARDS), help="the board to show; asked for when it is missing")
+    parser.add_argument("--check", action="store_true", help="only show each board for a moment, without a phone")
+    parser.add_argument("--direct", action="store_true", help="use Bluetooth itself instead of the installed service")
+    parser.add_argument("--adapter", default="0", help="with --direct: number of the Bluetooth adapter")
+    parser.add_argument("--state", default="", help="with --direct: directory for the keys of paired phones")
+    parser.add_argument("--socket", default=SOCKET_PATH, help="the socket of the installed service")
+    parser.add_argument("--name", default="", help="another name for the board")
+    parser.add_argument("--no-classic", dest="classic", action="store_false", help="no serial port for Millennium")
+    parser.add_argument("--language", choices=("de", "en"), help="the language of this program")
+    parser.add_argument("--log", default="appboard-tryout.log", help="the file that everything is written into")
+    options = parser.parse_args()
+    language = options.language or (os.environ.get("LC_ALL") or os.environ.get("LANG") or "en")
+    tryout = Tryout(language.startswith("de"), None if options.check else make_log_file(options.log))
+    if not options.check:
+        print(tryout.text("title"))
+    with contextlib.suppress(KeyboardInterrupt, EOFError):
+        key = options.board or ("" if options.check else choose(tryout))
+        return 0 if asyncio.run(run(options, tryout, key)) else 1
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

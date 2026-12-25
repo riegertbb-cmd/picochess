@@ -1,0 +1,368 @@
+# Copyright (C) 2026 riegertbb-cmd and PicoChess contributors
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/>.
+
+import random
+import unittest
+
+import chess
+
+from appboard.emulation import Lights
+from appboard.millennium import corner_lamps
+from appboard.moves import (
+    SQUARES_AFTER,
+    STALE_TIME,
+    LampReader,
+    Pieces,
+    Reading,
+    lamps_of,
+    lit_squares,
+    placements_during,
+    with_turn,
+)
+
+
+def squares(text: str) -> tuple[int, ...]:
+    return tuple(chess.parse_square(name) for name in text.split())
+
+
+class Table:
+    """A board on a table: hands move the pieces, an app switches lamps, time goes by."""
+
+    def __init__(self, fen: str = "", corners: bool = False):
+        self.reader = LampReader()
+        self.corners = corners
+        self.now = 100.0
+        if fen:
+            board = chess.Board(fen)
+            self.reader.set_pieces(board.board_fen(), self.now)
+            # the first move of the right side tells the reader whose turn it is; tests start with it known
+            self.reader.board = board.copy()
+            self.reader._seen.clear()
+
+    @property
+    def board(self) -> chess.Board:
+        """The position the reader has in mind."""
+        return self.reader.board
+
+    def light(self, names: str) -> Reading | None:
+        """Switch these lamps on and all others off."""
+        lit = lamps_of(squares(names), self.corners)
+        self.reader.set_lights(Lights(tuple(sorted(lit)), self.corners), self.now)
+        return self.reader.look(self.now)
+
+    def wait(self, seconds: float) -> list[Reading]:
+        """Let time go by and collect what the lamps mean meanwhile."""
+        readings = []
+        for _ in range(round(seconds * 10)):
+            self.now += 0.1
+            reading = self.reader.look(self.now)
+            if reading is not None:
+                readings.append(reading)
+        return readings
+
+    def put(self, placement: str) -> Pieces:
+        """Show the reader a position."""
+        self.now += 0.3
+        return self.reader.set_pieces(placement, self.now)
+
+    def lift(self, names: str) -> Pieces:
+        """Take pieces off the board."""
+        pieces = self.reader.pieces.copy()
+        for square in squares(names):
+            pieces.remove_piece_at(square)
+        return self.put(pieces.board_fen())
+
+    def make(self, uci: str) -> list[Pieces]:
+        """Make a move as a hand does; returns everything that is not nothing."""
+        steps = [self.put(placement) for placement in placements_during(self.board, chess.Move.from_uci(uci))]
+        return [step for step in steps if step is not Pieces.NOTHING]
+
+
+class TestMovesOfTheApp(unittest.TestCase):
+    """The app shows a move, the hand makes it."""
+
+    def test_a_move_is_read_once(self):
+        for corners in (False, True):
+            with self.subTest(corners=corners):
+                table = Table(corners=corners)
+                reading = table.light("e2 e4")
+                self.assertEqual(reading.move, chess.Move.from_uci("e2e4"))
+                self.assertEqual(reading.board.board_fen(), chess.STARTING_BOARD_FEN)
+                self.assertEqual(table.wait(5), [])
+                self.assertEqual(table.make("e2e4"), [Pieces.APP_MOVE])
+                self.assertEqual(table.wait(5), [])  # the app has not switched them off yet
+                self.assertIsNone(table.light(""))
+
+    def test_the_order_of_the_lamps_does_not_matter(self):
+        self.assertEqual(Table().light("e4 e2").move, chess.Move.from_uci("e2e4"))
+
+    def test_lamps_that_blink(self):
+        table = Table()
+        readings = []
+        for _ in range(8):
+            readings.append(table.light("g1 f3"))
+            readings += table.wait(0.5)
+            readings.append(table.light(""))
+            readings += table.wait(0.5)
+        self.assertEqual([reading.move.uci() for reading in readings if reading], ["g1f3"])
+
+    def test_lamps_that_take_turns(self):
+        table = Table()
+        readings = []
+        for _ in range(4):
+            readings.append(table.light("g1"))
+            readings += table.wait(0.5)
+            readings.append(table.light("f3"))
+            readings += table.wait(0.5)
+        self.assertEqual([reading.move.uci() for reading in readings if reading], ["g1f3"])
+
+    def test_a_move_back_and_forth_lights_the_same_squares(self):
+        table = Table()
+        table.make("g1f3")
+        table.light("g8 f6")
+        table.make("g8f6")
+        table.wait(STALE_TIME)
+        table.light("")
+        table.make("f3g1")
+        # right after a move the same lamps could still be the old ones, so this takes a moment
+        readings = [table.light("f6 g8")] + table.wait(STALE_TIME + 0.2)
+        self.assertEqual([reading.move.uci() for reading in readings if reading], ["f6g8"])
+
+    def test_the_lamps_of_the_last_move_are_not_a_move_back(self):
+        """An app switches its lamps off a moment after the move was made, or shows the last move for ever."""
+        table = Table("4k3/8/8/8/8/8/4R3/4K3 b - - 0 1")
+        table.light("e8 d8")
+        self.assertEqual(table.make("e8d8"), [Pieces.APP_MOVE])
+        self.assertEqual(table.wait(10), [])
+        table = Table()
+        table.make("e2e4")
+        self.assertIsNone(table.light("e2 e4"))  # the app confirms the player's own move
+        self.assertEqual(table.wait(5), [])
+
+    def test_the_lamps_of_the_last_move_may_stay_on_next_to_the_new_ones(self):
+        table = Table()
+        table.make("e2e4")
+        self.assertEqual(table.light("e2 e4 e7 e5").move, chess.Move.from_uci("e7e5"))
+
+    def test_the_app_corrects_itself(self):
+        table = Table()
+        self.assertEqual(table.light("e2 e4").move.uci(), "e2e4")
+        table.wait(1)
+        self.assertEqual(table.light("d2 d4").move.uci(), "d2d4")
+        self.assertEqual(table.make("d2d4"), [Pieces.APP_MOVE])
+
+    def test_castling_in_all_the_ways_apps_show_it(self):
+        fen = "r3k2r/pppqpppp/2npbn2/8/8/2NPBN2/PPPQPPPP/R3K2R {} KQkq - 0 1"
+        for turn, uci, ways in (
+            ("w", "e1g1", ("e1 g1", "e1 h1", "e1 g1 h1 f1")),
+            ("w", "e1c1", ("e1 c1", "e1 a1", "e1 c1 a1 d1")),
+            ("b", "e8g8", ("e8 g8", "e8 h8", "e8 g8 h8 f8")),
+            ("b", "e8c8", ("e8 c8", "e8 a8", "e8 c8 a8 d8")),
+        ):
+            for way in ways:
+                for corners in (False, True):
+                    with self.subTest(way=way, corners=corners):
+                        table = Table(fen.format(turn), corners)
+                        self.assertEqual(table.light(way).move, chess.Move.from_uci(uci))
+                        # the king alone is enough to know the move, the rook follows
+                        self.assertEqual(table.make(uci)[0], Pieces.APP_MOVE)
+                        self.assertEqual(table.board.board_fen(), table.reader.pieces.board_fen())
+                        self.assertFalse(table.reader.in_hand())
+
+    def test_en_passant(self):
+        fen = "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 2"
+        for way in ("e5 d6", "e5 d6 d5"):
+            for corners in (False, True):
+                with self.subTest(way=way, corners=corners):
+                    table = Table(fen, corners)
+                    self.assertEqual(table.light(way).move, chess.Move.from_uci("e5d6"))
+                    self.assertIn(Pieces.APP_MOVE, table.make("e5d6"))
+                    self.assertEqual(table.board.board_fen(), "4k3/8/3P4/8/8/8/8/4K3")
+
+    def test_a_promotion_is_a_queen_until_another_piece_stands_there(self):
+        fen = "7k/P7/8/8/8/8/8/K7 w - - 0 1"
+        table = Table(fen)
+        self.assertEqual(table.light("a7 a8").move, chess.Move.from_uci("a7a8q"))
+        self.assertEqual(table.make("a7a8n"), [Pieces.APP_MOVE])
+        self.assertEqual(table.board.peek(), chess.Move.from_uci("a7a8n"))
+
+    def test_the_answer_comes_at_once(self):
+        """Both moves stand on the board before it has reported the first of them."""
+        table = Table()
+        table.light("e2 e4")
+        after = chess.Board()
+        after.push_uci("e2e4")
+        after.push_uci("e7e5")
+        self.assertIs(table.put(after.board_fen()), Pieces.OWN_MOVE)
+        self.assertEqual([move.uci() for move in table.board.move_stack], ["e2e4", "e7e5"])
+
+    def test_another_move_than_the_one_shown(self):
+        table = Table()
+        table.light("e2 e4")
+        self.assertEqual(table.make("d2d4"), [Pieces.OWN_MOVE])
+
+
+class TestLampsThatAreNoMove(unittest.TestCase):
+    """What an app lights for other reasons."""
+
+    def test_hints_for_a_lifted_piece(self):
+        table = Table()
+        table.make("e2e4")
+        table.light("e7 e5")
+        table.make("e7e5")
+        table.light("")
+        table.lift("g1")
+        self.assertIsNone(table.light("g1"))  # an echo
+        self.assertIsNone(table.light("g1 f3 h3 e2"))  # where it may go
+        self.assertIsNone(table.light("g1 f3"))  # only one square left: still no move of the app
+        self.assertEqual(table.wait(5), [])
+        self.assertEqual(table.make("g1f3"), [Pieces.OWN_MOVE])
+
+    def test_the_app_shows_its_move_while_the_player_still_holds_a_piece(self):
+        table = Table()
+        table.light("e2 e4")
+        table.make("e2e4")
+        table.light("")
+        table.make("e7e5")
+        table.lift("d7")
+        self.assertEqual(table.light("g1 f3").move, chess.Move.from_uci("g1f3"))
+
+    def test_a_lamp_that_points_at_a_square(self):
+        table = Table()
+        self.assertIsNone(table.light("a1"))
+        self.assertEqual(table.wait(SQUARES_AFTER - 0.3), [])
+        self.assertEqual(table.wait(1), [Reading(squares=squares("a1"))])
+        self.assertEqual(table.wait(5), [])  # said once
+
+    def test_short_flashes_are_not_worth_a_word(self):
+        table = Table()
+        for _ in range(5):
+            table.light("a1 h8")
+            self.assertEqual(table.wait(0.5), [])
+            table.light("")
+            self.assertEqual(table.wait(2), [])
+
+    def test_squares_between_two_corner_lamps(self):
+        for names in ("e2 e4", "a1 h8", "g8 f6", "d1 d2", "a1 b1", "e1 g1"):
+            with self.subTest(squares=names):
+                lights = Lights(tuple(lamps_of(squares(names), True)), corners=True)
+                self.assertEqual(set(lit_squares(lights)), set(squares(names)))
+
+    def test_the_corners_of_all_squares_differ(self):
+        self.assertEqual(len({corner_lamps(square) for square in chess.SQUARES}), 64)
+        self.assertEqual(corner_lamps(chess.H1), {0, 1, 9, 10})
+        self.assertEqual(corner_lamps(chess.A8), {70, 71, 79, 80})
+
+
+class TestPieces(unittest.TestCase):
+    """What the hands do."""
+
+    def test_a_piece_that_is_lifted_and_put_back(self):
+        table = Table()
+        self.assertIs(table.lift("e2"), Pieces.NOTHING)
+        self.assertEqual(table.reader.in_hand(), {chess.E2})
+        self.assertIs(table.put(chess.STARTING_BOARD_FEN), Pieces.NOTHING)
+        self.assertFalse(table.reader.in_hand())
+
+    def test_a_new_game(self):
+        table = Table()
+        table.make("e2e4")
+        self.assertIs(table.put(chess.STARTING_BOARD_FEN), Pieces.NEW_GAME)
+        self.assertEqual(table.board, chess.Board())
+
+    def test_a_new_game_after_a_position_that_led_nowhere(self):
+        """The pieces are set up one by one, from a position nobody knows."""
+        table = Table()
+        self.assertIs(table.put("8/8/4k3/8/8/4K3/8/7R"), Pieces.OTHER)
+        self.assertIs(table.put(chess.STARTING_BOARD_FEN), Pieces.NEW_GAME)
+        self.assertIs(table.put(chess.STARTING_BOARD_FEN), Pieces.NOTHING)
+
+    def test_a_takeback(self):
+        table = Table()
+        for uci in ("e2e4", "e7e5", "g1f3"):
+            table.make(uci)
+        board = table.board.copy()
+        board.pop()
+        self.assertIs(table.put(board.board_fen()), Pieces.TAKEBACK)
+        self.assertEqual(len(table.board.move_stack), 2)
+        table.make("f1c4")
+        board = chess.Board()
+        board.push_uci("e2e4")
+        self.assertIs(table.put(board.board_fen()), Pieces.TAKEBACK)  # two half-moves at once
+        self.assertEqual(table.board.turn, chess.BLACK)
+
+    def test_the_last_piece_is_moved_on(self):
+        table = Table()
+        table.make("e2e3")
+        after = chess.Board()
+        after.push_uci("e2e4")
+        self.assertIs(table.put(after.board_fen()), Pieces.OWN_MOVE)
+        self.assertEqual([move.uci() for move in table.board.move_stack], ["e2e4"])
+
+    def test_castling_with_the_rook_first(self):
+        table = Table("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1")
+        self.assertEqual(table.make("h1f1"), [Pieces.OWN_MOVE])
+        after = chess.Board("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1")
+        after.push_uci("e1g1")
+        self.assertIs(table.put(after.board_fen()), Pieces.OWN_MOVE)
+        self.assertEqual(table.board.peek(), chess.Move.from_uci("e1g1"))
+
+    def test_a_position_that_is_set_up_and_played_on(self):
+        for turn in ("w", "b"):
+            with self.subTest(turn=turn):
+                board = chess.Board(f"r3k2r/ppp2ppp/8/8/8/8/PPP2PPP/R3K2R {turn} KQkq - 0 1")
+                table = Table()
+                self.assertIs(table.put(board.board_fen()), Pieces.OTHER)
+                move = chess.Move.from_uci("e1g1" if board.turn else "e8c8")
+                board.push(move)
+                self.assertIs(table.put(board.board_fen()), Pieces.OWN_MOVE)
+                self.assertEqual(table.board.turn, board.turn)
+                self.assertEqual(table.board.peek(), move)
+
+    def test_the_app_moves_first_in_a_position_that_was_set_up(self):
+        table = Table()
+        table.put("6k1/5ppp/8/8/8/8/5PPP/3R2K1")
+        self.assertEqual(table.light("d1 d8").move, chess.Move.from_uci("d1d8"))
+        self.assertEqual(table.make("d1d8"), [Pieces.APP_MOVE])
+
+    def test_the_other_side_moves(self):
+        """A position was set up and the reader has guessed the wrong side."""
+        table = Table()
+        table.put("6k1/5ppp/8/8/8/8/5PPP/3R2K1")
+        table.light("d1 d8")
+        table.light("")
+        self.assertIs(table.put("8/5ppp/5k2/8/8/8/5PPP/3R2K1"), Pieces.OTHER)  # that is no move at all
+        table.put("6k1/5ppp/8/8/8/8/5PPP/3R2K1")
+        self.assertIs(table.put("7k/5ppp/8/8/8/8/5PPP/3R2K1"), Pieces.OWN_MOVE)
+        self.assertEqual(table.board.turn, chess.WHITE)
+
+    def test_a_whole_game_is_followed_lift_by_lift(self):
+        for seed in range(6):
+            with self.subTest(seed=seed):
+                moves = random.Random(seed)
+                table, board = Table(), chess.Board()
+                while not board.is_game_over() and len(board.move_stack) < 120:
+                    move = moves.choice(list(board.legal_moves))
+                    *_, last = [table.put(placement) for placement in placements_during(board, move)]
+                    board.push(move)
+                    self.assertEqual(table.board.board_fen(), board.board_fen())
+                    self.assertEqual(table.board.turn, board.turn)
+
+    def test_a_guessed_position_keeps_the_castling_it_can_still_have(self):
+        self.assertEqual(with_turn(chess.BaseBoard("r3k2r/8/8/8/8/8/8/4K2R"), chess.WHITE).castling_xfen(), "Kkq")
+
+
+if __name__ == "__main__":
+    unittest.main()
