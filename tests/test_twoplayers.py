@@ -1145,6 +1145,11 @@ class HostTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(await two_players_take_event(self.main, Event.KEYBOARD_MOVE(move=chess.Move.from_uci("g8f6"))))
         self.players.wait(2)
         self.assertEqual(self.players.moves(), ["e4", "e5", "Nf3", "Nf6"])
+        # Such a board does not always say that the pieces were set up. The next move is for PicoChess.
+        self.players.table.set_result("1-0")
+        self.assertIs(self.players.table.stage, Stage.OVER)
+        self.assertFalse(await two_players_take_event(self.main, Event.KEYBOARD_MOVE(move=chess.Move.from_uci("e2e4"))))
+        self.assertIs(self.players.table.stage, Stage.OFF)
 
     async def test_promotion_and_a_look_at_the_game(self):
         host = self._install()

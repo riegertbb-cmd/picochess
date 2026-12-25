@@ -99,7 +99,8 @@ either way round (a Certabo Sentio and a Novag Citrine cannot tell that way).
 While they play, PicoChess refuses whatever would need the board (a new game,
 another engine, Lichess); the clock on the table shows "zu zweit" or "for two".
 The other way round the clock is pressed by hand while Lichess or an app has the
-board. When the game is over PicoChess takes the board back as soon as the
+board. A game against the engine that was under way rests; it does not go on
+afterwards. When the game is over PicoChess takes the board back as soon as the
 pieces are set up. A pause that nobody comes back from ends it after 30 min.
 
 | Board | How a move is dated |

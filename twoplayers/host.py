@@ -214,7 +214,7 @@ class TwoPlayersHost(Host):
             return False
         if isinstance(event, PASSED_ON) and (self.holds() or not isinstance(event, Event.LICHESS)):
             return False
-        if self._reports_moves:
+        if self._reports_moves and self.holds():
             if isinstance(event, Event.KEYBOARD_MOVE):
                 return table.takes_move(event.move)
             if isinstance(event, Event.TAKE_BACK):
