@@ -602,8 +602,10 @@ class AlleingangTest(unittest.TestCase):
 class BauteilTest(unittest.TestCase):
     def test_the_rules_know_nothing_but_chess(self):
         erlaubt = set(sys.stdlib_module_names) | {"chess", "trainer"}
-        for datei in ("regeln.py", "schema.py", "lektion.py", "umwandeln.py", "texte.py", "__init__.py"):
-            baum = ast.parse((ROOT / "trainer" / datei).read_text(encoding="utf-8"))
+        dateien = sorted((ROOT / "trainer").glob("*.py"))
+        self.assertGreaterEqual(len(dateien), 6)
+        for datei in dateien:
+            baum = ast.parse(datei.read_text(encoding="utf-8"))
             for knoten in ast.walk(baum):
                 namen = []
                 if isinstance(knoten, ast.Import):
@@ -611,7 +613,7 @@ class BauteilTest(unittest.TestCase):
                 elif isinstance(knoten, ast.ImportFrom):
                     namen = [knoten.module or ""]
                 for name in namen:
-                    self.assertIn(name.split(".")[0], erlaubt, f"{datei} importiert {name}")
+                    self.assertIn(name.split(".")[0], erlaubt, f"{datei.name} importiert {name}")
 
     def test_nothing_asks_python_chess_what_is_legal(self):
         verboten = {"is_legal", "is_valid", "is_game_over", "is_checkmate", "is_stalemate", "outcome", "pseudo_legal_moves"}
