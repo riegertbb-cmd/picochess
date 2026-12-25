@@ -124,7 +124,7 @@ class StartWithoutRomsTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual("/e/a-stockf", main.engine.file)
         self.assertEqual("/e/a-stockf", main.state.engine_file)
         self.assertIsNone(main.args.engine_level)
-        self.assertEqual("Level 3", main._level_of_missing_computer)
+        self.assertTrue(main._engine_stands_in)
         self.assertFalse(main.state.artwork_in_use)
         main.state.dgtmenu.set_state_current_engine.assert_called_once_with("/e/a-stockf")
 

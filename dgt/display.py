@@ -23,7 +23,7 @@ import asyncio
 import chess  # type: ignore
 import chess.variant  # type: ignore
 from pgn import ModeInfo, replay_variant_board
-from utilities import DisplayMsg, Observable, DispatchDgt, AsyncRepeatingTimer, write_picochess_ini, get_window_command
+from utilities import DisplayMsg, Observable, DispatchDgt, AsyncRepeatingTimer, get_window_command
 from timecontrol import TimeControl
 from dgt.menu import DgtMenu
 from dgt.util import ClockSide, ClockIcons, BeepLevel, Mode, GameResult, TimeMode, PlayMode, PicoCoach, Top, flip_board_fen
@@ -617,18 +617,8 @@ class DgtDisplay(DisplayMsg):
                 text = self.dgttranslate.text("M10_level", msg)
                 text.wait = await self._exit_menu()
                 logger.debug("map: New level %s", msg)
-                if (
-                    not self.dgtmenu.remote_engine
-                    and "Remote" not in str(eng)
-                    and "Online" not in str(eng)
-                    and "FICS" not in str(eng)
-                    and "lichess" not in str(eng)
-                    and "Lichess" not in str(eng)
-                    and "Lichess" not in str(eng)
-                    and "PGN" not in str(eng)
-                ):
-                    write_picochess_ini("engine-level", msg)
-                await Observable.fire(Event.LEVEL(options=level_dict[msg], level_text=text, level_name=msg))
+                # fork: the main loop saves it, only it knows if picochess.ini names this engine
+                await Observable.fire(Event.LEVEL(options=level_dict[msg], level_text=text, level_name=msg, save=True))
             else:
                 logger.debug("engine doesnt support levels")
         elif fen in book_map:
@@ -670,19 +660,9 @@ class DgtDisplay(DisplayMsg):
                             )
                         )
                     else:
-                        msg = None
                         options = {}
-                    if (
-                        not self.dgtmenu.remote_engine
-                        and "Remote" not in str(eng)
-                        and "Online" not in str(eng)
-                        and "FICS" not in str(eng)
-                        and "lichess" not in str(eng)
-                        and "Lichess" not in str(eng)
-                        and "Lichess" not in str(eng)
-                        and "PGN" not in str(eng)
-                    ):
-                        write_picochess_ini("engine-level", msg)
+                        # fork: the level of the engine before does not go with this one
+                        await Observable.fire(Event.LEVEL(options={}, level_text=None, level_name=""))
                     await Observable.fire(Event.NEW_ENGINE(eng=eng, eng_text=eng_text, options=options, show_ok=False))
                     self.dgtmenu.set_engine_restart(True)
                 except IndexError:

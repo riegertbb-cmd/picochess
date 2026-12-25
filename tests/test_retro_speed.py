@@ -180,8 +180,8 @@ class StopHere(Exception):
     pass
 
 
-class TestNewRetroMachineSpeed(unittest.IsolatedAsyncioTestCase):
-    """Selecting a retro machine starts it at real speed (100%), saved only when the selection succeeds."""
+class SelectionHarness(unittest.IsolatedAsyncioTestCase):
+    """A MainLoop that can select engines, without any engine or ini file."""
 
     OLD_FILE = "/opt/picochess/engines/x86_64/mame/ivant"
     NEW_FILE = "/opt/picochess/engines/x86_64/mame/chesster"
@@ -209,6 +209,7 @@ class TestNewRetroMachineSpeed(unittest.IsolatedAsyncioTestCase):
         self.controller.engine_mode = AsyncMock()
         self.controller.emulation_mode = Mock(return_value=False)  # skip the new-game reset, tested elsewhere
         self.controller.online_mode = Mock(return_value=False)
+        self.controller.legacy_online_engine = Mock(return_value=False)
         self.controller.pgn_mode = Mock(return_value=False)
         self.controller.remote_engine_mode = Mock(return_value=False)
         self.controller.uci_local_shell = None
@@ -244,6 +245,10 @@ class TestNewRetroMachineSpeed(unittest.IsolatedAsyncioTestCase):
             Event.NEW_ENGINE(eng={"file": file}, eng_text={}, options={}, show_ok=False)
         )
 
+
+class TestNewRetroMachineSpeed(SelectionHarness):
+    """Selecting a retro machine starts it at real speed (100%), saved only when the selection succeeds."""
+
     async def test_new_retro_machine_starts_at_real_speed_and_saves_it(self):
         self.engine_factory(True)
         # stop right after the success branch has saved the settings
@@ -264,8 +269,7 @@ class TestNewRetroMachineSpeed(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(2.0, self.dgtmenu.rspeed)
         self.assertEqual(0, self.dgtmenu.engine_index)
         self.assertNotIn("rspeed", [c.args[0] for c in self.write_ini.call_args_list])
-        # a level saved for the engine that failed is put back
-        self.write_ini.assert_any_call("engine-level", "")
+        self.assertNotIn("engine-level", [c.args[0] for c in self.write_ini.call_args_list])
 
     async def fail_a_selection(self):
         self.engine_factory(False, True)
@@ -273,19 +277,14 @@ class TestNewRetroMachineSpeed(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(StopHere):
             await self.select(self.NEW_FILE)
 
-    async def test_a_failed_selection_saves_the_level_chosen_before(self):
+    async def test_a_failed_selection_keeps_the_level_chosen_before(self):
         self.controller.engine.startup = AsyncMock(return_value=True)
         self.controller.state.dgttranslate = Mock()
         await self.controller.process_main_events(
-            Event.LEVEL(options={"Level": "7"}, level_text=None, level_name="Level@7")
+            Event.LEVEL(options={"Level": "7"}, level_text=None, level_name="Level@7", save=True)
         )
         await self.fail_a_selection()
-        self.write_ini.assert_any_call("engine-level", "Level@7")
-
-    async def test_a_failed_selection_keeps_the_level_of_the_computer_without_roms(self):
-        self.controller._level_of_missing_computer = "Level@3"
-        await self.fail_a_selection()
-        self.write_ini.assert_any_call("engine-level", "Level@3")
+        self.write_ini.assert_called_once_with("engine-level", "Level@7")
 
     async def test_the_old_engine_comes_back_with_all_its_options(self):
         self.controller.engine.startup_options = {"Level": "5", "Name": "Mine", "Variant": "3check"}
