@@ -38,6 +38,7 @@ import asyncssh  # type: ignore
 import chess.engine  # type: ignore
 from chess.engine import InfoDict, Limit, UciProtocol, AnalysisResult, PlayResult, EngineTerminatedError
 from chess import Board  # type: ignore
+from retro_roms import MameUciProtocol
 from uci.architecture import local_engine_directory
 from uci.rating import Rating, Result
 from utilities import write_picochess_ini
@@ -1335,6 +1336,7 @@ class UciEngine(object):
         self.file = file
         self.mame_par = mame_par
         self.is_mame = "/mame/" in self.file
+        self.missing_roms = False  # fork: the last start of this retro computer lacked ROMs
         self.is_script = "/script/" in self.file
         self.legacy_analysis_mode = False
         self.transport = None  # find out correct type
@@ -1421,7 +1423,16 @@ class UciEngine(object):
         if self.is_mame:
             # The start script runs MAME as its child, so signals to the script alone leave
             # MAME running. A process group of their own lets the shutdown reach both.
-            self.transport, self.engine = await chess.engine.popen_uci(mfile, setpgrp=True)
+            # fork: as chess.engine.popen_uci, but ends MAME when it reports missing ROMs
+            self.missing_roms = False
+            transport, protocol = await MameUciProtocol.popen(mfile, setpgrp=True)
+            try:
+                await protocol.initialize()
+            except BaseException:
+                self.missing_roms = protocol.missing_roms is True
+                transport.close()
+                raise
+            self.transport, self.engine = transport, protocol
         else:
             self.transport, self.engine = await CooperativeUciProtocol.popen(mfile)
             self.engine.output_label = self.whoami

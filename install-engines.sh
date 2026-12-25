@@ -17,6 +17,7 @@ Notes:
   - Package choice controls contents and download size, independently of headless or desktop use.
   - "lite" is a deprecated alias for "large".
   - Script only installs engines when the target directories are missing.
+  - ROMs of historic chess computers are never installed, see install-engines.md.
   - For an existing installation, use ./update-engines.py large to keep ROMs and menu selections.
   - To force a reinstall, first run move-engines-to-backup.sh.
   - You must specify either "small" or "large".
@@ -164,7 +165,9 @@ if [ "$ARCH" = "aarch64" ]; then
             fi
 
             echo "Extracting MAME emulation package..."
-            tar -xzf "$MAME_TMP" -C "$ENGINES_DIR/mame_emulation" || {
+            # The ROMs in the package are not free software: they are not installed.
+            tar -xzf "$MAME_TMP" --anchored --exclude='./roms/*' --exclude='roms/*' \
+                -C "$ENGINES_DIR/mame_emulation" || {
                 echo "Extraction failed for MAME emulation package." 1>&2
                 rm -f "$MAME_TMP"
                 exit 1
@@ -172,6 +175,10 @@ if [ "$ARCH" = "aarch64" ]; then
             rm -f "$MAME_TMP"
 
             echo "MAME emulation package installed successfully."
+            echo "ROMs of the historic chess computers are not installed, see install-engines.md."
+            if [ -d "$BACKUP_DIR_BASE/current/engines_backup/mame_emulation/roms" ]; then
+                echo "ROMs from before are in the backup, to get them back: ./restore-engines-from-backup.sh roms"
+            fi
         else
             echo "MAME emulation files already present."
         fi
@@ -305,7 +312,9 @@ if [ "$ARCH" = "x86_64" ]; then
             fi
 
             echo "Extracting MAME emulation package..."
-            tar -xzf "$MAME_TMP" -C "$ENGINES_DIR/mame_emulation" || {
+            # The ROMs in the package are not free software: they are not installed.
+            tar -xzf "$MAME_TMP" --anchored --exclude='./roms/*' --exclude='roms/*' \
+                -C "$ENGINES_DIR/mame_emulation" || {
                 echo "Extraction failed for MAME emulation package." 1>&2
                 rm -f "$MAME_TMP"
                 exit 1
@@ -313,6 +322,10 @@ if [ "$ARCH" = "x86_64" ]; then
             rm -f "$MAME_TMP"
 
             echo "MAME emulation package installed successfully."
+            echo "ROMs of the historic chess computers are not installed, see install-engines.md."
+            if [ -d "$BACKUP_DIR_BASE/current/engines_backup/mame_emulation/roms" ]; then
+                echo "ROMs from before are in the backup, to get them back: ./restore-engines-from-backup.sh roms"
+            fi
         else
             echo "MAME emulation files already present."
         fi

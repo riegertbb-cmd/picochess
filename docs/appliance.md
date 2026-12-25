@@ -70,14 +70,9 @@ Steht das Bild auf dem Kopf, hilft `rotate=270` statt der automatischen 90 Grad 
 umgekehrt). Das Tippen dreht sich mit.
 
 **Großes Programmpaket.** Das Originalprojekt PicoChess bietet neben `small` auch `large` an:
-viele weitere Schachprogramme und zehn ROMs alter Mephisto-Geräte. Es sind Amsterdam, Dallas
-und Roma von Richard Lang sowie Rebel 5.0, MM IV und MM V von Ed Schröder. Auf
-[rebel13.nl](https://rebel13.nl/dedicated/dedicated%20as%20uci.html) werden diese Programme
-mit ausdrücklicher Erlaubnis der beiden Autoren angeboten. Sie bleiben aber deren Eigentum
-und sind keine freie Software, und ob die Erlaubnis auch für das Paket von PicoChess gilt,
-steht dort nicht. Deshalb lädt dieses Skript das Paket nicht. Wer es nutzen möchte,
-entscheidet das selbst und holt es nach der Installation so nach (rund 1,3 GB Download,
-Einzelheiten in [install-engines.md](../install-engines.md)):
+viele weitere Schachprogramme, darunter die Emulation alter Schachcomputer (MAME). Dieses
+Skript lädt das Paket nicht. Wer es möchte, holt es nach der Installation so nach (rund 1,3 GB
+Download, Einzelheiten in [install-engines.md](../install-engines.md)):
 
 ```sh
 cd /opt/picochess
@@ -87,6 +82,17 @@ sudo systemctl start picochess
 ```
 
 Vorhandene ROMs und die eigene Auswahl alter Schachcomputer bleiben dabei erhalten.
+
+**ROMs.** Die alten Schachcomputer brauchen die ROMs der Originalgeräte. Dieser Fork
+installiert keine, auch nicht mit `large`. Fehlen sie, lässt sich der Schachcomputer nicht
+wählen; auf der Uhr steht `no ROMs` oder `ROMs fehlen`, und es spielt weiter das bisherige
+Programm. Im Download des Originalprojekts liegen zehn ROMs alter Mephisto-Geräte:
+Amsterdam, Dallas und Roma von Richard Lang sowie Rebel 5.0, MM IV und MM V von Ed Schröder.
+Auf [rebel13.nl](https://rebel13.nl/dedicated/dedicated%20as%20uci.html) werden diese
+Programme mit ausdrücklicher Erlaubnis der beiden Autoren angeboten. Sie bleiben aber deren
+Eigentum und sind keine freie Software, und ob die Erlaubnis auch für das Paket von PicoChess
+gilt, steht dort nicht. Ob du sie nutzt, entscheidest du selbst. Wie man sie oder eigene ROMs
+nachrüstet, steht in [install-engines.md](../install-engines.md#roms-of-historic-chess-computers).
 
 **Lizenzen.** Das Paket `large` kommt vom Originalprojekt; bei einem Teil davon sind die Rechte
 ungeklärt oder eingeschränkt. Was du selbst hinzufügst (zum Beispiel Stimmen, Figuren,

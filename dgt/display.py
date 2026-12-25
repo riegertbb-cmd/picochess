@@ -1401,7 +1401,9 @@ class DgtDisplay(DisplayMsg):
             self._process_engine_startup(message)
 
         elif isinstance(message, Message.ENGINE_FAIL):
-            await DispatchDgt.fire(self.dgttranslate.text("Y10_erroreng"))
+            # fork: say so when a retro computer did not start for lack of its ROMs
+            text_id = "Y10_missing_roms" if getattr(message, "missing_roms", False) else "Y10_erroreng"
+            await DispatchDgt.fire(self.dgttranslate.text(text_id))
             self.dgtmenu.set_engine_restart(False)
 
         elif isinstance(message, Message.REMOTE_FAIL):

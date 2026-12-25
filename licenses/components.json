@@ -1750,15 +1750,15 @@
   {
    "section": "large",
    "id": "roms",
-   "name": "ROMs of historic chess computers (10 in the package)",
+   "name": "ROMs of historic chess computers (10 in the package, not installed)",
    "version": "",
    "author": "Richard Lang, Ed Schröder",
    "license": "not free software",
    "source": "Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases",
    "status": "restricted",
    "note": {
-    "de": "Die dokumentierte Erlaubnis der Autoren galt einem anderen Angebot.",
-    "en": "The permission on record of the authors was given for a different offer."
+    "de": "Die dokumentierte Erlaubnis der Autoren galt einem anderen Angebot. Die Installationsskripte des Forks installieren die ROMs nicht; wer sie nutzen will, holt sie selbst.",
+    "en": "The permission on record of the authors was given for a different offer. The install scripts of this fork do not install the ROMs; who wants to use them fetches them on their own."
    }
   },
   {

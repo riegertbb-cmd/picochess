@@ -117,6 +117,8 @@ class TestUpdateEngines(unittest.TestCase):
     def test_update_preserves_collection_selection_and_custom_files(self):
         self.prepare()
         self.update()
+        # fork: the install script leaves the ROMs of the download out
+        self.assertFalse((self.engines / "mame_emulation/roms/new.zip").exists())
         menu, makers = updater.catalog(self.engines / "x86_64/retro.ini")
         self.assertEqual(["mame/borisa", "mame/mm5", "mame/custom"], menu.sections())
         self.assertEqual("New Boris", menu["mame/borisa"]["name"])
@@ -129,7 +131,6 @@ class TestUpdateEngines(unittest.TestCase):
             "mame_emulation/roms/classic.zip": "different classic ROM",
             "mame_emulation/roms/saitek_schess/classic.zip": "Sensor Chess ROM",
             "mame_emulation/roms/default.zip": "user ROM takes precedence",
-            "mame_emulation/roms/new.zip": "new bundled ROM",
             "mame_emulation/artwork/mm5/new.png": "new artwork",
             "mame_emulation/nvram/mm5/state": "old NVRAM",
             "x86_64/mame/mm5.uci": "updated levels",

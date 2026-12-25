@@ -793,6 +793,13 @@ is to retain the existing behavior and document it, with no code change.
   Do not inspect or repair individual networks. Refreshing weights requires
   moving the whole directory to backup first; existing collections are reused.
 
+- Fork: no script of this repository installs ROMs. `install-engines.sh` excludes `roms/`
+  when it unpacks MAME, and `install-picochess.sh large` puts back the ROMs that the computer
+  had (`restore-engines-from-backup.sh roms`). ROMs that are on a computer are never removed
+  or replaced; `move-engines-to-backup.sh` keeps those of the earlier backup. MAME does not
+  end by itself when ROMs are missing: keep `MameUciProtocol` (`retro_roms.py`) for local
+  MAME engines, or the start of such a computer never finishes.
+
 ## Lichess Online Play (Fork Feature)
 
 This fork can play games on lichess.org from the board through the Lichess

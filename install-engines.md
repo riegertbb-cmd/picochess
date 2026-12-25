@@ -49,6 +49,34 @@ restoration of ROMs and custom menus.
 
 ---
 
+## ROMs of historic chess computers
+
+The emulated chess computers (MAME, package `large`) need the ROMs of the original machines.
+**This fork installs none**: `install-engines.sh` and `update-engines.py` leave the `roms`
+folder of the downloaded package empty. ROMs that are already on a computer stay. A computer
+whose ROMs are missing cannot be selected; the clock says `no ROMs`, and the previous engine
+keeps playing.
+
+Put ROMs that you may use into `engines/mame_emulation/roms/`. The download of the original
+project contains ten ROMs of Mephisto computers (Amsterdam, Dallas, Roma, Rebel 5.0, MM IV,
+MM V). They are not free software, they belong to their authors, and whether the permission
+they gave elsewhere covers this download is not stated. If you decide to use them, take only
+this folder out of the download (about 700 MB are transferred), as your normal user:
+
+```bash
+cd /opt/picochess/engines/mame_emulation
+curl -L https://github.com/JohanSjoblom/picochess/releases/download/v4.4.1/engines-mame-large.tar.gz |
+    tar -xzf - --skip-old-files ./roms
+```
+
+The ROMs are the same for aarch64 and x86_64.
+
+A reinstall with `sudo ./install-picochess.sh large` moves the old engines to
+`~/pico_backups/current/engines_backup` and copies your ROMs back. After a reinstall by hand,
+`./restore-engines-from-backup.sh roms` does that; it replaces no file.
+
+---
+
 ## Licences and sources
 
 [THIRD-PARTY.md](THIRD-PARTY.md) lists what PicoChess brings and downloads, with licence and
@@ -106,8 +134,7 @@ when `picochess.service` is active. It does not start or stop services itself.
 The update downloads and extracts into a staging directory first. It retains:
 
 - The complete existing MAME ROM collection, including software-list subfolders
-  and symlinks. Existing ROM files take precedence over bundled files with the
-  same name; bundled ROMs with new names are also kept.
+  and symlinks. No ROMs are added from the download.
 - Your `retro.ini` and `favorites.ini` selections and order. Their entries use
   updated catalog metadata when available. A 185-entry retro menu stays at 185
   entries, rather than being replaced with the packaged six-entry starter menu

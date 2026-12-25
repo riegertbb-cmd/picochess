@@ -78,6 +78,16 @@ else
     echo "No $ARCH engine directory found — skipping."
 fi
 
+# fork: ROMs are not downloaded again, so those that only the earlier backup has must survive
+OLD_ROMS="$ENGINES_BACKUP_DIR/mame_emulation/roms"
+if [ -d "$SRC_DIR/mame_emulation" ] && [ -d "$OLD_ROMS" ]; then
+    mkdir -p "$SRC_DIR/mame_emulation/roms" &&
+        tar -C "$OLD_ROMS" -cf - . | tar -C "$SRC_DIR/mame_emulation/roms/" -xf - --skip-old-files || {
+        echo "Error: could not keep the ROMs of the earlier backup, nothing replaced." >&2
+        exit 1
+    }
+fi
+
 # Move mame_emulation
 for extra_dir in mame_emulation rodent3 rodent4; do
     if [ -d "$SRC_DIR/$extra_dir" ]; then

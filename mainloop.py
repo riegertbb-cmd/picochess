@@ -524,7 +524,7 @@ class MainLoop(LichessHostMixin):
         if not self.engine.loaded_ok():
             logger.error("engine %s not started", self.state.engine_file)
             await asyncio.sleep(3)
-            await DisplayMsg.show(Message.ENGINE_FAIL())
+            await DisplayMsg.show(Message.ENGINE_FAIL(missing_roms=getattr(self.engine, "missing_roms", False)))
             await asyncio.sleep(2)
             sys.exit(-1)
 
@@ -5403,6 +5403,7 @@ class MainLoop(LichessHostMixin):
             old_options = self.engine.get_pgn_options()
             old_rspeed = self.state.dgtmenu.get_engine_rspeed()
             engine_fallback = False
+            missing_roms = False  # fork: the new retro computer has no ROMs
             # Stop the old engine cleanly
             if not self.emulation_mode():
                 await self.stop_search()
@@ -5440,6 +5441,7 @@ class MainLoop(LichessHostMixin):
             if not self.engine.loaded_ok():
                 # New engine failed to start, restart old engine
                 logger.error("new engine failed to start, reverting to %s", old_file)
+                missing_roms = getattr(self.engine, "missing_roms", False)  # fork
                 engine_fallback = True
                 event.options = old_options
                 self.state.engine_file = old_file
@@ -5645,7 +5647,7 @@ class MainLoop(LichessHostMixin):
                 # the new retro machine is running: now save its reset speed
                 write_picochess_ini("rspeed", self.state.dgtmenu.get_engine_rspeed())
             if engine_fallback:
-                msg = Message.ENGINE_FAIL()
+                msg = Message.ENGINE_FAIL(missing_roms=missing_roms)
                 # molli: in case of engine fail, set correct old engine display settings
                 for index in range(0, len(EngineProvider.installed_engines)):
                     if EngineProvider.installed_engines[index]["file"] == old_file:

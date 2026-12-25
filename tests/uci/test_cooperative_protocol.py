@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, Mock, patch
 import chess
 import chess.engine
 
+from retro_roms import MameUciProtocol
 from uci.engine import (
     CooperativeTolerantUciProtocol,
     CooperativeUciProtocol,
@@ -323,10 +324,13 @@ for command in sys.stdin:
 
     async def test_mame_local_start_keeps_existing_protocol(self):
         engine = UciEngine("/engines/mame/test_engine", UciShell(), "parameters", asyncio.get_running_loop())
-        with patch("chess.engine.popen_uci", new_callable=AsyncMock, return_value=(Mock(), Mock())) as popen:
+        protocol = Mock()
+        protocol.initialize = AsyncMock()
+        with patch.object(MameUciProtocol, "popen", new=AsyncMock(return_value=(Mock(), protocol))) as popen:
             with patch.object(CooperativeUciProtocol, "popen", new_callable=AsyncMock) as cooperative:
                 await engine._open_local_engine()
         popen.assert_awaited_once_with([engine.file, engine.mame_par], setpgrp=True)
+        protocol.initialize.assert_awaited_once_with()
         cooperative.assert_not_awaited()
 
     async def test_remote_protocol_selection_keeps_tolerance_and_mame_behavior(self):

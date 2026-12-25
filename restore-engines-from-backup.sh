@@ -36,7 +36,7 @@ if [ ! -d "$REPO_DIR" ]; then
 fi
 
 usage() {
-    echo "Usage: $0 {arch [ARCH]|lc0|mame|rodent3|rodent4|script|pgn_audio|all [ARCH]}" 1>&2
+    echo "Usage: $0 {arch [ARCH]|lc0|mame|roms|rodent3|rodent4|script|pgn_audio|all [ARCH]}" 1>&2
     exit 1
 }
 
@@ -79,6 +79,30 @@ restore_mame() {
         echo "No backup available for engines/mame_emulation" 1>&2
         return 1
     fi
+}
+
+# fork: only the ROMs, into an installed MAME, without replacing a file that is there
+restore_roms() {
+    OLD_ROMS="$BACKUP_ROOT/mame_emulation/roms"
+    NEW_ROMS="$REPO_DIR/engines/mame_emulation/roms"
+    if [ ! -d "$OLD_ROMS" ]; then
+        echo "No ROMs in the backup."
+        return 0
+    fi
+    if [ ! -f "$REPO_DIR/engines/mame_emulation/mess" ]; then
+        echo "MAME is not installed. The ROMs stay in $OLD_ROMS" 1>&2
+        return 1
+    fi
+    echo "Restoring ROMs from backup..."
+    # A link to a ROM collection elsewhere is put back as a link
+    if [ -L "$OLD_ROMS" ] && [ ! -L "$NEW_ROMS" ]; then
+        if [ ! -e "$NEW_ROMS" ] || rmdir "$NEW_ROMS" 2>/dev/null; then
+            cp -P "$OLD_ROMS" "$NEW_ROMS" || return 1
+            return 0
+        fi
+    fi
+    mkdir -p "$NEW_ROMS" || return 1
+    tar -C "$OLD_ROMS/" -cf - . | tar -C "$NEW_ROMS/" -xf - --skip-old-files || return 1
 }
 
 restore_rodent3() {
@@ -146,6 +170,9 @@ case $ACTION in
         ;;
     mame)
         restore_mame || exit 1
+        ;;
+    roms)
+        restore_roms || exit 1
         ;;
     rodent3)
         restore_rodent3 || exit 1
