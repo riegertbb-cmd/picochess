@@ -418,3 +418,22 @@ Modified files of this fork: `clockview/controller.py`, `clockview/rocker.py`,
 press made before a flag is read first), `appliance/system.py` (the user may
 read the pins), `clockview/web.py` (the page says that its hands are being set),
 `tests/test_appliance.py`, `tests/test_clockview.py`.
+
+## 2026-12-25: Typprüfung meldet nur noch Neues / the type check reports new messages only
+
+mypy reported 27 old messages at every run, 26 of them of the original program, and a new one
+went unnoticed among them. The known ones are now in a list, and only others make the
+check fail.
+
+New files (with a GPL-3.0-or-later header, except for the plain list):
+`tools/check_types.py`, `tools/known-type-errors.txt`, `tests/test_check_types.py`,
+`tests/test_citrine_board.py`.
+
+Modified files of the original program:
+
+- `eboard/citrine/board.py`: when the Novag Citrine reported the end of a game, the
+  driver stopped reading from the board until PicoChess was restarted.
+- `tox.ini`: runs the new check with fixed versions of mypy and its type packages.
+- `AGENTS.md`: rules.
+
+Modified file of this fork: `appliance/common.py` (type of a parameter).
