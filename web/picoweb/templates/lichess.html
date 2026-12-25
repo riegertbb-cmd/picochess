@@ -167,10 +167,16 @@
     // what PicoChess answers when a command does not work, in German (lichess/texts.py)
     var MESSAGES_DE = {% raw messages_de %};
     var lang = (navigator.language || 'en').toLowerCase().indexOf('de') === 0 ? 'de' : 'en';
+    document.documentElement.lang = lang;
     function t(key) { return TEXT[lang][key] || TEXT.en[key] || key; }
     function byId(id) { return document.getElementById(id); }
     function show(id, visible) { byId(id).classList.toggle('hidden', !visible); }
-    function ownWords(message) { return (lang === 'de' && MESSAGES_DE[message]) || message; }
+    function ownWords(message) {
+        if (lang !== 'de') { return message; }
+        var number = (/\d+/.exec(message) || ['{n}'])[0];    // "... for 29 minutes" stands there as "... for {n} minutes"
+        var german = MESSAGES_DE[message] || MESSAGES_DE[message.replace(number, '{n}')];
+        return german ? german.replace('{n}', number) : message;
+    }
     var abortable = false;
 
     // "Gewonnen (Aufgabe)" instead of "1-0 (resign)"; the result alone when the game is gone
@@ -196,7 +202,10 @@
         var message = ownWords(status.message || status.error || '');
         byId('message').textContent = message;
         show('message', Boolean(message));
-        show('token-note', status.token_file === false);
+        var problem = status.token_problem || '';
+        var missing = problem === 'no Lichess token found';
+        byId('token-note').textContent = missing ? t('token') : ownWords(problem);
+        show('token-note', missing || (Boolean(problem) && problem !== status.message));
         byId('btn-on').disabled = Boolean(status.enabled);
         byId('btn-off').disabled = !status.enabled || playing;
         show('seek-box', Boolean(status.enabled) && !playing && state !== 'error');
@@ -244,7 +253,10 @@
         var button = event.target.closest('button[data-action]');
         if (!button || button.disabled) { return; }
         var action = button.getAttribute('data-action');
-        if (action === 'resign' && !window.confirm(t(abortable ? 'confirm_abort' : 'confirm_resign'))) { return; }
+        if (action === 'resign') {
+            if (abortable) { action = 'abort'; }    // a move that comes in meanwhile must not turn it into a resignation
+            if (!window.confirm(t('confirm_' + action))) { return; }
+        }
         var body = new URLSearchParams({action: action});
         if (action === 'seek') {
             body.set('minutes', button.getAttribute('data-minutes'));

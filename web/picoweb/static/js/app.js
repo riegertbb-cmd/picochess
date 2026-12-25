@@ -2447,12 +2447,24 @@ function importPv(multipv) {
 function lichessFairPlayLock() {
     if (((window._picoSystemInfo || {}).appboard || {}).enabled) { return true; }  // a chess app
     var lichess = (window._picoSystemInfo || {}).lichess;
-    return Boolean(lichess && lichess.enabled);
+    if (!lichess) {
+        return Boolean((window.picoWebConfig || {}).lichessLock);  // as the page was delivered
+    }
+    return Boolean(lichess.enabled);
 }
 
+var lichessLockApplied = false;
+
 function applyLichessFairPlayLock() {
-    if (!lichessFairPlayLock()) {
+    var newlyLocked = lichessFairPlayLock() && !lichessLockApplied;
+    lichessLockApplied = lichessFairPlayLock();
+    if (!lichessLockApplied) {
         return;
+    }
+    if (newlyLocked) {
+        // take off what was looked up before this page knew of the lock
+        bookDataTable.ajax.reload();
+        gameDataTable.ajax.reload();
     }
     if (window.analysis) {
         window.analysis = false;

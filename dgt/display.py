@@ -31,7 +31,8 @@ from dgt.util import ClockSide, ClockIcons, BeepLevel, Mode, GameResult, TimeMod
 from dgt.api import Dgt, Event, Message
 from dgt.board import Rev2Info
 from dgt.translate import DgtTranslate
-from lichess.texts import lichess_is_on
+from lichess.texts import clock_is_corrected, lichess_is_on
+from lichess.texts import waiting_text_id as lichess_waiting_text_id
 import pairing_ipc
 
 logger = logging.getLogger(__name__)
@@ -391,7 +392,7 @@ class DgtDisplay(AppBoardClockMixin, DisplayMsg):
     async def _process_button2(self, dev):
         logger.debug("(%s) clock handle button 2 press", dev)
         if self._inside_main_menu() or self.dgtmenu.inside_picochess_time(dev):
-            text = self.dgtmenu.main_middle(dev)  # button2 can exit the menu (if in "position"), so check
+            text = await self.dgtmenu.main_middle(dev)  # button2 can exit the menu (if in "position"), so check
             if text:
                 await DispatchDgt.fire(text)
             else:
@@ -1015,7 +1016,8 @@ class DgtDisplay(AppBoardClockMixin, DisplayMsg):
         self.play_turn = None
         await self._exit_menu()
 
-        if self.dgtmenu.get_time_mode() == TimeMode.FIXED:  # go back to a stopped time display and reset times
+        # go back to a stopped time display and reset times (fork: not on Lichess, whose times go on)
+        if self.dgtmenu.get_time_mode() == TimeMode.FIXED and not lichess_is_on():
             self.time_control.reset()
             await self._set_clock()
 
@@ -1387,6 +1389,9 @@ class DgtDisplay(AppBoardClockMixin, DisplayMsg):
                 elif self._brain_hint_text and self.loop.time() < self._brain_hint_until:
                     text = self._brain_hint_text
                     text.wait = True
+                elif lichess_waiting_text_id():  # fork: as long as there is no game, tell what is going on
+                    text = self.dgttranslate.text(lichess_waiting_text_id(), devs=devs)
+                    text.wait = True
                 else:
                     text = Dgt.DISPLAY_TIME(force=True, wait=True, devs=devs)
 
@@ -1394,6 +1399,13 @@ class DgtDisplay(AppBoardClockMixin, DisplayMsg):
 
     async def _process_message(self, message):
         """message task consumer"""
+        if lichess_is_on() and isinstance(
+            message, (Message.CLOCK_STOP, Message.COMPUTER_MOVE, Message.GAME_ENDS, Message.START_NEW_GAME)
+        ):
+            # fork: this covers an open menu, and no button may act on an entry nobody sees
+            if not (isinstance(message, Message.CLOCK_STOP) and clock_is_corrected()):
+                self.dgtmenu.exit_menu()
+
         # switch-case
         if isinstance(message, Message.ENGINE_READY):
             await self._process_engine_ready(message)
@@ -1574,6 +1586,8 @@ class DgtDisplay(AppBoardClockMixin, DisplayMsg):
 
         elif isinstance(message, Message.CLOCK_START):
             await self._process_clock_start(message)
+            if lichess_is_on() and self._inside_main_menu():
+                await self._exit_display()  # fork: opened while the clock was being set, so show its entry again
 
         elif isinstance(message, Message.CLOCK_STOP):
             self._requested_clock_side = ClockSide.NONE
@@ -1797,6 +1811,7 @@ class DgtDisplay(AppBoardClockMixin, DisplayMsg):
             await DispatchDgt.fire(self.dgttranslate.text("C10_onlineuser", message.opp_user))
 
         elif isinstance(message, Message.ONLINE_LOGIN):
+            self._reset_moves_and_score()  # fork: Lichess ends a game against the engine; its move is void
             await DispatchDgt.fire(self.dgttranslate.text("C10_login"))
 
         elif isinstance(message, Message.ONLINE_FAILED):
