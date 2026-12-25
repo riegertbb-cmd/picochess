@@ -1393,6 +1393,11 @@ rights as `unclear`; do not guess a licence.
   unittest ...` for focused unittest runs. Do not start with the system
   `python`/`python3`, because it may miss Picochess test dependencies such as
   `chess`, `configobj`, `flask`, and `asyncssh`.
+- Fork: `tox -e static` runs mypy through `tools/check_types.py` and fails on messages that
+  are not in `tools/known-type-errors.txt` only. The list holds messages of the original
+  program that were looked at and are harmless; they are not repaired here, so that merges
+  from upstream stay easy. Repair a new message in code of this fork. After a merge from
+  upstream or a new mypy version look at the new ones, then run it with `--update`.
 - In `PONDER`, verify analysis comes from the selected engine and never tutor.
 - In `PONDER`, switch engines mid-analysis and verify web and clock restart from
   the new engine cleanly.

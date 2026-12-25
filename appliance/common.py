@@ -139,7 +139,7 @@ def wanted_packages(text: str, config: Config) -> list[str]:
     return names
 
 
-def ini_setting(repo: str, key: str, default: str = "") -> str:
+def ini_setting(repo: str | Path, key: str, default: str = "") -> str:
     """Return a setting of picochess.ini; the last line that sets it counts."""
     value = default
     try:

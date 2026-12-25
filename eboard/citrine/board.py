@@ -596,10 +596,10 @@ class NovagBoard:
         except ValueError:
             n = 0
 
-        if n < 5:
-            await Observable.fire(Event.DRAWRESULT(result=True))
-        else:
-            await Observable.fire(Event.MATERESULT(result=True))
+        # Fork: only a note in the log. PicoChess finds the end of a game from the
+        # moves; the events that were fired here do not exist, and the exception
+        # ended the read loop, so that the board was dead until a restart.
+        logger.info("NovagBoard: the board reports %s", "a draw" if n < 5 else "checkmate")
 
     async def _handle_move_line(self, body: str) -> None:
         """
