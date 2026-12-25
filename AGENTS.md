@@ -1186,6 +1186,13 @@ Processes and packages:
 - The helper serves one client at a time; the next one waits a few seconds for
   its turn. It is started by its systemd socket and ends when nobody needs it.
   The units in `etc/` take every other right away from it.
+- `appboard/environment.sh` makes the Python environment as the user of PicoChess, beside
+  the old one, and changes nothing without a reason. `install-appboard.sh` calls it. On an
+  appliance nobody runs that script: `install_app_board()` in `appliance/system.py` writes
+  the units, and `picochess-appliance-appboard.service` gets the packages in the background
+  and then opens the socket. So other units or packages reach an appliance with a normal
+  update. No target may want that service at the start: PicoChess starts after
+  `multi-user.target` and would wait for the download.
 - Raspberry Pi OS comes with Bluetooth blocked (rfkill). The service lifts that at
   every start (`ExecStartPre` in its unit), the test program only while it runs.
 - Every board has a static random address of its own, made from a seed in the
@@ -1238,8 +1245,8 @@ Behaviour inside PicoChess (`appboard/host.py`, mixed into `MainLoop`):
   take over a move from the board and light its squares until then. This is never a
   move of the app, not even back.
 - The search for the ways runs in the shared event loop, several times for each
-  picture. Keep it quick (`MOST_CHANGES`, `MOST_WAYS`): a Raspberry Pi needs about
-  four times as long as a PC.
+  picture. Keep it quick (`MOST_CHANGES`, `MOST_WAYS`): a Raspberry Pi 4 needs five to
+  six times as long as a PC.
 - Hands make mistakes: a wrong square, an illegal move, a second try, everything
   back. Some apps then light what is wrong on the board. Such lamps are never read as
   a move (`_corrects()`), nor are lamps that are older than the last move on the

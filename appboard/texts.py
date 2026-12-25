@@ -204,6 +204,14 @@ REASONS: dict[str, tuple[str, str]] = {
     ),
 }
 
+# Instead of "no helper" on an appliance. That sets the service up by itself, see appliance/system.py.
+NO_HELPER_YET = (
+    "The Bluetooth service of PicoChess is still being set up, which needs the internet once. "
+    "Please try again in a few minutes.",
+    "Der Bluetooth-Dienst von PicoChess wird noch eingerichtet, dafür braucht es einmal Internet. "
+    "Bitte in ein paar Minuten noch einmal versuchen.",
+)
+
 
 # What the radio says about a phone -> German; the English form is the key itself.
 DETAILS_DE = {

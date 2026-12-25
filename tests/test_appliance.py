@@ -531,6 +531,11 @@ class SystemTest(ApplianceTestCase):
             with self.subTest(unit=path.name):
                 if path.name in ("picochess-update.service",):
                     continue  # of the original program; without its flag file it does nothing
+                if path.name in (system.APP_BOARD_SETUP, *system.APP_BOARD_UNITS):  # they run as the user
+                    self.assertIn("\nUser=tester\n", text)
+                    for command in re.findall(r"^Exec\w+=\W*\+.*", text, flags=re.MULTILINE):  # but not this
+                        self.assertNotIn("/opt/picochess", command)
+                    continue
                 self.assertIsNone(re.search(r"@\w+@", text))
                 self.assertIn("WorkingDirectory=/\n", text)
                 self.assertIn(f"PYTHONPATH=/{system.LIBRARY}\n", text)
@@ -564,6 +569,23 @@ class SystemTest(ApplianceTestCase):
         self.assertIn("After=user@1234.service", text)
         self.assertIn("User=tester", self.read(system.UNITS + "/picochess.service"))
         system.subprocess.run.assert_any_call(["loginctl", "enable-linger", "tester"], check=False)
+
+    def test_the_bluetooth_service_for_chess_apps_comes_with_an_update(self):
+        start = ("start", "--no-block", system.APP_BOARD_SETUP)
+        stop = ("stop", *system.APP_BOARD_UNITS)
+        self.install()
+        self.assertIn("\nSocketUser=tester\n", self.read(f"{system.UNITS}/picochess-appboard.socket"))
+        self.assertLess(self.calls.index(stop), self.calls.index(("daemon-reload",)))
+        self.assertLess(self.calls.index(("daemon-reload",)), self.calls.index(start))
+        setup = self.read(f"{system.UNITS}/{system.APP_BOARD_SETUP}")
+        self.assertIn("\nExecStart=/bin/sh /opt/picochess/appboard/environment.sh\n", setup)
+        self.assertIn("\nExecStartPost=+/usr/bin/systemctl enable --now picochess-appboard.socket\n", setup)
+        search = self.read(f"{system.UNITS}/picochess-appliance-autocheck.service")
+        self.assertIn(f"\nWants={system.APP_BOARD_SETUP}\n", search)
+        self.calls.clear()
+        self.install()
+        self.assertNotIn(stop, self.calls)  # nothing new
+        self.assertIn(start, self.calls)  # but other packages may be needed
 
     def test_remove_brings_everything_back(self):
         self.write("boot/config.txt", "arm_boost=1\n")

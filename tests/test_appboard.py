@@ -41,7 +41,17 @@ from appboard.clock import MENU_ITEMS, NOTICES
 from appboard.host import ANNOUNCE, STATE_TEXTS, AppBoardHostMixin, appboard_on
 from appboard.moves import Pieces
 from appboard.session import AppBoard
-from appboard.texts import CLOCK_TEXTS, DETAILS_DE, PAGE_MESSAGES_DE, REASONS, clock_text, detail_text, reason_text
+from appboard.texts import (
+    CLOCK_TEXTS,
+    DETAILS_DE,
+    NO_HELPER_YET,
+    PAGE_MESSAGES_DE,
+    REASONS,
+    clock_text,
+    detail_text,
+    reason_text,
+)
+from appliance.web import app_board_on
 from configuration import Configuration
 from dgt.api import Dgt, Event, Message
 from dgt.display import DgtDisplay
@@ -401,6 +411,13 @@ class HostTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.helper.requests[0]["placement"], AFTER_E4)
         self.assertEqual(self.host.state.game, chess.Board())
         self.assertEqual(self.texts()[0], "appboard_starting")  # what tells the clock that it is on
+
+    async def test_updates_wait_until_it_is_switched_off(self):
+        """An appliance asks this before it stops PicoChess or speaks of updates."""
+        await self.switch_on()
+        self.assertTrue(app_board_on(self.host.shared))
+        await self.command("off")
+        self.assertFalse(app_board_on(self.host.shared))
 
     async def test_switching_off_goes_on_with_the_game(self):
         await self.switch_on()
@@ -981,6 +998,15 @@ class PagesTest(tornado.testing.AsyncHTTPTestCase):
             self.assertIn(board.label, page)
         for german in PAGE_MESSAGES_DE.values():
             self.assertIn(json.dumps(german, ensure_ascii=False), page)
+
+    def test_an_appliance_sets_the_service_up_by_itself(self):
+        def message() -> list[str]:
+            page = self.fetch("/appboard").body.decode("utf-8")
+            return json.loads(page.split("MESSAGES = ")[1].split(";\n")[0])["no helper"]
+
+        self.assertEqual(message(), list(REASONS["no helper"]))
+        with patch("appliance.common.installed", return_value=True):
+            self.assertEqual(message(), list(NO_HELPER_YET))
 
     def test_the_status(self):
         status = json.loads(self.fetch("/appboard/status").body)

@@ -42,8 +42,10 @@ of packages):
 - `appboard/link.py`, `appboard/session.py`, `appboard/host.py`, `appboard/clock.py`,
   `appboard/texts.py`: the side of PicoChess
 - `appboard/tryout.py`: test program with a virtual board
-- `appboard/requirements.txt`, `install-appboard.sh`,
+- `appboard/requirements.txt`, `appboard/environment.sh`, `install-appboard.sh`,
   `etc/picochess-appboard.service`, `etc/picochess-appboard.socket`
+- `appliance/units/picochess-appliance-appboard.service`: the same for an appliance,
+  which sets the Bluetooth service up by itself
 - `web/picoweb/templates/appboard.html`
 - `tests/appboard_phone.py`, `tests/appboard_records.py`, `tests/appboard_table.py`,
   `tests/test_appboard.py`, `tests/test_appboard_ahead.py`,
@@ -77,7 +79,10 @@ Modified files of the original program:
 - `AGENTS.md`, `README.md`: documentation.
 
 Modified files of this fork: `lichess/host.py`, `lichess/texts.py` (Lichess and the
-app board exclude each other), `tests/test_lichess.py` (order of the Game menu).
+app board exclude each other), `tests/test_lichess.py` (order of the Game menu);
+`appliance/system.py`, `appliance/packages.txt`,
+`appliance/units/picochess-appliance-autocheck.service`, `docs/appliance.md` and
+`tests/test_appliance.py` (the Bluetooth service on an appliance).
 
 ## 2026-12-24: Lichess direkt vom Brett spielen
 

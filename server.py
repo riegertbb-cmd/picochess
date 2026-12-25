@@ -2832,9 +2832,11 @@ class AppBoardPageHandler(ServerRequestHandler):
 
     def get(self):
         from appboard.boards import BOARDS
-        from appboard.texts import PAGE_MESSAGES_DE, REASONS
+        from appboard.texts import NO_HELPER_YET, PAGE_MESSAGES_DE, REASONS
 
         messages = {message: (message, german) for message, german in PAGE_MESSAGES_DE.items()} | REASONS
+        if appliance.installed():
+            messages["no helper"] = NO_HELPER_YET
         self.render(
             "web/picoweb/templates/appboard.html",
             theme=self.theme,

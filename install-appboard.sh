@@ -65,7 +65,7 @@ if [ "$REMOVE" = true ]; then
     systemctl disable "$SOCKET_UNIT" >/dev/null 2>&1 || true
     rm -f "${UNIT_DIR:?}/${SOCKET_UNIT:?}" "${UNIT_DIR:?}/${SERVICE_UNIT:?}"
     systemctl daemon-reload
-    rm -rf "${REPO_DIR:?}/appboard/venv"
+    rm -rf "${REPO_DIR:?}/appboard/venv" "${REPO_DIR:?}/appboard/venv.new" "${REPO_DIR:?}/appboard/venv.old"
     echo "The Bluetooth service for the app board is removed."
     echo "The keys of paired phones stay in /var/lib/picochess-appboard."
     exit 0
@@ -88,11 +88,7 @@ cd "$REPO_DIR"
 echo "Installing the Bluetooth service for the app board (user '$INSTALL_USER', $REPO_DIR)."
 
 echo "Python environment ..."
-if ! sudo -u "$INSTALL_USER" "$VENV_DIR/bin/python" -m pip --version >/dev/null 2>&1; then
-    sudo -u "$INSTALL_USER" python3 -m venv --clear "$VENV_DIR"
-fi
-sudo -u "$INSTALL_USER" "$VENV_DIR/bin/python" -m pip install --quiet --disable-pip-version-check \
-    --upgrade -r "$REPO_DIR/appboard/requirements.txt"
+sudo -u "$INSTALL_USER" sh "$REPO_DIR/appboard/environment.sh"
 
 echo "Service ..."
 for unit in "$SOCKET_UNIT" "$SERVICE_UNIT"; do

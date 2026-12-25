@@ -72,6 +72,11 @@ und lädt dafür rund 15 MB Python-Pakete. Zum Schluss zeigt es jedes der drei
 Bretter für einen Moment und schreibt, ob das geklappt hat. Danach PicoChess
 einmal neu starten, wenn es gerade erst aktualisiert wurde.
 
+Auf einem Gerät mit `install-appliance.sh` ([Schachcomputer mit Display](appliance.md))
+ist das nicht nötig: Es richtet den Dienst bei der Installation und bei jedem Update
+von selbst ein, im Hintergrund. Bis das beim ersten Mal fertig ist, dauert es mit
+Internet wenige Minuten.
+
 Raspberry Pi OS sperrt Bluetooth am Anfang (rfkill). Darum musst du dich nicht
 kümmern: Der Dienst hebt die Sperre auf, sobald er gebraucht wird. Danach bleibt
 Bluetooth am Pi eingeschaltet.
@@ -200,17 +205,17 @@ appboard/venv/bin/python -m appboard.tryout
 
 Das Programm fragt, welches Brett es zeigen soll. Züge gibst du ein wie `e4`,
 `Sf3` oder `e2e4`. Enter führt den Zug der App aus; ist sie mehrere Züge voraus,
-bringt jedes Enter den nächsten. `?` zeigt alle Befehle, `q` beendet das Programm. Alles, was App und Brett gesprochen haben, steht danach in der Datei
+bringt jedes Enter den nächsten. `?` zeigt alle Befehle, `q` beendet das Programm.
+Alles, was App und Brett gesprochen haben, steht danach in der Datei
 `appboard-tryout.log`. PicoChess darf dabei laufen, nur sein App-Brett muss aus
 sein.
 
-Das geht auch, ohne vorher etwas einzurichten. Dann spricht das Testprogramm
+Das geht auch ohne den Dienst. Dann spricht das Testprogramm
 selbst mit dem Adapter und braucht dafür `sudo`. Eine Sperre von Bluetooth hebt es
 für seine Laufzeit auf:
 
 ```sh
-python3 -m venv appboard/venv
-appboard/venv/bin/pip install -r appboard/requirements.txt
+./appboard/environment.sh  # lädt die Python-Pakete, ohne sudo
 sudo appboard/venv/bin/python -B -m appboard.tryout --direct
 ```
 
@@ -220,7 +225,10 @@ werden, ohne Handy und ohne Eingaben.
 ## Wenn es nicht klappt
 
 - **Die Seite nennt den Grund,** wenn PicoChess das Brett nicht zeigen kann.
-  „Nicht eingerichtet": `sudo ./install-appboard.sh` ausführen. „Gesperrt
+  „Nicht eingerichtet": `sudo ./install-appboard.sh` ausführen. „Wird noch
+  eingerichtet" (nur auf einem Gerät mit `install-appliance.sh`): etwas warten; kam
+  der Download nicht zustande, versucht das Gerät es alle zehn Minuten noch einmal,
+  und `journalctl -u picochess-appliance-appboard` nennt den Grund. „Gesperrt
   (rfkill)": Bluetooth wurde gesperrt, während der Dienst lief. Mit
   `sudo rfkill unblock bluetooth` ist es wieder frei. „Kein Bluetooth-Adapter":
   In `/boot/firmware/config.txt` darf kein `dtoverlay=disable-bt` stehen.

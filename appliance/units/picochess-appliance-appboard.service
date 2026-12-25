@@ -1,0 +1,21 @@
+# This file is part of the PicoChess fork riegertbb-cmd/picochess and is licensed under the
+# GNU General Public License, version 3 or (at your option) any later version. See LICENSE.
+#
+# The Bluetooth service that shows the board to chess apps (docs/appboard.md) needs Python
+# packages that Debian does not have. After an installation or an update this gets them in
+# the background, and then opens the service. Only that last step runs as root.
+[Unit]
+Description=Complete the Bluetooth service for chess apps
+ConditionPathExists=/etc/systemd/system/picochess-appboard.socket
+
+[Service]
+Type=oneshot
+User=@USER@
+WorkingDirectory=@REPO@
+ExecStart=/bin/sh @REPO@/appboard/environment.sh
+ExecStartPost=+/usr/bin/systemctl enable --now picochess-appboard.socket
+TimeoutStartSec=infinity
+Restart=on-failure
+RestartSec=10min
+Nice=19
+IOSchedulingClass=idle

@@ -25,6 +25,7 @@ import argparse
 import json
 import os
 import pwd
+import re
 import shutil
 import subprocess
 import sys
@@ -45,6 +46,8 @@ PAM = "etc/pam.d/picochess-kiosk"
 DROP_IN = f"{UNITS}/picochess.service.d/picochess-appliance.conf"
 SOUND_UNIT = "picochess-appliance-sound.service"
 ALWAYS = ("picochess-appliance-recover.service", "picochess-appliance-autocheck.timer")
+APP_BOARD_UNITS = ("picochess-appboard.socket", "picochess-appboard.service")
+APP_BOARD_SETUP = "picochess-appliance-appboard.service"
 OPTIONS = {
     "display": ("on", "off"),
     "rotate": ("auto", "0", "90", "180", "270"),
@@ -204,6 +207,20 @@ def allow_bluetooth_helper(config: Config) -> None:
         subprocess.run(["setcap", "cap_net_raw,cap_net_admin+eip", str(helper)], check=False)
 
 
+def install_app_board(source: Path, config: Config) -> None:
+    """Refresh the units of the Bluetooth service for chess apps, as install-appboard.sh does."""
+    changed = False
+    for name in APP_BOARD_UNITS:
+        text = (source / "etc" / name).read_text(encoding="utf-8").replace("/opt/picochess", config.repo)
+        text = re.sub("^(User|SocketUser)=.*", lambda line: f"{line[1]}={config.user}", text, flags=re.MULTILINE)
+        path = ROOT / UNITS / name
+        if not path.is_file() or path.read_text(encoding="utf-8") != text:
+            common.write_file(path, text)
+            changed = True
+    if changed:
+        systemctl("stop", *APP_BOARD_UNITS, check=False)  # APP_BOARD_SETUP opens the new ones
+
+
 def refresh(source: Path, config: Config) -> None:
     """Bring everything the appliance has in the system up to the version in ``source``."""
     install_library(source)
@@ -216,6 +233,7 @@ def refresh(source: Path, config: Config) -> None:
             systemctl("disable", path.name, check=False)
             path.unlink()
     install_upstream_units(source, config)
+    install_app_board(source, config)
     common.write_file(ROOT / DROP_IN, fill_in(DROP_IN_TEXT, config))
     if config.display == "on":
         common.write_file(ROOT / PAM, PAM_TEXT)
@@ -230,6 +248,7 @@ def refresh(source: Path, config: Config) -> None:
     set_linger(config.user, True)
     for unit, wanted in ((KIOSK_UNIT, config.display == "on"), (SOUND_UNIT, config.sound == "wm8960")):
         systemctl("enable" if wanted else "disable", unit)
+    systemctl("start", "--no-block", APP_BOARD_SETUP, check=False)
 
 
 def lingers(user: str) -> bool:
