@@ -60,6 +60,7 @@ from typing import Optional
 import chess
 import serial_asyncio  # type: ignore  (pip install pyserial-asyncio)
 
+from appboard.clock import NOTICES
 from dgt.api import Event, Message
 from lichess.texts import lichess_is_on
 from utilities import Observable, DisplayMsg
@@ -216,10 +217,22 @@ class NovagDisplay(DisplayMsg):
                     logger.info("NovagDisplay: PLAY_MODE %s — orienting Citrine (computer_white=%s)",
                                 mode, computer_white)
                     await self._citrine_board.set_computer_color(computer_white)
+                elif isinstance(message, Message.APPBOARD):
+                    await self._follow_app(message)
             except Exception as exc:
                 logger.error("NovagDisplay: error processing message: %s", exc)
             finally:
                 self.msg_queue.task_done()
+
+    async def _follow_app(self, message) -> None:
+        """Fork: a chess app uses the board (docs/appboard.md). Its moves are shown like those of the engine."""
+        text_id, move = getattr(message, "text_id", ""), getattr(message, "move", None)
+        if text_id in NOTICES:
+            return
+        await self._citrine_board.serve_app(bool(text_id or move))
+        if move and message.by_app:
+            await self._citrine_board.set_computer_color(message.game.turn == chess.WHITE)
+            await self._citrine_board.send_move(move, message.game)
 
 
 class NovagBoard:
@@ -265,6 +278,7 @@ class NovagBoard:
 
         # Fork: the game as the Citrine has it, from the lines it sends
         self._game = chess.Board()
+        self._app_uses_board = False  # Fork: a chess app gets the positions, see serve_app()
 
         # Referee-mode orientation: False = computer plays Black (default after N),
         # True = computer plays White. Flipped with the 'F' command via
@@ -529,9 +543,19 @@ class NovagBoard:
         else:
             logger.debug("NovagBoard: orientation already correct (computer_is_white=%s)", computer_white)
 
+    async def serve_app(self, is_on: bool) -> None:
+        """Fork: a chess app begins or stops using the board. It has to see the pieces that are there now."""
+        begins, self._app_uses_board = is_on and not self._app_uses_board, is_on
+        if begins:
+            await self._show_position()
+
     # ─────────────────────────────────────────────────────────────────────────
     # Internal helpers
     # ─────────────────────────────────────────────────────────────────────────
+
+    def _positions_are_wanted(self) -> bool:
+        """Fork: Lichess and a chess app compare positions with the one that they wait for. The engine gets moves."""
+        return self._app_uses_board or lichess_is_on()
 
     async def _send(self, text: str) -> None:
         """Write *text* followed by CRLF to the serial port."""
@@ -616,7 +640,7 @@ class NovagBoard:
             self._game = chess.Board()
             self._computer_is_white = False
             self._orientation_locked = False
-            if lichess_is_on():
+            if self._positions_are_wanted():
                 await self._show_position()
             else:
                 await Observable.fire(Event.NEW_GAME(pos960=518))
@@ -636,13 +660,13 @@ class NovagBoard:
             # Fork: a move that was made while the cable was out is not known here, and PicoChess keeps its last one.
             taken = _novag_to_move(line[2:], self._turn)
             unknown = bool(self._game.move_stack and taken and taken in self._game.legal_moves)
-            if unknown and not lichess_is_on():
+            if unknown and not self._positions_are_wanted():
                 return
             if self._game.move_stack and not unknown:
                 self._game.pop()
                 self._turn = self._game.turn
-            if lichess_is_on():
-                # There the server takes moves back. This is the player who sets the pieces up for it.
+            if self._positions_are_wanted():
+                # There the server takes moves back, or the app. This is the player who sets the pieces up for it.
                 await self._show_position()
             else:
                 await Observable.fire(Event.TAKE_BACK(take_back="TAKEBACK"))
@@ -703,7 +727,7 @@ class NovagBoard:
                 self._last_sent = None   # consume the echo
                 if self._last_sent_move and self._last_sent_move in self._game.legal_moves:
                     self._game.push(self._last_sent_move)
-                    if lichess_is_on():
+                    if self._positions_are_wanted():
                         await self._show_position()
                 return
 
@@ -730,7 +754,7 @@ class NovagBoard:
 
         if move in self._game.legal_moves:
             self._game.push(move)
-            if lichess_is_on():
+            if self._positions_are_wanted():
                 # Like the other boards: PicoChess compares it with the position that it waits for.
                 await self._show_position()
                 return

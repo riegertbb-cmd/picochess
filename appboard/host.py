@@ -391,9 +391,11 @@ class AppBoardHostMixin:
             Pieces.TAKEBACK: "appboard_takeback",
             Pieces.AGREED: "appboard_agreed",
         }.get(what)
+        if self._appboard_differs and what is not Pieces.NEW_GAME and text_id is not None:
+            text_id, voice = "appboard_agreed", self._appboard_announces("voice")
+        elif what is Pieces.APP_MOVE and getattr(self, "board_type", None) == EBoard.CITRINE:
+            text_id = None  # it has made the move as soon as it shows it, and the hand follows: keep it on the clock
         if text_id is not None:
-            if self._appboard_differs and what is not Pieces.NEW_GAME:
-                text_id, voice = "appboard_agreed", self._appboard_announces("voice")
             self._appboard_differs = False
             await DisplayMsg.show(Message.APPBOARD(text_id=text_id, clock=clock, voice=voice))
         elif what is Pieces.OWN_MOVE and move is not None and self.appboard is not None:

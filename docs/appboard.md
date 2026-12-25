@@ -45,14 +45,19 @@ siehe [lichess.md](lichess.md).
 
 ### Mit einem Brett eines anderen Herstellers
 
-PicoChess kann auch andere Bretter, die es per Kabel liest, an eine App verleihen.
-Das ist nur mit nachgebauten Brettern geprüft.
+PicoChess kann auch andere Bretter, die es per Kabel liest, an eine App verleihen. Das
+ist nur mit nachgebauten Brettern geprüft. Alle zeigen den Zug der App auch mit ihren
+eigenen Lampen. Was sonst an ihnen anders ist, steht in [boards.md](boards.md).
 
-- **Millennium am USB-Kabel, Certabo, Tabutronic Sentio:** Sie zeigen den Zug der App
-  zusätzlich mit ihren eigenen Lampen. Das Sentio weiß nicht, welche Figur auf einem
-  Feld steht: Erreicht dein Bauer die letzte Reihe, fragt dich die Hauptseite von
-  PicoChess, was aus ihm wird.
-- **Novag Citrine:** geht noch nicht.
+- **Millennium am USB-Kabel und Certabo** benutzt du wie ein DGT-Brett.
+- **Tabutronic Sentio:** Es weiß nicht, welche Figur auf einem Feld steht. Erreicht dein
+  Bauer die letzte Reihe, fragt dich die Hauptseite von PicoChess, was aus ihm wird. Eine
+  fertige Stellung aus der App kann es nicht übernehmen.
+- **Novag Citrine:** Er führt die Partie selbst mit und übernimmt den Zug der App, sobald
+  er ihn zeigt; du machst ihn danach auf dem Brett. Zieh am Handy deshalb nicht mehrere
+  Züge voraus, er zeigt nur den letzten. Eine fertige Stellung kann er nur durch Züge
+  erreichen. Nach dem Ausschalten beginnst du eine neue Partie, denn die ruhende kann er
+  nicht fortsetzen.
 - **Chessnut, iChessOne und Millennium über Bluetooth:** gehen nicht zusammen mit dem
   App-Brett. Kennt die App dein Brett, verbinde sie direkt mit ihm, ohne PicoChess.
 

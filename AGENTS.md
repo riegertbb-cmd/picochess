@@ -1583,9 +1583,10 @@ saying so until it was. The tests are in `tests/test_other_eboards.py`.
   player would go to Lichess, which takes nothing back. An assumed move that turns out to be a
   piece in the hand is no takeback (`_has_gone_back()`).
 - The Citrine keeps the game itself and sends moves, not positions. Against the engine it fires
-  `KEYBOARD_MOVE`, `TAKE_BACK` and `NEW_GAME` as in the original. While Lichess is on it reports
-  positions like the other boards, because there a takeback of the player is no command and a move
-  has to be compared with what the server waits for.
+  `KEYBOARD_MOVE`, `TAKE_BACK` and `NEW_GAME` as in the original. While Lichess is on or a chess app
+  uses the board (`serve_app()`) it reports positions like the other boards, because there a takeback
+  of the player is no command and a move has to be compared with what the server or the app waits for.
+  It has made a move of the opponent as soon as it shows it; the hand follows, unseen.
 - The chips of a Certabo do not tell their colour. `CertaboCalibrator._is_turned()` and
   `Protocol._colours_are_wrong()` find out who sits where; `colours_confirmed` in its settings ends
   that once White has begun with the colours that were found. Without it a black piece that is

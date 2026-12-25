@@ -79,6 +79,8 @@ Modified files of the original program:
 - `web/picoweb/templates/clock.html`: menu entry "App Board"; a new number behind
   `app.js`, so that no browser keeps the old file.
 - `web/menu_translate.py`: this entry in all languages of the menu.
+- `eboard/citrine/board.py`: reports positions while an app uses the board, and shows
+  the moves of the app.
 - `test-requirements.txt`: Bumble, for the tests of the Bluetooth side;
   `pylama.ini`, `mypy.ini`: the environment in `appboard/venv` is not checked.
 - `AGENTS.md`, `README.md`: documentation.
@@ -90,7 +92,7 @@ app board exclude each other), `tests/test_lichess.py` (order of the Game menu);
 `tests/test_appliance.py` (the Bluetooth service on an appliance);
 `appliance/update.html` (says that the app board holds back an update);
 `twoplayers/host.py`, `tests/test_twoplayers.py` (the app board and a game of two
-players beside the chess clock exclude each other).
+players beside the chess clock exclude each other); `docs/boards.md`.
 
 ## 2026-12-24: Lichess direkt vom Brett spielen
 

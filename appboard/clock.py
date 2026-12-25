@@ -66,6 +66,7 @@ class AppBoardClockMixin:
         """Show what ``Message.APPBOARD`` says."""
         text_id = getattr(message, "text_id", "")
         move = getattr(message, "move", None)
+        to_light = move if move is not None and message.by_app else None
         if move is None and not text_id:
             await self._appboard_switched_off()
             return
@@ -78,6 +79,7 @@ class AppBoardClockMixin:
             self.dgtmenu.exit_menu()  # it was switched on from there, or the page did it meanwhile
             self._appboard_last_move = None
         elif not message.clock:
+            await self._appboard_light(to_light)
             return
         if move is not None:
             text = self._appboard_move(move, message.game, BeepLevel.CONFIG if message.by_app else BeepLevel.NO)
@@ -89,7 +91,7 @@ class AppBoardClockMixin:
         self._appboard_text = text
         if self._appboard_entry is None:
             await DispatchDgt.fire(text)
-        await self._appboard_light(move if move is not None and message.by_app else None)
+        await self._appboard_light(to_light)
 
     async def _appboard_switched_off(self) -> None:
         self._appboard_text = self._appboard_last_move = self._appboard_entry = None

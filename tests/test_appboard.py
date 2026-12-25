@@ -64,6 +64,7 @@ from eboard.chesslink import chess_link_bluepy, chess_link_usb
 from eboard.chesslink.board import ChessLinkBoard
 from eboard.chesslink.chess_link import ChessLink
 from eboard.chesslink.chess_link_agent import ChessLinkAgent
+from eboard.citrine import board as citrine
 from lichess.host import LichessHostMixin
 from mainloop import MainLoop
 from picotalker import PicoTalkerDisplay
@@ -698,6 +699,19 @@ class HostTest(unittest.IsolatedAsyncioTestCase):
             self.host.appboard.set_placement(placement)
             await until(lambda: self.texts() == [uci + " +voice", text])
 
+    async def test_a_board_that_makes_the_move_of_the_app_itself(self):
+        """The Citrine has it as soon as its lamps show it. The player still has to read it from the clock."""
+        self.host.board_type = EBoard.CITRINE
+        await self.switch_on()
+        self.shown.clear()
+        self.helper.light("e2 e4")
+        await until(self.texts)
+        self.host.appboard.set_placement(AFTER_E4)
+        await until(lambda: self.host.shared["system_info"]["appboard"]["last_move"] == "e2e4")
+        self.host.appboard.set_placement(AFTER_E4_E5)
+        await until(lambda: len(self.texts()) > 1)
+        self.assertEqual(self.texts(), ["e2e4 +voice", "e7e5"])
+
     async def test_squares_that_are_no_move(self):
         await self.switch_on()
         with patch("appboard.moves.SQUARES_AFTER", 0.1):
@@ -967,6 +981,9 @@ class ClockTest(unittest.IsolatedAsyncioTestCase):
         await self.show("appboard_connected")
         await self.show_move("e2e4", by_app=True, clock=False)
         self.assertEqual(self.on_clock(), "App da")
+        self.assertEqual(self.clock[-1].uci_move, "e2e4")  # a board with lamps shows it all the same
+        await self.show("appboard_your_move", clock=False)
+        self.assertIsInstance(self.clock[-1], Dgt.LIGHT_CLEAR)
 
     async def test_switching_off(self):
         self.display._exit_display = AsyncMock()
@@ -1079,6 +1096,75 @@ class ClockTest(unittest.IsolatedAsyncioTestCase):
         await self.display._process_message(Message.DGT_EBOARD_VERSION(text=name, channel="USB"))
         self.assertIs(self.clock[0], name)
         self.assertEqual([command.move.uci() for command in self.clock[1:]], ["e2e4"])
+
+
+class CitrineTest(unittest.IsolatedAsyncioTestCase):
+    """A board that keeps the game itself. For an app it reports positions, and it is told the moves of the app."""
+
+    async def asyncSetUp(self):
+        self.fired, self.shown, self.sent = [], [], []
+        for name, record in (("Observable.fire", self.fired), ("DisplayMsg.show", self.shown)):
+            patcher = patch(f"eboard.citrine.board.{name}", new=AsyncMock(side_effect=record.append))
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.board = citrine.NovagBoard(asyncio.get_running_loop())
+        self.board._heard = self.board._connected = True
+        self.board._send = AsyncMock(side_effect=self.sent.append)
+        display = citrine.NovagDisplay(self.board, asyncio.get_running_loop())
+        self.queue = display.msg_queue
+        consumer = asyncio.create_task(display.message_consumer())
+        self.addCleanup(consumer.cancel)
+
+    async def hear(self, *messages) -> None:
+        """PicoChess says something: a move of the app, or how things stand."""
+        for message in messages:
+            if isinstance(message, str):
+                message = Message.APPBOARD(text_id=message, clock=True, voice=False)
+            await self.queue.put(message)
+        await self.queue.join()
+
+    async def move_of_the_app(self, uci: str) -> None:
+        """Say it like the main loop does, and let the Citrine report it at once."""
+        game = self.board._game.copy()
+        move = chess.Move.from_uci(uci)
+        await self.hear(Message.APPBOARD(move=move, game=game, by_app=True, instead=False, clock=True, voice=True))
+        await self.board._handle_line(f"M {game.fullmove_number:3}{' ' if game.turn else ','}  {uci[:2]}-{uci[2:]}")
+
+    def positions(self) -> list[str]:
+        return [message.fen for message in self.shown if isinstance(message, Message.DGT_FEN)]
+
+    async def test_an_app_gets_positions_and_the_engine_moves(self):
+        game = chess.Board()
+        await self.hear("appboard_starting", "appboard_waiting", "appboard_connected")
+        self.assertEqual(self.positions(), [START])  # what it has reported to the engine were moves
+        for by_app, uci in enumerate(("e2e4", "e7e5")):
+            game.push_uci(uci)
+            if by_app:
+                await self.move_of_the_app(uci)
+            else:
+                await self.board._handle_line("M   1   e2-e4")
+            self.assertEqual(self.positions()[-1], game.board_fen())
+        self.assertEqual(self.sent, ["me7e5"] * 2)  # twice, or its lamps stay dark
+        await self.hear(NOTICES[0], "appboard_takeback")
+        await self.board._handle_line("T   1,  e7-e5")
+        self.assertEqual(self.positions()[-1], AFTER_E4)
+        await self.board._handle_line("New Game")
+        self.assertEqual(self.positions()[-1], START)
+        self.assertEqual(self.fired, [])
+        await self.hear("", NOTICES[0])  # it is switched off, and a late notice changes nothing
+        reported = len(self.positions())
+        await self.board._handle_line("M   1   d2-d4")
+        self.assertEqual([event.move.uci() for event in self.fired], ["d2d4"])
+        self.assertEqual(len(self.positions()), reported)
+
+    async def test_the_app_has_white(self):
+        """The Citrine is told before the first move, like for an engine that plays White."""
+        await self.hear("appboard_connected")
+        await self.move_of_the_app("e2e4")
+        await self.board._handle_line("M   1,  e7-e5")
+        await self.move_of_the_app("g1f3")
+        self.assertEqual(self.sent, ["F", "me2e4", "me2e4", "mg1f3", "mg1f3"])
+        self.assertEqual(len(self.positions()), 4)
 
 
 class VoiceTest(unittest.TestCase):
