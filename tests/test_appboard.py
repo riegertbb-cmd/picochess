@@ -221,6 +221,43 @@ class SessionTest(unittest.IsolatedAsyncioTestCase):
             await until(lambda: ("moved", Pieces.APP_MOVE, "g1f3") in self.listener.news)
         self.assertEqual(len(self.board.reader.board.move_stack), 3)
 
+    async def test_moves_that_are_taken_back_in_the_app(self):
+        """The log tells which ones. A board without pieces takes them back together."""
+        await self.board.start("chessnut", START)
+        await until(lambda: self.helper.requests)
+        self.helper.state("connected")
+        self.board.take_back()  # there is nothing to take back
+        self.board.set_placement(AFTER_E4)
+        self.board.set_placement(AFTER_E4_E5)
+        self.helper.light("e2 e4 e7 e5")
+        await until(lambda: self.board.reader.undone)
+        self.helper.light("d2 d4 e2 e4 e7 e5")
+        await until(lambda: len(self.board.lit) == 6)
+        self.assertEqual(
+            [text for _when, text in self.board.log if text.startswith("the app does not have")],
+            ["the app does not have e2e4 e7e5", "the app does not have e2e4 e7e5 but d2d4"],
+        )
+        self.board.take_back()
+        self.assertEqual(self.helper.requests[-1], {"do": "position", "placement": AFTER_E4_E5})
+        await until(lambda: self.helper.requests[-1] == {"do": "position", "placement": START})
+        self.helper.light("d2 d4")
+        await until(lambda: ("shows", "d2d4") in self.listener.news)
+        self.assertIn(("moved", Pieces.NEW_GAME, ""), self.listener.news)
+
+    async def test_a_move_from_where_the_app_has_gone_back_to(self):
+        """The pieces have never shown the position before it. The listener hears of it once the app agrees."""
+        await self.board.start("chessnut", START)
+        await until(lambda: self.helper.requests)
+        self.helper.state("connected")
+        self.board.set_placement(AFTER_E4)
+        self.board.set_placement(AFTER_E4_E5)
+        self.helper.light("e2 e4 e7 e5")
+        await until(lambda: self.board.reader.undone)
+        with patch("appboard.moves.BLINK_TIME", 0.05):
+            self.board.set_placement("rnbqkbnr/pppppppp/8/8/3P4/8/PPP1PPPP/RNBQKBNR")
+            self.helper.light("")
+            await until(lambda: ("moved", Pieces.OWN_MOVE, "d2d4") in self.listener.news)
+
     async def test_a_phone_that_goes_takes_its_lamps_with_it(self):
         await self.board.start("chessnut", START)
         await until(lambda: self.helper.requests)

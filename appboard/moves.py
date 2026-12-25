@@ -50,6 +50,9 @@ STALE_TIME = 2.0
 SQUARES_AFTER = 2.0
 # What the app says about the pieces may be about how they stood this long ago.
 LATENCY = 0.7
+# An app that lights all differences goes dark once it has taken a move over from the board. It does not want the
+# move if that takes longer than this. Those that were tried needed up to 1.2 seconds.
+TAKEOVER_TIME = 4.0
 # More missing pieces than this are not in a hand: somebody sets up a position.
 HAND_SIZE = 2
 # More different squares than this are another position, not a move in progress.
@@ -134,6 +137,9 @@ class Line:
         return Line(ways, whole=self.whole) if any(ways) else Line()
 
 
+NO_MOVES = Line(((),), whole=True)  # an app that shows all differences is not ahead
+
+
 def changed_squares(before: chess.BaseBoard, after: chess.BaseBoard) -> int:
     """Return a bitboard of the squares that do not hold the same piece."""
     same_kind = (
@@ -195,6 +201,15 @@ def position_after(board: chess.Board, moves: Iterable[chess.Move]) -> chess.Boa
     for move in moves:
         after.push(move)
     return after
+
+
+def positions_along(board: chess.Board, moves: Iterable[chess.Move]) -> Iterator[chess.Board]:
+    """Return the position before the first of these moves and after each of them. It is one board that goes along."""
+    after = board.copy(stack=False)
+    yield after
+    for move in moves:
+        after.push(move)
+        yield after
 
 
 def touched_squares(board: chess.Board, move: chess.Move) -> frozenset[int]:
@@ -417,12 +432,18 @@ class LampReader:
         self.wanted = Line()  # shown by the app, not made yet
         self.missed = Line()  # the same, but the last move on the board was another one
         self._before = self.wanted, self.missed  # how that was before the last move
+        self.earlier: chess.Board | None = None  # where the app is if it does not have the last moves on the board
+        self.later = NO_MOVES  # and what it has played from there
+        self._perhaps = Line()  # moves that were taken back on the board; the app may still have them
         self.app_colour: chess.Color | None = None  # the side the app has shown its latest move for
         self._app_colours: set[chess.Color] = set()  # all that it has shown moves for
         self._own_colour: chess.Color | None = None  # the side that the player moves on the board
+        self._mirrors = False  # the app has lit all squares on which its game and the pieces differ
+        self._goes_dark = False  # and has switched its lamps off once a move was made
+        self._agreed = False  # it has done so after the last move
         self._last_move: frozenset[int] = frozenset()  # the squares of the last move on the board
         self._moved_at = 0.0  # lamps that are older say nothing about the position after it
-        self._earlier: chess.Board | None = None  # the app has taken moves back and is at this position
+        self.found = Pieces.NOTHING  # what ``look()`` has found out about the pieces
         self._seen: deque[chess.BaseBoard] = deque(maxlen=REMEMBERED_POSITIONS)
 
         self._lights = Lights()  # what is on right now
@@ -452,9 +473,14 @@ class LampReader:
         return self.missed.next
 
     @property
+    def undone(self) -> list[chess.Move]:
+        """The last moves on the board that the app does not have, because they were taken back there."""
+        return [] if self.earlier is None else self.board.move_stack[len(self.earlier.move_stack) :]  # noqa: E203
+
+    @property
     def your_move(self) -> bool:
         """The player is to move, as far as one can tell: both sides' moves may be made in the app."""
-        if self.wanted or self.missed:
+        if self.wanted or self.missed or self.earlier is not None:
             return False
         if self._own_colour is None:
             return self._app_colours == {not self.board.turn}
@@ -473,26 +499,16 @@ class LampReader:
         starting_position = after.board_fen() == chess.STARTING_BOARD_FEN
         if not changed_squares(self.board, after) and not (starting_position and self._seen):
             return Pieces.NOTHING  # a piece was put back
-        if starting_position and not (self.missed and len(self.board.move_stack) == 1):  # a wrong first move
-            self._start(chess.Board())
+        moved = self._gone_back(after) if self.earlier is not None else None
+        new_game = starting_position and not (self.missed and len(self.board.move_stack) == 1)  # a wrong first move
+        if new_game and moved in (None, Pieces.TAKEBACK):
+            if moved is None:
+                self._start(chess.Board())
+                self._mirrors = False  # perhaps it is another app
             self.app_colour = self._own_colour = None
             self._app_colours.clear()
             return Pieces.NEW_GAME
-        if self._earlier is not None:
-            to_do = changed_squares(self._earlier, after)
-            if not to_do:
-                self._start(self._earlier)
-                self._moved_at = now  # this is what the lamps wanted
-                return Pieces.TAKEBACK
-            if not to_do & ~changed_squares(self._earlier, self.board):
-                return Pieces.NOTHING  # some of the pieces are back, and the others will follow
-        moved = (
-            self._announced_move_made(after)
-            or self._move_made(after)
-            or self._last_move_corrected(after)
-            or self._taken_back(after)
-            or self._other_side_moved(after)
-        )
+        moved = moved or self._recognised(after)
         if moved is not None:
             return moved
         if self.in_hand():
@@ -504,6 +520,15 @@ class LampReader:
         self._seen.append(after)
         return Pieces.OTHER
 
+    def _recognised(self, after: chess.BaseBoard) -> Pieces | None:
+        return (
+            self._announced_move_made(after)
+            or self._move_made(after)
+            or self._last_move_corrected(after)
+            or self._taken_back(after)
+            or self._other_side_moved(after)
+        )
+
     def in_hand(self) -> frozenset[int]:
         """Return the squares whose pieces have been lifted and are not back on the board."""
         changed = changed_squares(self.board, self.pieces)
@@ -512,15 +537,16 @@ class LampReader:
         return frozenset(chess.scan_forward(changed))
 
     def _start(self, board: chess.Board) -> None:
-        self.board, self._earlier = board, None
-        self.wanted = self.missed = Line()
+        self.board, self.earlier, self.later = board, None, NO_MOVES
+        self.wanted = self.missed = self._perhaps = Line()
         self._before = self.wanted, self.missed
-        self._said = False
+        self._said = self._agreed = False
         self._used = frozenset()
         self._seen.clear()
         self._last_move, self._moved_at = last_squares(board), 0.0
 
     def _push(self, move: chess.Move) -> None:
+        self._agreed = False
         left = self.wanted.after(move)
         announced = left is not None
         if not self.wanted:
@@ -533,6 +559,7 @@ class LampReader:
             left = replace(left, ways=ways) if left.whole or any(ways) else Line()
         self._before = self.wanted, self.missed
         self.wanted, self.missed = (Line(), self.wanted) if left is None else (left, Line())
+        self._perhaps = Line()
         self._done = self._done or shown or self._shows_last_move(self._sign)
         if announced or shown:
             self._used = lamps_of(self._last_move, self._sign.corners).union(self._sign.lit)
@@ -595,29 +622,64 @@ class LampReader:
             earlier.pop()
             if not changed_squares(earlier, after):
                 asked_for = self._sign_since > self._moved_at and not self._said
-                still_wanted = Line()
-                if len(earlier.move_stack) + 1 == len(self.board.move_stack):
-                    still_wanted = self.missed or self.wanted.whole and self._line_before() or Line()
+                known = self.earlier is not None or self.wanted.whole or bool(self.missed)
+                still_there = self._line_from(earlier)
                 self._start(earlier)
-                self.wanted = replace(still_wanted, told=None)
+                self.wanted, self._perhaps = (still_there, Line()) if known else (Line(), still_there)
                 self._done = False  # if the lamps still show the move, the app wants to have it made again
                 if asked_for:  # but lamps that came after a wrong move only wanted to have it taken back
                     self._moved_at = self._pieces_since
                 return Pieces.TAKEBACK
         return None
 
-    def _caught_up(self) -> None:
-        """The player has put the pieces as the app has them, but not move by move."""
+    def _line_from(self, earlier: chess.Board) -> Line:
+        """Return what the app has and the board has not once the pieces are back at this position."""
+        board, line = self._line()
+        made = tuple(board.move_stack[len(earlier.move_stack) :])  # noqa: E203
+        if not made:
+            return replace(line, told=None)
+        if not self._mirrors:
+            return Line()  # nobody knows if the app still has these moves
+        return Line(without_detours(earlier, ((*made, *way) for way in line.ways or ((),))), whole=True)
+
+    def _gone_back(self, after: chess.BaseBoard) -> Pieces | None:
+        """The app has taken moves back, and the pieces follow. None if they do something else."""
+        moved = self._caught_up(after)
+        if moved is not None:
+            return moved
+        board, line = self._line()
+        before = board.copy()
+        while before.move_stack:
+            before.pop()
+            if not changed_squares(before, after):  # they went back further than the app
+                still_there = self._line_from(before)
+                self._start(before)
+                self._moved_at = self._pieces_since
+                self.wanted = still_there
+                return Pieces.TAKEBACK
+        elsewhere = after.occupied  # pieces that stand where they have never been since then
+        for way in (self.undone, *line.ways):
+            for position in positions_along(board, way):
+                elsewhere &= changed_squares(position, after)
+        return None if elsewhere else Pieces.NOTHING  # some of the pieces are right, and the others will follow
+
+    def _caught_up(self, after: chess.BaseBoard) -> Pieces | None:
+        """The pieces stand as the app has them, or had them on the way there, but were not moved one by one."""
         board, line = self._line()
         for way in line.ways:
-            after = position_after(board, ())
-            for count, move in enumerate(way, 1):
-                after.push(move)
-                if not changed_squares(after, self.pieces):
-                    self.board, self.wanted, self.missed = board, line, Line()
-                    for made in way[:count]:
-                        self._push(made)
-                    return
+            for count, position in enumerate(positions_along(board, way)):
+                if changed_squares(position, after) or not count and self.earlier is None:
+                    continue
+                moves = self.board.move_stack.copy()
+                if self.earlier is not None:
+                    self._start(board)
+                    self._moved_at = self._pieces_since  # this is what the lamps wanted
+                self.board, self.wanted, self.missed = board, line if any(line.ways) else Line(), Line()
+                for made in way[:count]:
+                    self._push(made)
+                now = self.board.move_stack
+                return Pieces.TAKEBACK if now == moves[: len(now)] else Pieces.APP_MOVE
+        return None
 
     def _other_side_moved(self, after: chess.BaseBoard) -> Pieces | None:
         """The side to move was a wrong guess, or a move was made out of turn."""
@@ -690,10 +752,12 @@ class LampReader:
         change they have nothing more to say then, whatever happens on the board.
         """
         lights = self._lights
+        self.found = Pieces.NOTHING
         if not self._settled and now - max(self._sign_since, self._pieces_since) > LATENCY:
             self._settled = self._to_check = self._to_read = True
             self._placements = (self.pieces,)  # now it is certain what the app has seen
-            self._caught_up()
+            self.found = self._caught_up(self.pieces) or Pieces.NOTHING
+        earlier = self.earlier
         if lights or lights.brief:  # what the board has switched off is still on for the app
             if self._to_check:
                 self._to_check = self._explained = False
@@ -701,10 +765,16 @@ class LampReader:
                 self._by_hand = self._by_hand or self._differ(self._sign, self.board)
         elif now - max(self._off_since, self._pieces_since) > BLINK_TIME:
             self._app_agrees()
+        if self.earlier is not earlier and changed_squares(self.board, self.pieces):
+            # When the pieces were moved, the app was thought to be somewhere else.
+            moved = self._recognised(self.pieces) if self.earlier is None else self._gone_back(self.pieces)
+            self.found = moved or Pieces.NOTHING
         reading = self._next_move()
         if reading is not None or not lights:
             return reading
-        self._done = self._done or self._shows_last_move(lights)
+        self._done = self._done or self.earlier is None and self._shows_last_move(lights)
+        if self._done and self._lacks_last_move(lights, now):
+            self._done = False
         if self._done or self._left_over(lights, now) and not self.wanted.whole:
             return None
         if self._to_read and not self._said:
@@ -717,14 +787,14 @@ class LampReader:
             return reading
         if self._squares_shown or now - max(self._sign_since, self._pieces_since) < SQUARES_AFTER:
             return None
-        if self.in_hand() or self._shows_wanted(lights):
+        if self.in_hand() or self._said and self.announced or self._shows_wanted(lights):
             return None
         if self._explained and self.wanted.next and not changed_squares(self.board, self.pieces):
             return None  # nothing stands wrong, and the player knows what to do
         self._squares_shown = True
-        squares = self._squares_to_show(lights)
-        if self.board.is_check() and squares == (self.board.king(self.board.turn),):
+        if self.board.is_check() and lit_squares(lights) == (self.board.king(self.board.turn),):
             return None  # some apps mark a king in check; the move that gives check has said so
+        squares = self._squares_to_show(lights)
         return Reading(squares=squares) if squares else None
 
     def _next_move(self) -> Reading | None:
@@ -746,10 +816,23 @@ class LampReader:
         board, line = self._line()
         if not self._explained or not line:
             return lit_squares(lights)
+        if self.earlier is not None:
+            return self._squares_to_go_back(lights) or lit_squares(lights)
         squares = 0
         for beginning in {way[:1] for way in line.ways}:  # each move that may be the next
             squares |= changed_squares(position_after(board, beginning), self.pieces)
         return tuple(chess.scan_forward(squares))
+
+    def _squares_to_go_back(self, lights: Lights) -> tuple[int, ...]:
+        """Return the lit squares of the moves that the app has taken back, in the order in which they were made.
+
+        That is also the best order to take them back. With only the last one gone, the
+        pieces would show the first move, and the app would take it as made once more.
+        """
+        wrong = chess.SquareSet(changed_squares(self._line()[0], self.pieces))
+        squares = [square for move in self.undone for square in (move.to_square, move.from_square)] + list(wrong)
+        lit = frozenset(lights.lit)
+        return tuple(s for s in dict.fromkeys(squares) if s in wrong and lamps_of([s], lights.corners) <= lit)
 
     def _left_over(self, lights: Lights, now: float) -> bool:
         """The app may not have seen yet that its move was made."""
@@ -758,6 +841,17 @@ class LampReader:
     def _shows_last_move(self, lights: Lights) -> bool:
         """Lamps on the last move only repeat it."""
         return bool(self._last_move) and lamps_of(self._last_move, lights.corners).issuperset(lights.lit)
+
+    def _repeated(self) -> frozenset[int]:
+        """Return the squares that the app may light although its last move was made. Not if it lights differences."""
+        return frozenset() if self._mirrors and self._goes_dark else self._last_move
+
+    def _lacks_last_move(self, lights: Lights, now: float) -> bool:
+        """An app that lights all differences has taken the last move back, or does not take it over from the board."""
+        waited = now - max(self._sign_since, self._pieces_since)
+        if not (self._mirrors and self._goes_dark) or waited < (LATENCY if self._agreed else TAKEOVER_TIME):
+            return False
+        return not self._line()[1] and self._leads_back(lights)
 
     def _follows_hand(self, lights: Lights) -> bool:
         """Lamps on lifted pieces only answer the hand."""
@@ -791,6 +885,8 @@ class LampReader:
 
     def _line(self) -> tuple[chess.Board, Line]:
         """Return the moves that the app has made and the board has not, and the position before them."""
+        if self.earlier is not None:
+            return self.earlier, self.later
         if self.wanted or not self.missed:
             return self.board, self.wanted
         before = self.board.copy()
@@ -798,10 +894,36 @@ class LampReader:
         return before, self.missed
 
     def _set_line(self, line: Line) -> None:
-        if self.wanted or not self.missed:
+        if self.earlier is not None:
+            self.later = line or NO_MOVES
+            self._made_again()
+        elif self.wanted or not self.missed:
             self.wanted = line
         else:
             self.missed = line
+
+    def _go_back(self, earlier: chess.Board, ways: Iterable[Way]) -> None:
+        """The app is at an earlier position, or has played something else from there."""
+        self.earlier, self.later = earlier, Line(tuple(ways), whole=True)
+        self.wanted = self.missed = Line()
+        self._explained = self._mirrors = True
+
+    def _made_again(self) -> None:
+        """Moves that the app has taken back and made again can stay on the board."""
+        moves, ways = self.undone, self.later.ways
+        same = 0
+        while same < len(moves) and all(way[same : same + 1] == (moves[same],) for way in ways):  # noqa: E203
+            same += 1
+        if not same:
+            return
+        rest = replace(self.later, ways=tuple(way[same:] for way in ways))
+        if same == len(moves):
+            self.earlier, self.later = None, NO_MOVES
+            self.wanted = rest if any(rest.ways) else Line()
+            return
+        self.earlier, self.later = self.board.copy(), rest
+        for _ in moves[same:]:
+            self.earlier.pop()
 
     def _differ(self, lights: Lights, board: chess.Board) -> bool:
         """The lamps are on where the pieces differ from this position, or did when the app looked at them last."""
@@ -809,11 +931,21 @@ class LampReader:
 
     def _app_went_on(self, lights: Lights, now: float) -> bool:
         """The lamps show the moves that are known, or what the app has made of them meanwhile."""
-        line = self._line()[1]
-        if not line:
-            return False
+        board, line = self._line()
         if line.whole:
-            return self._follow(lights, 0, MOST_CHANGES)
+            known = any(self._differ(lights, position_after(board, way)) for way in line.ways)
+            # That both sides move back is less likely than that their moves were taken back.
+            if not known and self._leads_back(lights) or self._follow(lights, 0, MOST_CHANGES):
+                return True
+            if self._settled:
+                self._forget_earlier()
+            return False
+        if not line:
+            self.wanted, self._perhaps = self._perhaps, Line()
+            if self.wanted and self._follow(lights, 0, MOST_CHANGES):
+                return True
+            self.wanted, self._perhaps = Line(), self.wanted
+            return False
         old = self._said or self._done or self._left_over(lights, now) or self._sign_since < self._moved_at
         return self._follow(lights, 0, 0 if old or self._nothing_new(lights) else 1)
 
@@ -832,12 +964,14 @@ class LampReader:
             if others or any(can_promote(position_after(board, way)) for way in known):
                 ways = self._what_became_of((*known, *others), lights, fewest, most, PROMOTIONS)
         new = Line(without_detours(board, ways), line.told, line.whole or all(len(way) > 1 for way in ways))
-        if self._settled and new.next is None:
+        going_back = self.earlier is not None  # nothing is said about what comes later, so it may be uncertain
+        if self._settled and new.next is None and not going_back:
             new = new.shortest()
-        if new.next is not None:  # the shortest will do, because later pictures tell more about the end
+        if new.next is not None or going_back:  # the shortest will do, because later pictures tell more about the end
             new = replace(new, ways=tuple(sorted(new.ways, key=len)[:MOST_WAYS]))
         if not new or len(new.ways) > MOST_WAYS or not line and new.next is None:
             return False
+        self._mirrors = self._mirrors or new.whole
         self._set_line(new if any(new.ways) else Line())
         self._explained = True
         return True
@@ -873,9 +1007,23 @@ class LampReader:
 
     def _app_agrees(self) -> None:
         """The lamps have stayed off. An app that shows all the differences has seen none then."""
-        self._earlier = None
+        self._agreed = True
+        self._goes_dark = self._goes_dark or bool(self.board.move_stack)
         if self.wanted.whole or self.missed.whole:
             self.wanted = self.missed = Line()
+        self._perhaps = Line()
+        self._forget_earlier()
+
+    def _forget_earlier(self) -> None:
+        """The app is no longer where it had gone back to."""
+        earlier, self.earlier, self.later = self.earlier, None, NO_MOVES
+        if earlier is None or not changed_squares(self.board, self.pieces):
+            return
+        move = move_between(earlier, self.pieces)
+        if move is not None:  # it was made from there, although the pieces have never shown that position
+            self._start(earlier)
+            self._push(move)
+            self.found = Pieces.OWN_MOVE
 
     def _app_went_on_alone(self, lights: Lights) -> bool:
         """The lamps show the latest move of the app, and nothing of those that it waits for."""
@@ -900,8 +1048,10 @@ class LampReader:
             return False
         if self.wanted and not self.wanted.whole and self._app_went_on_alone(lights):
             return True
-        if (self._earlier is not None or self.app_colour != self.board.turn) and self._leads_back(lights):
-            return False  # and not a piece of the app that goes back to where it was
+        if self.earlier is not None:
+            return False  # the app was at an earlier position, and these lamps may be about pieces that have changed since
+        if self.app_colour != self.board.turn and self._leads_back(lights):
+            return True  # and not a piece of the app that goes back to where it was
         return self._read(lights) or self._read_two(lights) or self._read_with_hand(lights)
 
     def _nothing_new(self, lights: Lights) -> bool:
@@ -910,16 +1060,38 @@ class LampReader:
 
     def _leads_back(self, lights: Lights) -> bool:
         """The app has taken moves back, the last one among them, and waits for the pieces to follow."""
-        if self._earlier is not None and self._differ(lights, self._earlier):
-            return True
-        self._earlier = None
-        if not lamps_of(self._last_move, lights.corners) <= frozenset(lights.lit):
+        earlier, seen = self.earlier, self._placements
+        if earlier is None:
+            earlier, seen = self.board, (self.pieces,)
+            stands_on = [move.to_square for move in self.board.move_stack[-1:]]
+            if not stands_on or not lamps_of(stands_on, lights.corners) <= frozenset(lights.lit):
+                return False  # the piece that was moved last could not stay where it is
+        earlier = earlier.copy()
+        ways: list[Way] = []
+        for move in reversed(earlier.move_stack[-MOST_CHANGES:]):
+            earlier.pop()
+            if any(shows_difference(lights, earlier, pieces) for pieces in seen):
+                # perhaps it has gone back even further, and the lamps have not changed
+                ways = [(), *((move, *way) for way in ways)]
+            elif ways:
+                earlier.push(move)
+                break
+        if not ways:
             return False
+        self._go_back(earlier, ways)
+        return self._follow(lights, 0, 0)  # or it has made a move that leaves them as they are
+
+    def _plays_otherwise(self, lights: Lights) -> bool:
+        """The app has taken moves back and made another one, all at once.
+
+        Or it has only taken them back, and the piece that was moved last had been where it is before.
+        """
         earlier = self.board.copy()
         for _ in earlier.move_stack[-MOST_CHANGES:]:
             earlier.pop()
-            if shows_difference(lights, earlier, self.pieces):
-                self._earlier = earlier
+            ways = {()} if shows_difference(lights, earlier, self.pieces) else new_moves(earlier, self.pieces, lights)
+            if ways:
+                self._go_back(earlier, ways)
                 return True
         return False
 
@@ -933,17 +1105,24 @@ class LampReader:
 
     def _read_with_hand(self, lights: Lights) -> bool:
         """Read a move together with the squares of pieces that are, or just were, in the hand."""
-        if self._line()[1] or self.app_colour not in (None, self.board.turn):
+        if self._by_hand or self._line()[1] or self.app_colour not in (None, self.board.turn):
             return False
-        return not moves_shown(self.board, lights, self._last_move) and self._follow(lights, 1, 1)
+        return not moves_shown(self.board, lights, self._repeated()) and self._follow(lights, 1, 1)
 
     def _read_two_moves(self, lights: Lights) -> bool:
         """Read two moves that the app has made at once."""
-        if changed_squares(self.board, self.pieces) or self._sign_since < self._moved_at:
+        if self.earlier is not None or changed_squares(self.board, self.pieces) or self._sign_since < self._moved_at:
             return False
-        if moves_shown(self.board, lights, self._last_move):
+        if moves_shown(self.board, lights, self._repeated()):
             return False  # it is one move, only not certain which
-        return not self._leads_back(lights) and self._follow(lights, 2, 2)
+        if self._leads_back(lights):
+            return True
+        if self._repeated() or not lamps_of(self._last_move, lights.corners) <= frozenset(lights.lit):
+            return self._follow(lights, 2, 2) or self._plays_otherwise(lights)
+        if self._plays_otherwise(lights) or self._follow(lights, 2, 2):  # the last move was taken back
+            return True
+        self._mirrors = False  # it only lights the last move as well
+        return self._read(lights)
 
     def _read(self, lights: Lights) -> bool:
         """Find a single move that the lamps show, and take it for the one that the app waits for."""
@@ -952,7 +1131,7 @@ class LampReader:
         for board in self._positions(bool(lifted)):
             if since_before and self.app_colour not in (None, board.turn):
                 continue  # the pieces have moved since, but the app cannot have a move for the other side
-            moves = moves_shown(board, lights, self._last_move if board is self.board else frozenset())
+            moves = moves_shown(board, lights, self._repeated() if board is self.board else frozenset())
             if len(moves) != 1:
                 continue
             if lifted and board.turn != self.app_colour:

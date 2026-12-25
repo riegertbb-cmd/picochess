@@ -15,6 +15,7 @@
 
 """A chess board on a table, for the tests of ``appboard.moves``: hands, lamps, time, and an app."""
 
+import unittest
 from collections.abc import Iterable
 
 import chess
@@ -31,6 +32,14 @@ def squares(text: str) -> tuple[int, ...]:
 def names_of(those: Iterable[int]) -> str:
     """Return the names of these squares."""
     return " ".join(chess.square_name(square) for square in those)
+
+
+def after(moves: str, fen: str = chess.STARTING_FEN) -> str:
+    """Return how the pieces stand after these moves."""
+    board = chess.Board(fen)
+    for uci in moves.split():
+        board.push_uci(uci)
+    return board.board_fen()
 
 
 class Table:
@@ -119,6 +128,12 @@ class Mirror:
         self.wait(1)
         return self.new_words()
 
+    def take_back(self, moves: int, then: str = "") -> list[str]:
+        """Moves are taken back in the app, and others made, all at once. Returns what the reader says to that."""
+        for _ in range(moves):
+            self.game.pop()
+        return self.play(then)
+
     def wait(self, seconds: float) -> None:
         """Nothing happens."""
         self.hear(self.table.wait(seconds))
@@ -135,6 +150,15 @@ class Mirror:
         """A hand makes a move on the board. Returns everything that is not nothing."""
         steps = [self.put(placement) for placement in placements_during(self.table.board, chess.Move.from_uci(uci))]
         return [step for step in steps if step is not Pieces.NOTHING]
+
+    def carry(self, way: str) -> Pieces:
+        """A hand carries a piece from one square to another one. Returns what that was in the end."""
+        start, end = squares(way)
+        pieces = self.table.reader.pieces.copy()
+        piece = pieces.remove_piece_at(start)
+        self.put(pieces.board_fen())
+        pieces.set_piece_at(end, piece)
+        return self.put(pieces.board_fen())
 
     def announced(self) -> chess.Move | None:
         """Return the move that was said. What a pawn becomes, the player sees on the phone."""
@@ -154,3 +178,25 @@ class Mirror:
             made.append(move.uci())
             self.make(move.uci())
         return made
+
+
+class AheadTestCase(unittest.TestCase):
+    """Offers a table with a game on it and an app that lights all differences."""
+
+    def table_and_app(self, moves: str = "", fen: str = "", corners: bool = False) -> tuple[Table, Mirror]:
+        """Return a table on which these moves were made, and an app that knows them."""
+        table = Table(fen, corners)
+        for uci in moves.split():
+            table.make(uci)
+        app = Mirror(table)
+        app.look()
+        app.wait(2)
+        self.assertEqual(app.new_words(), [])
+        return table, app
+
+    def assert_caught_up(self, table: Table, app: Mirror) -> None:
+        """The board, the reader and the app have the same position."""
+        self.assertEqual(table.reader.pieces.board_fen(), app.game.board_fen())
+        self.assertEqual(table.board.board_fen(), app.game.board_fen())
+        self.assertEqual(table.board.turn, app.game.turn)
+        self.assertFalse(table.reader.wanted or table.reader.missed or table.reader.undone)

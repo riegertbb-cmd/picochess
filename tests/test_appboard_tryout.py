@@ -190,6 +190,45 @@ class TestConversation(ConversationCase):
         await self.shows("Auf dem Brett: b8-c6 (Sc6)")
         self.assertEqual(self.app_board.reader.board.fen(), self.game.fen())
 
+    async def take_back(self, line: str) -> None:
+        """Two moves are taken back in the app. The program names them, and this line takes them back on the board."""
+        for move, uci in (("e4", "e2e4"), ("e5", "e7e5"), ("Sf3", "g1f3"), ("Sc6", "b8c6")):
+            await self.program.do(move)
+            self.game.push_uci(uci)
+        self.game.pop()
+        self.game.pop()
+        with patch("appboard.moves.SQUARES_AFTER", 0.1):
+            await self.app_looks()
+            await self.shows(
+                "Auf dem Brett stehen Züge, die die App nicht hat: g1-f3 (Sf3), b8-c6 (Sc6). Enter nimmt sie zurück."
+            )
+        await self.program.do(line)
+        await self.shows("a b c d e f g h")
+        self.assertEqual(self.app_board.reader.board.fen(), self.game.fen())
+        await self.app_plays("d2d4")
+        await self.shows("Die App zeigt ihren Zug: d2-d4 (d4).")
+
+    async def test_enter_takes_back_what_the_app_does_not_have(self):
+        await self.take_back("")
+
+    async def test_z_takes_back_what_the_app_does_not_have(self):
+        await self.take_back("z")
+
+    async def test_enter_tells_what_is_lit(self):
+        """If the app has not shown a move. Perhaps it does not have the last one."""
+        await self.program.do("e4")
+        self.helper.light("e2 e4")
+        await until(lambda: self.app_board.lit)
+        await self.program.do("")
+        await self.shows("Die App hat keinen Zug gezeigt.", "Sie lässt den letzten Zug auf dem Brett leuchten.")
+        await self.program.do("z")
+        await self.shows("a b c d e f g h")
+        self.assertEqual(self.app_board.reader.board, chess.Board())
+        self.helper.light("a3 h6")
+        await until(lambda: len(self.app_board.lit) == 2 and chess.A3 in self.app_board.lit)
+        await self.program.do("")
+        await self.shows("Die App hat keinen Zug gezeigt.", "Die App lässt leuchten: a3 h6")
+
     async def test_an_app_with_another_game(self):
         with patch("appboard.moves.SQUARES_AFTER", 0.1):
             for uci in "e2e4 e7e5 g1f3 b8c6 f1b5 a7a6".split():

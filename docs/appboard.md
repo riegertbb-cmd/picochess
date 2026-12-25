@@ -163,8 +163,18 @@ die anderen noch nicht.
   letzte Reihe, nimmt PicoChess eine Dame an. Welche Figur es wirklich ist, siehst
   du in der App: Stell diese aufs Brett. Ist an den nächsten Zügen zu erkennen, dass
   es keine Dame sein kann, wird der Zug mit der anderen Figur noch einmal angesagt.
-- **In der App Züge zurückgenommen?** Stell die Figuren so zurück, wie die App sie
-  zeigt, in beliebiger Reihenfolge. Erst wenn alle stehen, zeigt die Uhr „zurueck".
+- **In der App Züge zurückgenommen?** Dann stehen auf dem Brett Züge zu viel. Die Uhr
+  zeigt nach zwei Sekunden ihre Felder, zuerst das, von dem die Figur weg muss:
+  „f3 g1 c6" heißt, dass die Figur von f3 zurück nach g1 gehört, danach die von c6.
+  Stehen alle wieder richtig, zeigt die Uhr „zurueck". Hast du in der App inzwischen
+  anders gezogen, sagt sie dann die neuen Züge an. Du kannst die Figuren auch gleich
+  so hinstellen, wie das Handy sie zeigt.
+  Am besten gehst du nach der Uhr vor, deinen Zug zuerst: Steht nur der Zug des
+  Gegners wieder zurück, hält die App deinen für neu gezogen.
+- **Die App nimmt deinen Zug nicht an,** weil die Partie dort zu Ende oder der Zug nicht
+  erlaubt ist? Nach vier Sekunden zeigt die Uhr seine Felder, zum Beispiel „e4 e2":
+  Nimm ihn zurück. Das geht nur mit Apps, die wie WhitePawn und Chessnut alle Felder
+  beleuchten, auf denen sich App und Brett unterscheiden.
 - **Lampen, die kein Zug sind** (ein Fehler auf dem Brett, eine Meldung der
   App): Nach zwei Sekunden zeigt die Uhr die Felder, zum Beispiel „e2 e4 g1".
 - **„Stellung?" auf der Uhr:** Die App hat eine ganz andere Stellung als das Brett,
@@ -213,7 +223,9 @@ appboard/venv/bin/python -m appboard.tryout
 
 Das Programm fragt, welches Brett es zeigen soll. Züge gibst du ein wie `e4`,
 `Sf3` oder `e2e4`. Enter führt den Zug der App aus; ist sie mehrere Züge voraus,
-bringt jedes Enter den nächsten. `?` zeigt alle Befehle, `q` beendet das Programm.
+bringt jedes Enter den nächsten. Hast du in der App Züge zurückgenommen, nennt das
+Programm sie, und Enter nimmt sie auch auf dem Brett zurück. `z` nimmt einen Zug
+zurück, `?` zeigt alle Befehle, `q` beendet das Programm.
 Alles, was App und Brett gesprochen haben, steht danach in der Datei
 `appboard-tryout.log`. PicoChess darf dabei laufen, nur sein App-Brett muss aus
 sein.

@@ -22,39 +22,9 @@ import chess
 from appboard.emulation import Lights
 from appboard.moves import MOST_WAYS, LampReader, Line, Pieces
 from tests import appboard_records
-from tests.appboard_table import Mirror, Table, names_of, squares
+from tests.appboard_table import AheadTestCase, Mirror, Table, after, names_of, squares
 
 CASTLING = "r3k2r/pppqpppp/2npbn2/8/8/2NPBN2/PPPQPPPP/R3K2R w KQkq - 0 1"
-
-
-def after(moves: str, fen: str = chess.STARTING_FEN) -> str:
-    """Return how the pieces stand after these moves."""
-    board = chess.Board(fen)
-    for uci in moves.split():
-        board.push_uci(uci)
-    return board.board_fen()
-
-
-class AheadTestCase(unittest.TestCase):
-    """Offers a table with a game on it and an app that lights all differences."""
-
-    def table_and_app(self, moves: str = "", fen: str = "", corners: bool = False) -> tuple[Table, Mirror]:
-        """Return a table on which these moves were made, and an app that knows them."""
-        table = Table(fen, corners)
-        for uci in moves.split():
-            table.make(uci)
-        app = Mirror(table)
-        app.look()
-        app.wait(1)
-        self.assertEqual(app.new_words(), [])
-        return table, app
-
-    def assert_caught_up(self, table: Table, app: Mirror) -> None:
-        """The board, the reader and the app have the same position."""
-        self.assertEqual(table.reader.pieces.board_fen(), app.game.board_fen())
-        self.assertEqual(table.board.board_fen(), app.game.board_fen())
-        self.assertEqual(table.board.turn, app.game.turn)
-        self.assertFalse(table.reader.wanted or table.reader.missed)
 
 
 class TestRecords(unittest.TestCase):
@@ -110,9 +80,21 @@ class TestRecords(unittest.TestCase):
         """It lights the player's own moves for a while. They are never said, nor taken for a move back."""
         said, reader = self.play(appboard_records.CHESSNUT)
         self.assertEqual(said[:5], "e7e5 g8f6 f6e4 d7d5 f7f6".split())
-        # Then the board got two moves that the app did not have.
-        self.assertEqual([set(squares(words)) for words in said[5:]], [set(squares("f7 f6 e4 c3")), set(squares("f7 f6 e4 c3 b1"))])
+        # Then the board got a capture and a recapture that the app did not have. They have to go back first.
+        self.assertEqual([set(squares(words)) for words in said[5:]], [set(squares("f7 f6 e4 c3")), set(squares("e4 c3 b1"))])
         self.assertEqual([move.uci() for move in reader.board.move_stack][-3:], "f3e5 e4c3 b1c3".split())
+        self.assertEqual([move.uci() for move in reader.undone], ["e4c3", "b1c3"])
+        table = Table()
+        table.reader, table.now = reader, 1000.0
+        app = Mirror(table)
+        app.game = reader.board.copy()
+        app.game.pop()
+        app.game.pop()
+        app.game.push_uci("f7f6")
+        self.assertIs(app.put(reader.earlier.board_fen()), Pieces.TAKEBACK)
+        app.wait(1)
+        self.assertEqual(app.new_words(), ["f7f6"])
+        self.assertEqual(app.make("f7f6"), [Pieces.APP_MOVE])
 
 
 class TestAnAppThatIsAhead(AheadTestCase):
@@ -204,7 +186,7 @@ class TestAnAppThatIsAhead(AheadTestCase):
         app.new_words()
         self.assertEqual(app.play(""), [])
         app.wait(3)
-        self.assertEqual([set(squares(words)) for words in app.new_words()], [set(squares("c5 c7 e5 e7"))])
+        self.assertEqual(app.new_words(), ["e5 e7"])  # what comes after that is said later
         self.assertIs(app.put(after("e2e4")), Pieces.TAKEBACK)
         app.wait(1)
         self.assertEqual(app.new_words(), ["c7c5"])

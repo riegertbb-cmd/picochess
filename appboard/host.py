@@ -276,10 +276,7 @@ class AppBoardHostMixin:
         elif action == "new_game":
             board.set_placement(chess.STARTING_BOARD_FEN)
         elif action == "takeback":
-            earlier = board.reader.board.copy()
-            if earlier.move_stack:
-                earlier.pop()
-                board.set_placement(earlier.board_fen())
+            board.take_back()
         else:
             return "unknown command"
         return ""

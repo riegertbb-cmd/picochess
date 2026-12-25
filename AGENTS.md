@@ -1240,10 +1240,20 @@ Behaviour inside PicoChess (`appboard/host.py`, mixed into `MainLoop`):
   ways have in common is said, and every new picture has to fit the line with a few
   moves more or less; otherwise the squares are shown.
 - Such an app also lights the squares of moves that it has taken back. They would pass
-  for its last move and a piece that goes back to where it was. `LampReader` remembers
-  the position that the app is at then (`_earlier`), and says nothing until the pieces
-  have followed. What the hand does meanwhile is no move either: taken for one, it would
-  cost the right to castle.
+  for its last move and a piece that goes back to where it was. `LampReader.earlier` is
+  the position that the app is at then, `later` is what it has played from there, and
+  `undone` are the moves on the board that have to go back. Until the pieces have
+  followed no move is said, only the squares are shown, in the order in which the moves
+  were made: with only the answer taken back, the app would take the player's move for
+  a new one. What the hand does meanwhile is no move either: taken for one, it would
+  cost the right to castle. Moves that a hand has taken back may still be in the app;
+  they are a guess (`_perhaps`) until its lamps show them.
+- `_mirrors` means that the app has lit all differences before, and `_goes_dark` that it
+  lights nothing when there are none. With both, lamps on the last move mean that the app
+  does not have it: it was taken back there, or it was not taken over from the board
+  within `TAKEOVER_TIME`. An app that only lights the last move as well looks the same
+  while it is ahead. Its next lamps fit nothing else, and `_read_two_moves()` then
+  forgets that it was taken for such an app.
 - What such an app shows may be about pieces as they stood up to `LATENCY` ago. That
   value was found by measuring: with a longer one, late lamps of an app that blinks
   pass for new moves when somebody plays blitz. Both apps need up to 1.2 seconds to
@@ -1258,8 +1268,9 @@ Behaviour inside PicoChess (`appboard/host.py`, mixed into `MainLoop`):
   board. The move that the app has shown stays wanted until the right piece stands on
   the right square, and the left button of the clock brings it back meanwhile
   (`instead` in `Message.APPBOARD`). Random games in which many moves go wrong at
-  first found all of this; play some after a change (`TestWholeGames`, and scripts
-  that are not part of the repository).
+  first, or are taken back, found all of this; play some after a change
+  (`TestWholeGames` in several test files, and scripts that are not part of the
+  repository).
 - A real Pegasus switches its lamps off by itself when a piece leaves or reaches a
   lit square, and apps rely on that: some never switch them off, others light them
   again after every report. The emulation does the same. It reports no lamps with

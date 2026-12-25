@@ -38,7 +38,7 @@ import chess
 
 from appboard.boards import BOARDS
 from appboard.link import SOCKET_PATH
-from appboard.moves import Pieces, Reading
+from appboard.moves import Pieces, Reading, last_squares
 from appboard.session import AppBoard
 from appboard.texts import detail_text, reason_text
 
@@ -74,6 +74,10 @@ TEXTS = {
         "Die App zeigt ihren Zug: {}. Mit Enter wird er auf dem Brett ausgeführt.",
     ),
     "app squares": ("The app has lit: {}", "Die App lässt leuchten: {}"),
+    "undone": (
+        "There are moves on the board that the app does not have: {}. Enter takes them back.",
+        "Auf dem Brett stehen Züge, die die App nicht hat: {}. Enter nimmt sie zurück.",
+    ),
     "app differs": (
         "The app has another position than the board, it has lit {} squares. "
         "n sets up the starting position, z takes the last move back.",
@@ -84,6 +88,12 @@ TEXTS = {
     "new game": ("The pieces are in the starting position.", "Die Figuren stehen in der Grundstellung."),
     "error": ("That did not work: {}", "Das hat nicht geklappt: {}"),
     "no move": ("The app has not shown a move.", "Die App hat keinen Zug gezeigt."),
+    "last move": (
+        "It has lit the last move on the board. Either it only repeats this move, or it does not have it: "
+        "then z takes it back.",
+        "Sie lässt den letzten Zug auf dem Brett leuchten. Entweder wiederholt sie ihn nur, oder sie hat ihn nicht: "
+        "dann nimmt z ihn zurück.",
+    ),
     "wrong": (
         "{} is no move here, it is {}'s turn. ? shows what can be typed.",
         "{} ist hier kein Zug, {} ist dran. ? zeigt, was man eingeben kann.",
@@ -104,13 +114,13 @@ TEXTS = {
         "Type a move such as e4, Nf3, e2e4 or 0-0.\n"
         "Enter  makes the move of the app; if it is ahead by several, one after the other\n"
         "b      shows the board\n"
-        "z      takes the last move back\n"
+        "z      takes the last move back, or all that the app does not have\n"
         "n      sets up the starting position\n"
         "q      ends the program",
         "Einen Zug eingeben, zum Beispiel e4, Sf3, e2e4 oder 0-0.\n"
         "Enter  führt den Zug der App aus; ist sie mehrere voraus, einen nach dem anderen\n"
         "b      zeigt das Brett\n"
-        "z      nimmt den letzten Zug zurück\n"
+        "z      nimmt den letzten Zug zurück, oder alle, die die App nicht hat\n"
         "n      stellt die Grundstellung auf\n"
         "q      beendet das Programm",
     ),
@@ -215,13 +225,21 @@ class Tryout:
 
     async def appboard_shows(self, reading: Reading) -> None:
         """The app has lit something."""
+        assert self.app_board is not None
         self.write_down()
         if reading.move is not None and reading.board is not None:
             self.say("\a" + self.text("app move", self.move_text(reading.board, reading.move)))
-        elif len(reading.squares) > MOST_SQUARES:
-            self.say(self.text("app differs", len(reading.squares)))
+        elif self.app_board.reader.undone:
+            self.say(self.text("undone", self.undone_text()))
         else:
-            self.say(self.text("app squares", " ".join(chess.square_name(square) for square in reading.squares)))
+            self.say_squares(reading.squares)
+
+    def say_squares(self, squares: tuple[int, ...]) -> None:
+        """Tell what the app has lit if nobody knows what it means."""
+        if len(squares) > MOST_SQUARES:
+            self.say(self.text("app differs", len(squares)))
+        else:
+            self.say(self.text("app squares", " ".join(chess.square_name(square) for square in squares)))
 
     async def appboard_moved(self, what: Pieces, move: chess.Move | None) -> None:
         """Something has happened on the board."""
@@ -243,6 +261,15 @@ class Tryout:
             letters = {english: german for german, english in GERMAN_PIECES.items()}
             san = "".join(letters.get(letter, letter) for letter in san)
         return f"{chess.square_name(move.from_square)}-{chess.square_name(move.to_square)} ({san})"
+
+    def undone_text(self) -> str:
+        """Return the moves that the app does not have, in the order in which they were made."""
+        assert self.app_board is not None and self.app_board.reader.earlier is not None
+        board, texts = self.app_board.reader.earlier.copy(), []
+        for move in self.app_board.reader.undone:
+            texts.append(self.move_text(board, move))
+            board.push(move)
+        return ", ".join(texts)
 
     # --------------------------------------------------------- the commands
 
@@ -277,17 +304,21 @@ class Tryout:
         elif line == "n":
             app_board.set_placement(chess.STARTING_BOARD_FEN)
         elif line == "z":
-            if reader.board.move_stack:
-                before = reader.board.copy()
-                before.pop()
-                app_board.set_placement(before.board_fen())
-                self.show_board()
+            app_board.take_back()
+            self.show_board()
         elif line == "":
             move = await self.next_app_move()
-            if move is None:
-                self.say(self.text("no move"))
-            else:
+            if move is not None:
                 await app_board.make_move(reader.board.copy(), move)
+            elif reader.undone:
+                app_board.take_back()
+                self.show_board()
+            else:
+                self.say(self.text("no move"))
+                if app_board.lit and last_squares(reader.board) == frozenset(app_board.lit):
+                    self.say(self.text("last move"))
+                elif app_board.lit:
+                    self.say_squares(app_board.lit)
         else:
             move = read_move(reader.board, line)
             if reader.announced not in (None, move) and line != refused:
