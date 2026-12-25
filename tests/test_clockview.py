@@ -647,7 +647,7 @@ class AnalogControllerTest(unittest.IsolatedAsyncioTestCase):
     async def test_the_look_is_kept_and_nonsense_refused(self):
         controller = self._controller()
         controller.command({"cmd": "digits", "on": True})
-        controller.command({"cmd": "lift", "minutes": 5})
+        controller.command({"cmd": "lift", "minutes": 2})
         controller.command({"cmd": "gong", "mode": "gong3"})
         controller.command({"cmd": "try_sound", "tone": "gong1"})
         controller.command({"cmd": "try_sound", "tone": "gong2"})  # takes the place of the first
@@ -665,7 +665,7 @@ class AnalogControllerTest(unittest.IsolatedAsyncioTestCase):
         preferences = Preferences(Path(self.folder.name) / "view.json")
         preferences.load()
         self.assertEqual(
-            (preferences.face, preferences.gong, preferences.digits, preferences.lift), ("analog", "gong3", True, 5)
+            (preferences.face, preferences.gong, preferences.digits, preferences.lift), ("analog", "gong3", True, 2)
         )
 
     async def test_a_file_of_before_keeps_its_settings(self):

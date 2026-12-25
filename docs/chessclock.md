@@ -56,14 +56,17 @@ cut the clock comes back paused.
 ## Classic clock with hands
 
 "Sound & look" (German: "Ton & Aussehen") offers a second look beside the
-digital one: a wooden case with two dials, pushers on top, a turning star on
-the side that runs, and a red flag at the 12 of each dial. It is drawn by the
+digital one: a wooden case with two dials, pushers on top, a red star that
+steps on to the right with every second of the running side, and a red flag at the 12 of each dial. It is drawn by the
 page itself; it carries no name and no mark of a real clock.
 
 - **The time is up at 6 o'clock.** 5 minutes start at 5:55, 1 h 30 at 4:30.
   The hands of a side go on after its flag, as on a mechanical clock.
-- **Flag**: the minute hand lifts it before every full hour (2, 3 or 5 minutes
-  before; 3 is the factory setting) and lets it fall at the 12. Only a fall
+- **Flag**: it hangs from a pivot left of the 12. Before every full hour the
+  tip of the minute hand catches it from the left and lifts it, 3 minutes before
+  (factory setting) or 2; the flag lies on the tip all the time and slips off
+  its free end exactly at the 12. Pivot and length follow from those minutes
+  (`flagShape()` in `analog.html`), the angle from where the hand is. Only a fall
   that ends a time is marked: red ring and red plate, and the gong. The fall of
   the other side's flag, if its time is up too, gets neither, so it stays clear
   who was first.

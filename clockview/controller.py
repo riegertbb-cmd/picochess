@@ -48,7 +48,7 @@ FACES = ("digital", "analog")
 #: The gong of the clock with hands: one of the recordings, or none.
 GONG_MODES = ("off",) + GONGS
 #: Minutes before the full hour from which the minute hand lifts the flag.
-LIFTS = (2, 3, 5)
+LIFTS = (2, 3)
 #: A press is taken to have happened at most this long before it arrived.
 MAX_AGE_MS = 500
 #: A time corrected by hand moves by no more than this at once, in seconds.
