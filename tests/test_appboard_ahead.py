@@ -81,10 +81,8 @@ class TestRecords(AheadTestCase):
 
     def test_white_pawn_with_moves_on_the_board(self):
         said, reader = self.play(appboard_records.WHITE_PAWN_WITH_BLACK)
-        self.assertEqual(
-            said,
-            "d2d4 b1c3 e2e3 g1f3 h2h3 d1f3 f1b5 e5d4 b5c6 b7c6 e3d4 d8e7 c1e3 a8b8 e1g1 b8b2 c3a4 b2c2 a1b1 c2a2".split(),
-        )
+        moves = "d2d4 b1c3 e2e3 g1f3 h2h3 d1f3 f1b5 e5d4 b5c6 b7c6 e3d4 d8e7 c1e3 a8b8 e1g1 b8b2 c3a4 b2c2 a1b1 c2a2"
+        self.assertEqual(said, moves.split())
         self.assertEqual(str(reader.wanted), "c2a2 b1b8 e8d7 a4c5 d7d6 e3f4")
 
     def test_the_app_of_chessnut(self):
@@ -92,7 +90,7 @@ class TestRecords(AheadTestCase):
         said, reader = self.play(appboard_records.CHESSNUT)
         self.assertEqual(said[:5], "e7e5 g8f6 f6e4 d7d5 f7f6".split())
         # Then the board got a capture and a recapture that the app did not have. They have to go back first.
-        self.assertEqual([set(squares(words)) for words in said[5:]], [set(squares("f7 f6 e4 c3")), set(squares("e4 c3 b1"))])
+        self.assertEqual([names_of(sorted(squares(words))) for words in said[5:]], ["c3 e4 f6 f7", "b1 c3 e4"])
         self.assertEqual([move.uci() for move in reader.board.move_stack][-3:], "f3e5 e4c3 b1c3".split())
         self.assertEqual([move.uci() for move in reader.undone], ["e4c3", "b1c3"])
         table = Table()
@@ -360,7 +358,7 @@ class TestAnAppThatIsAhead(AheadTestCase):
         self.assert_caught_up(table, app)
 
     def test_what_a_pawn_has_become(self):
-        """It is said to be a queen, until the moves after it tell that it is not. The player sees on the phone what it is."""
+        """It is said to be a queen, until the moves after it tell otherwise. The player sees on the phone what it is."""
         for name, fen, pictures, said in (
             ("a queen would give check", "7k/P7/8/8/8/8/8/K7 w - - 0 1", "a7a8n/h8g8", "a7a8q a7a8n h8g8"),
             ("a queen does not jump", "8/P6k/8/8/8/8/8/K7 w - - 0 1", "a7a8n/h7g6/a8b6", "a7a8q a7a8n h7g6 a8b6"),
