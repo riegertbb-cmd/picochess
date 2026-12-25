@@ -35,7 +35,7 @@ from chessclock.service import ClockService
 from chessclock.settings import NS_PER_SECOND, ClockSettings, Method, Period, Side
 from chessclock.store import ClockStore
 from clockview.sounds import MODES, VOLUMES, Player, Warnings
-from clockview.view import RIGHT, display_wait_ns, side_at, view_of
+from clockview.view import POSITIONS, RIGHT, display_wait_ns, side_at, view_of
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +50,14 @@ MAX_STEP = 3600
 #: Longest own time of a side, in minutes, and longest bonus, in seconds.
 MAX_MINUTES = 600
 MAX_BONUS = 180
+#: A clock in a pause without a command, or one that runs on after the time of
+#: the side to move was up, was left behind by its players after this long.
+LEFT_BEHIND_NS = 30 * 60 * NS_PER_SECOND
+#: Commands that belong to playing. From another device they need no password;
+#: all others do, like the settings of PicoChess.
+PLAYING = frozenset({"tap", "start", "pause", "resume"})
+#: Events after which the tones before the end of a time start anew.
+ANEW = (EventKind.STARTED, EventKind.RESUMED, EventKind.RESET, EventKind.ADJUSTED)
 
 View = Callable[[Dict[str, Any]], None]
 
@@ -68,8 +76,8 @@ class Preferences:
         self.white_left = True
         self.sound = "flag"
         self.volume = 2
-        self._writing = asyncio.Lock()
-        self._tasks: set = set()
+        self._unsaved = False
+        self._saving: Optional["asyncio.Task[None]"] = None
 
     def load(self) -> None:
         if self.path is None:
@@ -90,14 +98,16 @@ class Preferences:
         return {"white_left": self.white_left, "sound": self.sound, "volume": self.volume}
 
     def save(self) -> None:
-        """Write them soon, without holding up the loop."""
+        """Write them soon, without holding up the loop. Changes made while
+        the disk is busy are written together."""
         if self.path is not None:
-            task = asyncio.get_running_loop().create_task(self._save())
-            self._tasks.add(task)
-            task.add_done_callback(self._tasks.discard)
+            self._unsaved = True
+            if self._saving is None or self._saving.done():
+                self._saving = asyncio.get_running_loop().create_task(self._save())
 
     async def _save(self) -> None:
-        async with self._writing:  # the later save writes the later values
+        while self._unsaved:
+            self._unsaved = False
             text = json.dumps(self.to_dict())
             try:
                 await asyncio.to_thread(self._write, text)
@@ -113,8 +123,8 @@ class Preferences:
         os.replace(temporary, self.path)  # type: ignore[arg-type]
 
     async def close(self) -> None:
-        if self._tasks:
-            await asyncio.wait(list(self._tasks))
+        if self._saving is not None:
+            await asyncio.wait([self._saving])
 
 
 class ClockController:
@@ -130,10 +140,11 @@ class ClockController:
         self.service = service
         self.preferences = preferences or Preferences()
         self.player = player or Player()
-        self.language = "de" if language == "de" else "en"
+        self.set_language(language)
         self._views: List[View] = []
         self._warnings = Warnings()
         self._generation = 0
+        self._last_command_ns = 0
         self._wake = asyncio.Event()
         self._task: Optional["asyncio.Task[None]"] = None
         self._sent: Optional[Dict[str, Any]] = None
@@ -147,6 +158,9 @@ class ClockController:
         preferences = Preferences(Path(folder) / PREFERENCES_FILE)
         preferences.load()
         return cls(service, preferences, language=language)
+
+    def set_language(self, language: str) -> None:
+        self.language = "de" if language == "de" else "en"
 
     # ------------------------------------------------------------------- views
 
@@ -183,11 +197,13 @@ class ClockController:
     def in_use(self) -> bool:
         """Whether a game is under way on this clock. A clock that was brought
         back after a restart and not resumed does not count: it may be weeks
-        old."""
+        old. Nor does one that was left behind."""
         snapshot = self.service.snapshot()
         if snapshot.phase is Phase.RUNNING:
-            return True
-        return snapshot.phase is Phase.PAUSED and not snapshot.restored
+            return snapshot.side(snapshot.turn).overtime_ns < LEFT_BEHIND_NS
+        if snapshot.phase is not Phase.PAUSED or snapshot.restored:
+            return False
+        return self.service.now_ns() - self._last_command_ns < LEFT_BEHIND_NS
 
     @staticmethod
     def _tell(view: View, state: Dict[str, Any]) -> None:
@@ -217,6 +233,7 @@ class ClockController:
         handler = getattr(self, f"_do_{name}", None) if isinstance(name, str) else None
         if handler is None:
             raise ValueError(f"unknown command {name!r}")
+        self._last_command_ns = self.service.now_ns()
         try:
             handler(message)
         except KeyError as missing:
@@ -239,13 +256,18 @@ class ClockController:
                 if white_left != self.preferences.white_left:
                     self.preferences.white_left = white_left
                     self.preferences.save()
-            self._generation += 1
             self.service.start(Side.WHITE)
         else:
             age = min(max(age_ms, 0), MAX_AGE_MS)
             self.service.press(side, earlier_ns=int(age * 1_000_000))
         self._publish()
         self._wake.set()
+
+    @staticmethod
+    def _position(message: Dict[str, Any]) -> str:
+        if message["at"] not in POSITIONS:
+            raise ValueError(f"{message['at']!r} is not a position")
+        return message["at"]
 
     def _side(self, message: Dict[str, Any]) -> Side:
         return side_at(message["at"], self.preferences.white_left)
@@ -254,27 +276,28 @@ class ClockController:
         age = message.get("age_ms", 0)
         if isinstance(age, bool) or not isinstance(age, (int, float)) or age != age:
             raise ValueError("age_ms is a number")
+        # What the page showed of the side when it was tapped. A tap that comes
+        # late (a second one by mistake, held up in a wireless network) would
+        # otherwise count as the next move.
+        if "seen" in message and message["seen"] != self.view()["sides"][self._position(message)]["seen"]:
+            return
         self.lever(message["at"], age)
 
     def _do_start(self, message: Dict[str, Any]) -> None:
-        self._generation += 1
         self.service.start(Side.WHITE)
 
     def _do_pause(self, message: Dict[str, Any]) -> None:
         self.service.pause()
 
     def _do_resume(self, message: Dict[str, Any]) -> None:
-        self._generation += 1
         self.service.resume()
 
     def _do_again(self, message: Dict[str, Any]) -> None:
         """The same setting once more."""
-        self._generation += 1
         self.service.reset()
 
     def _do_preset(self, message: Dict[str, Any]) -> None:
         settings = preset(message["key"]).settings
-        self._generation += 1
         self.service.reset(settings)
 
     def _do_own(self, message: Dict[str, Any]) -> None:
@@ -285,7 +308,6 @@ class ClockController:
         if method is Method.TIME:
             bonus = 0
         settings = ClockSettings((Period(method, (times[0], times[1]), (bonus, bonus)),))
-        self._generation += 1
         self.service.reset(settings)
 
     def _do_swap(self, message: Dict[str, Any]) -> None:
@@ -296,18 +318,15 @@ class ClockController:
 
     def _do_time(self, message: Dict[str, Any]) -> None:
         seconds = _whole(message["seconds"], -MAX_STEP, MAX_STEP)
-        self._generation += 1
         self.service.add_time(self._side(message), seconds * NS_PER_SECOND)
 
     def _do_moves(self, message: Dict[str, Any]) -> None:
         step = _whole(message["step"], -1, 1)
         side = self._side(message)
         moves = self.service.snapshot().side(side).moves
-        self._generation += 1
         self.service.set_moves(side, max(0, moves + step))
 
     def _do_turn(self, message: Dict[str, Any]) -> None:
-        self._generation += 1
         self.service.set_turn(self._side(message))
 
     def _do_sound(self, message: Dict[str, Any]) -> None:
@@ -322,13 +341,16 @@ class ClockController:
         self.preferences.save()
 
     def _do_try_sound(self, message: Dict[str, Any]) -> None:
-        self.player.play("end", self.preferences.volume)
+        if not self.player.busy:
+            self.player.play("end", self.preferences.volume)
 
     # ------------------------------------------------------------------ tones
 
     def _heard(self, event: ClockEvent, snapshot: ClockSnapshot) -> None:
         """A listener of the clock: the long tone at the end of a time."""
         mode = self.preferences.sound
+        if event.kind in ANEW:
+            self._generation += 1
         if event.kind is EventKind.FLAG:
             if mode != "off" and event.data.get("first"):
                 self.player.play("end", self.preferences.volume)

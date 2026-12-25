@@ -16,8 +16,11 @@
 """The page of the chess clock and the channel over which it is worked.
 
 ``/chessclock`` is the page. ``/chessclock/ws`` sends it what to show and takes
-its commands. As the playing actions of PicoChess it needs no password; a page
-of another web site is refused (the check of the origin that tornado does).
+the commands of playing (``PLAYING``: a press, start, pause, continue), which
+need no password, as the moves on the page of PicoChess do not. Everything else
+(time control, corrections, tones) goes to ``/chessclock/command`` and needs one
+from another device, as the settings of PicoChess do. The computer itself is
+never asked. A page of another web site is refused in both places.
 """
 
 from __future__ import annotations
@@ -25,19 +28,28 @@ from __future__ import annotations
 import json
 import logging
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Callable, Optional
 
 import tornado.web  # type: ignore
 import tornado.websocket  # type: ignore
+
+from clockview.controller import PLAYING
 
 logger = logging.getLogger(__name__)
 
 FOLDER = Path(__file__).parent
 MAX_MESSAGE = 4000
+#: So many refused commands of one page are written to the log.
+MAX_COMPLAINTS = 3
+#: A page that is gone is noticed after the two together, in seconds.
+PING_EVERY = 15.0
+PONG_WITHIN = 10.0
 
 
-def handlers(base: Any, shared: Optional[dict]) -> list:
-    """The routes, for ``WebServer.make_app``. ``base`` is the request handler of PicoChess."""
+def handlers(base: Any, shared: Optional[dict], allowed: Callable, foreign: Callable) -> list:
+    """The routes, for ``WebServer.make_app``. ``base`` is the request handler
+    of PicoChess, ``allowed`` asks another device for the password, ``foreign``
+    finds requests of other web sites."""
 
     def controller() -> Any:
         return (shared or {}).get("chess_clock")
@@ -46,7 +58,16 @@ def handlers(base: Any, shared: Optional[dict]) -> list:
         def get(self):
             clock = controller()
             if clock is None:
-                raise tornado.web.HTTPError(503, "the chess clock is not running")
+                # The display has no button to go back with.
+                self.set_status(503)
+                self.finish(
+                    '<!doctype html><html><body style="font:2em sans-serif;text-align:center;padding-top:20vh">'
+                    '<p>The chess clock could not be started.</p><p><a href="/">&#9823; PicoChess</a></p></body></html>'
+                )
+                return
+            translate = (shared or {}).get("dgttranslate")
+            if translate is not None:  # the language may have been changed in the menu
+                clock.set_language(translate.language)
             self.set_header("Cache-Control", "no-store")
             self.render(
                 str(FOLDER / "chessclock.html"),
@@ -55,7 +76,27 @@ def handlers(base: Any, shared: Optional[dict]) -> list:
                 choices=json.dumps(clock.choices(), ensure_ascii=False).replace("<", "\\u003c"),
             )
 
+    class CommandHandler(base):
+        def post(self):
+            clock = controller()
+            if clock is None:
+                self.set_status(503)
+            elif foreign(self.request):
+                self.set_status(403)
+            elif allowed(self, "Control"):
+                try:
+                    clock.command(json.loads(self.request.body[: MAX_MESSAGE + 1]))
+                    self.write({"error": ""})
+                except (ValueError, RecursionError) as error:
+                    self.set_status(400)
+                    self.write({"error": str(error)})
+
     class SocketHandler(tornado.websocket.WebSocketHandler):
+        max_message_size = MAX_MESSAGE
+        ping_interval = PING_EVERY
+        ping_timeout = PONG_WITHIN
+        complaints = 0
+
         def open(self, *args: str, **kwargs: str):
             self.clock = controller()
             if self.clock is None:
@@ -72,16 +113,22 @@ def handlers(base: Any, shared: Optional[dict]) -> list:
                 pass  # ``on_close`` follows
 
         def on_message(self, message):
-            if len(message) > MAX_MESSAGE:
-                self.close(1009)
-                return
             try:
-                self.clock.command(json.loads(message))
+                command = json.loads(message)
+                name = command.get("cmd") if isinstance(command, dict) else None
+                if name == "here":  # a page asks whether the connection still lives
+                    self._send(self.clock.view())
+                elif name in tuple(PLAYING):
+                    self.clock.command(command)
+                else:
+                    raise ValueError(f"{name!r} is no command of playing")
             except (ValueError, RecursionError) as error:
-                logger.warning("chess clock: command refused: %s", error)
+                self.complaints += 1
+                if self.complaints <= MAX_COMPLAINTS:
+                    logger.warning("chess clock: command refused: %s", str(error)[:200])
 
         def on_close(self):
             if getattr(self, "view", None) is not None:
                 self.clock.unsubscribe(self.view)
 
-    return [(r"/chessclock", PageHandler), (r"/chessclock/ws", SocketHandler)]
+    return [(r"/chessclock", PageHandler), (r"/chessclock/ws", SocketHandler), (r"/chessclock/command", CommandHandler)]

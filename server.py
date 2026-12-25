@@ -3107,7 +3107,9 @@ class WebServer:
         handlers.extend(
             appliance_handlers(ServerRequestHandler, shared, _require_auth_if_remote, _request_from_another_site)
         )
-        handlers.extend(chess_clock_handlers(ServerRequestHandler, shared))
+        handlers.extend(
+            chess_clock_handlers(ServerRequestHandler, shared, _require_auth_if_remote, _request_from_another_site)
+        )
         handlers.append((r".*", tornado.web.FallbackHandler, {"fallback": wsgi_app}))
         return tornado.web.Application(handlers, transforms=[ApplianceTransform])
 

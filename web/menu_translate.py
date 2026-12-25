@@ -160,6 +160,7 @@ ENGLISH = {
     "display.clock_only": "Clock Only",
     "display.pgn_lines": "PGN Lines",
     "display.retro_touch": "Retro touch display",
+    "display.chess_clock": "Chess clock for two players",
     "display.board_color": "Board Color",
     "display.piece_set": "Piece Set",
     "display.ui_theme": "UI Theme",
@@ -257,6 +258,7 @@ ENGLISH = {
     "system.power": "Power",
     "system.info": "Info",
     "system.settings_file": "Picochess.ini",
+    "system.chess_clock": "Chess Clock",
     "system.phone_speaker": "Phone Speaker",
     "system.audio_backend": "Audio Backend",
     "system.dgt_beep": "DGT Beep",
@@ -332,6 +334,8 @@ ENGLISH = {
 
 
 GERMAN = {
+    "display.chess_clock": "Schachuhr für zwei Spieler",
+    "system.chess_clock": "Schachuhr",
     "menu.title": "PicoChess-Menü", "common.back": "Zurück", "common.close": "Schließen",
     "common.on": "Ein", "common.off": "Aus", "common.none": "Keine", "common.all": "Alle",
     "common.loading": "Laden…", "common.failed_to_load": "Laden fehlgeschlagen",
@@ -443,6 +447,8 @@ GERMAN = {
 # names and technical terms intentionally fall back to English when that is
 # clearer than translating them.
 DUTCH = {
+    "display.chess_clock": "Schaakklok voor twee spelers",
+    "system.chess_clock": "Schaakklok",
     "menu.title": "PicoChess-menu", "common.back": "Terug", "common.close": "Sluiten",
     "common.on": "Aan", "common.off": "Uit", "common.none": "Geen", "common.all": "Alle",
     "common.loading": "Laden…", "common.failed_to_load": "Laden mislukt", "common.please_wait": "Even wachten",
@@ -535,6 +541,8 @@ DUTCH = {
 
 
 FRENCH = {
+    "display.chess_clock": "Pendule d'échecs pour deux joueurs",
+    "system.chess_clock": "Pendule d'échecs",
     "menu.title": "Menu PicoChess", "common.back": "Retour", "common.close": "Fermer",
     "common.on": "Activé", "common.off": "Désactivé", "common.none": "Aucun", "common.all": "Tous",
     "common.loading": "Chargement…", "common.failed_to_load": "Échec du chargement",
@@ -629,6 +637,8 @@ FRENCH = {
 
 
 SPANISH = {
+    "display.chess_clock": "Reloj de ajedrez para dos jugadores",
+    "system.chess_clock": "Reloj de ajedrez",
     "menu.title": "Menú PicoChess", "common.back": "Atrás", "common.close": "Cerrar",
     "common.on": "Sí", "common.off": "No", "common.none": "Ninguno", "common.all": "Todos",
     "common.loading": "Cargando…", "common.failed_to_load": "Error al cargar", "common.please_wait": "Espere",
@@ -723,6 +733,8 @@ SPANISH = {
 
 
 ITALIAN = {
+    "display.chess_clock": "Orologio da scacchi per due giocatori",
+    "system.chess_clock": "Orologio da scacchi",
     "menu.title": "Menu PicoChess", "common.back": "Indietro", "common.close": "Chiudi",
     "common.on": "Attivo", "common.off": "Disattivo", "common.none": "Nessuno", "common.all": "Tutti",
     "common.loading": "Caricamento…", "common.failed_to_load": "Caricamento fallito",
