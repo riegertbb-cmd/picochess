@@ -1562,6 +1562,39 @@ it yet.
 - The existing `timecontrol.py` stays the clock of engine and Lichess games
   until a later step replaces or connects it on purpose.
 
+## Boards Other Than DGT (Fork Feature)
+
+What this fork adds has to work with every board that PicoChess reads: Chessnut, Millennium
+(ChessLink), Certabo and Sentio, iChessOne, Novag Citrine. The user guide with the limits of each
+board is [`docs/boards.md`](docs/boards.md). None of it was tried with the real devices; keep
+saying so until it was. The tests are in `tests/test_other_eboards.py`.
+
+- A new feature takes positions from `Message.DGT_FEN` / `Event.FEN` and shows moves through
+  `Dgt.LIGHT_SQUARES`, texts and voice. It must not ask for a DGT board or a DGT clock. Without a
+  DGT clock the display is the clock: a text with `maxtime` gives way to the times there, while a
+  DGT clock that stands keeps it.
+- Which way round a board stands is recognized while most pieces are on it. The drivers save it in
+  their `*_config.json` (`reversed`, ChessLink: `orientation`), because a program that starts in an endgame cannot see it.
+- The Sentio knows occupied squares only and follows the game move by move. A position that
+  PicoChess sets up by itself (restart, takeback) is told to it by `CertaboDisplay` with
+  `expect_position()`; every new way to change the position has to end in `Message.START_NEW_GAME`
+  or `Message.TAKE_BACK`, or the board does not follow.
+- The Sentio may assume a move only when it is the one that was announced. A guessed move of the
+  player would go to Lichess, which takes nothing back. An assumed move that turns out to be a
+  piece in the hand is no takeback (`_has_gone_back()`).
+- The Citrine keeps the game itself and sends moves, not positions. Against the engine it fires
+  `KEYBOARD_MOVE`, `TAKE_BACK` and `NEW_GAME` as in the original. While Lichess is on it reports
+  positions like the other boards, because there a takeback of the player is no command and a move
+  has to be compared with what the server waits for.
+- The chips of a Certabo do not tell their colour. `CertaboCalibrator._is_turned()` and
+  `Protocol._colours_are_wrong()` find out who sits where; `colours_confirmed` in its settings ends
+  that once White has begun with the colours that were found. Without it a black piece that is
+  touched by mistake would turn the board round. With pieces from its settings it goes on looking
+  for unknown ones in the starting position. While it learns the pieces, nothing else may
+  switch its lamps.
+- Chessnut, iChessOne and ChessLink use the Bluetooth adapter of the computer. A feature that takes
+  the adapter for itself shuts them out and has to say so.
+
 ## Two Players On The Board (Fork Feature)
 
 The package `twoplayers/` lets the electronic board work the chess clock of the

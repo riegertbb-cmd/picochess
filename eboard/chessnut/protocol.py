@@ -28,6 +28,8 @@ from eboard.chessnut import command
 logger = logging.getLogger(__name__)
 READ_CHARACTERISTIC = "1b7e8262-2877-41c3-b46e-cf057c562023"
 WRITE_CHARACTERISTIC = "1b7e8272-2877-41c3-b46e-cf057c562023"
+# battery status and board type are answered here; without the board type no LED is lit
+ANSWER_CHARACTERISTIC = "1b7e8273-2877-41c3-b46e-cf057c562023"
 
 
 class Protocol(ParserCallback):
@@ -98,6 +100,8 @@ class Protocol(ParserCallback):
             if "btle_iface" not in self.config:
                 self.config["btle_iface"] = 0
                 self.write_configuration()
+            # Which side sits at the board: can be seen only while most pieces are left, not in an endgame.
+            self.brd_reversed = self.parser.reversed = bool(self.config.get("reversed", False))
             if "address" in self.config:
                 logger.debug(f"Checking default configuration for board at {self.config['address']}")
                 trans = self._open_transport()
@@ -107,7 +111,7 @@ class Protocol(ParserCallback):
 
     def _search_board(self):
         try:
-            tr = Transport(self.trque, READ_CHARACTERISTIC, WRITE_CHARACTERISTIC)
+            tr = Transport(self.trque, READ_CHARACTERISTIC, WRITE_CHARACTERISTIC, ANSWER_CHARACTERISTIC)
             logger.debug("created obj")
             if tr.is_init():
                 logger.debug("Transport loaded.")
@@ -118,7 +122,7 @@ class Protocol(ParserCallback):
                 address = tr.search_board("Chessnut", btle)
                 if address is not None:
                     logger.debug(f"Found board at address {address}")
-                    self.config = {"address": address}
+                    self.config = {"address": address, "reversed": self.brd_reversed}
                     self.trans = tr
                     self.write_configuration()
             else:
@@ -136,7 +140,7 @@ class Protocol(ParserCallback):
         else:
             self.trans.quit()
             logger.error(f"Connection to Chessnut at {address} FAILED.")
-            self.config = {}
+            self.config = {"reversed": self.brd_reversed}
             self.write_configuration()
             self.error_condition = True
 
@@ -219,6 +223,9 @@ class Protocol(ParserCallback):
 
     def reversed(self, value: bool):
         self.brd_reversed = value
+        if self.config is not None:
+            self.config["reversed"] = value
+            self.write_configuration()
 
     def board_type(self, btype: BoardType):
         if (self.brd_type is None
@@ -260,7 +267,7 @@ class Protocol(ParserCallback):
             self.trans.write_mt(command.request_realtime_mode())
 
     def _open_transport(self):
-        tr = Transport(self.trque, READ_CHARACTERISTIC, WRITE_CHARACTERISTIC)
+        tr = Transport(self.trque, READ_CHARACTERISTIC, WRITE_CHARACTERISTIC, ANSWER_CHARACTERISTIC)
         if tr.is_init():
             return tr
         else:

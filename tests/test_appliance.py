@@ -23,6 +23,7 @@ folder, and every command that would need root is a stub that writes down its ca
 import json
 import os
 import re
+import shlex
 import subprocess
 import tempfile
 import time
@@ -492,6 +493,7 @@ class SystemTest(ApplianceTestCase):
         (self.root / system.UNITS).mkdir(parents=True)
         self.write("root/" + system.UNITS + "/picochess.service", "old\n")
         self.calls: list[tuple] = []
+        self.real_run = subprocess.run
 
         def systemctl(*arguments, check=True):
             self.calls.append(arguments)
@@ -617,14 +619,39 @@ class SystemTest(ApplianceTestCase):
         self.assertNotIn(stop, self.calls)  # nothing new
         self.assertIn(start, self.calls)  # but other packages may be needed
 
-    def test_the_user_may_read_the_lever_of_the_clock(self):
-        command = ["usermod", "-aG", "gpio", "tester"]
+    def test_the_user_may_read_the_lever_of_the_clock_and_boards_with_a_cable(self):
+        commands = [["usermod", "-aG", group, "tester"] for group in ("gpio", "dialout")]
         for members, wanted in ((["pi"], True), (["pi", "tester"], False), (None, False)):
             found = Mock(side_effect=KeyError) if members is None else Mock(return_value=Mock(gr_mem=members))
             system.subprocess.run.reset_mock()
             with self.subTest(members=members), patch.object(system.grp, "getgrnam", found):
                 self.install()
-                self.assertEqual(wanted, unittest.mock.call(command, check=False) in system.subprocess.run.mock_calls)
+                for command in commands:
+                    call = unittest.mock.call(command, check=False)
+                    self.assertEqual(wanted, call in system.subprocess.run.mock_calls)
+
+    def test_the_radio_is_switched_on_for_boards_that_need_it(self):
+        repo = self.root / "repo"
+        repo.mkdir()
+        rfkill = repo / "rfkill"
+        rfkill.write_text(f"#!/bin/sh\necho $* > {repo}/radio\n")
+        rfkill.chmod(0o755)
+        words = [line for line in system.DROP_IN_TEXT.splitlines() if line.startswith("ExecStartPre=")]
+        self.assertEqual(1, len(words))
+        prefix, command = words[0][:len("ExecStartPre=+-")], words[0][len("ExecStartPre=+-"):]
+        self.assertEqual("ExecStartPre=+-", prefix)
+        cases = {
+            "board-type = chessnut": True, "  board-type=chesslink": True, "board-type = ichessone": True,
+            "board-type = dgt": False, "#board-type = chessnut": False, "board-type = certabo\nx = chessnut": False,
+        }
+        for text, wanted in cases.items():
+            (repo / "picochess.ini").write_text(f"a = b\n{text}\n")
+            (repo / "radio").unlink(missing_ok=True)
+            with self.subTest(text=text):
+                environment = {**os.environ, "PATH": f"{repo}:{os.environ['PATH']}"}
+                run = self.real_run(shlex.split(command.replace("@REPO@", str(repo))), env=environment, check=False)
+                self.assertEqual(0, run.returncode)
+                self.assertEqual(wanted, (repo / "radio").exists())
 
     def test_remove_brings_everything_back(self):
         self.write("boot/config.txt", "arm_boost=1\n")
@@ -1065,13 +1092,13 @@ class InstallerTest(unittest.TestCase):
     def test_help_needs_nothing(self):
         result = self.run_script("--help", SUDO_USER="")
         self.assertEqual(0, result.returncode)
-        for option in ("board", "clock", "engines", "language", "voice", *system.OPTIONS):
+        for option in ("board", "port", "clock", "engines", "language", "voice", *system.OPTIONS):
             if option not in ("branch", "url", "cursor"):
                 self.assertRegex(result.stdout, rf"(?m)^  {option}=", option)
         self.assertEqual("", self.calls.read_text())
 
     def test_wrong_words_change_nothing(self):
-        for word in ("fan=loud", "zoom=9", "foo", "board=wood", "voice=thorsten", "rotate=45"):
+        for word in ("fan=loud", "zoom=9", "foo", "board=wood", "voice=thorsten", "rotate=45", "port=ttyUSB0", "port=/dev/x;y"):
             with self.subTest(word=word):
                 self.assertEqual(2, self.run_script(word).returncode)
         self.assertNotIn("apt", self.calls.read_text())
@@ -1102,6 +1129,33 @@ class InstallerTest(unittest.TestCase):
                 self.assertIn(words, result.stdout + result.stderr)
         (self.folder / "os-release").write_text('ID=debian\nVERSION_ID="12"\n')
         self.assertIn("13 (Trixie)", self.run_script("check").stdout)
+
+    def test_a_citrine_needs_its_port(self):
+        result = self.run_script("check", "board=citrine")
+        self.assertEqual(1, result.returncode)
+        self.assertIn("port=", result.stdout + result.stderr)
+        self.assertEqual(0, self.run_script("check", "board=citrine", "port=/dev/serial/by-id/usb-1:0").returncode)
+        ini = self.folder / "picochess/picochess.ini"
+        ini.parent.mkdir()
+        ini.write_text("dgt-port = /dev/ttyUSB1\n")
+        self.assertEqual(0, self.run_script("check", "board=citrine").returncode)
+        self.assertEqual(1, self.run_script("check", "board=citrine", "port=").returncode)
+
+    def test_board_and_port_go_into_the_settings(self):
+        script = (ROOT / "install-appliance.sh").read_text(encoding="utf-8")
+        part = script[script.index("ini=()"):script.index('case "$CLOCK" in dgtpi) ini')]
+        for words, wanted in (
+            ('BOARD=citrine PORT=/dev/ttyUSB0 PORT_NAMED=yes', "board-type=citrine dgt-port=/dev/ttyUSB0"),
+            ('BOARD=citrine PORT=/dev/ttyUSB0 PORT_NAMED=', "board-type=citrine"),
+            ('BOARD= PORT= PORT_NAMED=yes', "dgt-port="),
+            ('BOARD=dgt PORT= PORT_NAMED= HAD=dgt', "board-type=dgt"),
+            ('BOARD=dgt PORT= PORT_NAMED= HAD=citrine', "board-type=dgt dgt-port="),
+        ):
+            with self.subTest(words=words):
+                had = 'REPO_DIR=.; echo "board-type = ${HAD:-dgt}" > picochess.ini'
+                result = subprocess.run(["/bin/bash", "-c", f'{words}\n{had}\n{part}\necho "${{ini[*]}}"'], cwd=self.folder,
+                                        capture_output=True, text=True, check=True, timeout=30)
+                self.assertEqual(wanted, result.stdout.strip())
 
     def test_a_failure_names_the_step_and_the_log(self):
         result = self.run_script("language=de")

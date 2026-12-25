@@ -1331,7 +1331,8 @@ class DgtDisplay(AppBoardClockMixin, DisplayMsg):
                 fen=self.play_fen,
                 side=side,
                 wait=True,
-                maxtime=1,
+                # fork: without a DGT clock the display went back to the times after a second
+                maxtime=0 if lichess_is_on() else 1,
                 beep=beep,
                 devs=devs,
                 uci960=self.uci960,

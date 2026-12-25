@@ -13,6 +13,9 @@ PicoChess
 > **Schachcomputer mit Display:** `install-appliance.sh` richtet einen Raspberry Pi so ein, dass PicoChess direkt
 > nach dem Einschalten auf dem Display erscheint und von dort aus aktualisiert und ausgeschaltet wird, siehe
 > [docs/appliance.md](docs/appliance.md).
+>
+> **Andere Bretter:** Was dieser Fork ergänzt, geht auch mit Brettern von Chessnut, Millennium, Certabo, iChessOne
+> und mit dem Novag Citrine, bisher nur mit Nachbildungen geprüft, siehe [docs/boards.md](docs/boards.md).
 > Alle Änderungen des Forks stehen wie PicoChess selbst unter der GPL-3.0-or-later und sind in
 > [FORK-CHANGES.md](FORK-CHANGES.md) vermerkt.
 
