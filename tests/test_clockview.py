@@ -49,7 +49,7 @@ S = NS_PER_SECOND
 TENTH = S // 10
 W, B = Side.WHITE, Side.BLACK
 #: Factory settings of the look of the clock.
-FACE = {"face": "digital", "gong": "gong1", "digits": False, "lift": 3}
+FACE = {"face": "digital", "gong": "gong3", "digits": False, "lift": 3}
 H = 3600
 
 
@@ -633,7 +633,7 @@ class AnalogControllerTest(unittest.IsolatedAsyncioTestCase):
         controller.command({"cmd": "start"})
         self.now += 61 * S
         controller.service._tell(controller.service.clock.poll(self.now))
-        self.assertEqual(self.player.played, ["gong1"])
+        self.assertEqual(self.player.played, ["gong3"])
         controller.command({"cmd": "gong", "mode": "off"})
         controller.command({"cmd": "sound", "mode": "dgt"})
         controller.command({"cmd": "pause"})
@@ -641,7 +641,7 @@ class AnalogControllerTest(unittest.IsolatedAsyncioTestCase):
         controller.command({"cmd": "resume"})
         self.now += 2 * H * S
         controller.service._tell(controller.service.clock.poll(self.now))
-        self.assertEqual(self.player.played, ["gong1"])
+        self.assertEqual(self.player.played, ["gong3"])
         await controller.close()
 
     async def test_the_look_is_kept_and_nonsense_refused(self):

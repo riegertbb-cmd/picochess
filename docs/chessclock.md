@@ -78,7 +78,7 @@ page itself; it carries no name and no mark of a real clock.
   While turning, the plate shows how much time that is. A time set by hand
   before the start is a setting of one period; in a pause it is a correction
   like any other. Never while the clock runs.
-- **Gong**: three to choose from, or off; factory setting is the deep one. It
+- **Gong**: three to choose from, or off; factory setting is the bright one. It
   has a switch of its own, separate from the tones of the digital clock, and
   there are no warnings before the end. Volume as for the other tones.
 - **Figures**: the remaining time can be shown in figures on the plate as well

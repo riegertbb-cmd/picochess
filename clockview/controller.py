@@ -90,7 +90,7 @@ class Preferences:
         self.volume = 2
         #: The look that was chosen; a setting with a bonus is always digital.
         self.face = "digital"
-        self.gong = GONGS[0]
+        self.gong = "gong3"  # the bright one
         self.digits = False  # the remaining time in figures beside the hands
         self.lift = 3
         self._unsaved = False
