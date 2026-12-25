@@ -235,7 +235,9 @@ class Mirror:
         """Return the move that was said. What a pawn becomes, the player sees on the phone."""
         said = self.table.reader.announced
         if said is not None and said.promotion:
-            return next((move for move in reversed(self.game.move_stack) if same_squares(said, [move])), said)
+            # a later move over the same squares, like that of the new queen back to where it came from, is not meant
+            pawns = (move for move in reversed(self.game.move_stack) if move.promotion)
+            return next((move for move in pawns if same_squares(said, [move])), said)
         return said
 
     def make_all(self, most: int = 100) -> list[str]:

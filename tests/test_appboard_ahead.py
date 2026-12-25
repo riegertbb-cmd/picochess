@@ -357,6 +357,15 @@ class TestAnAppThatIsAhead(AheadTestCase):
         self.assertEqual(str(line_of(start, "a2a3", "b2b3", "c2c3", "d2d3")), "a2a3 or b2b3 or c2c3 or ...")
         self.assertEqual(str(Line()), "")
 
+    def test_the_new_piece_goes_back_and_forth(self):
+        """The hand looks at the phone for what a pawn has become, not at a later move over the same squares."""
+        for piece in "qr":
+            with self.subTest(piece=piece):
+                table, app = self.table_and_app(fen="7k/1P6/8/8/8/8/6K1/8 w - - 0 1")
+                app.play(f"b7b8{piece} h8h7 b8b7 h7h8 b7b8 h8h7", pause=3)
+                self.assertEqual(app.make_all(most=20), [f"b7b8{piece}", "h8h7"])
+                self.assert_caught_up(table, app)
+
 
 class TestTheHandWhileTheAppIsAhead(AheadTestCase):
     """Slips, pieces in the hand, and moves that come too early."""
