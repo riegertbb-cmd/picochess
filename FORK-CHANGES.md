@@ -486,3 +486,51 @@ Modified files of this fork: `clockview/controller.py`, `clockview/rocker.py`,
 press made before a flag is read first), `appliance/system.py` (the user may
 read the pins), `clockview/web.py` (the page says that its hands are being set),
 `tests/test_appliance.py`, `tests/test_clockview.py`.
+
+## 2026-12-25: Freie Figurensätze und eigene Bretter / free piece sets and own boards
+
+The piece sets without a free or a known licence (`alpha`, `berlin`, `leipzig`, `neo`,
+`uscf`) are replaced by `cburnett` (Colin M. L. Burnett, GPL-2.0-or-later), `chessnut`
+(Alexis Luengas, Apache-2.0) and `fantasy` (Maurizio Monge, MIT).
+`merida` stays the default; a saved choice of a removed set shows `merida`. The board
+pictures and the icon of the browser tab are own drawings. Sources: "Licences and sources".
+
+New files: the three folders under `web/picoweb/static/css/chessground/images/pieces/`,
+`licenses/texts/MIT-chess-art.txt`, and with a GPL-3.0-or-later header
+`build/make_boards.py` and `tests/test_web_pieces.py`.
+
+Replaced: the pictures in `.../images/board/` and `web/picoweb/static/img/favicon.ico`.
+
+Removed: the five old piece folders, `images/board/chess_com.svg` and
+`theme_darkwood.css` (offered nowhere), `docs/piecesets.pdf` (pictures of the removed sets).
+An unknown board in `picochess.ini` shows `natural_wood`.
+
+Also corrected: after a selected engine failed to start, `engine-level` in `picochess.ini`
+keeps the level that belongs to the engine that stays (`mainloop.py`,
+`tests/test_retro_roms.py`, `tests/test_retro_speed.py`).
+
+`tests/test_server.py` expects the new version numbers of `app.js` and `base.css`.
+
+Modified files of the original program: `server.py`, `configuration.py`, the five
+`picochess.ini.example-*`, `base.css`, `custom.css`, `chessground/theme.css`, `app.js`,
+`clock.html`, `settings.html`, `mainloop.py`, `manual/user-manual-en-GB.md`, `AGENTS.md`; fork files: `licenses/components.json`,
+`THIRD-PARTY.md`.
+
+## 2026-12-25: Typprüfung meldet nur noch Neues / the type check reports new messages only
+
+mypy reported 27 old messages at every run, 26 of them of the original program, and a new one
+went unnoticed among them. The known ones are now in a list, and only others make the
+check fail.
+
+New files (with a GPL-3.0-or-later header, except for the plain list):
+`tools/check_types.py`, `tools/known-type-errors.txt`, `tests/test_check_types.py`,
+`tests/test_citrine_board.py`.
+
+Modified files of the original program:
+
+- `eboard/citrine/board.py`: when the Novag Citrine reported the end of a game, the
+  driver stopped reading from the board until PicoChess was restarted.
+- `tox.ini`: runs the new check with fixed versions of mypy and its type packages.
+- `AGENTS.md`: rules.
+
+Modified file of this fork: `appliance/common.py` (type of a parameter).

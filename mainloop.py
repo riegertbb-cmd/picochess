@@ -484,6 +484,9 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
         info = {"location": location, "ext_ip": ext_ip, "int_ip": int_ip, "version": version}
         await DisplayMsg.show(Message.IP_INFO(info=info))
 
+    # fork: the level in picochess.ini while another engine stands in for the saved one
+    _level_of_missing_computer: str | None = None
+
     async def _start_without_missing_roms(self, uci_shell):
         """Fork: play with another engine when the saved retro computer has no ROMs.
 
@@ -503,6 +506,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                 logger.warning("starting with %s instead", file)
                 self.state.engine_file = file
                 self.state.artwork_in_use = False
+                self._level_of_missing_computer = self.args.engine_level
                 self.args.engine_level = None  # the level of the other computer
                 self.state.dgtmenu.set_state_current_engine(file)
                 return
@@ -5415,6 +5419,8 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                     logger.error("engine startup failed; invalid .uci options")
                     await DisplayMsg.show(Message.ENGINE_FAIL())
                     return
+                # fork: the running engine has this level now
+                self.state.old_engine_level = self.state.engine_level = event.level_name
             self.state.new_engine_level = event.level_name
             await DisplayMsg.show(
                 Message.LEVEL(
@@ -5692,7 +5698,9 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                         self.state.dgtmenu.set_engine_index(index)
                 # fork: a queen on the board saves the new level before the engine starts
                 if not self.remote_engine_mode() and not self.online_mode() and not self.pgn_mode():
-                    write_picochess_ini("engine-level", self.state.old_engine_level or "")
+                    saved = self._level_of_missing_computer
+                    level = self.state.old_engine_level if saved is None else saved
+                    write_picochess_ini("engine-level", level or "")
                 # in case engine fails, reset level as well
                 if self.state.old_engine_level:
                     level_text = self.state.dgttranslate.text("B00_level", self.state.old_engine_level)
@@ -5752,6 +5760,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                 # dont write engine(_level) if remote/online engine or engine failure
                 write_picochess_ini("engine", event.eng["file"])
                 write_picochess_ini("engine-level", self.state.engine_level)
+                self._level_of_missing_computer = None
 
             if self.pgn_mode():
                 if not self.state.flag_last_engine_pgn:

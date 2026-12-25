@@ -267,6 +267,26 @@ class TestNewRetroMachineSpeed(unittest.IsolatedAsyncioTestCase):
         # a level saved for the engine that failed is put back
         self.write_ini.assert_any_call("engine-level", "")
 
+    async def fail_a_selection(self):
+        self.engine_factory(False, True)
+        patch.object(mainloop.MainLoop, "set_wait_state", side_effect=StopHere, create=True).start()
+        with self.assertRaises(StopHere):
+            await self.select(self.NEW_FILE)
+
+    async def test_a_failed_selection_saves_the_level_chosen_before(self):
+        self.controller.engine.startup = AsyncMock(return_value=True)
+        self.controller.state.dgttranslate = Mock()
+        await self.controller.process_main_events(
+            Event.LEVEL(options={"Level": "7"}, level_text=None, level_name="Level@7")
+        )
+        await self.fail_a_selection()
+        self.write_ini.assert_any_call("engine-level", "Level@7")
+
+    async def test_a_failed_selection_keeps_the_level_of_the_computer_without_roms(self):
+        self.controller._level_of_missing_computer = "Level@3"
+        await self.fail_a_selection()
+        self.write_ini.assert_any_call("engine-level", "Level@3")
+
     async def test_the_old_engine_comes_back_with_all_its_options(self):
         self.controller.engine.startup_options = {"Level": "5", "Name": "Mine", "Variant": "3check"}
         self.engine_factory(False, True)
