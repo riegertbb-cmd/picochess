@@ -9,8 +9,16 @@ GPL-3.0-or-later. The copyright notices of the original authors are kept
 unchanged. This file is the notice of modification that the licence asks for;
 the exact changes are in the Git history.
 
+The changes in this fork were made by Andreas Rieger (GitHub: `riegertbb-cmd`)
+and Claude (AI by Anthropic). "riegertbb-cmd" in the file headers stands for
+Andreas Rieger. Work taken from others stays credited to its authors.
+
 PicoChess ist freie Software unter der GNU General Public License, Version 3
 oder später. Alle Änderungen dieses Forks stehen unter derselben Lizenz.
+
+Die Änderungen dieses Forks stammen von Andreas Rieger (GitHub: `riegertbb-cmd`)
+und Claude (KI von Anthropic). „riegertbb-cmd“ in den Dateiköpfen steht für
+Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 
 ## 2026-12-24: Lichess direkt vom Brett spielen
 
