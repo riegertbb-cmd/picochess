@@ -94,7 +94,8 @@ ROMs rechtmäßig besitzt, rüstet sie selbst nach, siehe [install-engines.md](.
 Updates lassen sie unverändert. Der Menüpunkt der Uhr zum Aktualisieren der Schachprogramme
 (`System`, `Power`) tut auf diesem Gerät deshalb nichts und zeigt `not here`: Im
 Originalprogramm räumt er den Ordner der Schachprogramme samt eigener Einträge beiseite und
-lädt beim nächsten Start das große Paket.
+lädt beim nächsten Start das große Paket. Wer das große Paket möchte, nimmt den Weg oben, der
+Vorhandenes erhält.
 
 **Lüfter.** Für den Raspberry Pi 4 Case Fan: Rot an 5 V, Schwarz an GND, Blau an GPIO 14.
 Mit `steps` läuft er ab 55 Grad langsam und ab 60, 67,5 und 75 Grad jeweils schneller, mit

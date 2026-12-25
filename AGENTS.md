@@ -1212,8 +1212,9 @@ that a computer without the appliance behaves as upstream does.
   (`Event.UPDATE_ENGINES`: clock menu, `sys_update_engines` of `/channel`) moves the engine
   folder with the user's own entries to a backup and fetches the large package, which
   contains ROMs, at the next start. On an appliance `update_pico_engines()` does nothing,
-  the clock shows `not here`, and the computer is not restarted. Do not offer the large
-  package on an appliance by another way either; the owner adds ROMs himself.
+  the clock shows `not here`, and the computer is not restarted. Nothing on an appliance
+  fetches the large package by itself. The guide tells how the owner gets it if he decides
+  to: with `update-engines.py large`, which keeps what is there.
 - The operating system is updated with `apt-get --with-new-pkgs upgrade`, never
   `dist-upgrade`, and without removing anything. Packages of Python lose the file
   capabilities that `install-picochess.sh` gives it, so `after_system_update()` puts
