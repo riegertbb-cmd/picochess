@@ -136,6 +136,7 @@ from appboard.host import AppBoardHostMixin, appboard_on
 from lichess.host import LichessHostMixin, lichess_online
 from appliance import common as appliance
 from appliance.web import start_update as start_appliance_update
+from twoplayers.host import two_players_hold, two_players_take_event  # fork: see docs/chessclock.md
 
 from dgt.api import Message, Event
 from dgt.util import (
@@ -3636,6 +3637,8 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
             return False  # no engine help against a person
         if self.state.position_checkpoint_restore_pending:
             return False
+        if two_players_hold(self):
+            return False  # fork: no engine works while two players use the board
         if self.pgn_mode() or (self.engine and self.engine.should_skip_engine_analyser()):
             return False
         if self.playing_game_analysis_stopped():
@@ -3675,6 +3678,8 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
             return False  # no engine help against a person
         if not tutor_analysis_allowed_in_mode(self.state.interaction_mode):
             return False
+        if two_players_hold(self):
+            return False  # fork: nor the tutor
         if self.playing_game_analysis_stopped():
             return False
         if self.eng_plays() and self.state.loaded_pgn_finished:
@@ -5029,6 +5034,8 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
 
     async def _pv_score_depth_analyser(self):
         """Analyse PV score depth in the background"""
+        if two_players_hold(self):
+            return  # fork: the game here rests
         if self.state.game:
             if not self.state.game.is_game_over():
                 await self.analyse(triggered_by_timer=True)
@@ -5369,6 +5376,8 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
             return
         if lichess_online(self) and await self.lichess_gate_event(event):
             return
+        if await two_players_take_event(self, event):
+            return  # fork: two players use the board beside the chess clock
         if (
             self.state.position_checkpoint_restore_pending
             and isinstance(event, Event.SET_INTERACTION_MODE)

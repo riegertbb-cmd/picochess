@@ -1486,6 +1486,8 @@ it yet.
 - The page draws the strings it is given. It does not count time down: the
   controller sends a new state when a shown string changes. Keep it that way;
   a time counted in the browser would drift and disagree with the clock.
+- A press by hand asks `Table.takes_press()` first: while the electronic board
+  works the clock, a press without a move does not switch it.
 - Tap and keyboard end in `ClockController.lever()`, the real lever in
   `rocker()`, everything else in a command of the same class. A new input goes
   there too, not to `ChessClock`. `rocker()` differs because a real lever stays
@@ -1532,6 +1534,43 @@ it yet.
 - The existing `timecontrol.py` stays the clock of engine and Lichess games
   until a later step replaces or connects it on purpose.
 
+## Two Players On The Board (Fork Feature)
+
+The package `twoplayers/` lets the electronic board work the chess clock of the
+display and writes the game down; see [`docs/chessclock.md`](docs/chessclock.md),
+"The electronic board".
+
+- While `Stage.PLAYING` lasts no engine works. `TwoPlayersHost.hold()` sets the
+  `FairPlayLock` before anything else, `release()` takes it off at once; the rest
+  (`_follow()`) comes in the event loop, one after the other. `FairPlayLock` is a
+  single switch: Lichess refuses to start while two players have the board, and
+  `why_not()` keeps the board from them while anybody else holds the lock. A new
+  user of the lock has to respect both.
+- Positions, board moves and events pass `two_players_take_message()` and
+  `two_players_take_event()` first. A new event is refused during such a game
+  unless it is in `PASSED_ON` (harmless) or `DROPPED` (nobody waits for an answer).
+- The drivers call `feed.note()` when a position first appears, before their own
+  waiting time, some of them from a thread. It must stay cheap and never raise. A
+  driver that does not call it works as well; its moves count from the report.
+- Everything the table does follows from the feed and its moments, never from when
+  it is called: `look()` may run at any time and as often as wanted. Keep it so;
+  the random games in `tests/test_twoplayers.py` depend on it.
+- A move is pressed with `earlier_ns`, a move changed at once is undone with
+  `retract()`. `ClockService.grace_ns` holds a flag back for a move that is not
+  reported yet. `table.catch_up()` runs before a flag and, with `stops=True`,
+  before a command that stops the clock; only a position that still stands may
+  count there, never an earlier one: the piece is in the hand again. A command
+  that has nothing to do with the clock must not make a move count.
+- The factory setting is `write`: the players press the clock, the board never does.
+- Nobody gets help before a result was entered: `show()` refuses, and a game that
+  was looked at (`looked_at`) is not written on.
+- The page works before `install()` is called. `Table.arrive()` takes the board
+  over for a clock that was started meanwhile.
+- The program enters no result and gives no chess knowledge beyond "no legal move"
+  and the end by mate, stalemate or lack of pieces.
+- `HooksTest` in `tests/test_twoplayers.py` checks the hooks in the upstream files.
+  When one fails after a merge from upstream, put the hook back.
+
 ## Third-Party Components (Fork Feature)
 
 `licenses/components.json` is the only list of third-party components. Whoever adds, updates
@@ -1567,6 +1606,8 @@ rights as `unclear`; do not guess a licence.
     `DgtDisplay` mixins (fork feature)
 - `chessclock/`
   - chess clock for the display: core, presets, saved state, service (fork feature)
+- `twoplayers/`
+  - the electronic board works that clock and writes the game down (fork feature)
 
 - `mainloop.py`
   - tutor/engine routing policy

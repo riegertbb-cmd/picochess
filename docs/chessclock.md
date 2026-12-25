@@ -2,8 +2,8 @@
 
 The package `chessclock/` is a chess clock for two players. It is meant to
 replace the DGT 3000 on request: on the display of the chess computer, with or
-without an electronic board. `clockview/` shows it on the display. The
-connection to the board comes later.
+without an electronic board. `clockview/` shows it on the display. `twoplayers/`
+lets the electronic board work it and writes the game down.
 
 Licence: GPL-3.0-or-later, like PicoChess. Authors: Andreas Rieger and Claude
 (AI by Anthropic).
@@ -25,8 +25,9 @@ The package imports nothing but the standard library.
 Open **Chess Clock** in the System menu of the web page (or Display, Clock
 Only, Chess clock for two players), or the address `/chessclock`. It works
 without a board and on any device of the network; on the kiosk it fills the
-display. PicoChess goes on beside it: with a connected board it still plays its
-own game.
+display. Without an electronic board PicoChess goes on beside it. With one, the
+board belongs to the two players while their game is under way, see "The
+electronic board".
 
 From another device a press, Start, Pause and Continue need no password.
 Everything else (time control, corrections, a new game, sound) asks for the
@@ -50,8 +51,114 @@ computer itself nothing is asked.
   the voice volume of PicoChess: with that at 0 the clock is silent as well.
 
 The clock keeps its state in `chessclock.json` and the view its settings in
-`chessclock-view.json`, both beside `picochess.py`. After a restart or a power
+`chessclock-view.json`, both beside `picochess.py`; the game under way on the
+electronic board is in `chessclock-game.json`. After a restart or a power
 cut the clock comes back paused.
+
+## The electronic board
+
+With a connected board the game is written down with its times. The players press
+the clock as usual, or, if they choose so, it switches by itself as soon as a move
+stands on the board. No engine works meanwhile and nobody gets a hint: the board
+only records.
+
+Set the pieces up and start the clock. That is all; the sheet "Game" (German:
+"Partie") says beforehand whether the pieces stand ready. The board may stand
+either way round (a Certabo Sentio and a Novag Citrine cannot tell that way).
+
+- **What the board does** is chosen in that sheet: write down only (factory
+  setting), switch the clock and write down, or nothing. The choice is kept.
+- **A piece in the air** or a move that cannot be: after 6 s a line on the page
+  names the squares, until the board shows a legal move. The clock runs on.
+
+Write down only:
+
+- **The players press the clock**, as they do without a board. It switches at
+  once, whatever stands on the board, and the board never changes the clock
+  (except that it stops at the end of a game, see below).
+- **A press that was forgotten**: the time of that player runs on, as with any
+  chess clock. When the opponent replies all the same, both moves are written
+  down; the clock is right again after both have pressed, one after the other.
+- **A reminder** can be switched on in the sheet "Game" (factory setting: off):
+  "The clock was not pressed" appears when a move has stood on the board for 10 s,
+  until the press.
+
+Switch the clock and write down:
+
+- **A move counts from the moment it stood on the board.** What the board and
+  the program need after that to be sure of it is given back. A move made just
+  before the time is up saves the time, if it still stands there: a flag
+  therefore waits 0.3 s, or up to 1 s after a press by hand, which counts as the
+  moment of the move. A piece that only touched a square and is in the hand when
+  the time is up has not moved.
+- **Nobody needs to press.** Pressed out of habit after the move, the clock
+  ignores it. Pressed without a move, it says that the board shows none; pressed
+  a second time within 10 s it believes the player and goes on by hand, without
+  the board, until the end of the game.
+- **A move that was not finished.** A piece picked up again within 3 s after the
+  clock was switched, and put on another square or back: it is as if the clock had
+  not been switched, however long the piece was in the hand. Later, a move taken
+  back goes out of the record, the player is on the move again, the move counters
+  go back and a bonus is taken off again; the time used stays used.
+
+At the end:
+
+- **Mate, stalemate, too few pieces** stop the clock and the page asks for the
+  result, as of the moment of that move. The program never enters one by itself.
+  "Continue" goes on.
+- **The pieces set up again** while the clock runs: it stops and asks for the
+  result. What looked like moves on the way home is taken out of the record.
+- **Result and names** are entered in the sheet "Game", names from a device with
+  a keyboard. Another device needs the password for that.
+- **The record**: `games/last_clock_game.pgn` is the last game,
+  `games/clock_games.pgn` all of them. A game goes to the collection when the
+  next one is prepared, with `[%clk]` (time left) and `[%emt]` (time used) of
+  each move. "Look at it in PicoChess" loads it there, to go through it with an
+  engine. That works only after the result was entered; a game that somebody has
+  looked at goes on by hand only and is not written on.
+- **"Continue" after a result** keeps the result until the next move.
+- **After a restart** the game is still there. Press "Continue" with the pieces
+  standing as before. The page works some seconds before the rest of PicoChess;
+  the board joins in as soon as it is ready, also when the clock already runs.
+- **"Continue" while PicoChess has the board** (the pieces were set up again,
+  perhaps for a game against the engine) takes it only if it shows the position of
+  the game; otherwise the page says so and the clock is pressed by hand.
+
+While they play, PicoChess refuses whatever would need the board (a new game,
+another engine, Lichess); the clock on the table shows "zu zweit" or "for two".
+The other way round the clock is pressed by hand while Lichess or an app has the
+board. A game against the engine that was under way rests; it does not go on
+afterwards. When the game is over PicoChess takes the board back as soon as the
+pieces are set up. A pause that nobody comes back from ends it after 30 min.
+
+| Board | How a move is dated |
+|---|---|
+| DGT (USB, Bluetooth) | at the change of the last square |
+| Chessnut, Millennium (ChessLink), Certabo, iChessOne | at the first report of the position, before the 0.2 to 0.4 s in which the driver waits |
+| Certabo Sentio (*) | when the driver has understood the move; it knows no pieces, so the page asks what a pawn becomes |
+| Novag Citrine (*) | when it reports the move; it reports moves, not positions |
+
+Limits: what a board needs before it reports anything (Bluetooth, its own
+scanning) is not known and not given back; with the boards marked (*) a move
+just before the time is up is lost unless the player also presses. A Certabo
+that knows its pieces learns them anew after every start, from the starting
+position. A Sentio or Citrine takes the pieces to be set up when it is switched
+on, so after a restart in the middle of a game the clock goes on by hand (a
+Citrine may stop it once more: "Continue"). A new game asked for on the main
+page looks on a Citrine like pieces set up: "Continue" goes on. Only games from
+the usual starting position are written down.
+
+| File | What it does |
+|---|---|
+| `twoplayers/feed.py` | What the board showed and since when; the drivers write into it |
+| `twoplayers/follow.py` | Which moves lead from one position to the next |
+| `twoplayers/record.py` | The game, its PGN, the files |
+| `twoplayers/table.py` | Clock, board and game together: when a move counts, a press, a mate |
+| `twoplayers/host.py` | PicoChess steps aside and comes back; the functions behind the hooks |
+
+The unit tests use a simulated player and board. Beside them whole games were
+played with the real program and all these boards simulated at the level of their
+connection; that rig is not part of the repository. Not yet tested with a real board.
 
 ## Classic clock with hands
 
@@ -305,6 +412,10 @@ facts were taken from it, no text.
 - **Sides**: commands take `Side.WHITE` or `Side.BLACK` and nothing else. A
   colour of python-chess is refused, because `chess.WHITE` is `True`, which as
   a number would mean Black here; `Side.from_chess()` converts.
+- **A press that was none**: `retract()` takes the last press back as long as the
+  other side has not moved and nothing else has happened. The time since goes to
+  the side that pressed, as if it had not. The board uses it for a move that was
+  changed at once.
 - **Move counter**: one press is one move. With a board the caller presses for
   real moves only. `set_moves` shifts the moves of the period by the same
   amount, so a period still ends with the same move of the game. After a
@@ -358,15 +469,10 @@ logged).
   further values of `Method`. Each needs its rule in four places of `core.py`:
   `_begin_move` (what a move starts with), `_advance` (whom passing time is
   taken from), `_reached_zero` (what happens at 0.00) and `press`.
-- **Board**: a detected move is `press(moment_of_the_move, side)`, in the
-  service `press(side, earlier_ns=...)`. Time is given back as far as the last
-  command or the last thing the clock did by itself. Open for that step: a
-  move made just before 0.00 and reported just after it comes too late as
-  things are, because the flag has fallen in between.
 
 ## Tests
 
-`venv/bin/python -m unittest tests.test_chessclock tests.test_clockview tests.test_lever`
+`venv/bin/python -m unittest tests.test_chessclock tests.test_clockview tests.test_lever tests.test_twoplayers`
 
 The tests need the standard library only and were also run with Python 3.11
 and 3.12 (`python3.11 -m unittest tests.test_chessclock`); the automatic checks
@@ -378,3 +484,8 @@ written the slow way: it takes one tick off one clock at a time. Random games
 (presses, pauses, corrections, commands with values that cannot be, restarts
 after a "power cut") run on both, and the states must be equal after every
 step. After every step the state must also be one that can be saved and read.
+
+`tests/test_twoplayers.py` plays random games on a simulated board: slow and
+fast hands, pieces pushed or lifted, captures and castling in every order, slow
+reports, the board turned round. Every move must be read and every nanosecond
+be taken from the right side.
