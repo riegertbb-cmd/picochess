@@ -1,0 +1,1282 @@
+# Copyright (C) 2026 Andreas Rieger and Claude (AI by Anthropic)
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/>.
+
+"""Tests of the chess clock (package ``chessclock``)."""
+
+import ast
+import asyncio
+import copy
+import json
+import os
+import random
+import tempfile
+import unittest
+
+from chessclock import (
+    ChessClock,
+    ClockSettings,
+    EventKind,
+    Method,
+    NS_PER_SECOND,
+    Period,
+    Phase,
+    Side,
+    simple,
+)
+from chessclock import presets
+from chessclock.core import MAX_COUNTED_MOVES, MAX_NS, STATE_VERSION
+from chessclock.service import ClockService
+from chessclock.store import ClockStore
+from tests.chessclock_reference import TICKS, TickClock
+
+S = NS_PER_SECOND
+MIN = 60 * S
+W, B = Side.WHITE, Side.BLACK
+
+
+def kinds(events):
+    return [event.kind for event in events]
+
+
+def times(clock, now):
+    """Main times of both sides in nanoseconds."""
+    snapshot = clock.snapshot(now)
+    return snapshot.sides[0].main_ns, snapshot.sides[1].main_ns
+
+
+class SettingsTest(unittest.TestCase):
+    def test_one_value_counts_for_both_sides(self):
+        period = Period(Method.FISCHER, 180, 2)
+        self.assertEqual(period.time, (180, 180))
+        self.assertEqual(period.bonus, (2, 2))
+
+    def test_sides_can_differ(self):
+        period = Period(Method.FISCHER, (300, 180), (3, 5))
+        self.assertEqual(period.swapped().time, (180, 300))
+        self.assertEqual(period.swapped().bonus, (5, 3))
+
+    def test_what_is_refused(self):
+        bad = [
+            lambda: Period(Method.TIME, 300, 2),  # TIME has no bonus
+            lambda: Period(Method.TIME, -1),
+            lambda: Period(Method.TIME, 1.5),
+            lambda: Period(Method.TIME, True),
+            lambda: Period(Method.TIME, (1, 2, 3)),
+            lambda: Period(Method.TIME, "300"),
+            lambda: Period(Method.TIME, 100 * 3600),
+            lambda: Period("time", 300),
+            lambda: Period(Method.FISCHER, 300, 2, moves=-1),
+            lambda: Period(Method.FISCHER, 300, 2, moves=1000),
+            lambda: ClockSettings(()),
+            lambda: ClockSettings((Period(Method.TIME, 300),) * 9),
+            lambda: ClockSettings((Period(Method.TIME, 300, moves=40),)),  # last period ends by moves
+            lambda: ClockSettings((Period(Method.TIME, (300, 0)),)),  # Black without time
+            lambda: ClockSettings((Period(Method.TIME, 300),), freeze="yes"),
+            lambda: ClockSettings((Period(Method.TIME, 300),), name=5),
+            lambda: ClockSettings(("period",)),
+            lambda: simple(Method.TIME),
+        ]
+        for number, make in enumerate(bad):
+            with self.assertRaises(ValueError, msg=f"case {number}"):
+                make()
+
+    def test_a_delay_alone_is_a_time(self):
+        ClockSettings((Period(Method.DELAY, 0, 10),))
+
+    def test_freeze_as_the_dgt_3000_ships_it(self):
+        expected = {Method.TIME: False, Method.FISCHER: True, Method.DELAY: True, Method.US_DELAY: False}
+        for method, freeze in expected.items():
+            bonus = 0 if method is Method.TIME else 5
+            self.assertIs(simple(method, 300, bonus=bonus).freeze, freeze, method)
+        self.assertIs(simple(Method.TIME, 300, freeze=True).freeze, True)
+        self.assertIs(simple(Method.FISCHER, 300, bonus=2, freeze=False).freeze, False)
+
+    def test_settings_survive_being_written_down(self):
+        settings = ClockSettings(
+            (Period(Method.TIME, (7200, 3600), moves=40), Period(Method.US_DELAY, 900, (5, 10))),
+            freeze=True,
+            name="Vorgabe",
+        )
+        again = ClockSettings.from_dict(json.loads(json.dumps(settings.to_dict())))
+        self.assertEqual(again, settings)
+        self.assertEqual(settings.swapped().swapped(), settings)
+
+    def test_written_settings_are_checked(self):
+        good = simple(Method.FISCHER, 180, bonus=2).to_dict()
+        for change in (
+            lambda d: d.pop("periods"),
+            lambda d: d.update(periods="x"),
+            lambda d: d.update(periods=[]),
+            lambda d: d["periods"][0].pop("method"),
+            lambda d: d["periods"][0].update(method="sandglass"),
+            lambda d: d["periods"][0].update(time=[1]),
+            lambda d: d["periods"][0].update(time=None),
+            lambda d: d["periods"][0].update(moves="4"),
+            lambda d: d.update(periods=[7]),
+        ):
+            data = copy.deepcopy(good)
+            change(data)
+            with self.assertRaises(ValueError):
+                ClockSettings.from_dict(data)
+        with self.assertRaises(ValueError):
+            ClockSettings.from_dict([])
+
+
+class TimeTest(unittest.TestCase):
+    """TIME: the time only runs down."""
+
+    def test_only_the_side_to_move_loses_time(self):
+        clock = ChessClock(simple(Method.TIME, 300))
+        self.assertEqual(clock.phase, Phase.IDLE)
+        self.assertEqual(times(clock, 50 * S), (300 * S, 300 * S))  # not started: nothing runs
+        self.assertEqual(kinds(clock.start(100 * S)), [EventKind.STARTED])
+        self.assertEqual(times(clock, 107 * S), (293 * S, 300 * S))
+        events = clock.press(110 * S, W)
+        self.assertEqual(kinds(events), [EventKind.PRESSED])
+        self.assertEqual(events[0].data, {"move": 1, "used_ns": 10 * S})
+        self.assertEqual(times(clock, 113 * S), (290 * S, 297 * S))
+        snapshot = clock.snapshot(113 * S)
+        self.assertEqual(snapshot.running, B)
+        self.assertEqual(snapshot.next_event_in_ns, 297 * S)
+        self.assertEqual(clock.next_event_ns(), 110 * S + 300 * S)
+
+    def test_reading_changes_nothing(self):
+        clock = ChessClock(simple(Method.TIME, 300))
+        clock.start(0)
+        for moment in (5 * S, 400 * S, 1, 299 * S):
+            clock.snapshot(moment)
+            clock.to_dict(moment)
+        # A press at 10 s still counts as made at 10 s.
+        clock.press(10 * S, W)
+        self.assertEqual(times(clock, 10 * S), (290 * S, 300 * S))
+
+    def test_a_press_out_of_turn_changes_nothing(self):
+        clock = ChessClock(simple(Method.TIME, 300))
+        self.assertEqual(kinds(clock.press(0, W)), [EventKind.IGNORED])  # not started
+        clock.start(0)
+        events = clock.press(4 * S, B)
+        self.assertEqual(kinds(events), [EventKind.IGNORED])
+        self.assertEqual(events[0].data["reason"], "not on the move")
+        self.assertEqual(times(clock, 6 * S), (294 * S, 300 * S))
+        self.assertEqual(clock.snapshot(6 * S).side(B).moves, 0)
+
+    def test_the_other_side_can_begin(self):
+        clock = ChessClock(simple(Method.TIME, 300))
+        clock.start(0, first=B)
+        self.assertEqual(times(clock, 5 * S), (300 * S, 295 * S))
+        clock = ChessClock(simple(Method.TIME, 300), first=B)
+        self.assertEqual(clock.snapshot(0).turn, B)
+        clock.set_first(0, W)
+        clock.start(0)
+        self.assertEqual(clock.snapshot(0).running, W)
+        self.assertEqual(kinds(clock.set_first(1, B)), [EventKind.IGNORED])
+
+    def test_time_is_up_at_zero_and_not_before(self):
+        clock = ChessClock(simple(Method.TIME, 300))
+        clock.start(0)
+        snapshot = clock.snapshot(300 * S - 1)
+        self.assertEqual(snapshot.side(W).main_ns, 1)
+        self.assertIsNone(snapshot.flag)
+        snapshot = clock.snapshot(300 * S)
+        self.assertEqual(snapshot.side(W).main_ns, 0)
+        self.assertEqual(snapshot.flag, W)
+        self.assertTrue(snapshot.side(W).expired)
+
+    def test_a_press_one_nanosecond_before_zero_is_in_time(self):
+        clock = ChessClock(simple(Method.TIME, 300))
+        clock.start(0)
+        self.assertEqual(kinds(clock.press(300 * S - 1, W)), [EventKind.PRESSED])
+        snapshot = clock.snapshot(300 * S)
+        self.assertIsNone(snapshot.flag)
+        self.assertEqual(snapshot.side(W).main_ns, 1)
+
+    def test_a_press_at_the_moment_of_zero_is_too_late(self):
+        clock = ChessClock(simple(Method.TIME, 300))  # TIME: no freeze
+        clock.start(0)
+        events = clock.press(300 * S, W)
+        self.assertEqual(kinds(events), [EventKind.FLAG, EventKind.PRESSED])
+        self.assertEqual(events[0].at_ns, 300 * S)
+        self.assertEqual(events[0].data, {"first": True, "period": 0})
+        snapshot = clock.snapshot(300 * S)
+        self.assertEqual(snapshot.flag, W)
+        self.assertEqual(snapshot.running, B)  # without freeze the game can go on
+
+    def test_the_flag_falls_at_its_moment_however_late_one_looks(self):
+        clock = ChessClock(simple(Method.TIME, 300))
+        clock.start(7)
+        events = clock.poll(100000 * S)
+        self.assertEqual(kinds(events), [EventKind.FLAG])
+        self.assertEqual(events[0].at_ns, 7 + 300 * S)
+        self.assertEqual(clock.poll(100001 * S), [])  # told once only
+
+    def test_without_freeze_the_game_goes_on_and_overtime_is_counted(self):
+        clock = ChessClock(simple(Method.TIME, 60))
+        clock.start(0)
+        clock.poll(70 * S)
+        snapshot = clock.snapshot(70 * S)
+        self.assertEqual(snapshot.phase, Phase.RUNNING)
+        self.assertEqual(snapshot.side(W).overtime_ns, 10 * S)
+        self.assertIsNone(snapshot.next_event_in_ns)
+        clock.press(75 * S, W)
+        self.assertEqual(times(clock, 80 * S), (0, 55 * S))
+        clock.press(80 * S, B)
+        clock.press(90 * S, W)  # White is on the move for 10 more seconds
+        snapshot = clock.snapshot(90 * S)
+        self.assertEqual(snapshot.side(W).overtime_ns, 25 * S)
+        self.assertEqual(snapshot.side(W).main_ns, 0)
+        self.assertEqual(snapshot.side(W).moves, 2)
+
+    def test_the_second_side_gets_no_flag(self):
+        clock = ChessClock(simple(Method.TIME, 60))
+        clock.start(0)
+        clock.press(70 * S, W)  # White's flag fell at 60 s
+        events = clock.poll(200 * S)
+        self.assertEqual(kinds(events), [EventKind.FLAG])
+        self.assertEqual(events[0].side, B)
+        self.assertEqual(events[0].at_ns, 130 * S)
+        self.assertEqual(events[0].data["first"], False)
+        snapshot = clock.snapshot(200 * S)
+        self.assertEqual(snapshot.flag, W)
+        self.assertTrue(snapshot.side(B).expired)
+        self.assertEqual(snapshot.side(B).overtime_ns, 70 * S)
+
+    def test_next_period_for_both_when_one_reaches_zero(self):
+        clock = ChessClock(presets.dgt_preset(6).settings)  # 2 h + 30 min
+        clock.start(0)
+        clock.press(3600 * S, W)  # White used 1 h
+        events = clock.poll(3600 * S + 7200 * S + 5 * S)  # Black used 2 h and 5 s
+        self.assertEqual(kinds(events), [EventKind.PERIOD, EventKind.PERIOD])
+        self.assertEqual([event.side for event in events], [B, W])
+        self.assertTrue(all(event.at_ns == 3 * 3600 * S for event in events))
+        snapshot = clock.snapshot(3 * 3600 * S + 5 * S)
+        self.assertEqual(snapshot.side(W).main_ns, (3600 + 1800) * S)
+        self.assertEqual(snapshot.side(B).main_ns, 1800 * S - 5 * S)
+        self.assertEqual((snapshot.side(W).period, snapshot.side(B).period), (1, 1))
+        self.assertEqual(snapshot.period_flag, (B, 0))
+        self.assertEqual(snapshot.period_flag_age_ns, 5 * S)
+        self.assertIsNone(snapshot.flag)
+
+    def test_three_periods_then_the_flag(self):
+        clock = ChessClock(simple(Method.TIME, 10, 5, 3))
+        clock.start(0)
+        events = clock.poll(1000 * S)
+        self.assertEqual(
+            [(event.kind, event.side, event.at_ns // S) for event in events],
+            [
+                (EventKind.PERIOD, W, 10),
+                (EventKind.PERIOD, B, 10),
+                (EventKind.PERIOD, W, 15),
+                (EventKind.PERIOD, B, 15),
+                (EventKind.FLAG, W, 18),
+            ],
+        )
+        snapshot = clock.snapshot(1000 * S)
+        self.assertEqual(snapshot.side(B).main_ns, 18 * S)
+        self.assertEqual(snapshot.period_flag, (W, 1))
+        self.assertEqual(snapshot.flag, W)
+
+    def test_different_times_for_the_sides(self):
+        clock = ChessClock(presets.handicap(300, 180))
+        clock.start(0)
+        clock.press(10 * S, W)
+        self.assertEqual(times(clock, 20 * S), (290 * S, 170 * S))
+        swapped = ChessClock(presets.handicap(300, 180).swapped())
+        self.assertEqual(times(swapped, 0), (180 * S, 300 * S))
+
+
+class FischerTest(unittest.TestCase):
+    def test_the_bonus_comes_with_every_move_and_the_first(self):
+        clock = ChessClock(presets.dgt_preset(10).settings)  # 3 min + 2 s
+        self.assertEqual(times(clock, 0), (182 * S, 182 * S))
+        clock.start(0)
+        clock.press(1 * S, W)
+        self.assertEqual(times(clock, 1 * S), (183 * S, 182 * S))  # saved one second
+        clock.press(11 * S, B)
+        self.assertEqual(times(clock, 11 * S), (183 * S, 174 * S))
+
+    def test_freeze_is_on_and_stops_everything(self):
+        clock = ChessClock(presets.dgt_preset(10).settings)
+        clock.start(0)
+        events = clock.poll(500 * S)
+        self.assertEqual(kinds(events), [EventKind.FLAG, EventKind.FROZEN])
+        self.assertEqual(events[1].at_ns, 182 * S)
+        self.assertEqual(clock.phase, Phase.FROZEN)
+        for command in (
+            lambda: clock.press(501 * S, W),
+            lambda: clock.press(501 * S, B),
+            lambda: clock.pause(501 * S),
+            lambda: clock.resume(501 * S),
+            lambda: clock.start(501 * S),
+        ):
+            self.assertEqual(kinds(command()), [EventKind.IGNORED])
+        snapshot = clock.snapshot(900 * S)
+        self.assertEqual(snapshot.side(W).overtime_ns, 0)
+        self.assertEqual(snapshot.side(B).main_ns, 182 * S)
+        self.assertEqual(snapshot.side(W).moves, 0)
+
+    def test_a_press_at_the_frozen_moment_does_not_count(self):
+        clock = ChessClock(presets.dgt_preset(10).settings)
+        clock.start(0)
+        events = clock.press(182 * S, W)
+        self.assertEqual(kinds(events), [EventKind.FLAG, EventKind.FROZEN, EventKind.IGNORED])
+        self.assertEqual(clock.snapshot(182 * S).side(W).moves, 0)
+
+    def test_no_bonus_after_the_flag(self):
+        clock = ChessClock(simple(Method.FISCHER, 10, bonus=5, freeze=False))
+        clock.start(0)
+        clock.press(20 * S, W)  # flag fell at 15 s
+        clock.press(21 * S, B)
+        snapshot = clock.snapshot(21 * S)
+        self.assertEqual(snapshot.side(W).main_ns, 0)
+        self.assertEqual(snapshot.side(B).main_ns, (15 - 1 + 5) * S)
+
+    def test_periods_at_zero_bring_no_second_bonus(self):
+        clock = ChessClock(presets.dgt_preset(13).settings)  # 1 h 30 + 30 min, 30 s per move
+        clock.start(0)
+        clock.poll(5430 * S)  # White uses all of 1:30:30
+        snapshot = clock.snapshot(5430 * S)
+        self.assertEqual(snapshot.side(W).main_ns, 1800 * S)
+        self.assertEqual(snapshot.side(B).main_ns, (5430 + 1800) * S)
+        clock.press(5431 * S, W)
+        self.assertEqual(clock.snapshot(5431 * S).side(W).main_ns, (1799 + 30) * S)
+
+    def test_period_after_a_number_of_moves_for_each_side_alone(self):
+        settings = ClockSettings((Period(Method.FISCHER, 5400, 30, moves=40), Period(Method.FISCHER, 1800, 30)))
+        clock = ChessClock(settings)
+        clock.start(0)
+        now = 0
+        for move in range(1, 41):
+            now += 10 * S
+            events = clock.press(now, W)
+            if move < 40:
+                self.assertEqual(kinds(events), [EventKind.PRESSED])
+                now += 20 * S
+                clock.press(now, B)
+        self.assertEqual(kinds(events), [EventKind.PRESSED, EventKind.PERIOD])
+        self.assertEqual(events[1].data, {"period": 1, "by": "moves"})
+        snapshot = clock.snapshot(now)
+        # 40 moves of 10 s, the bonus 41 times: for 40 moves and for the 41st.
+        self.assertEqual(snapshot.side(W).main_ns, (5400 - 400 + 41 * 30 + 1800) * S)
+        self.assertEqual((snapshot.side(W).period, snapshot.side(W).period_moves), (1, 0))
+        self.assertEqual((snapshot.side(B).period, snapshot.side(B).period_moves), (0, 39))
+        self.assertEqual(snapshot.side(B).main_ns, (5400 - 39 * 20 + 40 * 30) * S)
+        self.assertEqual(snapshot.side(W).moves, 40)
+
+    def test_zero_before_the_moves_are_made_is_the_end(self):
+        settings = ClockSettings((Period(Method.TIME, 60, moves=40), Period(Method.TIME, 60)), freeze=True)
+        clock = ChessClock(settings)
+        clock.start(0)
+        events = clock.poll(100 * S)
+        self.assertEqual(kinds(events), [EventKind.FLAG, EventKind.FROZEN])
+        self.assertEqual(events[0].data, {"first": True, "period": 0})
+        self.assertEqual(clock.snapshot(100 * S).side(W).period, 0)
+
+    def test_a_period_at_zero_does_not_touch_a_side_in_another_period(self):
+        settings = ClockSettings(
+            (Period(Method.TIME, 100, moves=1), Period(Method.TIME, 50), Period(Method.TIME, 20))
+        )
+        clock = ChessClock(settings)
+        clock.start(0)
+        clock.press(10 * S, W)  # White is in period 1 with 140 s, Black in period 0
+        clock.press(20 * S, B)  # Black is in period 1 with 140 s as well
+        clock.pause(20 * S)
+        clock.set_period(20 * S, B, 0)  # put Black back: the two differ now
+        clock.resume(20 * S)
+        events = clock.poll(160 * S)  # White reaches zero in period 1
+        self.assertEqual([(event.kind, event.side) for event in events], [(EventKind.PERIOD, W)])
+        snapshot = clock.snapshot(160 * S)
+        self.assertEqual((snapshot.side(W).period, snapshot.side(B).period), (2, 0))
+        self.assertEqual(snapshot.side(B).main_ns, 140 * S)
+
+
+class DelayTest(unittest.TestCase):
+    def test_a_fast_move_costs_nothing_and_saves_nothing(self):
+        for method in (Method.DELAY, Method.US_DELAY):
+            clock = ChessClock(simple(method, 300, bonus=10))
+            snapshot = clock.snapshot(0)
+            self.assertEqual((snapshot.side(W).main_ns, snapshot.side(W).delay_ns), (300 * S, 10 * S))
+            self.assertEqual(snapshot.side(W).display_ns, 310 * S)
+            self.assertEqual(snapshot.side(B).delay_ns, 0)
+            clock.start(0)
+            snapshot = clock.snapshot(4 * S)
+            self.assertEqual((snapshot.side(W).main_ns, snapshot.side(W).delay_ns), (300 * S, 6 * S))
+            clock.press(4 * S, W)
+            snapshot = clock.snapshot(4 * S)
+            self.assertEqual((snapshot.side(W).main_ns, snapshot.side(W).delay_ns), (300 * S, 0))
+            self.assertEqual((snapshot.side(B).main_ns, snapshot.side(B).delay_ns), (300 * S, 10 * S))
+
+    def test_a_slow_move_costs_what_goes_beyond_the_delay(self):
+        clock = ChessClock(simple(Method.DELAY, 300, bonus=10))
+        clock.start(0)
+        snapshot = clock.snapshot(10 * S)  # the delay is used up exactly
+        self.assertEqual((snapshot.side(W).main_ns, snapshot.side(W).delay_ns), (300 * S, 0))
+        snapshot = clock.snapshot(10 * S + 1)
+        self.assertEqual(snapshot.side(W).main_ns, 300 * S - 1)
+        clock.press(25 * S, W)
+        self.assertEqual(times(clock, 25 * S), (285 * S, 300 * S))
+
+    def test_the_flag_falls_after_delay_and_main_time(self):
+        clock = ChessClock(simple(Method.DELAY, 300, bonus=10))  # freeze on
+        clock.start(0)
+        self.assertEqual(clock.next_event_ns(), 310 * S)
+        self.assertIsNone(clock.snapshot(310 * S - 1).flag)
+        events = clock.poll(310 * S)
+        self.assertEqual(kinds(events), [EventKind.FLAG, EventKind.FROZEN])
+
+    def test_a_pause_keeps_the_rest_of_the_delay(self):
+        clock = ChessClock(simple(Method.US_DELAY, 300, bonus=10))
+        clock.start(0)
+        clock.pause(4 * S)
+        self.assertEqual(clock.snapshot(1000 * S).side(W).delay_ns, 6 * S)
+        clock.resume(1000 * S)
+        snapshot = clock.snapshot(1009 * S)
+        self.assertEqual((snapshot.side(W).main_ns, snapshot.side(W).delay_ns), (297 * S, 0))
+
+    def test_delay_and_us_delay_count_the_same(self):
+        rng = random.Random(5)
+        clocks = [ChessClock(simple(method, 60, 30, bonus=5, freeze=False)) for method in (Method.DELAY, Method.US_DELAY)]
+        now = 0
+        for clock in clocks:
+            clock.start(0)
+        for _ in range(300):
+            now += rng.randrange(0, 9 * S)
+            side = clocks[0].snapshot(now).turn
+            for clock in clocks:
+                clock.press(now, side)
+            first, second = (clock.snapshot(now) for clock in clocks)
+            self.assertEqual(first.sides, second.sides)
+            self.assertEqual(first.flag, second.flag)
+
+
+class MixedMethodsTest(unittest.TestCase):
+    """Own settings may change the method from period to period."""
+
+    def test_time_then_fischer_at_zero(self):
+        settings = ClockSettings((Period(Method.TIME, 60), Period(Method.FISCHER, 30, 5)), freeze=False)
+        clock = ChessClock(settings)
+        clock.start(0)
+        clock.poll(60 * S)
+        # Both enter the Fischer period and get the bonus of their next move.
+        self.assertEqual(times(clock, 60 * S), (35 * S, 95 * S))
+        clock.press(61 * S, W)
+        self.assertEqual(times(clock, 61 * S), (39 * S, 95 * S))
+
+    def test_time_then_delay_at_zero(self):
+        settings = ClockSettings((Period(Method.TIME, 60), Period(Method.DELAY, 30, 5)), freeze=False)
+        clock = ChessClock(settings)
+        clock.start(0)
+        snapshot = clock.snapshot(62 * S)
+        # The move under way gets the delay of the new period.
+        self.assertEqual((snapshot.side(W).main_ns, snapshot.side(W).delay_ns), (30 * S, 3 * S))
+        self.assertEqual((snapshot.side(B).main_ns, snapshot.side(B).delay_ns), (90 * S, 0))
+        clock.press(62 * S, W)
+        self.assertEqual(clock.snapshot(62 * S).side(B).delay_ns, 5 * S)
+
+    def test_fischer_then_time_by_moves(self):
+        settings = ClockSettings((Period(Method.FISCHER, 60, 5, moves=2), Period(Method.TIME, 30)))
+        clock = ChessClock(settings)
+        clock.start(0)
+        clock.press(1 * S, W)
+        clock.press(2 * S, B)
+        clock.press(3 * S, W)  # second move: on into the TIME period, no bonus
+        self.assertEqual(clock.snapshot(3 * S).side(W).main_ns, (65 - 1 + 5 - 1 + 30) * S)
+
+    def test_delay_with_two_periods_keeps_the_used_up_delay(self):
+        clock = ChessClock(presets.dgt_preset(17).settings)  # 2 h + 15 min, 30 s delay
+        clock.start(0)
+        snapshot = clock.snapshot(7230 * S)
+        self.assertEqual((snapshot.side(W).period, snapshot.side(W).main_ns, snapshot.side(W).delay_ns), (1, 900 * S, 0))
+
+
+class PauseAndCorrectionTest(unittest.TestCase):
+    def test_no_time_passes_in_a_pause(self):
+        clock = ChessClock(simple(Method.TIME, 300))
+        clock.start(0)
+        self.assertEqual(kinds(clock.pause(10 * S)), [EventKind.PAUSED])
+        self.assertEqual(kinds(clock.pause(11 * S)), [EventKind.IGNORED])
+        self.assertEqual(kinds(clock.press(12 * S, W)), [EventKind.IGNORED])
+        self.assertEqual(times(clock, 5000 * S), (290 * S, 300 * S))
+        self.assertEqual(kinds(clock.resume(5000 * S)), [EventKind.RESUMED])
+        self.assertEqual(kinds(clock.resume(5000 * S)), [EventKind.IGNORED])
+        self.assertEqual(times(clock, 5001 * S), (289 * S, 300 * S))
+        self.assertEqual(clock.snapshot(5001 * S).side(W).move_used_ns, 11 * S)
+
+    def test_a_pause_at_the_moment_of_zero_comes_after_the_flag(self):
+        clock = ChessClock(simple(Method.TIME, 300))
+        clock.start(0)
+        self.assertEqual(kinds(clock.pause(300 * S)), [EventKind.FLAG, EventKind.PAUSED])
+
+    def test_corrections_need_a_pause(self):
+        clock = ChessClock(simple(Method.TIME, 300))
+        clock.start(0)
+        for command in (
+            lambda: clock.set_time(1 * S, W, 5 * S),
+            lambda: clock.add_time(1 * S, W, 5 * S),
+            lambda: clock.set_moves(1 * S, W, 5),
+            lambda: clock.set_period(1 * S, W, 0),
+        ):
+            self.assertEqual(kinds(command()), [EventKind.IGNORED])
+        self.assertEqual(times(clock, 2 * S), (298 * S, 300 * S))
+        self.assertEqual(clock.corrections, [])
+
+    def test_times_can_be_set_and_are_written_down(self):
+        clock = ChessClock(simple(Method.TIME, 300))
+        clock.start(0)
+        clock.pause(10 * S)
+        events = clock.set_time(20 * S, B, 123 * S + 400)
+        self.assertEqual(kinds(events), [EventKind.ADJUSTED])
+        self.assertEqual(kinds(clock.add_time(21 * S, W, 2 * MIN)), [EventKind.ADJUSTED])
+        self.assertEqual(clock.add_time(21 * S, W, 0), [])
+        clock.add_time(22 * S, B, -1000 * S)  # never below zero
+        self.assertEqual(times(clock, 30 * S), (410 * S, 0))
+        self.assertEqual(
+            clock.corrections,
+            [
+                {"side": "black", "what": "main_ns", "before": 300 * S, "after": 123 * S + 400},
+                {"side": "white", "what": "main_ns", "before": 290 * S, "after": 410 * S},
+                {"side": "black", "what": "main_ns", "before": 123 * S + 400, "after": 0},
+            ],
+        )
+        clock.resume(30 * S)
+        self.assertEqual(times(clock, 40 * S), (400 * S, 0))
+
+    def test_a_time_set_to_zero_is_up_as_soon_as_it_runs(self):
+        clock = ChessClock(simple(Method.TIME, 300, freeze=True))
+        clock.start(0)
+        clock.pause(10 * S)
+        clock.set_time(10 * S, W, 0)
+        self.assertIsNone(clock.snapshot(11 * S).flag)
+        clock.resume(20 * S)
+        self.assertEqual(clock.next_event_ns(), 20 * S)
+        self.assertEqual(kinds(clock.poll(20 * S)), [EventKind.FLAG, EventKind.FROZEN])
+
+    def test_time_given_back_takes_the_flag_back(self):
+        clock = ChessClock(simple(Method.FISCHER, 60, bonus=0))  # freeze on
+        clock.start(0)
+        clock.poll(100 * S)
+        self.assertEqual(clock.phase, Phase.FROZEN)
+        clock.add_time(100 * S, B, 5 * S)  # the other side: still frozen
+        self.assertEqual(clock.phase, Phase.FROZEN)
+        clock.add_time(101 * S, W, 60 * S)
+        snapshot = clock.snapshot(101 * S)
+        self.assertEqual(snapshot.phase, Phase.PAUSED)
+        self.assertIsNone(snapshot.flag)
+        self.assertFalse(snapshot.side(W).expired)
+        clock.resume(110 * S)
+        clock.press(120 * S, W)
+        self.assertEqual(times(clock, 120 * S), (50 * S, 65 * S))
+
+    def test_the_flag_goes_to_the_other_side_if_its_time_is_up_too(self):
+        clock = ChessClock(simple(Method.TIME, 60))
+        clock.start(0)
+        clock.press(70 * S, W)
+        clock.pause(140 * S)  # both are over
+        self.assertEqual(clock.snapshot(140 * S).flag, W)
+        clock.add_time(140 * S, W, 60 * S)
+        snapshot = clock.snapshot(140 * S)
+        self.assertEqual(snapshot.flag, B)
+        self.assertEqual(snapshot.side(W).overtime_ns, 0)
+        clock.add_time(140 * S, B, 60 * S)
+        self.assertIsNone(clock.snapshot(140 * S).flag)
+
+    def test_moves_and_period_can_be_set(self):
+        settings = ClockSettings((Period(Method.TIME, 600, moves=5), Period(Method.TIME, 300)))
+        clock = ChessClock(settings)
+        clock.start(0)
+        for step in range(3):
+            clock.press((2 * step + 1) * S, W)
+            clock.press((2 * step + 2) * S, B)
+        clock.pause(6 * S)
+        clock.set_moves(6 * S, W, 4)  # one press was missed
+        snapshot = clock.snapshot(6 * S)
+        self.assertEqual((snapshot.side(W).moves, snapshot.side(W).period_moves), (4, 4))
+        clock.resume(6 * S)
+        events = clock.press(7 * S, W)  # the fifth move ends the period
+        self.assertEqual(kinds(events), [EventKind.PRESSED, EventKind.PERIOD])
+        clock.pause(7 * S)
+        clock.set_period(7 * S, W, 0)
+        snapshot = clock.snapshot(7 * S)
+        self.assertEqual((snapshot.side(W).period, snapshot.side(W).period_moves), (0, 0))
+        self.assertEqual(snapshot.side(W).main_ns, (600 - 4 + 300) * S)  # the time stays
+        self.assertEqual([entry["what"] for entry in clock.corrections], ["moves", "period"])
+        with self.assertRaises(ValueError):
+            clock.set_period(7 * S, W, 2)
+        with self.assertRaises(ValueError):
+            clock.set_moves(7 * S, W, -1)
+        with self.assertRaises(ValueError):
+            clock.set_time(7 * S, W, -1)
+        with self.assertRaises(ValueError):
+            clock.set_time(7 * S, W, MAX_NS + 1)
+        with self.assertRaises(ValueError):
+            clock.set_time(7 * S, W, 1.5)
+
+    def test_the_rest_of_a_delay_can_be_set_within_its_limit(self):
+        clock = ChessClock(simple(Method.DELAY, 300, bonus=10))
+        clock.start(0)
+        clock.pause(4 * S)
+        clock.set_time(4 * S, W, 200 * S, delay_ns=9 * S)
+        snapshot = clock.snapshot(4 * S)
+        self.assertEqual((snapshot.side(W).main_ns, snapshot.side(W).delay_ns), (200 * S, 9 * S))
+        with self.assertRaises(ValueError):
+            clock.set_time(4 * S, W, 200 * S, delay_ns=11 * S)
+        with self.assertRaises(ValueError):
+            clock.set_time(4 * S, B, 200 * S, delay_ns=1)  # Black is not on the move
+
+    def test_times_can_be_set_before_the_start(self):
+        clock = ChessClock(simple(Method.TIME, 300))
+        clock.set_time(0, B, 180 * S)
+        clock.start(0, first=B)
+        self.assertEqual(times(clock, 10 * S), (300 * S, 170 * S))
+
+    def test_the_same_time_once_more(self):
+        clock = ChessClock(presets.dgt_preset(10).settings)
+        clock.start(0)
+        clock.press(5 * S, W)
+        clock.pause(6 * S)
+        clock.add_time(6 * S, W, MIN)
+        self.assertEqual(kinds(clock.reset(7 * S)), [EventKind.RESET])
+        snapshot = clock.snapshot(8 * S)
+        self.assertEqual(snapshot.phase, Phase.IDLE)
+        self.assertEqual(snapshot.sides[0], snapshot.sides[1])
+        self.assertEqual(snapshot.side(W).main_ns, 182 * S)
+        self.assertEqual((snapshot.side(W).moves, snapshot.side(W).used_ns), (0, 0))
+        self.assertEqual(clock.corrections, [])
+        clock.reset(9 * S, presets.dgt_preset(1).settings, first=B)
+        self.assertEqual(clock.snapshot(9 * S).turn, B)
+        self.assertEqual(times(clock, 9 * S), (300 * S, 300 * S))
+
+
+class MomentsTest(unittest.TestCase):
+    def test_a_moment_has_to_be_a_whole_number(self):
+        clock = ChessClock(simple(Method.TIME, 300))
+        for moment in (1.0, "1", None, True):
+            with self.assertRaises(ValueError):
+                clock.start(moment)
+
+    def test_time_never_goes_back(self):
+        clock = ChessClock(simple(Method.TIME, 300))
+        clock.start(100 * S)
+        clock.press(110 * S, W)
+        clock.press(105 * S, B)  # counts as made at 110 s
+        self.assertEqual(times(clock, 110 * S), (290 * S, 300 * S))
+        self.assertEqual(clock.snapshot(50 * S).side(W).main_ns, 290 * S)
+        self.assertEqual(clock.snapshot(110 * S).turn, W)
+
+    def test_a_press_can_count_from_an_earlier_moment(self):
+        """A board that needed 2 s to be sure of the move gives them back."""
+        clock = ChessClock(simple(Method.TIME, 300))
+        clock.start(0)
+        clock.snapshot(12 * S)  # a view looks at the clock meanwhile
+        clock.press(10 * S, W)  # noticed at 12 s, made at 10 s
+        self.assertEqual(times(clock, 12 * S), (290 * S, 298 * S))
+
+    def test_time_given_back_can_save_from_the_flag(self):
+        clock = ChessClock(simple(Method.TIME, 300))
+        clock.start(0)
+        self.assertEqual(clock.snapshot(301 * S).flag, W)  # as it looks at 301 s
+        self.assertEqual(kinds(clock.press(299 * S, W)), [EventKind.PRESSED])
+        self.assertIsNone(clock.snapshot(301 * S).flag)
+
+    def test_but_not_once_the_flag_was_told(self):
+        clock = ChessClock(simple(Method.TIME, 300))
+        clock.start(0)
+        self.assertEqual(kinds(clock.poll(301 * S)), [EventKind.FLAG])
+        clock.press(299 * S, W)
+        self.assertEqual(clock.snapshot(301 * S).flag, W)
+
+
+class LongRunTest(unittest.TestCase):
+    """Hours and many presses must not cost or bring one nanosecond."""
+
+    def test_time_adds_up_exactly_over_hours(self):
+        rng = random.Random(2026)
+        clock = ChessClock(simple(Method.TIME, 99 * 3600))
+        start = now = rng.randrange(10**15)
+        clock.start(now)
+        used = [0, 0]
+        for _ in range(40000):
+            step = rng.randrange(1, 12 * S)
+            now += step
+            side = clock.snapshot(now).turn
+            if rng.random() < 0.2:
+                clock.poll(now - rng.randrange(0, step))  # somebody looks in between
+            clock.press(now, side)
+            used[side] += step
+        snapshot = clock.snapshot(now)
+        total = 99 * 3600 * S
+        self.assertGreater(now - start, 60 * 3600 * S)  # more than 60 hours passed
+        self.assertEqual(snapshot.side(W).main_ns, total - used[W])
+        self.assertEqual(snapshot.side(B).main_ns, total - used[B])
+        self.assertEqual(snapshot.side(W).used_ns + snapshot.side(B).used_ns, now - start)
+        self.assertEqual(snapshot.side(B).moves, MAX_COUNTED_MOVES)
+        self.assertEqual(snapshot.side(W).moves, MAX_COUNTED_MOVES)  # the counter stops, the clock not
+
+    def test_fischer_adds_up_exactly(self):
+        rng = random.Random(7)
+        clock = ChessClock(simple(Method.FISCHER, 3600, bonus=30))
+        now = 5
+        clock.start(now)
+        used = [0, 0]
+        presses = [0, 0]
+        for _ in range(3000):
+            step = rng.randrange(1, 40 * S)
+            now += step
+            side = clock.snapshot(now).turn
+            clock.press(now, side)
+            used[side] += step
+            presses[side] += 1
+        snapshot = clock.snapshot(now)
+        self.assertIsNone(snapshot.flag)
+        for side in Side:
+            self.assertEqual(snapshot.side(side).main_ns, (3600 + 30) * S + presses[side] * 30 * S - used[side])
+
+    def test_pauses_cost_nothing(self):
+        rng = random.Random(11)
+        clock = ChessClock(simple(Method.TIME, 3600))
+        now = 0
+        clock.start(now)
+        running = 0
+        for _ in range(5000):
+            step = rng.randrange(1, S)
+            now += step
+            running += step
+            clock.pause(now)
+            now += rng.randrange(0, 100 * S)
+            clock.resume(now)
+        self.assertEqual(clock.snapshot(now).side(W).main_ns, 3600 * S - running)
+
+    def test_looking_often_or_never_gives_the_same(self):
+        for seed in range(30):
+            rng = random.Random(seed)
+            settings = _random_settings(rng)
+            watched, alone = ChessClock(settings), ChessClock(settings)
+            told_watched, told_alone = [], []
+            now = 0
+            watched.start(0)
+            alone.start(0)
+            for _ in range(60):
+                step = rng.randrange(0, 8 * S)
+                for part in sorted(rng.randrange(0, step + 1) for _ in range(3)):
+                    told_watched += watched.poll(now + part)
+                    watched.snapshot(now + part + rng.randrange(0, 20 * S))
+                now += step
+                side = rng.choice(list(Side))
+                told_watched += watched.press(now, side)
+                told_alone += alone.press(now, side)
+            told_watched += watched.poll(now + 1000 * S)
+            told_alone += alone.poll(now + 1000 * S)
+            self.assertEqual(told_watched, told_alone, seed)
+            self.assertEqual(watched.snapshot(now + 1000 * S), alone.snapshot(now + 1000 * S), seed)
+
+
+def _random_settings(rng):
+    periods = []
+    count = rng.randrange(1, 4)
+    for index in range(count):
+        method = rng.choice(list(Method))
+        bonus = 0 if method is Method.TIME else (rng.randrange(0, 5), rng.randrange(0, 5))
+        time = (rng.randrange(0, 25), rng.randrange(0, 25))
+        if index == 0:
+            time = (time[0] + 1, time[1] + 1)
+        moves = 0 if index == count - 1 else rng.choice([0, 0, 1, 2, 3, 5])
+        periods.append(Period(method, time, bonus, moves))
+    return ClockSettings(tuple(periods), freeze=rng.choice([True, False]))
+
+
+class AgainstTheTickClockTest(unittest.TestCase):
+    """Random games on the real clock and on the slow one of the tests."""
+
+    TICK = S // TICKS
+
+    def _same(self, clock, reference, now, trail):
+        snapshot = clock.snapshot(now)
+        reference.look()
+        self.assertEqual(snapshot.phase.value, reference.phase, trail)
+        self.assertEqual(int(snapshot.turn), reference.turn, trail)
+        for side in Side:
+            mine = snapshot.side(side)
+            self.assertEqual(mine.main_ns, reference.main[side] * self.TICK, trail)
+            self.assertEqual(mine.delay_ns, reference.delay[side] * self.TICK, trail)
+            self.assertEqual(mine.period, reference.period[side], trail)
+            self.assertEqual(mine.moves, reference.moves[side], trail)
+            self.assertEqual(mine.period_moves, reference.period_moves[side], trail)
+            self.assertEqual(mine.expired, reference.expired[side], trail)
+            self.assertEqual(mine.overtime_ns, reference.overtime[side] * self.TICK, trail)
+            self.assertEqual(mine.used_ns, reference.used[side] * self.TICK, trail)
+        self.assertEqual(None if snapshot.flag is None else int(snapshot.flag), reference.flag, trail)
+        self.assertEqual(
+            None if snapshot.period_flag is None else (int(snapshot.period_flag[0]), snapshot.period_flag[1]),
+            reference.period_flag,
+            trail,
+        )
+        self.assertEqual(snapshot.period_flag_age_ns, reference.period_flag_age * self.TICK, trail)
+
+    def _game(self, seed, steps):
+        rng = random.Random(seed)
+        settings = _random_settings(rng)
+        first = rng.choice(list(Side))
+        clock = ChessClock(settings, first)
+        reference = TickClock(settings, int(first))
+        trail = [f"seed {seed}", settings.to_dict(), f"first {int(first)}"]
+        flags = []
+        ticks = 0
+
+        def told(events):
+            flags.extend((event.at_ns, int(event.side)) for event in events if event.kind is EventKind.FLAG)
+
+        for _ in range(steps):
+            for _ in range(rng.choice([0, 0, 1, 2, 3, 7, 20, 60])):
+                reference.tick()
+                ticks += 1
+            now = ticks * self.TICK
+            action = rng.choice(
+                ["turn"] * 8 + ["other", "pause", "resume", "resume", "start", "start", "poll", "look", "time", "add", "moves", "period", "restart"]
+            )
+            trail.append((ticks, action))
+            turn = clock.snapshot(now).turn
+            if action == "turn":
+                told(clock.press(now, turn))
+                reference.press(int(turn))
+            elif action == "other":
+                told(clock.press(now, turn.other))
+                reference.press(int(turn.other))
+            elif action == "pause":
+                told(clock.pause(now))
+                reference.pause()
+            elif action == "resume":
+                told(clock.resume(now))
+                reference.resume()
+            elif action == "start":
+                side = rng.choice([None, W, B])
+                told(clock.start(now, side))
+                reference.start(None if side is None else int(side))
+            elif action == "poll":
+                told(clock.poll(now))
+            elif action == "look":
+                clock.snapshot(now + rng.randrange(0, 50) * self.TICK)
+            elif action == "time":
+                side, amount = rng.choice(list(Side)), rng.choice([0, 0, 1, 5, 40])
+                trail.append((int(side), amount))
+                told(clock.set_time(now, side, amount * self.TICK))
+                reference.set_time(int(side), amount)
+            elif action == "add":
+                side, amount = rng.choice(list(Side)), rng.choice([-8, -1, 1, 8])
+                trail.append((int(side), amount))
+                before = reference.main[int(side)]
+                told(clock.add_time(now, side, amount * self.TICK))
+                reference.set_time(int(side), max(0, before + amount))
+            elif action == "moves":
+                side, amount = rng.choice(list(Side)), rng.randrange(0, 8)
+                trail.append((int(side), amount))
+                told(clock.set_moves(now, side, amount))
+                reference.set_moves(int(side), amount)
+            elif action == "period":
+                side, number = rng.choice(list(Side)), rng.randrange(0, len(settings.periods))
+                trail.append((int(side), number))
+                told(clock.set_period(now, side, number))
+                reference.set_period(int(side), number)
+            elif action == "restart":
+                # Power cut: what was saved comes back, paused.
+                told(clock.poll(now))
+                clock = ChessClock.from_dict(json.loads(json.dumps(clock.to_dict(now))))
+                reference.pause_as_after_restart()
+            self._same(clock, reference, now, trail)
+        told(clock.poll(ticks * self.TICK))
+        self.assertEqual(flags, [(tick * self.TICK, side) for tick, side in reference.flags_fell_at], trail)
+
+    def test_random_games(self):
+        for seed in range(400):
+            self._game(seed, 120)
+
+    def test_long_random_games(self):
+        for seed in range(1000, 1010):
+            self._game(seed, 1500)
+
+
+class SavedStateTest(unittest.TestCase):
+    def _played(self):
+        settings = ClockSettings((Period(Method.DELAY, (600, 500), (5, 7), moves=2), Period(Method.FISCHER, 300, 3)), name="x")
+        clock = ChessClock(settings)
+        clock.start(0)
+        clock.press(8 * S, W)
+        clock.press(20 * S, B)
+        clock.pause(21 * S)
+        clock.add_time(21 * S, B, MIN)
+        clock.resume(21 * S)
+        return clock
+
+    def test_a_running_clock_comes_back_paused_with_the_same_times(self):
+        clock = self._played()
+        before = clock.snapshot(23 * S + 17)
+        saved = json.loads(json.dumps(clock.to_dict(23 * S + 17)))
+        again = ChessClock.from_dict(saved)
+        after = again.snapshot(5)  # the new system clock starts low
+        self.assertEqual(before.phase, Phase.RUNNING)
+        self.assertEqual(after.phase, Phase.PAUSED)
+        self.assertTrue(after.restored)
+        self.assertEqual(after.sides, before.sides)
+        self.assertEqual(after.turn, before.turn)
+        self.assertEqual(again.settings, clock.settings)
+        self.assertEqual(again.corrections, clock.corrections)
+        self.assertEqual(again.snapshot(10**12).sides, before.sides)  # and waits
+        self.assertEqual(kinds(again.resume(7)), [EventKind.RESUMED])
+        self.assertFalse(again.snapshot(7).restored)
+        self.assertEqual(again.snapshot(7 + S).side(W).delay_ns, before.side(W).delay_ns - S)
+
+    def test_saving_changes_nothing(self):
+        clock = self._played()
+        clock.to_dict(500 * S)
+        clock.press(22 * S, W)
+        self.assertEqual(clock.snapshot(22 * S).side(W).moves, 2)
+
+    def test_every_phase_comes_back_as_it_should(self):
+        idle = ChessClock(simple(Method.TIME, 300))
+        self.assertEqual(ChessClock.from_dict(idle.to_dict(0)).snapshot(0), idle.snapshot(0))
+        frozen = ChessClock(simple(Method.FISCHER, 10, bonus=1))
+        frozen.start(0)
+        again = ChessClock.from_dict(frozen.to_dict(100 * S))  # the flag fell unseen
+        self.assertEqual(again.phase, Phase.FROZEN)
+        self.assertEqual(again.snapshot(0).flag, W)
+        self.assertFalse(again.snapshot(0).restored)
+        paused = self._played()
+        paused.pause(30 * S)
+        again = ChessClock.from_dict(paused.to_dict(30 * S))
+        self.assertEqual(again.snapshot(0).sides, paused.snapshot(30 * S).sides)
+        self.assertEqual(again.phase, Phase.PAUSED)
+
+    def test_what_is_not_a_saved_clock_is_refused(self):
+        good = self._played().to_dict(23 * S)
+        self.assertEqual(good["version"], STATE_VERSION)
+        ChessClock.from_dict(copy.deepcopy(good))
+        for key in good:
+            data = copy.deepcopy(good)
+            del data[key]
+            with self.assertRaises(ValueError, msg=key):
+                ChessClock.from_dict(data)
+            for junk in ("x", -1, 1.5, [1], [1, 2, 3], {"a": 1}, [True, "b"], 10**30, [-1, -1]):
+                data = copy.deepcopy(good)
+                if data[key] == junk:
+                    continue
+                data[key] = junk
+                try:
+                    ChessClock.from_dict(data)
+                except ValueError:
+                    continue
+                # What is accepted has to be a usable clock.
+                again = ChessClock.from_dict(data)
+                again.resume(0)
+                again.snapshot(10 * S)
+                json.dumps(again.to_dict(10 * S))
+        for other in (None, [], "clock", 5):
+            with self.assertRaises(ValueError):
+                ChessClock.from_dict(other)
+
+    def test_states_that_cannot_be_are_refused(self):
+        good = self._played().to_dict(23 * S)
+        for change in (
+            {"expired": [True, False]},  # time up without a flag
+            {"flag": 0},  # flag without time up
+            {"phase": "frozen"},
+            {"delay": [0, 8 * S]},  # longer than the delay of the setting
+            {"delay": [1, 1]},  # a delay for the side that is not on the move
+            {"period": [0, 2]},
+            {"turn": 2},
+            {"version": 99},
+            {"main": [MAX_NS + 1, 0]},
+        ):
+            data = copy.deepcopy(good)
+            data.update(change)
+            with self.assertRaises(ValueError, msg=str(change)):
+                ChessClock.from_dict(data)
+
+    def test_the_file_is_replaced_as_a_whole(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store = ClockStore(os.path.join(folder, "clock.json"))
+            self.assertIsNone(store.load())
+            clock = self._played()
+            store.save(clock.to_dict(23 * S))
+            store.save(clock.to_dict(24 * S))
+            self.assertEqual(os.listdir(folder), ["clock.json"])
+            again = store.load()
+            self.assertEqual(again.snapshot(0).sides, clock.snapshot(24 * S).sides)
+            store.clear()
+            store.clear()
+            self.assertIsNone(store.load())
+
+    def test_a_failed_save_leaves_the_old_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store = ClockStore(os.path.join(folder, "clock.json"))
+            clock = self._played()
+            store.save(clock.to_dict(23 * S))
+            with self.assertRaises(TypeError):
+                store.save({"version": object()})
+            self.assertEqual(os.listdir(folder), ["clock.json"])
+            self.assertEqual(store.load().snapshot(0).sides, clock.snapshot(23 * S).sides)
+
+    def test_a_damaged_file_is_set_aside(self):
+        for content in (b"", b"{", b"[1,2]", b'{"version":1}', b"\xff\xfe\x00", b"null", b"[" * 100000):
+            with tempfile.TemporaryDirectory() as folder:
+                path = os.path.join(folder, "clock.json")
+                with open(path, "wb") as handle:
+                    handle.write(content)
+                with self.assertLogs("chessclock.store", level="WARNING"):
+                    self.assertIsNone(ClockStore(path).load(), content[:20])
+                self.assertEqual(os.listdir(folder), ["clock.json.bad"])
+
+
+class ServiceTest(unittest.IsolatedAsyncioTestCase):
+    """The service with a clock of the tests that is moved by hand."""
+
+    def setUp(self):
+        self.now = 1000 * S
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.store = ClockStore(os.path.join(self.folder.name, "clock.json"))
+        self.heard = []
+
+    def _service(self, settings, **options):
+        options.setdefault("save_not_before", 0.0)
+        service = ClockService(ChessClock(settings), self.store, now_ns=lambda: self.now, **options)
+        service.subscribe(lambda event, snapshot: self.heard.append((event, snapshot)))
+        return service
+
+    async def _settle(self, service, rounds=20):
+        for _ in range(rounds):
+            service._wake.set()
+            await asyncio.sleep(0.005)
+
+    async def test_commands_reach_listeners_and_the_file(self):
+        service = self._service(simple(Method.TIME, 300))
+        service.run()
+        service.start()
+        self.now += 10 * S
+        service.press(W)
+        await self._settle(service)
+        self.assertEqual(kinds(event for event, _ in self.heard), [EventKind.STARTED, EventKind.PRESSED])
+        self.assertEqual(self.heard[1][1].side(W).main_ns, 290 * S)
+        self.now += 5 * S
+        await service.close()
+        saved = self.store.load()
+        self.assertEqual(saved.snapshot(0).side(B).main_ns, 295 * S)
+        self.assertEqual(saved.phase, Phase.PAUSED)
+
+    async def test_the_flag_is_told_with_its_moment(self):
+        service = self._service(simple(Method.TIME, 300))
+        service.run()
+        service.start()
+        started = self.now
+        self.now += 300 * S + 123456  # the service wakes up a little late
+        await self._settle(service)
+        flags = [event for event, _ in self.heard if event.kind is EventKind.FLAG]
+        self.assertEqual(len(flags), 1)
+        self.assertEqual(flags[0].at_ns, started + 300 * S)
+        await service.close()
+
+    async def test_it_wakes_up_by_itself_when_the_time_is_up(self):
+        import time
+
+        clock = ChessClock(ClockSettings((Period(Method.DELAY, 0, 1),), freeze=False))
+        service = ClockService(clock, None)
+        service.subscribe(lambda event, snapshot: self.heard.append((event, time.monotonic_ns())))
+        service.run()
+        service.start()
+        await asyncio.sleep(1.3)
+        flags = [(event, at) for event, at in self.heard if event.kind is EventKind.FLAG]
+        self.assertEqual(len(flags), 1)
+        event, heard_at = flags[0]
+        self.assertGreaterEqual(heard_at, event.at_ns)
+        self.assertLess(heard_at - event.at_ns, S // 5)
+        await service.close()
+
+    async def test_time_given_back_with_a_press(self):
+        service = self._service(simple(Method.TIME, 300))
+        service.start()
+        self.now += 10 * S
+        service.press(W, earlier_ns=2 * S)
+        snapshot = service.snapshot()
+        self.assertEqual((snapshot.side(W).main_ns, snapshot.side(B).main_ns), (292 * S, 298 * S))
+
+    async def test_a_running_clock_is_saved_again_and_again(self):
+        service = self._service(simple(Method.TIME, 300), save_every=5.0)
+        service.run()
+        service.start()
+        await self._settle(service)
+        first = self.store.load().snapshot(0).side(W).main_ns
+        self.now += 4 * S
+        await self._settle(service)
+        self.assertEqual(self.store.load().snapshot(0).side(W).main_ns, first)  # not yet
+        self.now += 2 * S
+        await self._settle(service)
+        self.assertEqual(self.store.load().snapshot(0).side(W).main_ns, 294 * S)
+        await service.close()
+
+    async def test_the_clock_goes_on_when_the_disk_fails(self):
+        service = self._service(simple(Method.TIME, 300))
+        calls = []
+
+        def failing(state):
+            calls.append(state)
+            raise OSError("disk full")
+
+        self.store.save = failing
+        service.run()
+        with self.assertLogs("chessclock.service", level="WARNING") as logs:
+            service.start()
+            await self._settle(service)
+            self.now += 10 * S
+            service.press(W)
+            await self._settle(service)
+        self.assertEqual(len(logs.output), 1)  # said once
+        self.assertGreater(len(calls), 2)  # tried again
+        self.assertEqual(service.snapshot().side(W).main_ns, 290 * S)
+        await service.close()
+
+    async def test_a_failing_listener_does_not_stop_the_others(self):
+        service = self._service(simple(Method.TIME, 300))
+
+        def broken(event, snapshot):
+            raise RuntimeError("view gone")
+
+        service._listeners.insert(0, broken)
+        with self.assertLogs("chessclock.service", level="ERROR"):
+            service.start()
+        self.assertEqual(len(self.heard), 1)
+        service.unsubscribe(broken)
+        service.pause()
+        self.assertEqual(len(self.heard), 2)
+
+    async def test_restore_takes_the_saved_clock_or_a_new_one(self):
+        fresh = ClockService.restore(self.store, simple(Method.TIME, 300))
+        self.assertEqual(fresh.snapshot().phase, Phase.IDLE)
+        service = self._service(presets.dgt_preset(10).settings)
+        service.start()
+        self.now += 2 * S
+        await service.close()
+        back = ClockService.restore(self.store, simple(Method.TIME, 300), now_ns=lambda: 5)
+        snapshot = back.snapshot()
+        self.assertEqual(snapshot.phase, Phase.PAUSED)
+        self.assertTrue(snapshot.restored)
+        self.assertEqual(snapshot.side(W).main_ns, 180 * S)
+        self.assertEqual(snapshot.settings, presets.dgt_preset(10).settings)
+
+
+class PresetsTest(unittest.TestCase):
+    def test_the_presets_of_the_dgt_3000(self):
+        h, m = 3600, 60
+        expected = {
+            1: ("time", [5 * m], 0),
+            2: ("time", [10 * m], 0),
+            3: ("time", [25 * m], 0),
+            4: ("time", [1 * h], 0),
+            5: ("time", [2 * h], 0),
+            6: ("time", [2 * h, 30 * m], 0),
+            7: ("time", [2 * h, 1 * h], 0),
+            8: ("time", [2 * h, 1 * h, 30 * m], 0),
+            9: ("time", [2 * h, 1 * h, 1 * h], 0),
+            10: ("fischer", [3 * m], 2),
+            11: ("fischer", [25 * m], 10),
+            12: ("fischer", [90 * m], 30),
+            13: ("fischer", [90 * m, 30 * m], 30),
+            14: ("fischer", [100 * m, 50 * m, 15 * m], 30),
+            15: ("delay", [25 * m], 10),
+            16: ("delay", [115 * m], 5),
+            17: ("delay", [2 * h, 15 * m], 30),
+            18: ("delay", [2 * h, 1 * h, 15 * m], 30),
+            22: ("us-delay", [5 * m], 2),
+            23: ("us-delay", [25 * m], 5),
+            24: ("us-delay", [115 * m, 1 * h], 5),
+        }
+        self.assertEqual([item.dgt_number for item in presets.DGT_3000_PRESETS], sorted(expected))
+        for number, (method, period_times, bonus) in expected.items():
+            settings = presets.dgt_preset(number).settings
+            self.assertEqual([period.method.value for period in settings.periods], [method] * len(period_times))
+            self.assertEqual([period.time for period in settings.periods], [(t, t) for t in period_times])
+            self.assertTrue(all(period.bonus == (bonus, bonus) for period in settings.periods))
+            self.assertTrue(all(period.moves == 0 for period in settings.periods))
+            self.assertIs(settings.freeze, method in ("fischer", "delay"))
+        for left_out in (19, 20, 21, 25):
+            with self.assertRaises(KeyError):
+                presets.dgt_preset(left_out)
+
+    def test_keys_are_unique_and_every_preset_runs(self):
+        keys = [item.key for item in presets.ALL_PRESETS]
+        self.assertEqual(len(keys), len(set(keys)))
+        for item in presets.ALL_PRESETS:
+            self.assertIs(presets.preset(item.key), item)
+            clock = ChessClock(item.settings)
+            clock.start(0)
+            clock.press(S, W)
+            self.assertIn(item.group, presets.GROUPS)
+            for language in ("en", "de", "fr"):
+                self.assertTrue(item.label(language))
+
+    def test_groups_and_plain_words(self):
+        groups = presets.by_group()
+        self.assertEqual(sum(len(members) for members in groups.values()), len(presets.ALL_PRESETS))
+        self.assertEqual(presets.dgt_preset(10).group, "blitz")
+        self.assertEqual(presets.dgt_preset(2).group, "blitz")
+        self.assertEqual(presets.dgt_preset(3).group, "rapid")
+        self.assertEqual(presets.dgt_preset(4).group, "classical")
+        self.assertEqual(presets.dgt_preset(10).label("de"), "Blitz 3 min + 2 s pro Zug")
+        self.assertEqual(presets.dgt_preset(10).label("en"), "Blitz 3 min + 2 s per move")
+        self.assertEqual(presets.dgt_preset(14).label("de"), "Turnier 1 h 40, dann 50 min, dann 15 min + 30 s pro Zug")
+        self.assertEqual(presets.dgt_preset(24).label("de"), "Turnier 1 h 55, dann 1 h + 5 s Aufschub")
+        self.assertEqual(presets.describe(presets.handicap(300, 180), "de"), "Blitz 5 min / 3 min")
+        self.assertEqual(presets.duration(150), "2 min 30 s")
+        self.assertEqual(presets.duration(45), "45 s")
+        self.assertEqual(presets.duration(7200), "2 h")
+
+
+class IndependenceTest(unittest.TestCase):
+    """The clock is a package of its own and needs nothing of PicoChess."""
+
+    def test_only_the_standard_library_is_imported(self):
+        allowed = {
+            "__future__", "asyncio", "dataclasses", "enum", "json", "logging", "os", "threading", "time", "typing",
+            "chessclock",
+        }  # fmt: skip
+        folder = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "chessclock")
+        files = [name for name in os.listdir(folder) if name.endswith(".py")]
+        self.assertGreaterEqual(len(files), 6)
+        for name in files:
+            with open(os.path.join(folder, name), encoding="utf-8") as handle:
+                tree = ast.parse(handle.read())
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    modules = [alias.name for alias in node.names]
+                elif isinstance(node, ast.ImportFrom):
+                    modules = [node.module or ""]
+                else:
+                    continue
+                for module in modules:
+                    self.assertIn(module.split(".")[0], allowed, f"{name} imports {module}")
+
+    def test_time_is_taken_off_in_one_place_only(self):
+        """Only ``_advance`` and the corrections may lower a main time."""
+        path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "chessclock", "core.py")
+        with open(path, encoding="utf-8") as handle:
+            tree = ast.parse(handle.read())
+        lowering = set()
+        for function in ast.walk(tree):
+            if not isinstance(function, ast.FunctionDef):
+                continue
+            for node in ast.walk(function):
+                if isinstance(node, ast.AugAssign) and isinstance(node.op, ast.Sub):
+                    lowering.add(function.name)
+        self.assertEqual(lowering, {"_advance"})
+
+
+if __name__ == "__main__":
+    unittest.main()

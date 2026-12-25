@@ -68,6 +68,7 @@ class ClockService:
         self._task: Optional["asyncio.Task[None]"] = None
         self._unsaved = False
         self._last_save_ns: Optional[int] = None
+        self._save_failed = False
 
     @classmethod
     def restore(cls, store: ClockStore, fallback: ClockSettings, **options: Any) -> "ClockService":
@@ -214,4 +215,10 @@ class ClockService:
         try:
             await asyncio.get_running_loop().run_in_executor(None, self._store.save, state)
         except OSError as error:
-            logger.warning("the clock could not be saved: %s", error)
+            # Try again soon, and say so once only.
+            self._unsaved = True
+            if not self._save_failed:
+                logger.warning("the clock could not be saved: %s", error)
+            self._save_failed = True
+        else:
+            self._save_failed = False

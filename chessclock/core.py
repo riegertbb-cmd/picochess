@@ -468,6 +468,12 @@ class ChessClock:
 
     # --------------------------------------------------------------- commands
 
+    def _settle(self, now_ns: int, events: List[ClockEvent]) -> None:
+        """Let a running clock do what it did by itself up to ``now_ns``."""
+        if self._s.phase is Phase.RUNNING:
+            self._advance(self._s, now_ns, events)
+            self._last_ns = now_ns
+
     def _ignored(self, now_ns: int, reason: str, side: Optional[Side] = None) -> List[ClockEvent]:
         return [ClockEvent(EventKind.IGNORED, now_ns, side, {"reason": reason})]
 
@@ -514,9 +520,7 @@ class ChessClock:
         side = Side(side)
         events: List[ClockEvent] = []
         state = self._s
-        if state.phase is Phase.RUNNING:
-            self._advance(state, now_ns, events)
-            self._last_ns = now_ns
+        self._settle(now_ns, events)
         if state.phase is not Phase.RUNNING:
             return events + self._ignored(now_ns, "not running: " + state.phase.value, side)
         if side is not state.turn:
@@ -553,9 +557,7 @@ class ChessClock:
         now_ns = self._moment(now_ns)
         events: List[ClockEvent] = []
         state = self._s
-        if state.phase is Phase.RUNNING:
-            self._advance(state, now_ns, events)
-            self._last_ns = now_ns
+        self._settle(now_ns, events)
         if state.phase is not Phase.RUNNING:
             return events + self._ignored(now_ns, "not running: " + state.phase.value)
         state.phase = Phase.PAUSED
@@ -588,10 +590,14 @@ class ChessClock:
 
     # ------------------------------------------------------------ corrections
 
-    def _correctable(self, now_ns: int) -> Optional[List[ClockEvent]]:
+    def _correctable(self, now_ns: int, events: List[ClockEvent]) -> bool:
+        """Whether a correction is possible now. A flag that fell unseen and
+        froze the clock is taken into account first."""
+        self._settle(now_ns, events)
         if self._s.phase is Phase.RUNNING:
-            return self._ignored(now_ns, "pause the clock before a correction")
-        return None
+            events += self._ignored(now_ns, "pause the clock before a correction")
+            return False
+        return True
 
     def _corrected(self, now_ns: int, side: Side, what: str, before: Any, after: Any) -> List[ClockEvent]:
         self._last_ns = now_ns
@@ -622,16 +628,15 @@ class ChessClock:
         """
         now_ns = self._moment(now_ns)
         side = Side(side)
-        refused = self._correctable(now_ns)
-        if refused:
-            return refused
+        events: List[ClockEvent] = []
+        if not self._correctable(now_ns, events):
+            return events
         for value in (main_ns, delay_ns):
             if value is not None and (isinstance(value, bool) or not isinstance(value, int)):
                 raise ValueError(f"a time is a whole number of nanoseconds, not {value!r}")
         if not 0 <= main_ns <= MAX_NS:
             raise ValueError(f"the time has to be within 0..{MAX_NS} ns")
         state = self._s
-        events: List[ClockEvent] = []
         before = state.main[side]
         state.main[side] = main_ns
         events += self._corrected(now_ns, side, "main_ns", before, main_ns)
@@ -653,11 +658,11 @@ class ChessClock:
         side = Side(side)
         if isinstance(delta_ns, bool) or not isinstance(delta_ns, int):
             raise ValueError(f"a time is a whole number of nanoseconds, not {delta_ns!r}")
-        refused = self._correctable(now_ns)
-        if refused:
-            return refused
+        events: List[ClockEvent] = []
+        if not self._correctable(now_ns, events):
+            return events
         target = max(0, min(MAX_NS, self._s.main[side] + delta_ns))
-        return self.set_time(now_ns, side, target)
+        return events + self.set_time(now_ns, side, target)
 
     def set_moves(self, now_ns: int, side: Side, moves: int) -> List[ClockEvent]:
         """Correct the number of completed moves of a side. The moves made in
@@ -669,25 +674,25 @@ class ChessClock:
         """
         now_ns = self._moment(now_ns)
         side = Side(side)
-        refused = self._correctable(now_ns)
-        if refused:
-            return refused
+        events: List[ClockEvent] = []
+        if not self._correctable(now_ns, events):
+            return events
         if isinstance(moves, bool) or not isinstance(moves, int) or not 0 <= moves <= MAX_COUNTED_MOVES:
             raise ValueError(f"the number of moves has to be within 0..{MAX_COUNTED_MOVES}")
         state = self._s
         before = state.moves[side]
         state.period_moves[side] = max(0, min(MAX_COUNTED_MOVES, state.period_moves[side] + moves - before))
         state.moves[side] = moves
-        return self._corrected(now_ns, side, "moves", before, moves)
+        return events + self._corrected(now_ns, side, "moves", before, moves)
 
     def set_period(self, now_ns: int, side: Side, period: int) -> List[ClockEvent]:
         """Put a side into another period. Its time stays as it is and the
         moves of the period count from 0. Not while the clock runs."""
         now_ns = self._moment(now_ns)
         side = Side(side)
-        refused = self._correctable(now_ns)
-        if refused:
-            return refused
+        events: List[ClockEvent] = []
+        if not self._correctable(now_ns, events):
+            return events
         count = len(self._settings.periods)
         if isinstance(period, bool) or not isinstance(period, int) or not 0 <= period < count:
             raise ValueError(f"the period has to be within 0..{count - 1}")
@@ -695,13 +700,13 @@ class ChessClock:
         before = state.period[side]
         if before == period:
             self._last_ns = now_ns
-            return []
+            return events
         state.period[side] = period
         state.period_moves[side] = 0
         if side is state.turn:
             # The delay of the move under way belongs to the period left.
             state.delay[side] = min(state.delay[side], self._delay_limit(state, side))
-        return self._corrected(now_ns, side, "period", before, period)
+        return events + self._corrected(now_ns, side, "period", before, period)
 
     def _delay_limit(self, state: _State, side: Side) -> int:
         period = self._period_of(state, side)

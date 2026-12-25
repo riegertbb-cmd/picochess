@@ -28,6 +28,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import threading
 import time
 from typing import Any, Dict, Optional
 
@@ -44,6 +45,8 @@ class ClockStore:
 
     def __init__(self, path: str) -> None:
         self.path = os.path.abspath(path)
+        # Two writers at once would share the file beside the saved one.
+        self._writing = threading.Lock()
 
     def save(self, state: Dict[str, Any]) -> None:
         """Write what ``ChessClock.to_dict`` gave. Raises ``OSError`` when the
@@ -51,6 +54,10 @@ class ClockStore:
         record = dict(state)
         record["saved_at"] = time.time()  # for people; never used to calculate
         text = json.dumps(record, separators=(",", ":"))
+        with self._writing:
+            self._write(text)
+
+    def _write(self, text: str) -> None:
         folder = os.path.dirname(self.path)
         temporary = self.path + ".new"
         descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
