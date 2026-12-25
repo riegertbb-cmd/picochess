@@ -230,6 +230,32 @@ class UpdaterTest(ApplianceTestCase):
         self.assertFalse((self.repo / "venv.old").exists())
         self.assertEqual(bad, common.read_status()["refused"])
 
+    def test_a_power_cut_during_a_search_does_not_end_all_later_ones(self):
+        with patch.object(self.updater, "check_system"), self.updater.alone():
+            self.updater.check()
+            locks = [self.updater.mirror / name for name in ("shallow.lock", "refs/heads/master.lock")]
+            locks.append(self.repo / ".git/refs/remotes/origin/master.lock")
+            for lock in locks:
+                lock.touch()
+            new = self.publish("new")
+            self.updater.check()
+            self.assertEqual("offline", common.read_status()["result"]["code"])  # so it would go on for ever
+            self.updater.tell(state="checking")
+            self.updater.recover(running=False)
+            self.updater.check()
+        self.assertEqual([], [lock for lock in locks if lock.exists()])
+        self.assertEqual("checked", common.read_status()["result"]["code"])
+        self.assertEqual(new, common.read_status()["available"]["sha"])
+
+    def test_the_lock_of_somebody_who_works_in_the_folder_stays(self):
+        lock = self.write("picochess/.git/index.lock", "")
+        with self.updater.alone():
+            self.updater.recover(running=True)  # as before every run, nothing was interrupted
+        self.assertTrue(lock.exists())
+
+    def test_git_waits_for_the_disk(self):
+        self.assertEqual("all", self.updater.git("config", "core.fsync"))
+
     def test_the_system_files_of_the_old_version_come_back_as_well(self):
         second = self.publish("second")
         self.run_update()

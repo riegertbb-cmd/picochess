@@ -1188,6 +1188,10 @@ that a computer without the appliance behaves as upstream does.
   `appliance.web.game_running()` decides that; when it cannot tell, a game is running.
   Lichess and the emulated boards for other apps count as a game as long as they are
   switched on. A new feature with games of its own has to be added there.
+- The power can go at any moment, also during a mere search. `recover()` removes the locks
+  that a Git which was cut off leaves behind, all Git commands of the updater wait for the
+  disk (`core.fsync=all`), and a folder gets its final name only after `os.sync()`. Keep to
+  this for new steps: whoever finds the final name trusts that the content is complete.
 - The updater prepares and tests the new version beside the running one, and stops
   PicoChess only to exchange them. From then on `journal.json` says how to get back;
   `take_back()` is used when the new version does not start and, after a power cut, by

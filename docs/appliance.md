@@ -69,8 +69,27 @@ Eine einzelne Einstellung ändert man später zum Beispiel so:
 Steht das Bild auf dem Kopf, hilft `rotate=270` statt der automatischen 90 Grad (oder
 umgekehrt). Das Tippen dreht sich mit.
 
-**Alte Schachcomputer.** Das große Programmpaket des Originalprojekts bietet dieses Skript
-nicht an: Es enthält ROMs, für deren Weitergabe keine Freigabe bekannt ist. Wer Programme und
+**Großes Programmpaket.** Das Originalprojekt PicoChess bietet neben `small` auch `large` an:
+viele weitere Schachprogramme und zehn ROMs alter Mephisto-Geräte. Es sind Amsterdam, Dallas
+und Roma von Richard Lang sowie Rebel 5.0, MM IV und MM V von Ed Schröder. Auf
+[rebel13.nl](https://rebel13.nl/dedicated/dedicated%20as%20uci.html) werden diese Programme
+mit ausdrücklicher Erlaubnis der beiden Autoren angeboten. Sie bleiben aber deren Eigentum
+und sind keine freie Software, und ob die Erlaubnis auch für das Paket von PicoChess gilt,
+steht dort nicht. Deshalb lädt dieses Skript das Paket nicht. Wer es nutzen möchte,
+entscheidet das selbst und holt es nach der Installation so nach (rund 1,3 GB Download,
+Einzelheiten in [install-engines.md](../install-engines.md)):
+
+```sh
+cd /opt/picochess
+sudo systemctl stop picochess
+./update-engines.py large
+sudo systemctl start picochess
+```
+
+Vorhandene ROMs und die eigene Auswahl alter Schachcomputer bleiben dabei erhalten.
+
+**Weitere alte Schachcomputer.** Andere ROMs sind weder in diesem Skript noch im großen
+Paket enthalten. Wer Programme und
 ROMs rechtmäßig besitzt, rüstet sie selbst nach, siehe [install-engines.md](../install-engines.md).
 Updates lassen sie unverändert. Der Menüpunkt der Uhr zum Aktualisieren der Schachprogramme
 (`System`, `Power`) tut auf diesem Gerät deshalb nichts und zeigt `not here`: Im
