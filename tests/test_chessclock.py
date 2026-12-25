@@ -655,6 +655,65 @@ class PauseAndCorrectionTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             clock.set_time(4 * S, B, 200 * S, delay_ns=1)  # Black is not on the move
 
+    def test_the_limits_of_a_correction_are_allowed(self):
+        clock = ChessClock(simple(Method.DELAY, 300, bonus=10))
+        clock.start(0)
+        clock.pause(4 * S)
+        clock.set_time(4 * S, W, MAX_NS, delay_ns=10 * S)
+        clock.set_time(4 * S, B, 0, delay_ns=0)
+        clock.set_moves(4 * S, W, MAX_COUNTED_MOVES)
+        snapshot = clock.snapshot(4 * S)
+        self.assertEqual((snapshot.side(W).main_ns, snapshot.side(W).delay_ns), (MAX_NS, 10 * S))
+        self.assertEqual((snapshot.side(B).main_ns, snapshot.side(W).moves), (0, MAX_COUNTED_MOVES))
+        clock.add_time(4 * S, W, 5 * S)  # no further than the largest time
+        self.assertEqual(clock.snapshot(4 * S).side(W).main_ns, MAX_NS)
+
+    def test_one_nanosecond_takes_the_flag_back(self):
+        clock = ChessClock(simple(Method.TIME, 60, freeze=True))
+        clock.start(0)
+        clock.poll(60 * S)
+        clock.set_time(61 * S, W, 0)  # still nothing
+        self.assertEqual(clock.phase, Phase.FROZEN)
+        clock.set_time(61 * S, W, 1)
+        self.assertEqual(clock.phase, Phase.PAUSED)
+        self.assertIsNone(clock.snapshot(61 * S).flag)
+
+    def test_a_delay_alone_takes_the_flag_back(self):
+        clock = ChessClock(simple(Method.DELAY, 60, bonus=5))
+        clock.start(0)
+        clock.poll(65 * S)
+        self.assertEqual(clock.phase, Phase.FROZEN)
+        clock.set_time(66 * S, W, 0, delay_ns=3 * S)
+        snapshot = clock.snapshot(66 * S)
+        self.assertEqual((snapshot.phase, snapshot.flag, snapshot.side(W).expired), (Phase.PAUSED, None, False))
+        clock.resume(70 * S)
+        self.assertEqual(kinds(clock.poll(73 * S)), [EventKind.FLAG, EventKind.FROZEN])
+
+    def test_a_time_never_grows_beyond_the_largest(self):
+        clock = ChessClock(simple(Method.FISCHER, 99 * 3600 + 3599, bonus=50, freeze=False))
+        clock.start(0)
+        clock.press(10 * S, W)  # 10 s used, 50 s bonus
+        self.assertEqual(clock.snapshot(10 * S).side(W).main_ns, MAX_NS)
+        periods = ClockSettings((Period(Method.TIME, 1), Period(Method.TIME, 99 * 3600 + 3599)))
+        clock = ChessClock(periods)
+        clock.start(0)
+        clock.poll(1 * S)
+        self.assertEqual(clock.snapshot(1 * S).side(B).main_ns, MAX_NS)
+
+    def test_only_a_running_clock_has_something_coming(self):
+        clock = ChessClock(simple(Method.FISCHER, 60, bonus=1))
+        self.assertIsNone(clock.next_event_ns())
+        self.assertIsNone(clock.snapshot(0).next_event_in_ns)
+        clock.start(5 * S)
+        self.assertEqual(clock.next_event_ns(), 66 * S)
+        clock.pause(10 * S)
+        self.assertIsNone(clock.next_event_ns())
+        clock.resume(20 * S)
+        self.assertEqual(clock.next_event_ns(), 76 * S)
+        clock.poll(100 * S)
+        self.assertEqual(clock.phase, Phase.FROZEN)
+        self.assertIsNone(clock.next_event_ns())
+
     def test_times_can_be_set_before_the_start(self):
         clock = ChessClock(simple(Method.TIME, 300))
         clock.set_time(0, B, 180 * S)
@@ -1076,6 +1135,12 @@ class SavedStateTest(unittest.TestCase):
         self.assertEqual(again.snapshot(0).sides, paused.snapshot(30 * S).sides)
         self.assertEqual(again.phase, Phase.PAUSED)
 
+    def test_a_new_game_on_a_restored_clock_is_no_longer_restored(self):
+        again = ChessClock.from_dict(self._played().to_dict(23 * S))
+        self.assertTrue(again.snapshot(0).restored)
+        again.reset(1)
+        self.assertFalse(again.snapshot(1).restored)
+
     def test_what_is_not_a_saved_clock_is_refused(self):
         good = self._played().to_dict(23 * S)
         self.assertEqual(good["version"], STATE_VERSION)
@@ -1171,6 +1236,64 @@ class SavedStateTest(unittest.TestCase):
                 with self.assertLogs("chessclock.store", level="WARNING"):
                     self.assertIsNone(ClockStore(path).load(), content[:20])
                 self.assertEqual(os.listdir(folder), ["clock.json.bad"])
+
+
+CRASHING_PROGRAM = """
+import asyncio, sys
+from chessclock import ChessClock, Method, Side, simple
+from chessclock.service import ClockService
+from chessclock.store import ClockStore
+
+async def main():
+    clock = ChessClock(simple(Method.FISCHER, 300, bonus=1))
+    service = ClockService(clock, ClockStore(sys.argv[1]), save_every=0.01, save_not_before=0.0)
+    service.run()
+    service.start()
+    side = Side.WHITE
+    while True:
+        await asyncio.sleep(0.003)
+        service.press(side)
+        side = side.other
+
+asyncio.run(main())
+"""
+
+
+class CrashTest(unittest.TestCase):
+    """A program that is killed while it saves again and again."""
+
+    def test_the_saved_clock_is_whole_whenever_the_program_dies(self):
+        import signal
+        import subprocess
+        import sys
+        import time
+
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        for wait in (0.25, 0.31, 0.4):
+            with tempfile.TemporaryDirectory() as folder:
+                path = os.path.join(folder, "clock.json")
+                process = subprocess.Popen([sys.executable, "-c", CRASHING_PROGRAM, path], cwd=root)
+                try:
+                    deadline = time.monotonic() + 20
+                    while not os.path.exists(path) and time.monotonic() < deadline:
+                        time.sleep(0.01)
+                    time.sleep(wait)
+                    self.assertIsNone(process.poll(), "the program ended by itself")
+                finally:
+                    process.send_signal(signal.SIGKILL)
+                    process.wait()
+                clock = ClockStore(path).load()
+                self.assertIsNotNone(clock, os.listdir(folder))
+                snapshot = clock.snapshot(0)
+                self.assertEqual(snapshot.phase, Phase.PAUSED)
+                self.assertTrue(snapshot.restored)
+                moves = snapshot.side(W).moves + snapshot.side(B).moves
+                self.assertGreater(moves, 5)
+                # Fischer: every press brought one second, and nothing else changed a time.
+                on_clocks = snapshot.side(W).main_ns + snapshot.side(B).main_ns
+                used = snapshot.side(W).used_ns + snapshot.side(B).used_ns
+                self.assertEqual(on_clocks, 2 * 301 * S + moves * S - used)
+                self.assertNotIn("clock.json.bad", os.listdir(folder))
 
 
 class ServiceTest(unittest.IsolatedAsyncioTestCase):
