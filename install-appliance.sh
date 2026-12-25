@@ -386,5 +386,11 @@ fi
 systemctl is-enabled --quiet ssh 2>/dev/null || systemctl is-enabled --quiet ssh.socket 2>/dev/null ||
     say "Achtung: SSH ist aus. Vom Display aus kommt man nicht mehr in das System (einschalten: sudo raspi-config)." \
         "Note: SSH is off. The display offers no way into the system any more (switch it on: sudo raspi-config)."
+# The narrow rights of the kiosk are a limit only when this user may not do everything anyway, as the
+# first user of a Raspberry Pi OS before version 6.2 may. -k: do not count the password just typed.
+if as_user sudo -k -n true 2>/dev/null; then
+    say "Achtung: $INSTALL_USER darf mit sudo alles ohne Passwort. Die engen Rechte des Kiosks sind dann keine Grenze (docs/appliance.md, Abschnitt Rechte)." \
+        "Note: $INSTALL_USER may do everything with sudo without a password. The narrow rights of the kiosk are no limit then (docs/appliance.md, section on rights)."
+fi
 say "FERTIG. Nach einem Neustart erscheint PicoChess auf dem Display: sudo reboot" \
     "DONE. After a restart PicoChess appears on the display: sudo reboot"

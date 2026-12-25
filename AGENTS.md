@@ -1198,12 +1198,23 @@ that a computer without the appliance behaves as upstream does.
   `picochess-appliance-recover.service` before PicoChess starts. A new step between
   writing and deleting the journal has to be undone there. An updater that was killed is
   cleaned up by `ExecStopPost` (`tidy`) of its unit, and by the next one before it begins.
+  A power cut can hit Git itself while it writes: `reset_after_a_break()` removes the locks
+  that such a Git leaves (`index.lock`, `HEAD.lock`, the lock of the branch) and an index
+  that cannot be read, before it resets. Without that the reset fails and the journal is
+  deleted all the same, so that nothing tries again.
 - When PicoChess is on the display while an update begins, the new version has to get
   there too: the kiosk is started again, and its page has to touch the file
   `common.page_seen_file()` (`wait_for_display()`). A player without SSH could not get
   out of a broken kiosk otherwise.
 - A version that failed is remembered as `refused` and not announced again. The update
   page still offers it.
+- An appliance keeps its engines. The engine update of the original program
+  (`Event.UPDATE_ENGINES`: clock menu, `sys_update_engines` of `/channel`) moves the engine
+  folder with the user's own entries to a backup and fetches the large package, which
+  contains ROMs, at the next start. On an appliance `update_pico_engines()` does nothing,
+  the clock shows `not here`, and the computer is not restarted. Nothing on an appliance
+  fetches the large package by itself. The guide tells how the owner gets it if he decides
+  to: with `update-engines.py large`, which keeps what is there.
 - The operating system is updated with `apt-get --with-new-pkgs upgrade`, never
   `dist-upgrade`, and without removing anything. Packages of Python lose the file
   capabilities that `install-picochess.sh` gives it, so `after_system_update()` puts

@@ -386,6 +386,9 @@ def update_pico_engines():
     if platform.system() != "Linux":
         logging.warning("engine updates are supported only on Linux")
         return
+    if appliance.installed():  # fork: this way moves the engines away and fetches the package with ROMs
+        logger.info("the engines of this computer stay as they are, see docs/appliance.md")
+        return
     script_path = "/opt/picochess/move-engines-to-backup.sh"
 
     try:

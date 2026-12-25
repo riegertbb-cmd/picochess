@@ -91,7 +91,11 @@ Vorhandene ROMs und die eigene Auswahl alter Schachcomputer bleiben dabei erhalt
 **Weitere alte Schachcomputer.** Andere ROMs sind weder in diesem Skript noch im großen
 Paket enthalten. Wer Programme und
 ROMs rechtmäßig besitzt, rüstet sie selbst nach, siehe [install-engines.md](../install-engines.md).
-Updates lassen sie unverändert.
+Updates lassen sie unverändert. Der Menüpunkt der Uhr zum Aktualisieren der Schachprogramme
+(`System`, `Power`) tut auf diesem Gerät deshalb nichts und zeigt `not here`: Im
+Originalprogramm räumt er den Ordner der Schachprogramme samt eigener Einträge beiseite und
+lädt beim nächsten Start das große Paket. Wer das große Paket möchte, nimmt den Weg oben, der
+Vorhandenes erhält.
 
 **Lüfter.** Für den Raspberry Pi 4 Case Fan: Rot an 5 V, Schwarz an GND, Blau an GPIO 14.
 Mit `steps` läuft er ab 55 Grad langsam und ab 60, 67,5 und 75 Grad jeweils schneller, mit
@@ -200,14 +204,32 @@ sudo /opt/picochess/install-appliance.sh            # alles noch einmal prüfen 
 | `appliance/update.py` | nach Updates suchen, einspielen, zurückkehren |
 | `appliance/web.py`, `update.html`, `appliance.js` | Update-Seite, Meldung, Bildschirmtastatur |
 
-**Rechte.** PicoChess und der Browser laufen als normaler Benutzer. Ohne Passwort darf
-dieser Benutzer genau fünf Befehle ausführen (`/etc/sudoers.d/picochess-appliance`):
+**Rechte.** PicoChess und der Browser laufen als normaler Benutzer. Der Kiosk gibt
+diesem Benutzer genau fünf Befehle ohne Passwort frei (`/etc/sudoers.d/picochess-appliance`):
 herunterfahren, neu starten und drei Dienste anstoßen: suchen, PicoChess aktualisieren,
 System aktualisieren. Keiner davon nimmt Angaben entgegen. Alles, was als root läuft,
 liegt in `/usr/local/lib/picochess-appliance` und gehört root; der Quelltext dafür kommt aus einem
 eigenen Abbild des Forks in `/var/lib/picochess-appliance`, nicht aus dem Ordner des
 Benutzers. Gestartet werden kann ein Update von jedem Gerät im Heimnetz, das auch die
-Oberfläche von PicoChess bedienen kann, aber nie von einer fremden Webseite aus.
+Oberfläche von PicoChess bedienen kann, aber nie von einer fremden Webseite aus. Am Display
+und auf demselben Computer geht das ohne Passwort, von einem anderen Gerät aus nur mit Namen
+und Passwort eines Benutzers des Pi. Das Passwort geht dabei unverschlüsselt durch das
+Heimnetz, wie bei den übrigen Einstellungen von PicoChess.
+
+Diese Grenze schützt davor, dass ein Fehler in PicoChess oder ein manipulierter Aufruf mehr
+auslöst als diese fünf Befehle. Sie gilt nur, soweit nichts anderes dem Benutzer mehr erlaubt:
+
+- Raspberry Pi OS vor Version 6.2 (April 2026) lässt den ersten Benutzer mit `sudo` alles
+  ohne Passwort tun. `install-appliance.sh` weist am Ende darauf hin. Ob es so ist, zeigt
+  `sudo -k -n true && echo offen`.
+- Das Originalprogramm bringt eigene Freigaben mit, die dieser Umbau nicht anfasst:
+  `install-picochess.sh` erlaubt dem Benutzer, Skripte aus dem PicoChess-Ordner als root zu
+  starten (Bluetooth-Hilfen), führt beim Start des Computers auf Anforderung
+  Installationsskripte aus diesem Ordner als root aus und gibt dem Python des Systems auf
+  dem Raspberry Pi das Recht, Dateizugriffsrechte zu übergehen. Wer PicoChess selbst
+  übernimmt, kommt darüber weiter als über die fünf Befehle.
+
+Vom Display aus erreicht man davon nichts: Der Browser zeigt nur PicoChess.
 
 **Fremde Programme und Lizenzen.** Das Skript selbst steht unter der GPL-3.0-or-later. Alles
 Weitere holt es zur Installationszeit aus den Paketquellen von Raspberry Pi OS und Debian,

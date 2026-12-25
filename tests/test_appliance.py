@@ -290,6 +290,34 @@ class UpdaterTest(ApplianceTestCase):
         self.assertEqual("interrupted", common.read_status()["result"]["code"])
         self.assertEqual("idle", common.read_status()["state"])
 
+    def power_cut_while_git_writes(self, left_behind: dict) -> None:
+        """Cut the power in the middle of the exchange, leave what Git leaves then, and start anew."""
+        self.publish("new", settings__txt="new\n")
+        self.write("picochess/settings.txt", "changed here\n")
+
+        class PowerCut(BaseException):
+            pass
+
+        with patch.object(self.updater, "apply_system_files", Mock(side_effect=PowerCut)):
+            with self.assertRaises(PowerCut), self.updater.alone():
+                self.updater.update_pico()
+        self.assertNotEqual(self.old, self.installed())
+        for name, content in left_behind.items():
+            self.write(f"picochess/.git/{name}", content)
+        with self.updater.alone():
+            self.updater.recover(running=False)
+        self.assertEqual(self.old, self.installed())
+        self.assertEqual("changed here\n", (self.repo / "settings.txt").read_text())
+        self.assertEqual("M settings.txt", git(self.repo, "status", "--short"))
+        self.assertEqual("language = de\n", (self.repo / "picochess.ini").read_text())
+        self.assertEqual("a ROM\n", (self.repo / "engines/rom.zip").read_text())
+
+    def test_the_locks_of_a_git_that_was_cut_off_do_not_keep_the_old_version_away(self):
+        self.power_cut_while_git_writes({"index.lock": "", "HEAD.lock": "", "refs/heads/master.lock": ""})
+
+    def test_an_index_that_was_cut_off_does_not_keep_the_old_version_away(self):
+        self.power_cut_while_git_writes({"index": "DIRC"})
+
     def test_an_updater_that_was_killed_is_cleaned_up_without_a_restart_of_the_computer(self):
         self.publish("new")
 
@@ -882,9 +910,24 @@ class HooksTest(unittest.TestCase):
             'elif action == "sys_update" and appliance.installed():',
         )
         self.assert_in_file("picochess.py", 'shared["game_running"] = functools.partial(appliance_game_running, my_main)')
-        self.assert_in_file("mainloop.py", "if not event.tag and appliance.installed():")
-        self.assert_in_file("dgt/menu.py", "if not appliance.installed():")
-        self.assert_in_file("utilities.py", "if not reason and appliance.installed():")
+        self.assert_in_file(
+            "server.py", 'elif action == "sys_update_engines" and appliance.installed():'
+        )
+        self.assert_in_file(
+            "mainloop.py",
+            "if not event.tag and appliance.installed():",
+            "if appliance.installed():  # fork: that way moves the engines away and fetches the package with ROMs",
+        )
+        self.assert_in_file(
+            "dgt/menu.py",
+            "if not appliance.installed():  # fork: an appliance updates without a restart of the computer",
+            "if not appliance.installed():  # fork: an appliance keeps its engines, there is nothing to restart for",
+        )
+        self.assert_in_file(
+            "utilities.py",
+            "if not reason and appliance.installed():",
+            "if appliance.installed():  # fork: this way moves the engines away and fetches the package with ROMs",
+        )
         self.assert_in_file(
             "web/picoweb/templates/clock.html",
             "window.picoWebConfig.appliance = ",
@@ -898,6 +941,19 @@ class HooksTest(unittest.TestCase):
         with patch.object(common, "installed", return_value=True), patch.object(utilities, "Path") as path:
             utilities.update_pico_v4()
         path.home.assert_not_called()
+
+    def test_the_engines_of_an_appliance_are_not_moved_away_and_replaced(self):
+        """The engine update of the original program fetches the large package, which contains ROMs."""
+        import utilities
+
+        for appliance_here, moved in ((True, False), (False, True)):
+            with self.subTest(appliance=appliance_here), patch.object(common, "installed", return_value=appliance_here):
+                with patch.object(utilities.platform, "system", return_value="Linux"), patch.object(
+                    utilities.subprocess, "run"
+                ) as run, patch.object(utilities, "update_pico_v4") as flag_for_the_next_start:
+                    utilities.update_pico_engines()
+                self.assertEqual(moved, run.called)
+                self.assertEqual(moved, flag_for_the_next_start.called)
 
 
 class InstallerTest(unittest.TestCase):
@@ -920,7 +976,7 @@ class InstallerTest(unittest.TestCase):
             "df": 'echo Avail; echo "${TEST_FREE:-20000}"',
             "sleep": "",
             **{name: 'exit 1' for name in ("apt-get", "systemctl", "visudo", "sh", "apt", "loginctl")},
-            "sudo": 'exit 1',
+            "sudo": 'exit "${TEST_SUDO:-1}"',
             "curl": 'exit "${TEST_CURL:-0}"',
         }.items():
             path = self.bin / name
@@ -998,6 +1054,19 @@ class InstallerTest(unittest.TestCase):
         self.assertEqual(2, result.returncode)
         self.assertIn("ROMs", result.stderr)
         self.assertNotIn("large", self.run_script("--help").stdout)
+
+    def test_a_user_who_may_do_everything_hears_that_the_narrow_rights_are_no_limit(self):
+        script = (ROOT / "install-appliance.sh").read_text(encoding="utf-8")
+        part = script[script.index("# The narrow rights of the kiosk"):script.index('say "FERTIG.')]
+        for answer, told in (("0", True), ("1", False)):
+            with self.subTest(sudo=answer):
+                result = subprocess.run(
+                    ["/bin/bash", "-c", f'as_user() {{ "$@"; }}\nsay() {{ printf "%s\\n" "$2"; }}\nINSTALL_USER=tester\n{part}'],
+                    env={"PATH": f"{self.bin}:{os.environ['PATH']}", "TEST_SUDO": answer},
+                    capture_output=True, text=True, check=False, timeout=30,
+                )
+                self.assertEqual(told, "tester may do everything" in result.stdout, result.stdout + result.stderr)
+        self.assertIn("sudo -k -n true", self.calls.read_text())  # -k: the password just typed does not count
 
     def engines(self, broken_part: str, present: tuple = ()) -> tuple[int, set]:
         """Run the part of the script that fetches the engines, with a stand-in for install-engines.sh."""

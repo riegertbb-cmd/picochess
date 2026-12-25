@@ -1750,6 +1750,8 @@ class ChannelHandler(ServerRequestHandler):
             await Observable.fire(Event.UPDATE_PICO(tag=""))
             await asyncio.sleep(1)
             await Observable.fire(Event.REBOOT(dev="web"))
+        elif action == "sys_update_engines" and appliance.installed():
+            logger.info("web sys_update_engines: an appliance keeps its engines")  # fork, see docs/appliance.md
         elif action == "sys_update_engines":
             await Observable.fire(Event.UPDATE_ENGINES())
             await asyncio.sleep(1)
