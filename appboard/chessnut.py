@@ -21,9 +21,10 @@ five times a second, changed or not, and some apps rely on that.
 
 The details come from "Chessnut communications" by Graham O'Neill, the
 EasyLinkSDK of the maker (MIT), the driver ``chessnutdriver`` (Khadim Fall, MIT),
-which is the app's side, notes by joojoooo on what the official app expects, and
-Universal-Chess (Copyright (C) 2025-2026 Adrian Dybwad, GPL-3.0-or-later). No code
-was copied.
+which is the app's side, notes by joojoooo on what the official app expects,
+Universal-Chess (Copyright (C) 2025-2026 Adrian Dybwad, GPL-3.0-or-later) and what
+MoveAPiece (Copyright (C) 2026 Christian Kierdorf, GPL-3.0-or-later) measured on a
+real board. No code was copied.
 """
 
 import chess
@@ -155,6 +156,8 @@ class ChessnutBoard(EmulatedBoard):
                 chess.square(file, 7 - row) for row in range(8) for file in range(8) if content[row] & (0x80 >> file)
             )
             self.on_lights(Lights(lit))
+        elif command == BEEP:
+            self.send(COMMAND_NOTIFY, READY)
         elif command == BATTERY:
             self.send(COMMAND_NOTIFY, bytes((0x2A, 0x02, 100, 0x00)))
         elif command == VERSION:

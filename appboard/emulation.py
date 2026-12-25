@@ -71,7 +71,8 @@ class Lights:
 
     lit: tuple[int, ...] = ()
     corners: bool = False
-    # lamps that go off on their own after a moment, as an app's confirmation does
+    # lamps that go off on their own after a moment, as an app's confirmation does;
+    # without any lamps: the board has switched them off, not the app
     brief: bool = False
 
     def __bool__(self) -> bool:

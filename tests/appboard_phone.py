@@ -22,6 +22,9 @@ DGT app, HIARCS and Chess.com in Universal-Chess, without copying code. They onl
 need something that can write to a characteristic and that passes on notifications.
 That is either the protocol of a board directly, or a phone on a simulated radio
 link (``Air``), which needs the package ``bumble``.
+
+``GuidingGame`` has the habits of MoveAPiece (Copyright (C) 2026 Christian Kierdorf,
+GPL-3.0-or-later), an app whose source is open. No code was copied from there either.
 """
 
 import asyncio
@@ -34,6 +37,7 @@ import chess
 from appboard import chessnut, millennium, pegasus
 
 ANSWER_TIME = 3.0
+DEVELOPER_KEY = "63 07 01 02 03 04 05 06 00"  # made up: every app for the Pegasus has one of its own
 
 Write = Callable[[str, bytes], Awaitable[None]]
 
@@ -80,6 +84,10 @@ class App:
         """Return whether the board reports the position after a move."""
         raise NotImplementedError
 
+    def reported(self) -> set[int]:
+        """Return the squares that are occupied, as far as the app knows."""
+        raise NotImplementedError
+
     def move_made(self, position: chess.Board) -> chess.Move | None:
         """Return the legal move that the board reports."""
         for move in position.legal_moves:
@@ -96,9 +104,11 @@ class PegasusApp(App):
 
     notify = (pegasus.UART_NOTIFY,)
 
-    def __init__(self, write: Write, dgt_app: bool = False):
+    def __init__(self, write: Write, dgt_app: bool = False, asks_for_key: bool = False, leaves_lamps: bool = False):
         super().__init__(write)
-        self.dgt_app = dgt_app
+        self.dgt_app = dgt_app  # the start sequence of the DGT app
+        self.asks_for_key = asks_for_key  # the one of MoveAPiece, which complains about a refused key
+        self.leaves_lamps = leaves_lamps  # never switches them off: the board does that by itself
         self.occupied: set[int] | None = None
         self.lifted: set[int] = set()
         self.answers: dict[int, bytes] = {}
@@ -136,22 +146,31 @@ class PegasusApp(App):
     async def start(self) -> None:
         if self.dgt_app:
             # reset, lamps off, developer key, trademark, version, position, reports: all in one write
-            everything = "40 60 02 00 00 63 07 8e 87 b0 18 b6 f4 00 5a 47 42 44"
+            everything = f"40 60 02 00 00 {DEVELOPER_KEY} 5a 47 42 44"
             await self.write(pegasus.UART_WRITE, bytes.fromhex(everything))
             await self.until(lambda: 0x92 in self.answers and 0x86 in self.answers)
+            return
+        if self.asks_for_key:
+            for command in ("40", DEVELOPER_KEY, "5a", "55", "47", "42", "4c", "44", "42"):
+                await self.write(pegasus.UART_WRITE, bytes.fromhex(command))
+            await self.until(lambda: {0x86, 0x92, 0xA0, 0xA2, 0xA5} <= self.answers.keys())
+            if self.answers[0xA5] != b"\x01":
+                self.faults.append("the board has refused the key")
             return
         await self.write(pegasus.UART_WRITE, b"\x40")
         await self._ask(0x45, 0x91)
         version = await self._ask(0x4D, 0x93)
         if version != b"\x01\x00":
             self.faults.append(f"this is no Pegasus: {version.hex(' ')}")
-        await self.write(pegasus.UART_WRITE, bytes.fromhex("63 07 be f5 ae dd a9 5f 00"))
+        await self.write(pegasus.UART_WRITE, bytes.fromhex(DEVELOPER_KEY))
         await self._ask(0x47, 0x92)
         await self.write(pegasus.UART_WRITE, b"\x40")
         await self._ask(0x42, 0x86)
         await self.write(pegasus.UART_WRITE, b"\x44")
 
     async def light(self, squares: list[int], speed: int = 2, repeat: int = 0, brightness: int = 2) -> None:
+        if self.leaves_lamps and not squares:
+            return
         if squares:
             content = bytes((5, speed, repeat, brightness)) + bytes(square ^ 56 for square in squares) + b"\0"
         else:
@@ -167,6 +186,9 @@ class PegasusApp(App):
 
     def forget(self) -> None:
         self.lifted.clear()
+
+    def reported(self) -> set[int]:
+        return set(self.occupied or ())
 
 
 class MillenniumApp(App):
@@ -249,6 +271,9 @@ class MillenniumApp(App):
         after.push(move)
         return self.pieces == {square: piece.symbol() for square, piece in after.piece_map().items()}
 
+    def reported(self) -> set[int]:
+        return set(self.pieces or ())
+
 
 class ChessnutApp(App):
     """An app that is connected to a Chessnut Air."""
@@ -311,6 +336,9 @@ class ChessnutApp(App):
         after.push(move)
         return self.pieces == {square: piece.symbol() for square, piece in after.piece_map().items()}
 
+    def reported(self) -> set[int]:
+        return set(self.pieces or ())
+
 
 class OnlineGame:
     """A game that an app plays with the board: the opponent answers with random moves."""
@@ -347,6 +375,66 @@ class OnlineGame:
                 await self.opponent_moves()
             else:
                 await self.player_moves()
+
+
+class GuidingGame(OnlineGame):
+    """The same with an app that helps the hand along.
+
+    It lights its squares again after every report until its move is complete, because a
+    real Pegasus switches them off when a piece leaves or reaches one of them. For a
+    capture it corrects itself at once, and shows only the target while its piece is in
+    the hand. A king in check stays lit until the next move.
+    """
+
+    async def opponent_moves(self) -> chess.Move:
+        move = self.moves.choice([move for move in self.position.legal_moves if not _underpromotes(move)])
+        both = [move.from_square, move.to_square]
+        capture = self.position.is_capture(move) and not self.position.is_en_passant(move)
+        if capture:
+            await self.app.light(both[:1])
+        await self.app.light(both)
+        await self._guide(lambda: self.app.move_made(self.position) == move, both, both[1:] if capture else both)
+        self._made(move)
+        await self._show_check()
+        return move
+
+    async def player_moves(self) -> chess.Move:
+        king = self._king_in_check()
+        await self._guide(lambda: self.app.move_made(self.position), king, king)
+        move = self.app.move_made(self.position)
+        assert move is not None
+        self._made(move)
+        await self._show_check()
+        return move
+
+    async def _guide(self, done: Callable[[], object], at_first: list[int], in_hand: list[int]) -> None:
+        """Wait for a move and light the squares again whenever the pieces have changed."""
+        pieces = self.app.reported()
+        while not done():
+            await self.app.until(lambda: done() or self.app.reported() != pieces, 20)
+            pieces = self.app.reported()
+            lit = at_first if set(at_first[:1]) <= pieces else in_hand
+            if lit and not done():
+                await self.app.light(lit)
+
+    def _king_in_check(self) -> list[int]:
+        king = self.position.king(self.position.turn)
+        return [king] if king is not None and self.position.is_check() else []
+
+    async def _show_check(self) -> None:
+        await self.app.light(self._king_in_check())
+
+
+class BackAndForth(random.Random):
+    """An opponent that takes his last move back whenever he can: the same lamps again and again."""
+
+    last = chess.Move.null()
+
+    def choice(self, moves):
+        """Choose a move."""
+        back = [move for move in moves if move.from_square == self.last.to_square != move.to_square == self.last.from_square]
+        self.last = back[0] if back else super().choice(moves)
+        return self.last
 
 
 def _underpromotes(move: chess.Move) -> bool:

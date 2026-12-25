@@ -372,7 +372,8 @@ class LampReader:
         if set(lights.lit) == set(self._lights.lit) and not lights.brief:
             return
         dark_for = 0.0 if self._lights else now - self._off_since
-        if not lights and not self._lights.brief and now - self._on_since > BLINK_TIME:
+        by_itself = lights.brief or self._lights.brief
+        if not lights and not by_itself and now - self._on_since > BLINK_TIME:
             self._used = frozenset()  # they did not blink, so the app has seen its move
         self._lights = lights
         if not lights:
@@ -415,6 +416,8 @@ class LampReader:
             return None
         self._squares_shown = True
         squares = lit_squares(lights)
+        if self.board.is_check() and squares == (self.board.king(self.board.turn),):
+            return None  # some apps mark a king in check; the move that gives check has said so
         return Reading(squares=squares) if squares else None
 
     def _left_over(self, lights: Lights, now: float) -> bool:
@@ -429,6 +432,15 @@ class LampReader:
         """Lamps on lifted pieces only answer the hand."""
         lifted = self.in_hand()
         return bool(lifted) and lamps_of(lifted, lights.corners).issuperset(lights.lit)
+
+    def _corrects(self, lights: Lights) -> bool:
+        """The app points at squares that are wrong, after an illegal move or another one than it has shown."""
+        wrong = frozenset(chess.scan_forward(changed_squares(self.board, self.pieces)))
+        if len(wrong) > MOVE_SIZE:
+            return False  # another position, which it may know
+        if self._passed_over is not None:
+            wrong |= self._last_move | {self._passed_over.from_square, self._passed_over.to_square}
+        return lamps_of(wrong, lights.corners).issuperset(lights.lit)
 
     def _shows_announced(self, lights: Lights) -> bool:
         if self.announced is None:
@@ -445,10 +457,13 @@ class LampReader:
 
     def _read(self, lights: Lights) -> Reading | None:
         """Find the move that the lamps show, if it was not announced before."""
-        if self._follows_hand(lights) or self._shows_announced(lights):
+        if self._follows_hand(lights) or self._shows_announced(lights) or self._corrects(lights):
             return None
         lifted = self.in_hand()
+        since_before = self._sign_since < self._pieces_since
         for board in self._positions(bool(lifted)):
+            if since_before and self.app_colour not in (None, board.turn):
+                continue  # the pieces have moved since, but the app cannot have a move for the other side
             moves = moves_shown(board, lights, self._last_move if board is self.board else frozenset())
             if len(moves) != 1:
                 continue

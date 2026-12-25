@@ -27,7 +27,15 @@ from eboard.chesslink import chess_link_protocol
 from eboard.chesslink.chess_link import ChessLink
 from eboard.chessnut import command as chessnut_command
 from eboard.chessnut.parser import Battery, BoardType, Parser, ParserCallback
-from tests.appboard_phone import ChessnutApp, MillenniumApp, OnlineGame, PegasusApp
+from tests.appboard_phone import (
+    DEVELOPER_KEY,
+    BackAndForth,
+    ChessnutApp,
+    GuidingGame,
+    MillenniumApp,
+    OnlineGame,
+    PegasusApp,
+)
 
 AFTER_E4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR"
 # a position that no symmetry can hide a swapped file or rank in
@@ -80,7 +88,9 @@ def squares(text: str) -> tuple[int, ...]:
     return tuple(chess.parse_square(name) for name in text.split())
 
 
-async def play_without_radio(key: str, app, opponent: chess.Color, seed: int, plies: int = 60) -> int:
+async def play_without_radio(
+    key: str, app, opponent: chess.Color, seed: int, plies: int = 60, make_game=OnlineGame, make_moves=random.Random
+) -> int:
     """Play a game: app, board and lamp reader together, with hands that lift one piece after the other."""
     hands = random.Random(seed)
     clock = Clock()
@@ -95,20 +105,21 @@ async def play_without_radio(key: str, app, opponent: chess.Color, seed: int, pl
     board.on_lights = lambda lights: reader.set_lights(lights, clock.now)
     board.connected()
     await app.start()
-    game = OnlineGame(app, opponent, random.Random(seed + 1000))
+    game = make_game(app, opponent, make_moves(seed + 1000))
     playing = asyncio.create_task(game.play(plies))
     while not playing.done():
         await asyncio.sleep(0)
         clock.now += 0.3
         if game.position.board_fen() != reader.board.board_fen() or game.position.is_game_over():
             continue
+        reading = reader.look(clock.now)
         if game.position.turn == opponent:
-            reading = reader.look(clock.now)
             if reading is None or reading.move is None:
                 continue
             assert reading.board is not None
             before, move = reading.board, reading.move
         else:
+            assert reading is None or reading.move is None, f"the app has not shown {reading.move}"
             before = game.position.copy()
             move = hands.choice([move for move in before.legal_moves if move.promotion in (None, chess.QUEEN)])
         for placement in placements_during(before, move):
@@ -126,10 +137,10 @@ async def play_without_radio(key: str, app, opponent: chess.Color, seed: int, pl
 class TestGames(unittest.IsolatedAsyncioTestCase):
     """Whole games of a simulated app with every board."""
 
-    async def _games(self, key: str, make_app) -> None:
+    async def _games(self, key: str, make_app, **options) -> None:
         for seed, opponent in ((1, chess.BLACK), (2, chess.WHITE), (3, chess.BLACK)):
             with self.subTest(seed=seed):
-                plies = await asyncio.wait_for(play_without_radio(key, make_app(), opponent, seed), 30)
+                plies = await asyncio.wait_for(play_without_radio(key, make_app(), opponent, seed, **options), 30)
                 self.assertGreater(plies, 8)
 
     async def test_pegasus(self):
@@ -137,6 +148,15 @@ class TestGames(unittest.IsolatedAsyncioTestCase):
 
     async def test_pegasus_with_the_start_sequence_of_the_dgt_app(self):
         await self._games("pegasus", lambda: PegasusApp(None, dgt_app=True))
+
+    async def test_an_app_that_guides_the_hand(self):
+        await self._games("pegasus", lambda: PegasusApp(None, asks_for_key=True), make_game=GuidingGame)
+        await self._games("chessnut", lambda: ChessnutApp(None), make_game=GuidingGame)
+        await self._games("millennium", lambda: MillenniumApp(None), make_game=GuidingGame)
+
+    async def test_pegasus_with_an_app_that_leaves_the_lamps_to_the_board(self):
+        """The opponent moves back and forth between the same squares, so that the same lamps have to go on again."""
+        await self._games("pegasus", lambda: PegasusApp(None, leaves_lamps=True), make_moves=BackAndForth)
 
     async def test_millennium(self):
         await self._games("millennium", lambda: MillenniumApp(None))
@@ -218,8 +238,18 @@ class TestPegasus(unittest.TestCase):
         self.assertEqual(occupied, set(chess.BaseBoard(UNEVEN).piece_map()))
 
     def test_several_commands_in_one_write(self):
-        answers = self.ask(Bench("pegasus"), "40 60 02 00 00 63 07 8e 87 b0 18 b6 f4 00 5a 47 42 44")
+        answers = self.ask(Bench("pegasus"), f"40 60 02 00 00 {DEVELOPER_KEY} 5a 47 42 44")
         self.assertEqual([answer[:2] for answer in answers], ["a5", "92", "86"])
+
+    def test_the_key_of_the_app_is_accepted(self):
+        """An app asks for this and tells its user that something is wrong if the answer is no."""
+        bench = Bench("pegasus")
+        self.assertEqual(self.ask(bench, "5a"), ["a5 00 04 00"])  # it has not sent one
+        self.assertEqual(self.ask(bench, f"{DEVELOPER_KEY} 5a"), ["a5 00 04 01"])
+        self.assertEqual(self.ask(bench, "40 5a"), ["a5 00 04 01"])  # a reset does not ask for it again
+        bench.board.disconnected()
+        bench.board.connected()
+        self.assertEqual(self.ask(bench, "5a"), ["a5 00 04 00"])
 
     def test_a_command_in_two_parts(self):
         bench = Bench("pegasus")
@@ -253,6 +283,19 @@ class TestPegasus(unittest.TestCase):
         bench = Bench("pegasus")
         self.ask(bench, "60 07 05 02 01 02 34 24 00")
         self.assertTrue(bench.lights[-1].brief)
+
+    def test_the_lamps_go_off_with_a_piece_on_a_lit_square(self):
+        """The real board does that by itself, and an app may leave it to the board."""
+        bench = Bench("pegasus")
+        self.ask(bench, "60 07 05 02 00 02 34 24 00")
+        bench.board.set_placement("rnbqkbnr/pppppppp/8/8/8/5N2/PPPPPPPP/RNBQKB1R")
+        self.assertEqual([lights.lit for lights in bench.lights], [squares("e2 e4")])  # it was another piece
+        bench.board.set_placement("rnbqkbnr/pppppppp/8/8/8/5N2/PPPP1PPP/RNBQKB1R")
+        self.assertEqual(bench.lights[1:], [Lights(brief=True)])  # nobody has switched them off
+        bench.board.set_placement("rnbqkbnr/pppppppp/8/8/4P3/5N2/PPPP1PPP/RNBQKB1R")
+        self.assertEqual(len(bench.lights), 2)
+        self.ask(bench, "60 07 05 02 00 02 34 24 00")
+        self.assertEqual(bench.lights[-1], Lights(squares("e2 e4")))
 
     def test_a_captured_piece_leaves_before_the_other_one_arrives(self):
         before = "rnbqkbnr/ppp1pppp/8/3p4/4P3/8/PPPP1PPP/RNBQKBNR"
@@ -422,6 +465,10 @@ class TestChessnut(unittest.TestCase):
                 self.assertEqual(set(bench.lights[-1].lit), set(squares(names)))
         bench.say(chessnut.COMMAND_WRITE, chessnut_command.set_led_off_regular_chessnut())
         self.assertFalse(bench.lights[-1])
+
+    def test_a_tone_is_confirmed(self):
+        bench = Bench("chessnut")
+        self.assertEqual(bench.say(chessnut.COMMAND_WRITE, bytes.fromhex("0b 04 07 d0 01 f4")), [b"\x23\x01\x00"])
 
     def test_the_position_is_only_sent_in_the_live_mode(self):
         bench = Bench("chessnut")

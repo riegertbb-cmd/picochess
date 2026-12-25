@@ -107,6 +107,19 @@ Boards" (oder „Verbundene Bretter"). Ein echtes Pegasus verbindet sich laut
 Berichten im Forum 2026 oft nicht mit der Chess.com-App; nimm dort eines der
 beiden anderen.
 
+### Zum Ausprobieren: Apps ohne Konto
+
+In diesen beiden Android-Apps spielst du ohne Konto gegen das Handy. Sie nennen
+die Bretter ausdrücklich, geprüft ist es mit ihnen aber noch nicht.
+
+- **[MoveAPiece](https://f-droid.org/en/packages/de.schliweb.moveapiece)**
+  (deutsch, offener Quelltext) kennt das Chessnut Air und das DGT Pegasus:
+  Brett-Knopf neben „Tipp", dann das Brett aus der Liste wählen. Mit dem Pegasus
+  dauert es nach dem Verbinden rund 14 Sekunden, bis die App das Brett liest.
+- **[Chess for Android](https://www.aartbik.com)** (englisch) kennt Chessnut,
+  Millennium und DGT: lange auf das Fenster mit den Zügen drücken, „Connect to
+  EBoard", das Brett wählen und die Anzeige mit LEDs einschalten, dann „Connect".
+
 ## Spielen
 
 1. Figuren in die Grundstellung stellen und in der App eine Partie beginnen.
@@ -235,7 +248,8 @@ sudo ./install-appboard.sh remove
   (Apache-2.0).
 - Woher das Wissen über die Bretter stammt, steht am Anfang von
   `appboard/pegasus.py`, `appboard/millennium.py` und `appboard/chessnut.py`:
-  vor allem aus [Universal-Chess](https://github.com/adrian-dybwad/Universal-Chess)
-  und DGTCentaur Mods (beide GPL-3.0-or-later).
+  vor allem aus [Universal-Chess](https://github.com/adrian-dybwad/Universal-Chess),
+  DGTCentaur Mods und [MoveAPiece](https://github.com/egdels/moveapiece) (alle
+  GPL-3.0-or-later).
 
 Diese Erweiterung steht wie PicoChess unter der GPL-3.0-or-later.

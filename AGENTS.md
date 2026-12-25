@@ -1082,6 +1082,10 @@ Behaviour inside PicoChess (`appboard/host.py`, mixed into `MainLoop`):
   An app that lets its lamps blink gets `STALE_TIME` to stop. Before changing
   `LampReader`, think of apps that keep lamps on, blink, light one square after the
   other, or add the last move, and of a player who answers at once.
+- A real Pegasus switches its lamps off by itself when a piece leaves or reaches a
+  lit square, and apps rely on that: some never switch them off, others light them
+  again after every report. The emulation does the same. It reports no lamps with
+  `Lights.brief` set, which means that the board did it and not the app.
 - Commands from the page and the clock run one after the other. `MainLoop` starts a
   task for every event, and switching on or off takes a moment each.
 - `appboard/clock.py` (`AppBoardClockMixin`) owns the clock while the mode is on:

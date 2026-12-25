@@ -22,8 +22,10 @@ bit set, the length of the whole message in two times seven bits, and the data.
 
 The details come from Universal-Chess (Copyright (C) 2025-2026 Adrian Dybwad),
 DGTCentaur Mods (EdNekebno and contributors), both GPL-3.0-or-later, who watched
-a real board, and from the driver ``dgtdriver`` (Khadim Fall, MIT), which is the
-app's side. No code was copied.
+a real board, and from two apps: the driver ``dgtdriver`` (Khadim Fall, MIT) and
+MoveAPiece (Copyright (C) 2026 Christian Kierdorf, GPL-3.0-or-later), whose notes
+tell what real boards do with the key of an app and with their lamps. No code was
+copied.
 """
 
 from appboard.emulation import Advertising, Characteristic, EmulatedBoard, Lights, Service, hex_text
@@ -70,6 +72,8 @@ class PegasusBoard(EmulatedBoard):
         super().__init__(*args, **kwargs)
         self._rest = b""
         self._rest_since = 0.0
+        self._has_key = False  # whether the app has sent its developer key; any key will do
+        self._lit: tuple[int, ...] = ()
 
     def services(self) -> tuple[Service, ...]:
         return (
@@ -88,6 +92,8 @@ class PegasusBoard(EmulatedBoard):
     def connected(self) -> None:
         super().connected()
         self._rest = b""
+        self._has_key = False
+        self._lit = ()
 
     # ------------------------------------------------------------- commands
 
@@ -124,7 +130,7 @@ class PegasusBoard(EmulatedBoard):
             0x55: ("serial number", 0xA2, SERIAL_NUMBER.encode()),
             0x56: ("unknown 0x56", 0xA3, b"\x00"),
             0x59: ("lock state", 0xA4, b"\x00"),
-            0x5A: ("developer key state", 0xA5, b"\x00"),
+            0x5A: ("developer key state", 0xA5, bytes((self._has_key,))),
         }
         if command == BOARD_DUMP:
             self.on_command("board dump")
@@ -145,8 +151,9 @@ class PegasusBoard(EmulatedBoard):
     def _data_command(self, command: int, content: bytes) -> None:
         if command == LAMPS:
             self._lamps(content)
-        else:
-            self.on_command(f"{DATA_COMMANDS[command]}: {hex_text(content)}")
+            return
+        self._has_key = self._has_key or command == DEVELOPER_KEY
+        self.on_command(f"{DATA_COMMANDS[command]}: {hex_text(content)}")
 
     def _lamps(self, content: bytes) -> None:
         """Read a lamp command: 5, speed, repeat, brightness, fields, 0; anything short is "off"."""
@@ -162,8 +169,8 @@ class PegasusBoard(EmulatedBoard):
         elif len(content) > 2 and content[0] not in (0, 2):
             self.on_command("this kind of lamp command is unknown")
             return
-        lit = tuple(dict.fromkeys(to_field(number) for number in fields if number < 64))
-        self.on_lights(Lights(lit, brief=bool(lit) and repeat != 0))
+        self._lit = tuple(dict.fromkeys(to_field(number) for number in fields if number < 64))
+        self.on_lights(Lights(self._lit, brief=bool(self._lit) and repeat != 0))
 
     # -------------------------------------------------------------- answers
 
@@ -190,6 +197,11 @@ class PegasusBoard(EmulatedBoard):
         """
         after = self.pieces
         changed = [square for square in range(64) if before.get(square) != after.get(square)]
+        if not set(self._lit).isdisjoint(changed):
+            # The real board does this by itself, and an app may leave it to the board.
+            # Other apps light the same squares again as soon as they get the report.
+            self._lit = ()
+            self.on_lights(Lights(brief=True))
         lifted = [square for square in changed if square in before]
         # the captured piece goes first: its square is occupied again in the end
         lifted.sort(key=lambda square: square not in after)

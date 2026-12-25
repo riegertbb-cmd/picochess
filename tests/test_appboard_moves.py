@@ -237,6 +237,29 @@ class TestMovesOfTheApp(unittest.TestCase):
         self.assertEqual(table.wait(5), [])
         self.assertEqual(table.light("f6 g8", brief=True).move.uci(), "f6g8")
 
+    def test_lamps_that_the_board_switches_off(self):
+        """A Pegasus does so when a piece leaves or reaches a lit square. Some apps light them again."""
+        for lit_again in (False, True):
+            with self.subTest(lit_again=lit_again):
+                table = Table()
+                table.make("g1f3")
+                self.assertEqual(table.light("g8 f6").move.uci(), "g8f6")
+                self.assertEqual(table.wait(3), [])
+                table.lift("g8")
+                table.light("", brief=True)
+                if lit_again:
+                    self.assertIsNone(table.light("g8 f6"))
+                self.assertEqual(table.wait(3), [])
+                table.make("g8f6")
+                table.light("", brief=True)
+                table.make("f3g1")  # the player answers at once
+                if lit_again:
+                    self.assertIsNone(table.light("g8 f6"))  # the app has not seen its move yet
+                    self.assertEqual(table.wait(0.5), [])
+                    table.light("")
+                self.assertEqual(table.wait(5), [])
+                self.assertEqual(table.light("f6 g8").move.uci(), "f6g8")
+
     def test_a_move_that_is_taken_back_and_still_wanted(self):
         table = Table()
         table.make("e2e4")
@@ -273,6 +296,18 @@ class TestMovesOfTheApp(unittest.TestCase):
         self.assertEqual(table.wait(5), [Reading(squares=(chess.G1, chess.G3, chess.G7))])
         table.make("g1g3")
         self.assertEqual(table.wait(5), [])
+
+    def test_lamps_with_two_meanings_say_nothing_about_the_player(self):
+        """The app shows its move and the one before. The hand knows better and pushes the bishop over g4."""
+        table = Table("k6r/8/8/5Q2/8/7b/8/4K3 b - - 0 1")
+        self.assertEqual(table.light("h8 g8").move.uci(), "h8g8")
+        table.make("h8g8")
+        table.light("")
+        table.make("f5e6")
+        self.assertIsNone(table.light("h3 f5 e6"))  # Bf5 or Bxe6
+        for placement in ("k5r1/8/4Q3/8/6b1/8/8/4K3", "k5r1/8/4Q3/5b2/8/8/8/4K3"):
+            table.put(placement)
+            self.assertEqual([reading for reading in table.wait(1) if reading.move], [])
 
     def test_the_piece_is_pushed_over_the_squares_between(self):
         for lamps in (("a1 a4",), ("a1", "a4", "a1")):
@@ -349,9 +384,45 @@ class TestMovesOfTheApp(unittest.TestCase):
         table.light("e2 e4")
         self.assertEqual(table.make("d2d4"), [Pieces.OWN_MOVE])
 
+    def test_another_move_than_the_suggested_one(self):
+        """The app shows the player a good move, which is not made, and then its answer to the other one."""
+        table = Table()
+        self.assertEqual(table.light("e2 e4").move.uci(), "e2e4")
+        table.make("d2d4")
+        table.light("")
+        self.assertEqual(table.light("d7 d5").move.uci(), "d7d5")
+
 
 class TestLampsThatAreNoMove(unittest.TestCase):
     """What an app lights for other reasons."""
+
+    def test_the_move_of_the_app_is_made_wrongly(self):
+        """The queen stops in front of the rook that it takes. The lamps now show where it stands and where it belongs."""
+        for corners in (False, True):
+            for lamps in ("f1 f2", "f3 f1"):
+                with self.subTest(corners=corners, lamps=lamps):
+                    table = Table("4k3/8/8/8/8/5q2/8/K4R2 b - - 0 1", corners)
+                    self.assertEqual(table.light("f3 f1").move.uci(), "f3f1")
+                    self.assertEqual(table.put("4k3/8/8/8/8/8/5q2/K4R2"), Pieces.OWN_MOVE)
+                    table.light("")
+                    table.wait(1)
+                    self.assertIsNone(table.light(lamps))  # not the rook takes the queen
+                    (reading,) = table.wait(5)
+                    self.assertIsNone(reading.move)
+                    self.assertLessEqual(set(squares(lamps)), set(reading.squares) | set(squares("f2")))
+                    self.assertEqual(table.put("4k3/8/8/8/8/8/8/K4q2"), Pieces.APP_MOVE)
+
+    def test_an_illegal_move(self):
+        """The knight is pinned. Back to c3 it would be a legal move, but the app only shows what is wrong."""
+        for corners in (False, True):
+            with self.subTest(corners=corners):
+                table = Table("4k3/8/8/8/1b6/2N5/8/4K3 w - - 0 1", corners)
+                self.assertEqual(table.put("4k3/8/8/3N4/1b6/8/8/4K3"), Pieces.OTHER)
+                self.assertIsNone(table.light("c3 d5"))
+                self.assertEqual([reading.move for reading in table.wait(5)], [None])
+                self.assertEqual(table.put("4k3/8/8/8/1b6/2N5/8/4K3"), Pieces.NOTHING)
+                table.light("")
+                self.assertEqual(table.make("e1e2"), [Pieces.OWN_MOVE])
 
     def test_hints_for_a_lifted_piece(self):
         table = Table()
@@ -374,6 +445,21 @@ class TestLampsThatAreNoMove(unittest.TestCase):
         table.make("e7e5")
         table.lift("d7")
         self.assertEqual(table.light("g1 f3").move, chess.Move.from_uci("g1f3"))
+
+    def test_a_king_in_check(self):
+        """Some apps mark it until the next move. The clock keeps the move that gives check."""
+        for corners in (False, True):
+            for answer in ("g7g6", "e8d8"):
+                with self.subTest(corners=corners, answer=answer):
+                    table = Table("rnbqkbnr/pppp2pp/8/4pp2/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 3", corners)
+                    table.make("d1h5")
+                    self.assertIsNone(table.light("e8"))
+                    self.assertEqual(table.wait(5), [])
+                    table.make(answer)
+                    self.assertEqual(table.wait(1), [])  # the app has not seen the answer yet
+        table = Table()
+        table.light("e8")  # without a check it is a hint like any other
+        self.assertEqual([reading.squares for reading in table.wait(5)], [squares("e8")])
 
     def test_a_lamp_that_points_at_a_square(self):
         table = Table()
