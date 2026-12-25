@@ -53,6 +53,7 @@ button, a.button { font: inherit; font-size: 3.6vmin; min-height: 10vmin; min-wi
          border-radius: 2vmin; border: .35vmin solid var(--line); background: var(--card); color: var(--text);
          cursor: pointer; display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
 button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button:disabled { opacity: .45; cursor: default; }
 button.on { border-color: var(--accent); box-shadow: inset 0 0 0 .5vmin var(--accent); }
 button.big { font-size: 6vmin; min-height: 17vmin; min-width: 40vmin; }
 .hidden { display: none !important; }
@@ -78,6 +79,7 @@ nav.behind { visibility: hidden; }
 .note { font-size: 3.2vmin; color: #c5cad0; max-width: 90vmin; }
 .sheet { position: fixed; inset: 0; z-index: 20; background: var(--bg); display: flex; flex-direction: column; }
 .sheet .head { display: flex; gap: 1.5vmin; padding: 1.5vmin; align-items: center; flex-wrap: wrap; }
+.name.full { white-space: normal; }
 .sheet .head h2 { flex: 1; margin: 0; font-size: 5vmin; }
 .sheet .body { flex: 1; overflow-y: auto; padding: 0 1.5vmin 3vmin; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 45vmin), 1fr)); gap: 1.5vmin; }
@@ -108,15 +110,25 @@ nav.behind { visibility: hidden; }
         <div class="field" id="left" data-at="left"></div>
         <div class="field" id="right" data-at="right"></div>
     </main>
+    <div class="hidden" id="wood"></div>
     <nav>
         <a class="button" href="/" data-t="back" id="btn-back"></a>
         <button data-open="choose" data-t="choose" id="btn-choose"></button>
         <button data-cmd="swap" data-t="swap" id="btn-swap"></button>
         <button data-open="correct" data-t="correct" id="btn-correct"></button>
+        <button data-set data-t="hands" id="btn-hands" class="hidden"></button>
         <button data-open="settings" data-t="sound"></button>
         <button data-cmd="start" data-t="start" id="btn-start" class="primary"></button>
         <button data-cmd="pause" data-t="pause" id="btn-pause" class="primary"></button>
         <button data-cmd="again" data-t="again" id="btn-again"></button>
+        <button data-ask="again" data-t="again" id="btn-drop" class="hidden"></button>
+        <button data-cmd="resume" data-t="resume" id="btn-go" class="primary hidden"></button>
+    </nav>
+    <nav class="hidden" id="setbar">
+        <p class="note hidden" id="one-period" data-t="oneperiod" style="margin:0"></p>
+        <span id="quick" class="row"></span>
+        <button id="btn-equal"></button>
+        <button class="primary" id="btn-set-done" data-t="done"></button>
     </nav>
 </div>
 
@@ -137,7 +149,7 @@ nav.behind { visibility: hidden; }
 
 <div class="cover hidden" id="confirm">
     <div class="box">
-        <h2 data-t="sure"></h2>
+        <h2 id="question"></h2>
         <div class="row">
             <button class="big" id="confirm-no" data-t="no"></button>
             <button class="big primary" id="confirm-yes" data-t="yes"></button>
@@ -158,6 +170,7 @@ nav.behind { visibility: hidden; }
 <div class="sheet hidden" id="choose">
     <div class="head"><h2 data-t="choose"></h2><button data-close data-t="close"></button></div>
     <div class="body">
+        <p class="note hidden" id="analog-note" data-t="analognote" style="color:var(--muted)"></p>
         <div id="presets"></div>
         <h3 data-t="own"></h3>
         <div class="row" style="justify-content:flex-start" id="methods">
@@ -183,11 +196,24 @@ nav.behind { visibility: hidden; }
 <div class="sheet hidden" id="settings">
     <div class="head"><h2 data-t="sound"></h2><button class="primary" data-close data-t="done"></button></div>
     <div class="body">
+        <h3 data-t="look"></h3>
+        <div class="row" style="justify-content:flex-start">
+            <button data-face="digital" data-t="f_digital"></button>
+            <button data-face="analog" data-t="f_analog"></button>
+        </div>
+        <p class="note hidden" id="face-note" data-t="facenote" style="color:var(--muted)"></p>
         <h3 data-t="when"></h3>
         <div class="row" style="justify-content:flex-start">
             <button data-sound="off" data-t="s_off"></button>
             <button data-sound="flag" data-t="s_flag"></button>
             <button data-sound="dgt" data-t="s_dgt"></button>
+        </div>
+        <h3 data-t="gong"></h3>
+        <div class="row" style="justify-content:flex-start">
+            <button data-gong="off" data-t="g_off"></button>
+            <button data-gong="gong1" data-t="g_1"></button>
+            <button data-gong="gong2" data-t="g_2"></button>
+            <button data-gong="gong3" data-t="g_3"></button>
         </div>
         <h3 data-t="volume"></h3>
         <div class="row" style="justify-content:flex-start">
@@ -196,16 +222,36 @@ nav.behind { visibility: hidden; }
             <button data-volume="3" data-t="loud"></button>
             <button data-cmd="try_sound" data-t="listen"></button>
         </div>
+        <h3 data-t="hands_more"></h3>
+        <div class="row" style="justify-content:flex-start">
+            <button data-digits="0" data-t="d_off"></button>
+            <button data-digits="1" data-t="d_on"></button>
+        </div>
+        <div class="row" style="justify-content:flex-start;margin-top:1.5vmin">
+            <button data-tick="1" data-t="tick_on"></button>
+            <button data-tick="0" data-t="tick_off"></button>
+        </div>
+        <div class="row" style="justify-content:flex-start;margin-top:1.5vmin">
+            <button data-red="1" data-t="red_on"></button>
+            <button data-red="0" data-t="red_off"></button>
+        </div>
+        <div class="row" style="justify-content:flex-start;align-items:center;margin-top:1.5vmin">
+            <span data-t="delay" style="font-size:3.2vmin;margin-right:1vmin"></span>
+            <button data-tick-delay="-20">&minus;</button>
+            <span id="tick-delay" style="font-size:3.2vmin;min-width:13vmin;text-align:center"></span>
+            <button data-tick-delay="20">+</button>
+        </div>
     </div>
 </div>
 
+{% include analog.html %}
 <script>
 (function () {
     'use strict';
     var LANG = '{{ language }}' === 'de' ? 'de' : 'en';
     var CHOICES = {% raw choices %};
     var TEXT = {
-        en: { back: '\u265f Board', choose: 'Time control', swap: 'Swap sides', sound: 'Sound', start: 'Start', pause: 'Pause',
+        en: { back: '\u265f Board', choose: 'Time control', swap: 'Swap sides', sound: 'Sound & look', start: 'Start', pause: 'Pause',
               again: 'New game', resume: 'Continue', correct: 'Correct', close: 'Close', done: 'Done', paused: 'Pause',
               over: 'Time is up', restored: 'Restored after a restart. Check the times before you go on.',
               sure: 'Drop this game and set the clock anew?', yes: 'Yes', no: 'No',
@@ -217,8 +263,14 @@ nav.behind { visibility: hidden; }
               when: 'When does the clock sound?', s_off: 'Never', s_flag: 'When a time is up', s_dgt: 'Like the DGT 3000',
               volume: 'Volume', quiet: 'Quiet', medium: 'Medium', loud: 'Loud', listen: 'Listen',
               password: 'From another device this needs the password of the computer.',
+              hands: 'Set hands', remaining: 'remaining', equal: 'Both like', oneperiod: 'Set by hand there is one time only, without further periods.',
+              setask: 'Change the hands of the game in progress?', look: 'Look', f_digital: 'Digital', f_analog: 'Classic clock with hands',
+              analognote: 'The clock with hands is chosen: here are the times without bonus or delay. For the others choose Digital under "Sound & look".',
+              facenote: 'The clock with hands shows times without bonus or delay only. The present time control appears on the digital clock.',
+              gong: 'Gong of the clock with hands', g_off: 'Off', g_1: 'Deep gong', g_2: 'Middle gong', g_3: 'Bright gong',
+              hands_more: 'Clock with hands', d_off: 'Hands only', d_on: 'Figures too', tick_on: 'Ticking', tick_off: 'No ticking', delay: 'Star waits for the tick', red_on: 'Red when time is up', red_off: 'No red',
               mute: 'Sound off', flag: '\u2691', movecount: 'moves' },
-        de: { back: '\u265f Zum Brett', choose: 'Bedenkzeit', swap: 'Seiten tauschen', sound: 'Ton', start: 'Start', pause: 'Pause',
+        de: { back: '\u265f Zum Brett', choose: 'Bedenkzeit', swap: 'Seiten tauschen', sound: 'Ton & Aussehen', start: 'Start', pause: 'Pause',
               again: 'Neue Partie', resume: 'Weiter', correct: 'Korrigieren', close: 'Schlie\u00dfen', done: 'Fertig', paused: 'Pause',
               over: 'Zeit abgelaufen', restored: 'Nach einem Neustart wiederhergestellt. Pr\u00fcfe die Zeiten, bevor es weitergeht.',
               sure: 'Diese Partie verwerfen und die Uhr neu stellen?', yes: 'Ja', no: 'Nein',
@@ -230,6 +282,12 @@ nav.behind { visibility: hidden; }
               when: 'Wann gibt die Uhr Ton?', s_off: 'Nie', s_flag: 'Bei Zeitablauf', s_dgt: 'Wie DGT 3000',
               volume: 'Lautst\u00e4rke', quiet: 'Leise', medium: 'Mittel', loud: 'Laut', listen: 'Probe h\u00f6ren',
               password: 'Von einem anderen Ger\u00e4t aus braucht das die Anmeldung am Schachcomputer.',
+              hands: 'Zeiger stellen', remaining: 'noch', equal: 'Beide wie', oneperiod: 'Von Hand gestellt gilt eine Bedenkzeit ohne weitere Phasen.',
+              setask: 'Die Zeiger der laufenden Partie verstellen?', look: 'Aussehen', f_digital: 'Digital', f_analog: 'Klassische Analoguhr',
+              analognote: 'Die Analoguhr ist gew\u00e4hlt: Hier stehen die Bedenkzeiten ohne Zuschlag und Aufschub. F\u00fcr die anderen unter \u201eTon & Aussehen\u201c auf Digital wechseln.',
+              facenote: 'Die Analoguhr zeigt nur Bedenkzeiten ohne Zuschlag und Aufschub. Die jetzige Bedenkzeit erscheint auf der digitalen Uhr.',
+              gong: 'Gong der Analoguhr', g_off: 'Aus', g_1: 'Tiefer Gong', g_2: 'Mittlerer Gong', g_3: 'Heller Gong',
+              hands_more: 'Analoguhr', d_off: 'Nur Zeiger', d_on: 'Auch Ziffern', tick_on: 'Ticken', tick_off: 'Ohne Ticken', delay: 'Stern wartet auf den Ton', red_on: 'Rot bei Zeit\u00fcberschreitung', red_off: 'Ohne Rot',
               mute: 'Ton aus', flag: '\u2691', movecount: 'Z\u00fcge' }
     };
     function t(key) { return TEXT[LANG][key] || TEXT.en[key] || key; }
@@ -246,6 +304,8 @@ nav.behind { visibility: hidden; }
 
     var state = null, socket = null, open = null, asked = null, heard = 0, last = null, again = null;
     var own = { method: 'fischer', white: 5, black: 5, bonus: 3 };
+    var setting = false;  // the hands are being set
+    var wood = AnalogClock(byId('wood'), send, t);
 
     var PLAYING = ['here', 'tap', 'start', 'pause', 'resume'];
 
@@ -321,23 +381,52 @@ nav.behind { visibility: hidden; }
 
     function draw() {
         if (!state) { return; }
-        drawField('left', state.sides.left);
-        drawField('right', state.sides.right);
+        var analog = state.face === 'analog';
+        if (!analog || state.phase === 'running') { setting = false; }
+        if (analog) { wood.draw(state, setting); }
+        else {
+            drawField('left', state.sides.left);
+            drawField('right', state.sides.right);
+        }
+        document.querySelector('main').classList.toggle('hidden', analog);
+        show('wood', analog);
         var idle = state.phase === 'idle';
-        byId('setting').textContent = idle ? state.setting + ' \u00b7 ' + t('hint') : state.setting;
+        var head = [state.setting];
+        if (idle) { head.push(t('hint')); }
+        if (analog && state.phase === 'paused') { head = [t('paused').toUpperCase(), state.setting]; }
+        if (analog && state.restored) { head.push(t('restored')); }
+        byId('setting').textContent = head.join(' \u00b7 ');
+        byId('setting').classList.toggle('full', analog && state.restored);  // that note must not be cut off
         var marks = [];
         if (state.freeze) { marks.push(t('freeze')); }
-        if (state.sound === 'off') { marks.push(t('mute')); }
+        if (analog ? state.gong === 'off' && !state.tick : state.sound === 'off') { marks.push(t('mute')); }
         byId('indicators').textContent = marks.join(' \u00b7 ');
         show('btn-back', state.phase !== 'running');  // a hand that slips must not leave the clock
         show('btn-start', idle);
-        show('btn-choose', idle || state.phase === 'frozen');
+        show('btn-choose', idle || state.phase === 'frozen' || (analog && state.phase === 'paused'));
         show('btn-swap', idle);
         show('btn-pause', state.phase === 'running');
         show('btn-again', state.phase === 'frozen');
-        show('btn-correct', state.phase === 'frozen');
-        show('paused', state.phase === 'paused' && !open && !asked);
-        document.querySelector('nav').classList.toggle('behind', state.phase === 'paused');
+        show('btn-correct', state.phase === 'frozen' || (analog && state.phase === 'paused'));
+        // The clock with hands stays uncovered in a pause (the hands reach everywhere): its buttons stand below.
+        show('btn-hands', analog && state.phase !== 'running');
+        show('btn-go', analog && state.phase === 'paused');
+        show('btn-drop', analog && state.phase === 'paused');
+        show('paused', !analog && state.phase === 'paused' && !open && !asked);
+        document.querySelector('nav').classList.toggle('behind', !analog && state.phase === 'paused');
+        document.querySelector('nav').classList.toggle('hidden', setting);
+        show('setbar', setting);
+        if (setting) {
+            // In a game under way a change is a correction: the further periods stay, and the quick times, which
+            // would overwrite both clocks with one tap, are not offered.
+            show('one-period', idle && state.periods > 1);
+            show('quick', idle);
+        }
+        // With the clock with hands chosen only what hands can show is offered, from the same list.
+        var hands = state.face_chosen === 'analog';
+        show('analog-note', hands);
+        all('[data-digital-only], [data-method]:not([data-method=time])').forEach(function (b) { b.classList.toggle('hidden', hands); });
+        if (hands && own.method !== 'time') { own.method = 'time'; drawOwn(); }
         byId('paused-title').textContent = t('paused');
         show('restored', state.restored);
         if (open === 'correct') {
@@ -375,6 +464,13 @@ nav.behind { visibility: hidden; }
     function drawSettings() {
         all('[data-sound]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-sound') === state.sound); });
         all('[data-volume]').forEach(function (b) { b.classList.toggle('on', Number(b.getAttribute('data-volume')) === state.volume); });
+        all('[data-face]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-face') === state.face_chosen); });
+        all('[data-gong]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-gong') === state.gong); });
+        all('[data-digits]').forEach(function (b) { b.classList.toggle('on', (b.getAttribute('data-digits') === '1') === state.digits); });
+        all('[data-tick]').forEach(function (b) { b.classList.toggle('on', (b.getAttribute('data-tick') === '1') === state.tick); });
+        all('[data-red]').forEach(function (b) { b.classList.toggle('on', (b.getAttribute('data-red') === '1') === state.red); });
+        byId('tick-delay').textContent = state.tick_delay + ' ms';
+        show('face-note', state.face_chosen === 'analog' && !state.suits_analog);
     }
 
     /* -- sheets and questions -- */
@@ -385,7 +481,16 @@ nav.behind { visibility: hidden; }
         open = null;
         draw();
     }
-    function ask(then) { asked = then; show('confirm', true); draw(); }
+    function ask(then, question) {
+        asked = then;
+        byId('question').textContent = t(question || 'sure');
+        show('confirm', true);
+        draw();
+    }
+    function setHands() {
+        var go = function () { setting = true; };
+        if (underWay()) { ask(go, 'setask'); } else { go(); draw(); }
+    }
     function answer(yes) {
         var then = asked;
         asked = null;
@@ -407,6 +512,7 @@ nav.behind { visibility: hidden; }
             group.presets.forEach(function (item) {
                 var button = el('button', '', item.label);
                 if (item.dgt) { button.appendChild(el('small', '', 'DGT ' + (item.dgt < 10 ? '0' : '') + item.dgt)); }
+                if (!item.analog) { button.setAttribute('data-digital-only', ''); }
                 button.onclick = function () { setAnew({ cmd: 'preset', key: item.key }); };
                 grid.appendChild(button);
             });
@@ -431,7 +537,7 @@ nav.behind { visibility: hidden; }
     /* -- input -- */
 
     function tap(at, event) {
-        if (!state) { return; }
+        if (!state || setting) { return; }
         send({ cmd: 'tap', at: at, seen: state.sides[at].seen, age_ms: event ? Math.max(0, performance.now() - event.timeStamp) : 0 });
     }
 
@@ -440,7 +546,20 @@ nav.behind { visibility: hidden; }
             event.preventDefault();  // a press counts when the finger touches, not when it leaves
             tap(at, event);
         });
+        wood.half(at).addEventListener('pointerdown', function (event) {
+            if (setting) { return; }  // the finger turns a hand or taps a button
+            event.preventDefault();
+            tap(at, event);
+        });
     });
+    var quick = byId('quick');
+    [3, 5, 10, 15, 30, 60, 90, 120].forEach(function (value) {
+        var button = el('button', '', value < 60 ? value + ' min' : (value / 60).toString().replace('.5', '\u00bd') + ' h');
+        button.onclick = function () { send({ cmd: 'hands', at: 'left', minutes: value, both: true }); };
+        quick.appendChild(button);
+    });
+    wood.bindEqual(byId('btn-equal'));
+    byId('btn-set-done').onclick = function () { setting = false; draw(); };
 
     document.addEventListener('click', function (event) {
         var node = event.target.closest('button');
@@ -451,6 +570,20 @@ nav.behind { visibility: hidden; }
         else if (node.hasAttribute('data-ask')) { setAnew({ cmd: node.getAttribute('data-ask') }); }
         else if (node.hasAttribute('data-sound')) { send({ cmd: 'sound', mode: node.getAttribute('data-sound') }); }
         else if (node.hasAttribute('data-volume')) { send({ cmd: 'volume', level: Number(node.getAttribute('data-volume')) }); }
+        else if (node.hasAttribute('data-set')) { setHands(); }
+        else if (node.hasAttribute('data-face')) { send({ cmd: 'face', face: node.getAttribute('data-face') }); }
+        else if (node.hasAttribute('data-gong')) {
+            var gong = node.getAttribute('data-gong');
+            send({ cmd: 'gong', mode: gong });
+            if (gong !== 'off') { send({ cmd: 'try_sound', tone: gong }); }  // choosing lets it be heard
+        }
+        else if (node.hasAttribute('data-digits')) { send({ cmd: 'digits', on: node.getAttribute('data-digits') === '1' }); }
+        else if (node.hasAttribute('data-tick')) { send({ cmd: 'tick', on: node.getAttribute('data-tick') === '1' }); }
+        else if (node.hasAttribute('data-tick-delay')) {
+            var ms = Math.min(300, Math.max(0, state.tick_delay + Number(node.getAttribute('data-tick-delay'))));
+            send({ cmd: 'tick_delay', ms: ms });
+        }
+        else if (node.hasAttribute('data-red')) { send({ cmd: 'red', on: node.getAttribute('data-red') === '1' }); }
         else if (node.hasAttribute('data-method')) { own.method = node.getAttribute('data-method'); drawOwn(); }
         else if (node.hasAttribute('data-step')) { stepOwn(node.parentElement.getAttribute('data-own'), Number(node.getAttribute('data-step'))); }
     });
@@ -466,8 +599,8 @@ nav.behind { visibility: hidden; }
         if (event.ctrlKey || event.altKey || event.metaKey) { return; }
         if (event.code === 'Space' || event.code === 'Enter' || KEYS[event.code]) { event.preventDefault(); }
         if (event.repeat || !state) { return; }
-        if (event.code === 'Escape') { if (asked) { answer(false); } else { close(); } return; }
-        if (open || asked) { return; }
+        if (event.code === 'Escape') { if (asked) { answer(false); } else { setting = false; close(); } return; }
+        if (open || asked || setting) { return; }
         if (KEYS[event.code]) { tap(KEYS[event.code], event); }
         else if (event.code === 'Space') {
             if (state.phase === 'running') { send({ cmd: 'pause' }); } else if (state.phase === 'paused') { send({ cmd: 'resume' }); }
