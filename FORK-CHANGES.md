@@ -545,6 +545,10 @@ Modified files of this fork: `chessclock/core.py` (a press can be taken back),
 `clockview/chessclock.html`, `lichess/host.py` and `lichess/texts.py` (Lichess waits
 for the end of such a game), `docs/chessclock.md` and the tests.
 
+Later correction (`twoplayers/record.py`, `twoplayers/table.py`): when players go on
+without a press that was forgotten, the reminder does not come for it again and
+again, and the times in the PGN stay with their moves.
+
 ## 2026-12-25: Schachtrainer, Lektionen und Zugprüfung / chess trainer, lessons and move check
 
 First part of the chess trainer (package 7C-1): the rules for positions that no
