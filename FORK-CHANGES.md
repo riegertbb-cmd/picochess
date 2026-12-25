@@ -368,3 +368,17 @@ Modified files of the original program. Without the appliance they behave as bef
   engines are not moved away and replaced by the large package.
 - `picochess.py`: tells the web server whether a game is running.
 - `AGENTS.md`, `README.md`, `.gitignore`: documentation, and the folders of an unfinished update.
+
+## 2026-12-25: Schachuhr, Rechenkern / chess clock, core
+
+A chess clock that can replace the DGT 3000 later, on the display and without
+a board. This step is the core that calculates the times (TIME, FISCHER, DELAY,
+US-DELAY, periods, flag, freeze, pause, corrections, saved state); PicoChess
+does not use it yet. Guide: [`docs/chessclock.md`](docs/chessclock.md).
+
+New files (each carries a GPL-3.0-or-later header): `chessclock/__init__.py`,
+`chessclock/settings.py`, `chessclock/core.py`, `chessclock/presets.py`,
+`chessclock/store.py`, `chessclock/service.py`, `tests/test_chessclock.py`,
+`tests/chessclock_reference.py`, `docs/chessclock.md`.
+
+Modified files of the original program: `AGENTS.md` (rules for the new package).
