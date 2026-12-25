@@ -77,6 +77,9 @@ As on the DGT 3000 (manual 1.0, July 2014) unless said otherwise.
   to the other side without a move being counted). Each correction is kept in
   `corrections` for the game record. Time given to a side whose time was up
   takes its flag back.
+- **Sides**: commands take `Side.WHITE` or `Side.BLACK` and nothing else. A
+  colour of python-chess is refused, because `chess.WHITE` is `True`, which as
+  a number would mean Black here; `Side.from_chess()` converts.
 - **Move counter**: one press is one move. With a board the caller presses for
   real moves only.
 - The clock never decides a game.

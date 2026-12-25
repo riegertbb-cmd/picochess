@@ -254,6 +254,17 @@ def _ns(seconds: int) -> int:
     return seconds * NS_PER_SECOND
 
 
+def _side(value: Any) -> Side:
+    """Only a ``Side`` names a side.
+
+    A colour of python-chess is refused on purpose: ``chess.WHITE`` is True,
+    which as a number would be ``Side.BLACK``. ``Side.from_chess`` converts.
+    """
+    if not isinstance(value, Side):
+        raise ValueError(f"{value!r} is not a Side (for a colour of python-chess use Side.from_chess)")
+    return value
+
+
 class ChessClock:
     """A chess clock for two sides.
 
@@ -276,7 +287,7 @@ class ChessClock:
         self._last_ns: Optional[int] = None
         self._restored = False
         self._corrections: List[Dict[str, Any]] = []
-        self._s = self._fresh_state(Side(first))
+        self._s = self._fresh_state(_side(first))
 
     # ------------------------------------------------------------------ setup
 
@@ -489,8 +500,8 @@ class ChessClock:
         state = self._s
         if state.phase is not Phase.IDLE:
             return self._ignored(now_ns, "already started")
-        if first is not None and Side(first) is not state.turn:
-            self._give_the_move_to(Side(first))
+        if first is not None and _side(first) is not state.turn:
+            self._give_the_move_to(_side(first))
         state.phase = Phase.RUNNING
         state.anchor_ns = now_ns
         self._last_ns = now_ns
@@ -511,7 +522,7 @@ class ChessClock:
         is counted and no bonus given, and the delay of the move begins anew.
         """
         now_ns = self._moment(now_ns)
-        side = Side(side)
+        side = _side(side)
         events: List[ClockEvent] = []
         if not self._correctable(now_ns, events):
             return events
@@ -532,7 +543,7 @@ class ChessClock:
         lever that is down already.
         """
         now_ns = self._moment(now_ns)
-        side = Side(side)
+        side = _side(side)
         events: List[ClockEvent] = []
         state = self._s
         self._settle(now_ns, events)
@@ -599,7 +610,7 @@ class ChessClock:
             if not isinstance(settings, ClockSettings):
                 raise ValueError("a clock needs a ClockSettings")
             self._settings = settings
-        self._s = self._fresh_state(Side.WHITE if first is None else Side(first))
+        self._s = self._fresh_state(Side.WHITE if first is None else _side(first))
         self._corrections = []
         self._restored = False
         self._last_ns = now_ns
@@ -644,7 +655,7 @@ class ChessClock:
         clock is then paused instead.
         """
         now_ns = self._moment(now_ns)
-        side = Side(side)
+        side = _side(side)
         events: List[ClockEvent] = []
         if not self._correctable(now_ns, events):
             return events
@@ -672,7 +683,7 @@ class ChessClock:
         """Give a side time, or take it away with a negative amount. The time
         does not go below 0. Not while the clock runs."""
         now_ns = self._moment(now_ns)
-        side = Side(side)
+        side = _side(side)
         if isinstance(delta_ns, bool) or not isinstance(delta_ns, int):
             raise ValueError(f"a time is a whole number of nanoseconds, not {delta_ns!r}")
         events: List[ClockEvent] = []
@@ -690,7 +701,7 @@ class ChessClock:
         reached.
         """
         now_ns = self._moment(now_ns)
-        side = Side(side)
+        side = _side(side)
         events: List[ClockEvent] = []
         if not self._correctable(now_ns, events):
             return events
@@ -706,7 +717,7 @@ class ChessClock:
         """Put a side into another period. Its time stays as it is and the
         moves of the period count from 0. Not while the clock runs."""
         now_ns = self._moment(now_ns)
-        side = Side(side)
+        side = _side(side)
         events: List[ClockEvent] = []
         if not self._correctable(now_ns, events):
             return events

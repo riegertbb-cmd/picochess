@@ -767,6 +767,41 @@ class PauseAndCorrectionTest(unittest.TestCase):
         self.assertEqual(times(clock, 9 * S), (300 * S, 300 * S))
 
 
+class SidesTest(unittest.TestCase):
+    def test_colours_of_python_chess_are_converted_on_purpose_only(self):
+        """chess.WHITE is True and would count as side number 1, Black."""
+        self.assertIs(Side.from_chess(True), W)
+        self.assertIs(Side.from_chess(False), B)
+        self.assertIs(W.chess_color, True)
+        self.assertIs(B.chess_color, False)
+        self.assertIs(W.other, B)
+        self.assertIs(B.other, W)
+        for wrong in (True, False, 0, 1, "white", None):
+            with self.assertRaises(ValueError, msg=repr(wrong)):
+                ChessClock(simple(Method.TIME, 300), first=wrong)
+            clock = ChessClock(simple(Method.TIME, 300))
+            if wrong is not None:
+                with self.assertRaises(ValueError, msg=repr(wrong)):
+                    clock.start(0, first=wrong)
+                with self.assertRaises(ValueError, msg=repr(wrong)):
+                    clock.reset(0, first=wrong)
+            clock.start(0)
+            with self.assertRaises(ValueError, msg=repr(wrong)):
+                clock.press(S, wrong)
+            clock.pause(2 * S)
+            for command in (
+                lambda: clock.set_turn(3 * S, wrong),
+                lambda: clock.set_time(3 * S, wrong, S),
+                lambda: clock.add_time(3 * S, wrong, S),
+                lambda: clock.set_moves(3 * S, wrong, 1),
+                lambda: clock.set_period(3 * S, wrong, 0),
+            ):
+                with self.assertRaises(ValueError, msg=repr(wrong)):
+                    command()
+            self.assertEqual(clock.snapshot(3 * S).turn, W)
+            self.assertEqual(clock.corrections, [])
+
+
 class MomentsTest(unittest.TestCase):
     def test_a_moment_has_to_be_a_whole_number(self):
         clock = ChessClock(simple(Method.TIME, 300))
