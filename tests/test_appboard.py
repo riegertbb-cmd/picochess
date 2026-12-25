@@ -205,6 +205,25 @@ class SessionTest(unittest.IsolatedAsyncioTestCase):
             self.helper.state("waiting")
             await until(lambda: self.board.state == "waiting")
 
+    async def test_a_message_that_cannot_be_used_does_not_end_the_reading(self):
+        # as after an update of one side only: without the next message the board would look connected for ever
+        await self.board.start("pegasus", START)
+        await until(lambda: self.helper.requests)
+        self.helper.state("connected")
+        for odd in (b"5", b'{"event": "state"}', b'{"event": "lights", "lit": 5}', b'{"event": "command"}'):
+            with self.subTest(odd=odd), self.assertLogs("appboard.link", "ERROR"):
+                self.helper.write(odd)
+                self.helper.light("e2 e4")
+                await until(lambda: self.board.lit == (chess.E2, chess.E4))
+                self.helper.light("")
+                await until(lambda: not self.board.lit)
+
+    async def test_a_line_without_an_end_is_a_helper_that_is_gone(self):
+        await self.board.start("pegasus", START)
+        await until(lambda: self.helper.requests)
+        self.helper.write(b'{"event": "command", "text": "' + b"x" * 100_000 + b'"}')
+        await until(lambda: ("state", "error", "helper gone") in self.listener.news)
+
     async def test_a_listener_that_stumbles_hears_the_next_news(self):
         await self.board.start("pegasus", START)
         await until(lambda: self.listener.news)

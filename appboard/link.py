@@ -49,14 +49,20 @@ class HelperLink:
         self._reading = asyncio.create_task(self._read(reader))
 
     async def _read(self, reader: asyncio.StreamReader) -> None:
-        with contextlib.suppress(ConnectionError):
+        # ValueError: a line without an end. What follows it cannot be read either, so the line is over.
+        with contextlib.suppress(ConnectionError, ValueError):
             while line := await reader.readline():
                 try:
                     message = json.loads(line)
                 except ValueError:
                     logger.warning("the helper said something odd: %s", line[:200])
                     continue
-                self._on_event(message)
+                try:
+                    self._on_event(message)
+                except Exception:
+                    # One message that cannot be used must not end the reading: nobody would
+                    # notice, and the board would look connected for ever.
+                    logger.exception("what the helper said could not be used: %s", line[:200])
         writer, self._writer = self._writer, None
         if writer is not None:
             writer.close()
