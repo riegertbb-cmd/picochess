@@ -47,22 +47,30 @@ class Feed:
         self._now_ns = now_ns
         self._lock = threading.Lock()
         self._seen: Deque[Seen] = deque(maxlen=KEPT)
+        #: Called for every new position, from the thread that has noted it.
+        self.heard: Optional[Callable[[], None]] = None
+        self._noted = False  # the driver of this board notes what it sees
         self._squares: Optional[List[str]] = None  # of a DGT board, from a8 to h1
 
     def note(self, fen: str) -> None:
         """The board shows this position now."""
-        placement = fen.split(" ")[0]
+        self._noted = True
+        self._add(fen.split(" ")[0])
+
+    def _add(self, placement: str) -> None:
         with self._lock:
-            if not self._seen or self._seen[-1][0] != placement:
-                self._seen.append((placement, self._now_ns()))
+            if self._seen and self._seen[-1][0] == placement:
+                return
+            self._seen.append((placement, self._now_ns()))
+        if self.heard is not None:
+            self.heard()
 
     def settled(self, fen: str) -> int:
-        """A driver hands on this position. Returns since when it stood; a
-        board that has not noted it shows it since now."""
+        """A driver hands on this position. Returns since when it stood. A
+        driver that notes nothing shows it since now."""
+        if not self._noted or self.since(fen) is None:
+            self._add(fen.split(" ")[0])
         moment = self.since(fen)
-        if moment is None:
-            self.note(fen)
-            moment = self.since(fen)
         return self._now_ns() if moment is None else moment
 
     def since(self, fen: str) -> Optional[int]:
@@ -70,6 +78,11 @@ class Feed:
         placement = fen.split(" ")[0]
         with self._lock:
             return next((moment for seen, moment in reversed(self._seen) if seen == placement), None)
+
+    def at(self, moment_ns: int) -> Optional[str]:
+        """What the board showed at a moment."""
+        with self._lock:
+            return next((seen for seen, moment in reversed(self._seen) if moment <= moment_ns), None)
 
     def after(self, moment_ns: int) -> List[Seen]:
         """Everything seen after a moment, oldest first."""
