@@ -2166,19 +2166,28 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
         service, saved = self._real(simple(Method.TIME, 300), save_every=60.0)
         counting = self.store.save
         release = threading.Event()
+        inside = []
+        most = []
 
         def slow(state, number=None):
+            inside.append(state)
+            most.append(len(inside))
             release.wait(5)
             counting(state, number)
+            inside.remove(state)
 
         self.store.save = slow
         service.run()
         service.start()
         await asyncio.sleep(0.05)  # the first save hangs
         service.press(W)
+        await asyncio.sleep(0.05)  # a save is due, but the disk is still busy
         service.press(B)
         await asyncio.sleep(0.05)
         self.assertEqual(saved, [])
+        # One save at a time: on a disk that hangs they would use up the
+        # threads that the board and the voice need as well.
+        self.assertEqual(most, [1])
         release.set()
         await asyncio.sleep(0.15)
         self.assertEqual([state["moves"] for state in saved], [[0, 0], [1, 1]])
@@ -2192,6 +2201,7 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
         await closing
         self.assertEqual(saved[-1]["moves"], [2, 1])
         self.assertEqual(self.store.load().snapshot(0).side(W).moves, 2)
+        self.assertEqual(max(most), 1)
 
     async def test_a_paused_clock_is_saved_again_after_the_disk_refused(self):
         service = ClockService(ChessClock(simple(Method.TIME, 300)), self.store, save_every=0.1, save_not_before=0.01)
@@ -2224,15 +2234,61 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
         self.store.save = real_save
         await service.close()
 
+    def _count_rounds(self, service):
+        """How often the watcher of ``service`` goes round, in a list."""
+        rounds = []
+        real = service._seconds_to_wait
+
+        def counting(now):
+            rounds.append(now)
+            return real(now)
+
+        service._seconds_to_wait = counting
+        return rounds
+
     async def test_without_a_file_nothing_is_saved_and_nothing_complained(self):
         service = ClockService(ChessClock(simple(Method.TIME, 300)), None, save_every=0.01, save_not_before=0.0)
+        rounds = self._count_rounds(service)
         service.run()
         with self.assertNoLogs("chessclock.service", level="WARNING"):
             service.start()
             service.press(W)
-            await asyncio.sleep(0.05)
+            await asyncio.sleep(0.3)
+            self.assertLessEqual(len(rounds), 3)  # it sleeps until the time is up, it does not spin
             await service.close()
         self.assertEqual(os.listdir(self.folder.name), [])
+
+    async def test_a_wake_up_that_is_no_longer_needed_does_not_come(self):
+        service = ClockService(ChessClock(ClockSettings((Period(Method.TIME, 1),))), None)
+        rounds = self._count_rounds(service)
+        service.run()
+        await asyncio.sleep(0.05)
+        service.start()  # the watcher sets its alarm for the flag in one second
+        await asyncio.sleep(0.2)
+        service.pause()  # which will not fall now
+        await asyncio.sleep(0.05)
+        self.assertEqual(len(rounds), 3)
+        await asyncio.sleep(1.0)
+        self.assertEqual(len(rounds), 3)  # the alarm was taken back
+        self.assertEqual(service.snapshot().phase, Phase.PAUSED)
+        await service.close()
+
+    async def test_the_watcher_is_one_task_and_gone_after_close(self):
+        service = ClockService(ChessClock(simple(Method.TIME, 300)), None)
+        task = service.run()
+        self.assertIs(service.run(), task)
+        await asyncio.sleep(0.01)
+        self.assertFalse(task.done())
+        await service.close()
+        self.assertTrue(task.cancelled())  # at this moment, not a round of the loop later
+        again = service.run()
+        self.assertIsNot(again, task)
+        again.cancel()  # by somebody else
+        await asyncio.wait([again])
+        third = service.run()
+        self.assertIsNot(third, again)
+        self.assertFalse(third.done())
+        await service.close()
 
     async def test_the_watcher_survives_an_error(self):
         from chessclock import service as service_module
