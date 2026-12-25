@@ -1453,10 +1453,10 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
         await service.close()
 
     async def test_the_clock_goes_on_when_the_disk_fails(self):
-        service = self._service(simple(Method.TIME, 300))
+        service = self._service(simple(Method.TIME, 300), save_every=5.0)
         calls = []
 
-        def failing(state):
+        def failing(state, number=None):
             calls.append(state)
             raise OSError("disk full")
 
@@ -1465,13 +1465,54 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
         with self.assertLogs("chessclock.service", level="WARNING") as logs:
             service.start()
             await self._settle(service)
-            self.now += 10 * S
+            self.assertEqual(len(calls), 1)
             service.press(W)
             await self._settle(service)
+            self.assertEqual(len(calls), 1)  # a disk that refused is not asked all the time
+            self.now += 10 * S
+            service.press(B)
+            await self._settle(service)
+            self.assertEqual(len(calls), 2)  # but again later
         self.assertEqual(len(logs.output), 1)  # said once
-        self.assertGreater(len(calls), 2)  # tried again
-        self.assertEqual(service.snapshot().side(W).main_ns, 290 * S)
+        self.assertEqual(service.snapshot().side(B).main_ns, 290 * S)
+        del self.store.save  # the disk is back
+        self.now += 10 * S
+        await self._settle(service)
+        self.assertEqual(self.store.load().snapshot(0).side(W).main_ns, 290 * S)
         await service.close()
+
+    async def test_a_slow_disk_does_not_make_the_flag_late(self):
+        import threading
+
+        service = self._service(simple(Method.TIME, 300))
+        release = threading.Event()
+        real_save = self.store.save
+
+        def slow(state, number=None):
+            release.wait(5)
+            real_save(state, number)
+
+        self.store.save = slow
+        service.run()
+        service.start()
+        await self._settle(service)  # the first save hangs in its thread
+        self.now += 300 * S
+        await self._settle(service)
+        self.assertIn(EventKind.FLAG, kinds(event for event, _ in self.heard))
+        release.set()
+        await service.close()
+        self.assertEqual(self.store.load().snapshot(0).flag, W)
+
+    def test_an_older_state_does_not_replace_a_newer_one(self):
+        clock = ChessClock(simple(Method.TIME, 300))
+        clock.start(0)
+        self.store.save(clock.to_dict(20 * S), 2)
+        self.store.save(clock.to_dict(10 * S), 1)  # its thread came too late
+        self.assertEqual(self.store.load().snapshot(0).side(W).main_ns, 280 * S)
+        self.store.save(clock.to_dict(30 * S), 3)
+        self.assertEqual(self.store.load().snapshot(0).side(W).main_ns, 270 * S)
+        self.store.save(clock.to_dict(40 * S))  # without a number: always
+        self.assertEqual(self.store.load().snapshot(0).side(W).main_ns, 260 * S)
 
     async def test_a_failing_listener_does_not_stop_the_others(self):
         service = self._service(simple(Method.TIME, 300))

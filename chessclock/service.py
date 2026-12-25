@@ -69,6 +69,8 @@ class ClockService:
         self._unsaved = False
         self._last_save_ns: Optional[int] = None
         self._save_failed = False
+        self._save_number = 0
+        self._saving: Optional["asyncio.Task[None]"] = None
 
     @classmethod
     def restore(cls, store: ClockStore, fallback: ClockSettings, **options: Any) -> "ClockService":
@@ -158,6 +160,9 @@ class ClockService:
                 await task
             except asyncio.CancelledError:
                 pass
+        saving = self._saving
+        if saving is not None and not saving.done():
+            await asyncio.wait([saving])
         await self._save()
 
     async def _watch(self) -> None:
@@ -166,7 +171,9 @@ class ClockService:
                 now = self._now_ns()
                 self._tell(self.clock.poll(now))
                 if self._save_is_due(now):
-                    await self._save()
+                    # Not awaited: a slow disk must not make a flag late.
+                    self._saving = asyncio.get_running_loop().create_task(self._save())
+                    self._saving.add_done_callback(lambda _task: self._wake.set())
                 wait = self._seconds_to_wait(self._now_ns())
                 self._wake.clear()
                 try:
@@ -179,13 +186,25 @@ class ClockService:
                 logger.exception("the clock service failed, going on")
                 await asyncio.sleep(1)
 
+    def _seconds_to_save(self, now: int) -> Optional[float]:
+        """Seconds until the state should be saved (0 or less: now), or None
+        when there is nothing to save or a save is under way."""
+        if self._store is None or (self._saving is not None and not self._saving.done()):
+            return None
+        running = self.clock.phase is Phase.RUNNING
+        if not self._unsaved and not running:
+            return None
+        if self._last_save_ns is None:
+            return 0.0
+        since = (now - self._last_save_ns) / NS_PER_SECOND
+        if self._unsaved and not self._save_failed:
+            return self._save_not_before - since
+        # A clock that runs, or a disk that refused: at the slow pace.
+        return self._save_every - since
+
     def _save_is_due(self, now: int) -> bool:
-        if self._store is None:
-            return False
-        since = None if self._last_save_ns is None else (now - self._last_save_ns) / NS_PER_SECOND
-        if self._unsaved:
-            return since is None or since >= self._save_not_before
-        return self.clock.phase is Phase.RUNNING and (since is None or since >= self._save_every)
+        wait = self._seconds_to_save(now)
+        return wait is not None and wait <= 0
 
     def _seconds_to_wait(self, now: int) -> Optional[float]:
         """Until the clock does something by itself or a save is due."""
@@ -193,14 +212,9 @@ class ClockService:
         due = self.clock.next_event_ns()
         if due is not None:
             waits.append((due - now) / NS_PER_SECOND)
-        if self._store is not None and self._last_save_ns is not None:
-            since = (now - self._last_save_ns) / NS_PER_SECOND
-            if self._unsaved:
-                waits.append(self._save_not_before - since)
-            elif self.clock.phase is Phase.RUNNING:
-                waits.append(self._save_every - since)
-        elif self._store is not None and (self._unsaved or self.clock.phase is Phase.RUNNING):
-            waits.append(0.0)
+        save = self._seconds_to_save(now)
+        if save is not None:
+            waits.append(save)
         if not waits:
             return None
         return max(0.0, min(waits))
@@ -212,10 +226,11 @@ class ClockService:
         state: Dict[str, Any] = self.clock.to_dict(now)
         self._unsaved = False
         self._last_save_ns = now
+        self._save_number += 1
         try:
-            await asyncio.get_running_loop().run_in_executor(None, self._store.save, state)
-        except OSError as error:
-            # Try again soon, and say so once only.
+            await asyncio.get_running_loop().run_in_executor(None, self._store.save, state, self._save_number)
+        except Exception as error:  # the clock goes on without its file
+            # Try again at the slow pace, and say so once only.
             self._unsaved = True
             if not self._save_failed:
                 logger.warning("the clock could not be saved: %s", error)

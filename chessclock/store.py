@@ -47,15 +47,26 @@ class ClockStore:
         self.path = os.path.abspath(path)
         # Two writers at once would share the file beside the saved one.
         self._writing = threading.Lock()
+        self._written: Optional[int] = None
 
-    def save(self, state: Dict[str, Any]) -> None:
+    def save(self, state: Dict[str, Any], number: Optional[int] = None) -> None:
         """Write what ``ChessClock.to_dict`` gave. Raises ``OSError`` when the
-        file cannot be written; the file of before is still there then."""
+        file cannot be written; the file of before is still there then.
+
+        ``number`` puts saves in order when several are under way in threads:
+        a state with a lower number than one already written is dropped
+        instead of replacing the newer one.
+        """
         record = dict(state)
         record["saved_at"] = time.time()  # for people; never used to calculate
         text = json.dumps(record, separators=(",", ":"))
         with self._writing:
+            if number is not None:
+                if self._written is not None and number <= self._written:
+                    return
             self._write(text)
+            if number is not None:
+                self._written = number
 
     def _write(self, text: str) -> None:
         folder = os.path.dirname(self.path)
