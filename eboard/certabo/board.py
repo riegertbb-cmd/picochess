@@ -16,6 +16,8 @@ import logging
 import queue
 from typing import Dict, Optional
 
+import chess  # type: ignore
+
 from eboard.eboard import EBoard
 from utilities import DisplayMsg
 from dgt.api import Message, Dgt
@@ -27,12 +29,28 @@ from eboard.certabo.certabo_agent import CertaboAgent
 logger = logging.getLogger(__name__)
 
 
+class CertaboDisplay(DisplayMsg):
+    """Tells a board that only knows occupied squares which position PicoChess has set up by itself."""
+
+    def __init__(self, certabo_board, loop: asyncio.AbstractEventLoop):
+        super().__init__(loop)
+        self.certabo_board = certabo_board
+
+    async def message_consumer(self):
+        while True:
+            message = await self.msg_queue.get()
+            if isinstance(message, (Message.START_NEW_GAME, Message.TAKE_BACK)):
+                self.certabo_board.expect_position(message.game)
+            self.msg_queue.task_done()
+
+
 class CertaboBoard(EBoard):
     def __init__(self, loop: asyncio.AbstractEventLoop):
         self.agent: CertaboAgent | None = None
         self.appque: queue.Queue[Dict[str, Optional[str]]] = queue.Queue()
         self.connected = False
         self.loop = loop
+        self.expected_position: chess.Board | None = None
 
     def light_squares_on_revelation(self, uci_move: str):
         logger.debug("turn LEDs on - move: %s", uci_move)
@@ -105,6 +123,8 @@ class CertaboBoard(EBoard):
     async def _connect(self):
         logger.info("connecting to board")
         self.agent = await asyncio.to_thread(CertaboAgent, self.appque)
+        if self.expected_position is not None:
+            self.agent.expect_position(self.expected_position)
 
     def set_text_rp(self, text: bytes, beep: int):
         return True
@@ -139,6 +159,11 @@ class CertaboBoard(EBoard):
 
     def end_text(self):
         pass
+
+    def expect_position(self, board: chess.Board):
+        self.expected_position = board  # the agent exists only once the board has sent something
+        if self.agent is not None:
+            self.agent.expect_position(board)
 
     def promotion_done(self, uci_move: str):
         assert self.agent is not None

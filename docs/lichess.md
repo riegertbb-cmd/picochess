@@ -14,6 +14,10 @@ Lichess-Server.
 
 ## Was du brauchst
 
+- Ein Brett, das PicoChess liest. Diese Anleitung beschreibt es mit DGT-Brett und
+  DGT 3000. Mit anderen Brettern geht es genauso; statt der Uhr zeigen Display oder
+  Browser Züge und Zeiten, und die Lampen des Bretts zeigen den Zug des Gegners. Was
+  bei welchem Brett anders ist, steht in [boards.md](boards.md).
 - Den Pi mit Internetverbindung.
 - Ein normales Lichess-Konto. PicoChess benutzt die Board-Schnittstelle für
   elektronische Bretter. Die Bot-Schnittstelle wird nie angesprochen; ein
@@ -272,7 +276,8 @@ Die Sperre gilt ab dem Einschalten, auch wenn gerade keine Partie läuft.
   Daten schickt wie die Geräte über das Kabel, gegen einen nachgebauten Server
   und gegen die echte Lichess-Server-Software auf einem eigenen Rechner. Am
   echten DGT-Brett mit DGT 3000 und gegen lichess.org selbst ist diese Fassung
-  noch nicht erprobt. Für den ersten Versuch empfiehlt sich eine Partie gegen
+  noch nicht erprobt, ebenso wenig an echten Brettern anderer Hersteller; für diese
+  gibt es ebenfalls Nachbildungen. Für den ersten Versuch empfiehlt sich eine Partie gegen
   den Lichess-Computer (siehe „Spielen"), danach eine ungewertete Partie.
 
 ## Wenn etwas nicht geht
