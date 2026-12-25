@@ -393,7 +393,12 @@ class ChessClock:
                             EventKind.PERIOD,
                             at_ns,
                             member,
-                            {"period": index + 1, "by": "zero", "reached_zero": side.name.lower()},
+                            {
+                                "period": index + 1,
+                                "by": "zero",
+                                "reached_zero": side.name.lower(),
+                                "moves": state.moves[member],
+                            },
                         )
                     )
             state.period_flag = (side, index)
@@ -575,7 +580,9 @@ class ChessClock:
         self._restored = False
         return [ClockEvent(EventKind.RESUMED, now_ns, state.turn)]
 
-    def reset(self, now_ns: int, settings: Optional[ClockSettings] = None, first: Optional[Side] = None) -> List[ClockEvent]:
+    def reset(
+        self, now_ns: int, settings: Optional[ClockSettings] = None, first: Optional[Side] = None
+    ) -> List[ClockEvent]:
         """Set the clock anew: the same setting once more, or another one."""
         now_ns = self._moment(now_ns)
         if settings is not None:

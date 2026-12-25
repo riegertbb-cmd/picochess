@@ -446,7 +446,9 @@ class DelayTest(unittest.TestCase):
 
     def test_delay_and_us_delay_count_the_same(self):
         rng = random.Random(5)
-        clocks = [ChessClock(simple(method, 60, 30, bonus=5, freeze=False)) for method in (Method.DELAY, Method.US_DELAY)]
+        clocks = [
+            ChessClock(simple(method, 60, 30, bonus=5, freeze=False)) for method in (Method.DELAY, Method.US_DELAY)
+        ]
         now = 0
         for clock in clocks:
             clock.start(0)
@@ -497,7 +499,8 @@ class MixedMethodsTest(unittest.TestCase):
         clock = ChessClock(presets.dgt_preset(17).settings)  # 2 h + 15 min, 30 s delay
         clock.start(0)
         snapshot = clock.snapshot(7230 * S)
-        self.assertEqual((snapshot.side(W).period, snapshot.side(W).main_ns, snapshot.side(W).delay_ns), (1, 900 * S, 0))
+        white = snapshot.side(W)
+        self.assertEqual((white.period, white.main_ns, white.delay_ns), (1, 900 * S, 0))
 
 
 class PauseAndCorrectionTest(unittest.TestCase):
@@ -842,7 +845,9 @@ class AgainstTheTickClockTest(unittest.TestCase):
                 ticks += 1
             now = ticks * self.TICK
             action = rng.choice(
-                ["turn"] * 8 + ["other", "pause", "resume", "resume", "start", "start", "poll", "look", "time", "add", "moves", "period", "restart"]
+                ["turn"] * 8
+                + ["other", "pause", "resume", "resume", "start", "start", "poll", "look"]
+                + ["time", "add", "moves", "period", "restart"]
             )
             trail.append((ticks, action))
             turn = clock.snapshot(now).turn
@@ -907,7 +912,9 @@ class AgainstTheTickClockTest(unittest.TestCase):
 
 class SavedStateTest(unittest.TestCase):
     def _played(self):
-        settings = ClockSettings((Period(Method.DELAY, (600, 500), (5, 7), moves=2), Period(Method.FISCHER, 300, 3)), name="x")
+        settings = ClockSettings(
+            (Period(Method.DELAY, (600, 500), (5, 7), moves=2), Period(Method.FISCHER, 300, 3)), name="x"
+        )
         clock = ChessClock(settings)
         clock.start(0)
         clock.press(8 * S, W)

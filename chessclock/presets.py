@@ -145,7 +145,7 @@ def by_group() -> Dict[str, List[Preset]]:
 
 def handicap(white_seconds: int, black_seconds: int, method: Method = Method.TIME, bonus: int = 0) -> ClockSettings:
     """A game in which the two sides get different times."""
-    return ClockSettings((Period(method, (white_seconds, black_seconds), bonus),))
+    return ClockSettings((Period(method, (white_seconds, black_seconds), (bonus, bonus)),))
 
 
 def _game_seconds(settings: ClockSettings) -> int:

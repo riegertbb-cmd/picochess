@@ -1161,6 +1161,34 @@ small, because upstream is merged into this fork by merge commit.
   of them fails after a merge from upstream, a hook got lost on the way: put it
   back, do not adapt the test.
 
+## Chess Clock On The Display (Fork Feature)
+
+The package `chessclock/` is a chess clock that will replace the DGT 3000 on
+request, on the display and also without an electronic board. So far it is the
+core that calculates the times; see [`docs/chessclock.md`](docs/chessclock.md).
+PicoChess does not use it yet, and no file of the original was changed for it.
+
+- Time is calculated in one place only: `ChessClock._advance()` in
+  `chessclock/core.py`. Views, sounds and the board read `snapshot()` and send
+  commands; they never count time themselves. A test checks that no other
+  function takes time off a clock.
+- `ChessClock` reads no clock and starts no timer. Every command takes its
+  moment in nanoseconds of `time.monotonic_ns()`. Keep whole numbers; do not
+  introduce floats, `time.time()` or "subtract one second per tick" logic.
+- `snapshot()` and `to_dict()` must not change the clock. A press with an
+  earlier moment (time given back by the board) relies on that.
+- The clock never decides a game. It reports flags; the players enter results.
+- The package imports only the standard library (a test checks it). Hooks into
+  the original files, when they come, stay small, as for Lichess.
+- `ClockService` runs on the shared event loop. Only the file write of
+  `ClockStore` goes to the executor. A restored clock comes back paused.
+- Rules where the DGT 3000 manual is silent are listed as assumptions in
+  `docs/chessclock.md`. Change them only together with the tests and
+  `tests/chessclock_reference.py`, which is a second, slow implementation that
+  random games are compared against.
+- The existing `timecontrol.py` stays the clock of engine and Lichess games
+  until a later step replaces or connects it on purpose.
+
 ## Reference Branches
 
 - `web-client-424` is a permanent side branch for accessibility reference
@@ -1174,6 +1202,8 @@ small, because upstream is merged into this fork by merge commit.
 
 - `lichess/`
   - Lichess Board API client, session and `MainLoop` mixin (fork feature)
+- `chessclock/`
+  - chess clock for the display: core, presets, saved state, service (fork feature)
 
 - `mainloop.py`
   - tutor/engine routing policy

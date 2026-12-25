@@ -72,7 +72,9 @@ class TickClock:
 
     def look(self) -> None:
         """Let happen what is due at this very moment."""
-        while self.phase == "running" and not self.expired[self.turn] and self.main[self.turn] + self.delay[self.turn] == 0:
+        while self.phase == "running" and not self.expired[self.turn]:
+            if self.main[self.turn] + self.delay[self.turn] > 0:
+                break
             self._at_zero(self.turn)
 
     def tick(self) -> None:

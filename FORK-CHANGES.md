@@ -274,3 +274,17 @@ Changed files of this fork:
   tests for these cases, and for the hooks in the files of the original, so that
   none of them gets lost in a later merge.
 - `docs/lichess.md`, `AGENTS.md`: guide and rules.
+
+## 2026-12-25: Schachuhr, Rechenkern / chess clock, core
+
+A chess clock that can replace the DGT 3000 later, on the display and without
+a board. This step is the core that calculates the times (TIME, FISCHER, DELAY,
+US-DELAY, periods, flag, freeze, pause, corrections, saved state); PicoChess
+does not use it yet. Guide: [`docs/chessclock.md`](docs/chessclock.md).
+
+New files (each carries a GPL-3.0-or-later header): `chessclock/__init__.py`,
+`chessclock/settings.py`, `chessclock/core.py`, `chessclock/presets.py`,
+`chessclock/store.py`, `chessclock/service.py`, `tests/test_chessclock.py`,
+`tests/chessclock_reference.py`, `docs/chessclock.md`.
+
+Modified files of the original program: `AGENTS.md` (rules for the new package).
