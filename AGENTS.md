@@ -1621,6 +1621,10 @@ display and writes the game down; see [`docs/chessclock.md`](docs/chessclock.md)
 - Everything the table does follows from the feed and its moments, never from when
   it is called: `look()` may run at any time and as often as wanted. Keep it so;
   the random games in `tests/test_twoplayers.py` depend on it.
+- In mode `write` a press can come before the board has reported the move. `ClockGame`
+  finds its move by the moment since when the move stood; a press after which clock and
+  board agree settles all moves before it (`_settled`). Do not decide this by the number
+  of the move alone: players forget presses and play on.
 - A move is pressed with `earlier_ns`, a move changed at once is undone with
   `retract()`. `ClockService.grace_ns` holds a flag back for a move that is not
   reported yet. `table.catch_up()` runs before a flag and, with `stops=True`,

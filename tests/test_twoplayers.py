@@ -1078,6 +1078,93 @@ class WriteTest(unittest.TestCase):
         self.assertIsNone(self._noticed(players, 30))
 
     @in_loop
+    def test_a_press_that_was_forgotten_and_played_over(self):
+        """The players go on without the press: clock and board agree again with the next one."""
+        for quick in (True, False):  # pressed before or after the board is sure of the move
+            for delay in (0.05, 0.35):
+                players = Players(mode="write", delay=delay).begin()
+                players.table.set_remind(True)
+                players.play("e4", think=2, hand=0, after=1)  # forgotten
+                players.play("e5", think=2, hand=0, after=1)
+                rest = 0.2 if quick else 1
+                for number, (san, side) in enumerate(
+                    (("Nf3", Side.WHITE), ("Nc6", Side.BLACK), ("Bb5", Side.WHITE), ("a6", Side.BLACK))
+                ):
+                    with self.subTest(quick=quick, delay=delay, san=san):
+                        players.play(san, think=0 if number == 0 else 4, hand=0, after=rest)
+                        players.service.press(side)
+                        self.assertIsNone(self._noticed(players, 15))  # the opponent thinks
+                        times = players.table.game.times
+                        self.assertEqual(len(times), 3 + number)
+                        used = 6 + rest if number == 0 else 19 + rest
+                        self.assertEqual(times[-1][1], round(used * SECOND))
+                        if quick:
+                            self.assertEqual(times[:2], [None, None])
+
+    @in_loop
+    def test_a_pressed_move_that_was_taken_back(self):
+        players = Players(mode="write").begin()
+        players.table.set_remind(True)
+        players.play("e4", think=1, hand=0, after=1)
+        players.service.press(Side.WHITE)
+        players.board.pop()
+        players.show(START)
+        players.wait(2)
+        players.play("d4", think=0, hand=0, after=2)  # the clock of Black runs already
+        players.play("d5", think=0, hand=0, after=0.2)
+        players.service.press(Side.BLACK)
+        self.assertIsNone(self._noticed(players, 30))
+        players.play("c4", think=0, hand=0, after=0.2)
+        players.service.press(Side.WHITE)
+        self.assertIsNone(self._noticed(players, 30))
+        self.assertEqual(players.moves(), ["d4", "d5", "c4"])
+        used = [entry and entry[1] for entry in players.table.game.times]
+        self.assertEqual(used, [None, round(4.2 * SECOND), round(30.2 * SECOND)])
+
+    @in_loop
+    def test_pressed_without_a_move_and_back(self):
+        """Such a pair of presses belongs to no move."""
+        players = Players(mode="write").begin()
+        players.wait(5)
+        players.service.press(Side.WHITE)
+        players.wait(2)
+        players.service.press(Side.BLACK)
+        players.play("e4", think=3, hand=0, after=1)
+        players.service.press(Side.WHITE)
+        players.play("e5", think=3, hand=0, after=1)
+        players.service.press(Side.BLACK)
+        self.assertEqual([entry[1] for entry in players.table.game.times], [4 * SECOND, 4 * SECOND])
+
+    @in_loop
+    def test_two_quick_moves_after_a_press_that_was_forgotten(self):
+        """The board waits longer for a rook that may belong to a castling move."""
+        players = Players(mode="write", delay=0.05).begin()
+        for san, side in zip("Nf3 Nf6 g3 g6 Bg2 Bg7".split(), 3 * tuple(Side)):
+            players.play(san, think=1, hand=0, after=1)
+            players.service.press(side)
+        players.play("a3", think=1, hand=0, after=1)  # forgotten
+        players.play("a6", think=1, hand=0, after=1)
+        players.play("Rf1", think=1, hand=0, after=0.1)
+        players.service.press(Side.WHITE)
+        players.play("d6", think=0.6, hand=0, after=0.1)
+        players.service.press(Side.BLACK)
+        players.wait(3)
+        self.assertEqual(players.moves()[-4:], ["a3", "a6", "Rf1", "d6"])
+        used = [entry and entry[1] for entry in players.table.game.times[-4:]]
+        self.assertEqual(used, [None, None, round(5.1 * SECOND), round(0.7 * SECOND)])
+
+    @in_loop
+    def test_both_have_pressed_before_the_board_has_reported(self):
+        players = Players(mode="write", delay=0.35).begin()
+        players.play("e4", think=1, hand=0, after=0.1)
+        players.service.press(Side.WHITE)
+        players.play("e5", think=0.05, hand=0, after=0.05)
+        players.service.press(Side.BLACK)
+        players.wait(2)
+        self.assertEqual(players.moves(), ["e4", "e5"])
+        self.assertEqual([entry[1] for entry in players.table.game.times], [round(1.1 * SECOND), round(0.1 * SECOND)])
+
+    @in_loop
     def test_no_reminder_unless_wanted_and_needed(self):
         for mode, remind in (("write", False), ("switch", True)):
             players = Players(mode=mode).begin()
@@ -1250,8 +1337,13 @@ class GameTest(unittest.TestCase):
 
     def test_an_unusable_file(self):
         good = ClockGame(FISCHER)
-        good.push(chess.Move.from_uci("e2e4"))
+        good.push(chess.Move.from_uci("e2e4"), 0)
+        good.pressed(Side.WHITE, (3, 2), 1)
+        self.assertEqual(good.to_dict()["settled"], 1)
         self.assertEqual(ClockGame.from_dict(good.to_dict()).to_dict(), good.to_dict())
+        older = good.to_dict()
+        del older["settled"]  # saved by an earlier version
+        self.assertEqual(ClockGame.from_dict(older).to_dict(), {**good.to_dict(), "settled": 0})
         for change in (
             {"version": 0},
             {"result": "2-0"},
@@ -1263,6 +1355,8 @@ class GameTest(unittest.TestCase):
             {"date": "yesterday"},
             {"date": None},
             {"times": [[float("inf"), 1]]},
+            {"settled": "x"},
+            {"settled": None},
         ):
             with self.assertRaises(ValueError, msg=str(change)):
                 ClockGame.from_dict({**good.to_dict(), **change})
