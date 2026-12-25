@@ -137,6 +137,9 @@ die Bretter ausdrücklich, geprüft ist es mit ihnen aber noch nicht.
   App): Nach zwei Sekunden zeigt die Uhr die Felder, zum Beispiel „e2 e4 g1".
 - **Zug verpasst?** Der letzte Zug bleibt auf der Uhr stehen. Zeigt sie etwas
   anderes, bringt die linke Taste ihn für drei Sekunden zurück.
+- **Den Zug des Gegners falsch ausgeführt?** Stell die Figur einfach auf das
+  richtige Feld, dann geht es weiter. Die linke Taste zeigt noch einmal, wohin
+  sie gehört.
 - **Uhrmenü:** Solange das App-Brett an ist, gibt es dort nur sein eigenes
   Menü: ein anderes Brett, wie die Züge angesagt werden, und ausschalten. Hebel
   und mittlere Taste haben keine Aufgabe.

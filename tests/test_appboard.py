@@ -459,6 +459,18 @@ class HostTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual({item[0] for item in self.written}, {"app-board-announce"})
         self.assertEqual(await self.command("announce", "loudly"), "unknown command")
 
+    async def test_another_move_than_the_app_has_shown(self):
+        await self.switch_on()
+        self.host.appboard.set_placement(START)
+        self.helper.light("d2 d4")
+        await until(lambda: "d2d4 +voice" in self.texts())
+        self.host.appboard.set_placement(AFTER_E4)
+        await until(lambda: self.texts()[-1] == "e2e4")
+        self.assertTrue(self.shown[-1].instead)
+        self.host.appboard.set_placement(AFTER_E4_E5)
+        await until(lambda: self.texts()[-1] == "e7e5")
+        self.assertFalse(self.shown[-1].instead)
+
     async def test_squares_that_are_no_move(self):
         await self.switch_on()
         with patch("appboard.moves.SQUARES_AFTER", 0.1):
@@ -724,6 +736,18 @@ class ClockTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.clock[0].move.uci(), "e2e4")
         self.assertEqual(self.on_clock(), "dein Zug")
         self.assertTrue(self.clock[-1].wait)
+
+    async def test_the_left_button_after_a_wrong_move(self):
+        """The hand has put the opponent's piece on a wrong square, and the player wants to know where it belongs."""
+        board = chess.Board()
+        board.push_uci("e2e4")
+        await self.show_move("g8f6", by_app=True, board=board)
+        await self.show(move=chess.Move.from_uci("g8h6"), game=board, by_app=False, instead=True)
+        self.assertEqual(self.on_clock(), "g8h6")
+        self.clock.clear()
+        await self.press(0)
+        self.assertEqual(self.clock[0].move.uci(), "g8f6")
+        self.assertEqual(self.on_clock(), "g8h6")
 
     async def test_the_other_buttons_and_the_lever_do_nothing(self):
         await self.show("appboard_connected")

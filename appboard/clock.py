@@ -81,7 +81,8 @@ class AppBoardClockMixin:
             return
         if move is not None:
             text = self._appboard_move(move, message.game, BeepLevel.CONFIG if message.by_app else BeepLevel.NO)
-            self._appboard_last_move = text
+            if not getattr(message, "instead", False):  # after a wrong move the left button brings back the right one
+                self._appboard_last_move = text
             self._appboard_entry = None  # a new move covers the menu, and no button may act on what nobody sees
         else:
             text = self.dgttranslate.text("N00_" + text_id, getattr(message, "argument", ""))

@@ -1086,8 +1086,10 @@ Behaviour inside PicoChess (`appboard/host.py`, mixed into `MainLoop`):
   back. Some apps then light what is wrong on the board. Such lamps are never read as
   a move (`_corrects()`), nor are lamps that are older than the last move on the
   board. The move that the app has shown stays wanted until the right piece stands on
-  the right square. Random games in which many moves go wrong at first found all of
-  this; play some after a change (that script is not part of the repository).
+  the right square, and the left button of the clock brings it back meanwhile
+  (`instead` in `Message.APPBOARD`). Random games in which many moves go wrong at
+  first found all of this; play some after a change (that script is not part of the
+  repository).
 - A real Pegasus switches its lamps off by itself when a piece leaves or reaches a
   lit square, and apps rely on that: some never switch them off, others light them
   again after every report. The emulation does the same. It reports no lamps with

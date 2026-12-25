@@ -356,8 +356,9 @@ class Message:
     TIMECONTROL_CHECK = ClassFactory(MessageApi.TIMECONTROL_CHECK, ["player", "movestogo", "time1", "time2"])
     PROMOTION_DONE = ClassFactory(MessageApi.PROMOTION_DONE, ["move"])
     # either a move in a position (game) or a text; clock and voice: whether they announce it
+    # by_app: the move of the app, to be made on the board; instead: made there, but the app has shown another one
     APPBOARD = ClassFactory(
-        MessageApi.APPBOARD, ["move", "game", "by_app", "text_id", "argument", "clock", "voice"]
+        MessageApi.APPBOARD, ["move", "game", "by_app", "instead", "text_id", "argument", "clock", "voice"]
     )
 
 

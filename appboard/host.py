@@ -365,10 +365,11 @@ class AppBoardHostMixin:
             await DisplayMsg.show(Message.APPBOARD(text_id=text_id, clock=clock, voice=False))
         elif what is Pieces.OWN_MOVE and move is not None and self.appboard is not None:
             before = self.appboard.reader.board.copy()
+            instead = self.appboard.reader.passed_over is not None  # of the move that the app has shown
             if before.move_stack and before.peek() == move:
                 before.pop()
                 await DisplayMsg.show(
-                    Message.APPBOARD(move=move, game=before, by_app=False, clock=clock, voice=False)
+                    Message.APPBOARD(move=move, game=before, by_app=False, instead=instead, clock=clock, voice=False)
                 )
 
     # ---------------------------------------------------------------- the web
