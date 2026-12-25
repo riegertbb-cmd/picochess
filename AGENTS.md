@@ -1245,6 +1245,46 @@ that a computer without the appliance behaves as upstream does.
   one fails after a merge from upstream, put the hook back, do not adapt the test. The
   tests use stubs for every command that needs root.
 
+## Chess Clock On The Display (Fork Feature)
+
+The package `chessclock/` is a chess clock that will replace the DGT 3000 on
+request, on the display and also without an electronic board. So far it is the
+core that calculates the times; see [`docs/chessclock.md`](docs/chessclock.md).
+PicoChess does not use it yet, and no file of the original was changed for it.
+
+- Time is calculated in one place only: `ChessClock._advance()` in
+  `chessclock/core.py`. Views, sounds and the board read `snapshot()` and send
+  commands; they never count time themselves. A test checks that no other
+  function takes time off a clock.
+- `ChessClock` reads no clock and starts no timer. Every command takes its
+  moment in nanoseconds of `time.monotonic_ns()`. Keep whole numbers; do not
+  introduce floats, `time.time()` or "subtract one second per tick" logic.
+- `snapshot()` and `to_dict()` must not change the clock. A press with an
+  earlier moment (time given back by the board) relies on that.
+- The clock never decides a game. It reports flags; the players enter results.
+- The package imports only the standard library (a test checks it). Hooks into
+  the original files, when they come, stay small, as for Lichess.
+- A command that raises `ValueError` leaves the clock exactly as it was
+  (`_all_or_nothing`): check values before changing anything, and put the
+  decorator on every new command. A state the clock can get into must be one
+  that `from_dict` reads back; the random games check both after every step.
+- `ClockService` runs on the shared event loop. Only the file write of
+  `ClockStore` goes to the executor. A restored clock comes back paused.
+- The watcher of `ClockService` calls `poll` only when the clock has something
+  to do: `poll` fixes the moment, and a press that gives time back could not
+  reach behind it. It does not wait with `asyncio.wait_for`, which up to
+  Python 3.11 can swallow the cancellation by `close()`. Run the clock tests
+  with Python 3.11 as well after a change of the service.
+- Events reach all listeners in the order they happened, also when a listener
+  gives a command (`_to_tell`). The numbers that put saves in order come from
+  the `ClockStore`, not from its users.
+- Rules where the DGT 3000 manual is silent are listed as assumptions in
+  `docs/chessclock.md`. Change them only together with the tests and
+  `tests/chessclock_reference.py`, which is a second, slow implementation that
+  random games are compared against.
+- The existing `timecontrol.py` stays the clock of engine and Lichess games
+  until a later step replaces or connects it on purpose.
+
 ## Reference Branches
 
 - `web-client-424` is a permanent side branch for accessibility reference
@@ -1261,6 +1301,8 @@ that a computer without the appliance behaves as upstream does.
 
 - `lichess/`
   - Lichess Board API client, session and `MainLoop` mixin (fork feature)
+- `chessclock/`
+  - chess clock for the display: core, presets, saved state, service (fork feature)
 
 - `mainloop.py`
   - tutor/engine routing policy

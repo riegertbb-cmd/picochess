@@ -1,0 +1,166 @@
+# Chess clock on the display (fork feature)
+
+The package `chessclock/` is a chess clock for two players. It is meant to
+replace the DGT 3000 on request: on the display of the chess computer, with or
+without an electronic board. This document describes the part that exists so
+far, the core that calculates the times. Views, sounds and the connection to
+the board are built on top of it later.
+
+Licence: GPL-3.0-or-later, like PicoChess. Authors: Andreas Rieger and Claude
+(AI by Anthropic).
+
+## Parts
+
+| File | What it does |
+|---|---|
+| `chessclock/settings.py` | What a clock is set to: `Side`, `Method`, `Period`, `ClockSettings` |
+| `chessclock/core.py` | `ChessClock`: the only place where time is calculated |
+| `chessclock/presets.py` | Settings 01 to 18 and 22 to 24 of the DGT 3000, the times of the PicoChess menu, plain-word labels (English, German) |
+| `chessclock/store.py` | `ClockStore`: the state in a file that survives a crash or a power cut |
+| `chessclock/service.py` | `ClockService`: the clock inside PicoChess' asyncio loop |
+
+The package imports nothing but the standard library. Nothing in the original
+PicoChess files was changed for it, and PicoChess does not use it yet.
+
+## How the time is calculated
+
+`ChessClock` reads no clock and has no timer. Every command gets the moment it
+happens at, in nanoseconds of `time.monotonic_ns()`, and the state is worked
+out from the last command and the time passed since. Whole numbers only.
+
+- A press stops one side and starts the other at the same nanosecond. Nothing
+  adds up over hours, however late the program handles a press.
+- What the clock does by itself (a period ends, a flag falls) happens at its
+  exact moment, even if nobody looked then. `poll(now)` returns these events,
+  `next_event_ns()` says when the next one is due.
+- `snapshot(now)` changes nothing. Any number of views (digital, analogue)
+  read the same state.
+- Moments never go back; an earlier one counts as the last one given. Because
+  reading changes nothing, a press may carry an earlier moment than "now" as
+  long as no later command or `poll` came first. That is how a board gives the
+  player back the time it needed to be sure of a move. `ClockService` therefore
+  calls `poll` only when the clock has something to do, not at every wake-up.
+- A command that raises `ValueError` (a value that cannot be) leaves the clock
+  exactly as it was: nothing is half set, and what the clock did by itself up
+  to that moment is reported by the next command or `poll`.
+
+```python
+from chessclock import ChessClock, Side
+from chessclock.presets import dgt_preset
+
+clock = ChessClock(dgt_preset(10).settings)       # 3 min + 2 s per move
+clock.start(now)                                   # White's clock runs
+clock.press(now, Side.WHITE)                       # White has moved
+view = clock.snapshot(now)                         # view.side(Side.BLACK).main_ns ...
+```
+
+## Rules
+
+As on the DGT 3000 unless said otherwise. The options 01 to 18 and 22 to 24 in
+`presets.py`, the factory settings of freeze and the rules below were compared
+with the English manual of the DGT 3000 (DGT, "DGT 3000 manual", option list
+and descriptions of the options; read on 2026-12-25 in the copies at
+`fpx.pt/web/files/formacao/Manual-DGT3000.pdf` and
+`swisschess.ch/tl_files/ssb/srk/manuals/clocks/DGT-3000-qg-en.pdf`). Only the
+facts were taken from it, no text.
+
+- **TIME**: the time runs down.
+- **FISCHER**: the bonus of the first move is on the clock from the beginning;
+  the bonus of each further move is added when the move before it is completed.
+- **DELAY** (Bronstein) and **US_DELAY** count the same: a move first uses its
+  delay, then main time; an unused rest of the delay is lost. The snapshot gives
+  `main_ns` and `delay_ns` separately; `display_ns` is their sum (the DGT 3000
+  shows DELAY that way, US-DELAY in a field of its own).
+- **Periods**: up to eight. A period with `moves == 0` ends when a clock in it
+  reaches 0.00, and then for every side that is in it (DGT 3000). The side that
+  reached 0.00 is kept as `period_flag`. A period with `moves > 0` ends for each
+  side by itself after that many moves; reaching 0.00 before is the end.
+  A side that enters a FISCHER period at 0.00 from another kind of period gets
+  the bonus of its next move together with the time of the period (manual:
+  the bonus is there for the first move of a Fischer period).
+- **Zero**: the time is up when it reaches 0, not after. A press at that very
+  nanosecond is too late.
+- **Flag and freeze**: the first side whose time is up for good gets the flag,
+  a second one gets none. With `freeze` the clock stops there and accepts only
+  a correction or a reset. Without it the game goes on, the side stays at 0.00
+  and `overtime_ns` counts what it goes over. Factory setting as on the DGT
+  3000: on for FISCHER and DELAY, off for TIME and US_DELAY.
+- **Pause, corrections**: `pause`/`resume`; in a pause `set_time`, `add_time`,
+  `set_moves`, `set_period` and `set_turn` (a press was forgotten: the move goes
+  to the other side without a move being counted). Each correction is kept in
+  `corrections` for the game record. Time given to a side whose time was up
+  takes its flag back.
+- **Sides**: commands take `Side.WHITE` or `Side.BLACK` and nothing else. A
+  colour of python-chess is refused, because `chess.WHITE` is `True`, which as
+  a number would mean Black here; `Side.from_chess()` converts.
+- **Move counter**: one press is one move. With a board the caller presses for
+  real moves only. `set_moves` shifts the moves of the period by the same
+  amount, so a period still ends with the same move of the game. After a
+  correction downwards past the beginning of the period `period_moves` is
+  below 0: so many more moves are to be made in it.
+- The clock never decides a game.
+
+Assumptions where the manual is silent; they only concern own settings:
+
+- A delay period entered at 0.00 from another kind of period gives the side on
+  the move the delay for the move under way.
+- A side that reaches 0.00 before it has made the moves of its period has used
+  up its time for good (the DGT 3000 has such periods for FISCHER only and
+  does not say what it does then).
+
+Both are to be compared with a real DGT 3000.
+
+## Saved state
+
+`ChessClock.to_dict(now)` gives plain values that do not depend on the system
+clock; `ClockStore.save` replaces the file as a whole (write beside it, fsync,
+rename). `ChessClock.from_dict` brings a clock that was running back **paused**,
+with `restored` set until it is resumed. A file that cannot be understood is
+set aside as `<name>.bad` and the clock starts fresh.
+
+`ClockService` saves after every command (not more often than every 0.5 s) and
+every 5 s while a clock runs. A power cut therefore costs the side to move at
+most about 5 s on the saved clock.
+
+Use one `ClockStore` for a file. It numbers the states (`number()`), so that a
+save that arrives late never replaces a newer one, whichever service it comes
+from.
+
+## Listeners
+
+`ClockService.subscribe(listener)` calls `listener(event, snapshot)` in the
+event loop. A listener may give the clock a command; what that command does is
+told after the event being told, to all listeners in the same order. The last
+snapshot a view gets is therefore the latest state.
+
+## What comes later and where it fits
+
+- **Views and sounds** read `snapshot()` and listen to the events of
+  `ClockService`. Rounding for the display, tones before the end and the
+  analogue hands belong there. `overtime_ns` and `period_flag_age_ns` are there
+  for the analogue clock and for the flag of a period that the DGT 3000 shows
+  for five minutes.
+- **More modes** (hourglass, time per move, gong game, stopwatch, byo-yomi) are
+  further values of `Method`. Each needs its rule in four places of `core.py`:
+  `_begin_move` (what a move starts with), `_advance` (whom passing time is
+  taken from), `_reached_zero` (what happens at 0.00) and `press`.
+- **Board**: a detected move is `press(moment_of_the_move, side)`, in the
+  service `press(side, earlier_ns=...)`. Time is given back as far as the last
+  command or the last thing the clock did by itself. Open for that step: a
+  move made just before 0.00 and reported just after it comes too late as
+  things are, because the flag has fallen in between.
+
+## Tests
+
+`venv/bin/python -m unittest tests.test_chessclock`
+
+The tests need the standard library only and were also run with Python 3.11
+and 3.12 (`python3.11 -m unittest tests.test_chessclock`); the automatic checks
+on GitHub use one version. `asyncio` differs between these versions where a
+task is cancelled, which is what `close()` does.
+
+Besides tests of each rule there is a second clock, `tests/chessclock_reference.py`,
+written the slow way: it takes one tick off one clock at a time. Random games
+(presses, pauses, corrections, commands with values that cannot be, restarts
+after a "power cut") run on both, and the states must be equal after every
+step. After every step the state must also be one that can be saved and read.
