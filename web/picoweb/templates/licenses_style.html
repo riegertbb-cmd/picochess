@@ -1,0 +1,18 @@
+<!-- Part of the riegertbb-cmd/picochess fork of PicoChess, licence GPL-3.0-or-later. -->
+    <style>
+        :root { color-scheme: {{ "light" if theme == "light" else "dark" }};
+                --warn: {{ "#8a5a00" if theme == "light" else "#e0a030" }}; }
+        body { font: 16px/1.5 system-ui, sans-serif; max-width: 60rem; margin: 0 auto; padding: 1rem 1rem 6rem; }
+        nav { display: flex; justify-content: space-between; gap: 1rem; }
+        nav a { padding: .6rem .9rem; border: 1px solid #7f8c99; border-radius: .5rem; text-decoration: none; color: inherit; }
+        h1 { font-size: 1.6rem; }
+        h2 { font-size: 1.15rem; margin: 0; }
+        summary { cursor: pointer; padding: .8rem 0; }
+        summary h2 { display: inline; }
+        .notice { border-left: .3rem solid var(--warn); padding-left: .8rem; }
+        ul.parts { list-style: none; padding: 0; margin: 0; }
+        ul.parts > li { border-top: 1px solid #7f8c9966; padding: .6rem 0; overflow-wrap: anywhere; }
+        .unclear, .restricted { color: var(--warn); font-weight: 600; }
+        pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 14px/1.45 ui-monospace, monospace; }
+        .texts a { display: inline-block; padding: .3rem .6rem .3rem 0; color: inherit; }
+    </style>

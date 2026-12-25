@@ -24,6 +24,7 @@ import time
 import json
 import logging
 import os
+from pathlib import Path
 import re
 import ipaddress
 import subprocess
@@ -56,6 +57,7 @@ from utilities import (
 )
 from audio_volume import set_system_volume
 from appliance import common as appliance
+import licenses
 from appliance.web import ApplianceTransform, handlers as appliance_handlers, start_update as start_appliance_update
 from clockview.web import handlers as chess_clock_handlers  # fork: chess clock, see docs/chessclock.md
 from web.picoweb import picoweb as pw
@@ -2514,6 +2516,60 @@ class HelpHandler(ServerRequestHandler):
         self.render("web/picoweb/templates/help.html", theme=self.theme)
 
 
+class _LicensesHandler(ServerRequestHandler):
+    """What the pages about licences share: the theme and the language."""
+
+    def initialize(self, theme="dark"):
+        self.theme = theme
+
+    def language(self) -> str:
+        language = self.get_query_argument("lang", "") or appliance.ini_setting(Path(__file__).parent, "language", "en")
+        return "de" if language == "de" else "en"
+
+    def words(self, language: str) -> dict:
+        return dict(theme=self.theme, language=language, text=lambda key: licenses.pick(licenses.PAGE[key], language))
+
+    def render_plain(self, language: str, heading: str, content: str) -> None:
+        """One text with the ways back; the display of the appliance has no other."""
+        self.render(
+            "web/picoweb/templates/licenses_text.html", heading=heading, content=content, **self.words(language)
+        )
+
+
+class LicensesPageHandler(_LicensesHandler):
+    """Licences and sources of everything that PicoChess brings, in German or English."""
+
+    def get(self):
+        language = self.language()
+        try:
+            page = self.render_string(
+                "web/picoweb/templates/licenses.html",
+                pick=licenses.pick,
+                names=licenses.SECTIONS,
+                statuses=licenses.STATUS,
+                sections=licenses.sections(),
+                notice=licenses.notice(language),
+                all_texts=licenses.text_names(),
+                **self.words(language),
+            )
+        except (OSError, ValueError, KeyError, TypeError) as error:  # a damaged or missing list
+            logger.warning("the list of licences cannot be shown: %r", error)
+            broken = licenses.pick(licenses.PAGE["broken"], language)
+            self.render_plain(language, licenses.pick(licenses.PAGE["title"], language), broken)
+            return
+        self.finish(page)
+
+
+class LicenseTextHandler(_LicensesHandler):
+    """One licence text, as a page: a bare text would have no way back on the display."""
+
+    def get(self, name):
+        if name not in licenses.text_names():  # only the files of that folder
+            raise tornado.web.HTTPError(404)
+        content = (licenses.TEXTS / f"{name}.txt").read_text(encoding="utf-8", errors="replace")
+        self.render_plain(self.language(), name, content)
+
+
 def _render_manual_inline(text: str) -> str:
     escaped = html_lib.escape(text)
     return re.sub(r"`([^`]+)`", r"<code>\1</code>", escaped)
@@ -3075,6 +3131,8 @@ class WebServer:
             (r"/info", InfoHandler, dict(shared=shared)),
             (r"/book", BookHandler, dict(shared=shared)),
             (r"/help", HelpHandler, dict(theme=theme)),
+            (r"/licenses", LicensesPageHandler, dict(theme=theme)),
+            (r"/licenses/text/([A-Za-z0-9._-]+)", LicenseTextHandler, dict(theme=theme)),
             (r"/manual/?", ManualHandler),
             (r"/manual/user-manual-en-GB.html", ManualHandler),
             (r"/channel", ChannelHandler, dict(shared=shared)),

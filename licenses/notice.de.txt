@@ -1,0 +1,6 @@
+Hinweis zu den Lizenzen: Nicht alles, was auf diesem Gerät liegen kann, ist freie
+Software. Das Paket "large" lädt das Installationsskript vom Originalprojekt;
+bei einem Teil davon sind die Rechte ungeklärt oder eingeschränkt. Was du selbst
+hinzufügst (zum Beispiel Stimmen, Figuren, Eröffnungsbücher, Netze,
+Schachprogramme oder ROMs), gehört nicht zu diesem Projekt. In beiden Fällen
+bist du selbst dafür verantwortlich, dass du es nutzen darfst.
