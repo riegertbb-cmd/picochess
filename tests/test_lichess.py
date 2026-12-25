@@ -45,6 +45,7 @@ from lichess.host import (
     lichess_blocks_event,
     lichess_online,
 )
+from lichess.session import GAME_LEFT_TO_THE_APP
 from lichess.texts import (
     CLOCK_MENU_ITEMS,
     CLOCK_TEXTS,
@@ -56,9 +57,11 @@ from lichess.texts import (
     expect_correction,
     is_correction,
     lichess_is_on,
+    login_text_is_over,
     menu_start_index,
     set_clock_correction,
     set_menu_context,
+    waiting_text_id,
 )
 from pgn import ModeInfo
 from picostate import PicochessState
@@ -89,7 +92,8 @@ class FakeHost:
         self.takes_moves = True  # False: the same for a move of the opponent
         self.look_again = False  # True: a move waits on the board, the next round has to come early
         self.looks = 0
-        self.logins = 0
+        self.connections = 0
+        self.texts_over = 0
         self.calls: list[tuple] = []
         self.session: LichessSession | None = None
 
@@ -141,11 +145,11 @@ class FakeHost:
     async def lichess_notice(self, text):
         self.calls.append(("notice", text))
 
-    async def lichess_logged_in(self):
-        self.logins += 1
+    async def lichess_connected(self):
+        self.connections += 1
 
-    async def lichess_challenge_gone(self):
-        self.calls.append(("challenge gone",))
+    async def lichess_text_over(self):
+        self.texts_over += 1
 
     def lichess_status_changed(self):
         pass
@@ -361,8 +365,41 @@ class LichessSessionTest(unittest.IsolatedAsyncioTestCase):
         ):
             self.fake._broadcast_event({"type": "gameStart", "game": {"gameId": f"odd{number}", **more}})
             await wait_for(lambda: ("notice", notice) in self.host.calls)
+            self.assertEqual(GAME_LEFT_TO_THE_APP[notice], self.session.status()["seek_error"])  # for the page
         self.assertFalse(self.session.game_in_progress)
         self.assertFalse([path for _method, path in self.fake.requests if "game/stream" in path])
+        self.fake.start_game(chess.WHITE)
+        await wait_for(lambda: "started" in self.host.names())
+        self.assertEqual("", self.session.status()["seek_error"])
+
+    async def test_game_without_a_clock_is_told_when_it_begins(self):
+        # against its computer or a friend, Lichess proposes such a game
+        await self.connect()
+        unlimited = {"type": "gameStart", "game": {"gameId": "nolimit1", "speed": "correspondence"}}
+        self.fake._broadcast_event(unlimited)  # reported with the connection: it runs in the app for days, perhaps
+        await wait_for(lambda: self.session._opened_at > 0)
+        await asyncio.sleep(0.1)
+        self.assertNotIn("notice", self.host.names())
+        self.assertEqual("", self.session.status()["seek_error"])
+        with patch("lichess.session.RUNNING_GAMES_WITHIN", 0.0):
+            self.fake._broadcast_event(unlimited)
+            await wait_for(lambda: ("notice", "unsupported") in self.host.calls)
+        self.assertEqual("the board plays only standard chess with a clock", self.session.status()["seek_error"])
+        await asyncio.sleep(0.1)
+        self.assertFalse([path for _method, path in self.fake.requests if "game/stream" in path])
+
+    async def test_nothing_is_told_about_another_game_while_one_is_played(self):
+        await self.start_with_moves(chess.WHITE, "")
+        self.host.calls.clear()
+        with patch("lichess.session.RUNNING_GAMES_WITHIN", 0.0):
+            for number, more in enumerate(
+                ({"speed": "correspondence"}, {"compat": {"board": False}}, {"variant": {"key": "atomic"}})
+            ):
+                self.fake._broadcast_event({"type": "gameStart", "game": {"gameId": f"odd{number}", **more}})
+            await asyncio.sleep(0.2)
+        self.assertNotIn("notice", self.host.names())
+        self.assertEqual("", self.session.status()["seek_error"])
+        self.assertTrue(self.session.game_in_progress)
 
     async def test_waiting_game_that_is_over_is_not_begun(self):
         first = await self.start_with_moves(chess.WHITE, "")
@@ -406,7 +443,7 @@ class LichessSessionTest(unittest.IsolatedAsyncioTestCase):
         with self.assertLogs("lichess.session", level=logging.WARNING):
             self.assertEqual("no challenge", await self.session.answer_challenge(True))
         self.assertIsNone(self.session.challenge)
-        self.assertIn(("challenge gone",), self.host.calls)
+        self.assertEqual(1, self.host.texts_over)
 
     async def test_accepting_a_challenge_ends_the_search(self):
         self.fake.seek_delay = 30.0
@@ -433,7 +470,7 @@ class LichessSessionTest(unittest.IsolatedAsyncioTestCase):
                 await wait_for(lambda: self.session.error == "bot account")
         await asyncio.sleep(0.1)
         self.assertFalse(self.session.connected)
-        self.assertEqual(0, self.host.logins)
+        self.assertEqual(0, self.host.connections)
         self.assertEqual("not connected", await self.session.seek(10, 0, False))
         self.assertEqual([("GET", "/api/account")], self.fake.requests)
 
@@ -494,12 +531,12 @@ class LichessSessionTest(unittest.IsolatedAsyncioTestCase):
         await wait_for(lambda: self.session.challenge is not None)
         self.assertEqual("", await self.session.answer_challenge(False))
         self.assertNotIn("chal0001", self.fake.challenges)
-        self.assertEqual(1, self.host.names().count("challenge gone"))  # the clock goes on offering it otherwise
+        self.assertEqual(1, self.host.texts_over)  # the clock goes on offering it otherwise
         self.assertEqual("no challenge", await self.session.answer_challenge(True))
         self.fake.send_challenge("chal0002")
         await wait_for(lambda: self.session.challenge is not None)
         self.fake.cancel_challenge("chal0002")
-        await wait_for(lambda: self.host.names().count("challenge gone") == 2)
+        await wait_for(lambda: self.host.texts_over == 2)
         self.assertIsNone(self.session.challenge)
         self.assertNotIn("started", self.host.names())
 
@@ -724,18 +761,22 @@ class LichessSessionTest(unittest.IsolatedAsyncioTestCase):
         await self.fake.start(port)
         await wait_for(lambda: self.session.connected, timeout=4.0)
 
-    async def test_login_is_reported_once(self):
-        """The clock shows "login" until then. Later a lost connection says nothing there, nor does its return."""
-        self.assertEqual(0, self.host.logins)
+    async def test_login_ends_when_the_connection_stands(self):
+        """The clock shows "login" until then, but in a game it has more important things to show."""
+        self.assertEqual(0, self.host.connections)
         await self.connect()
-        await wait_for(lambda: self.host.logins == 1)
+        await wait_for(lambda: self.host.connections == 1)
         port = self.fake.port
-        await self.fake.stop()
-        await wait_for(lambda: not self.session.connected)
-        await self.fake.start(port)
-        await wait_for(lambda: self.session.connected, timeout=4.0)
-        await asyncio.sleep(0.05)
-        self.assertEqual(1, self.host.logins)
+        for playing, connections in ((False, 2), (True, 2)):
+            if playing:
+                self.fake.start_game(chess.WHITE)
+                await wait_for(lambda: self.session.game_in_progress)
+            await self.fake.stop()
+            await wait_for(lambda: not self.session.connected)
+            await self.fake.start(port)
+            await wait_for(lambda: self.session.connected, timeout=4.0)
+            await asyncio.sleep(0.05)
+            self.assertEqual(connections, self.host.connections)
 
     async def test_search_that_ends_without_a_game_is_told(self):
         await self.connect()
@@ -881,6 +922,7 @@ class LichessSessionTest(unittest.IsolatedAsyncioTestCase):
                 queue.put_nowait(None)
             await wait_for(lambda: not self.session.game_in_progress, timeout=6.0)
         self.assertIn(("notice", "unsupported"), self.host.calls)
+        self.assertEqual(GAME_LEFT_TO_THE_APP["unsupported"], self.session.status()["seek_error"])
 
     async def test_lost_access_to_the_game_does_not_block_lichess_for_good(self):
         game = await self.start_with_moves(chess.WHITE, "")
@@ -1704,6 +1746,7 @@ class LichessDrawResignTest(unittest.IsolatedAsyncioTestCase):
             game=types.SimpleNamespace(finished=finished, color=color),
             resign=AsyncMock(return_value=""),
             offer_or_accept_draw=AsyncMock(return_value=""),
+            status=lambda: {"state": "playing"},
         )
         host.lichess_notice = AsyncMock()
         host.lichess_status_changed = lambda: None
@@ -2031,16 +2074,45 @@ class LichessBoardSetupTest(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(await host.lichess_gate_event(Event.NEW_GAME(pos960=518)))
             self.assertEqual([Message.SHOW_TEXT, Message.EXIT_MENU], [type(message) for message in self.shown])
 
-    async def test_withdrawn_challenge_leaves_the_clock(self):
+    async def test_text_that_is_over_leaves_the_clock(self):
+        """The clock on the table stands and would go on showing "seeking" or a withdrawn challenge."""
         host = self._host()
-        await host.lichess_challenge_gone()
+        await host.lichess_text_over()
         self.assertEqual([Message.EXIT_MENU], [type(message) for message in self.shown])
 
-    async def test_login_leaves_the_clock_when_the_connection_stands(self):
-        """The clock of the table stands and would show "login..." until something else comes."""
+    async def test_connection_takes_only_the_login_text_off_the_clock(self):
+        """A game may end during an outage, and then its result stands there."""
+        self.addCleanup(set_menu_context, {"state": "off"})
+        self.addCleanup(login_text_is_over)
         host = self._host()
-        await host.lichess_logged_in()
-        self.assertEqual([Message.EXIT_MENU], [type(message) for message in self.shown])
+        login_text_is_over()  # whatever was shown before this test
+        for a_button_was_pressed in (False, True, False):
+            self.shown.clear()
+            set_menu_context({"state": "connecting"})
+            if a_button_was_pressed:
+                self.assertEqual("N00_login", waiting_text_id())  # which the display shows then
+            await host.lichess_connected()
+            shown = [Message.EXIT_MENU] if a_button_was_pressed else []
+            self.assertEqual(shown, [type(message) for message in self.shown])
+
+    async def test_search_that_was_stopped_leaves_the_clock(self):
+        host = self._host()
+        for playing, shown in ((False, [Message.EXIT_MENU]), (True, [])):  # the search has just found a game
+            self.shown.clear()
+            host.lichess = types.SimpleNamespace(enabled=True, game_in_progress=playing, cancel_seek=AsyncMock())
+            await host.lichess_handle_action(Event.LICHESS(action="cancel_seek"))
+            host.lichess.cancel_seek.assert_awaited_once()
+            self.assertEqual(shown, [type(message) for message in self.shown])
+
+    async def test_search_from_the_page_does_not_hide_an_open_menu(self):
+        host = self._host()
+        for is_open, shown in ((False, [Message.SEEKING]), (True, [Message.SEEKING, Message.EXIT_MENU])):
+            self.shown.clear()
+            host.state.dgtmenu = types.SimpleNamespace(inside_main_menu=lambda is_open=is_open: is_open)
+            host.lichess = types.SimpleNamespace(enabled=True, seek=AsyncMock(return_value=""))
+            await host.lichess_handle_action(Event.LICHESS(action="seek", minutes="10", increment="5", rated=False))
+            host.lichess.seek.assert_awaited_once_with(10, 5, False)
+            self.assertEqual(shown, [type(message) for message in self.shown])
 
     async def test_page_shows_why_a_search_ended(self):
         self.addCleanup(set_menu_context, {"state": "off"})
@@ -2056,6 +2128,33 @@ class LichessBoardSetupTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual("HTTP 500", sent.call_args.args[0]["msg"]["lichess"]["message"])
             await host.lichess_handle_action(Event.LICHESS(action="draw_no"))
             self.assertEqual("", sent.call_args.args[0]["msg"]["lichess"]["message"])  # old news by then
+
+    async def test_page_forgets_a_refusal_with_the_state_it_came_from(self):
+        self.addCleanup(set_menu_context, {"state": "off"})
+        host = self._host()
+        del host.lichess_status_changed  # the real one
+        host.args = types.SimpleNamespace(lichess_token_file="/nowhere")
+        state = ["connecting"]
+        host.lichess = types.SimpleNamespace(
+            enabled=True, game_in_progress=False, seek_error="", seek=AsyncMock(return_value="not connected")
+        )
+        host.lichess.status = lambda: {"enabled": True, "state": state[0], "seek_error": ""}
+        search = Event.LICHESS(action="seek", minutes="10", increment="5", rated=False)
+        with patch("server.EventHandler.write_to_clients") as sent:
+
+            def told():
+                return sent.call_args.args[0]["msg"]["lichess"]["message"]
+
+            await host.lichess_handle_action(search)
+            self.assertEqual("not connected", told())
+            host.lichess_status_changed()  # something else has changed
+            self.assertEqual("not connected", told())
+            state[0] = "idle"  # the connection stands by now
+            host.lichess_status_changed()
+            self.assertEqual("", told())
+            state[0] = "connecting"
+            host.lichess_status_changed()
+            self.assertEqual("", told())  # and it does not come back
 
     async def test_takeback_does_not_end_the_game_on_the_board(self):
         host = self._host("e2e4 e7e5 g1f3")
@@ -2202,7 +2301,16 @@ class LichessBoardSetupTest(unittest.IsolatedAsyncioTestCase):
         with patch("lichess.host.read_token_file", return_value=(TOKEN, "")), patch("lichess.host.LichessSession") as new:
             new.return_value.game_in_progress, new.return_value.game = False, None
             new.return_value.stop = AsyncMock()
+            # the connection may stand within a moment and has to find "login..." shown, or that stays
+            shown_before: list = []
+            new.return_value.start = lambda: shown_before.append(type(self.shown[-1]))
             self.assertEqual("", await host.lichess_enable())
+            self.assertEqual([Message.ONLINE_LOGIN], shown_before)
+            self.assertTrue(login_text_is_over())
+            # the clock menu is open here: its entry must not stay hidden behind "login..."
+            self.assertEqual(
+                [Message.SHOW_TEXT, Message.ONLINE_LOGIN, Message.EXIT_MENU], [type(message) for message in self.shown[-3:]]
+            )
             self.assertEqual("", await host.lichess_enable())  # twice is no error
         new.assert_called_once()
         self.assertEqual([True] * 4, locked)  # the lock comes first, before anything is stopped
@@ -2879,6 +2987,35 @@ class LichessClockButtonsTest(unittest.IsolatedAsyncioTestCase):
         fire.assert_awaited_once()  # the text
         self.assertFalse(self.display.play_move)
 
+    async def test_clock_tells_what_it_waits_for(self):
+        """Without a game: "login..." without a connection and "seeking" as long as that lasts, else the times."""
+        menu = self.display.dgtmenu
+        text = Mock(side_effect=lambda text_id, *_args, **_kwargs: types.SimpleNamespace(text_id=text_id, wait=False))
+        self.display.dgttranslate.text = text
+        self.display.play_move = chess.Move.null()
+        entry = types.SimpleNamespace(text_id="entry", wait=False)
+        menu.get_current_text = lambda: entry
+        for state, menu_is_open, shown in (
+            ("connecting", False, "N00_login"),
+            ("seeking", False, "N00_seeking"),
+            ("seeking", True, "entry"),
+            ("idle", False, None),
+            ("playing", False, None),
+            ("error", False, None),
+            ("off", False, None),
+        ):
+            set_menu_context({"state": state, "game": {}})
+            menu.inside_main_menu = lambda menu_is_open=menu_is_open: menu_is_open
+            with patch("dgt.display.DispatchDgt.fire", new=AsyncMock()) as fire:
+                await DgtDisplay._exit_display(self.display)
+            told = fire.await_args.args[0]
+            self.assertTrue(told.wait, state)  # after a text that is still shown
+            self.assertEqual(shown == "N00_login", login_text_is_over(), state)  # it goes with the connection
+            if shown is None:
+                self.assertIsInstance(told, Dgt.DISPLAY_TIME)
+            else:
+                self.assertEqual(shown, told.text_id)
+
     async def test_menu_opened_while_the_clock_was_set_is_shown_again(self):
         """The started clock shows the times, and the next button would choose an entry that nobody sees."""
         self.display._set_clock = AsyncMock(side_effect=lambda **_kwargs: self.display._exit_display.assert_not_awaited())
@@ -3429,6 +3566,7 @@ class LichessRulesTest(unittest.TestCase):
             for name in ("host.py", "session.py")
         )
         reasons = set(re.findall(r'(?:return|return "",|error =) "([^"]*[A-Za-z][^"]*)"', source))
+        reasons.update(GAME_LEFT_TO_THE_APP.values())
         self.assertIn("finish the Lichess game first", reasons)
         self.assertIn("the Lichess token file cannot be read", reasons)
         self.assertEqual(set(), reasons - set(PAGE_MESSAGES_DE))

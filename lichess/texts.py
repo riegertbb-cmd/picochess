@@ -181,6 +181,8 @@ PAGE_MESSAGES_DE = {
     "not connected": "Keine Verbindung zu Lichess.",
     "game in progress": "Es läuft schon eine Partie.",
     "too fast for the Board API": "Lichess erlaubt Brettern nur Rapid und langsamer.",
+    "this game is too fast for the board": "Diese Partie ist zu schnell für das Brett.",
+    "the board plays only standard chess with a clock": "Am Brett geht nur Standardschach mit Uhr.",
     "no challenge": "Die Herausforderung gibt es nicht mehr.",
     "no game": "Es läuft keine Partie.",
     "Lichess does not pass a draw offer on right now": (
@@ -231,6 +233,30 @@ def set_menu_context(status: dict) -> None:
 def lichess_is_on() -> bool:
     """Return whether Lichess is switched on. For the clock, which asks before it acts on a button."""
     return _menu_context["state"] != "off"
+
+
+def waiting_text_id() -> str:
+    """Return the text that the clock keeps while Lichess is connecting or searching, "" at other times."""
+    text_id = {"connecting": "N00_login", "seeking": "N00_seeking"}.get(str(_menu_context["state"]), "")
+    if text_id == "N00_login":
+        login_text_shown()
+    return text_id
+
+
+# When the connection is back, "login..." has to leave the clock. The result of a game that
+# ended during an outage has to stay there, so it counts what was shown since.
+_login_text = {"shown": False}
+
+
+def login_text_shown() -> None:
+    """The clock shows "login..." from now on."""
+    _login_text["shown"] = True
+
+
+def login_text_is_over() -> bool:
+    """The connection stands. Return whether "login..." was shown since it stood the last time."""
+    shown, _login_text["shown"] = _login_text["shown"], False
+    return shown
 
 
 # DgtDisplay closes an open clock menu when the clock stops, because a move or a result

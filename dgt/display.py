@@ -31,6 +31,7 @@ from dgt.api import Dgt, Event, Message
 from dgt.board import Rev2Info
 from dgt.translate import DgtTranslate
 from lichess.texts import clock_is_corrected, lichess_is_on
+from lichess.texts import waiting_text_id as lichess_waiting_text_id
 import pairing_ipc
 
 logger = logging.getLogger(__name__)
@@ -1374,6 +1375,9 @@ class DgtDisplay(DisplayMsg):
                     text.wait = True
                 elif self._brain_hint_text and self.loop.time() < self._brain_hint_until:
                     text = self._brain_hint_text
+                    text.wait = True
+                elif lichess_waiting_text_id():  # fork: as long as there is no game, tell what is going on
+                    text = self.dgttranslate.text(lichess_waiting_text_id(), devs=devs)
                     text.wait = True
                 else:
                     text = Dgt.DISPLAY_TIME(force=True, wait=True, devs=devs)

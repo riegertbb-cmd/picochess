@@ -39,7 +39,14 @@ from dgt.api import Event, Message
 from dgt.util import EBoard, GameResult, Mode, PicoCoach, PicoComment, PlayMode, TimeMode
 from lichess.http import LichessHttp
 from lichess.session import LichessGame, LichessSession, read_token_file
-from lichess.texts import NOTICE_TEXT_IDS, expect_correction, set_clock_correction, set_menu_context
+from lichess.texts import (
+    NOTICE_TEXT_IDS,
+    expect_correction,
+    login_text_is_over,
+    login_text_shown,
+    set_clock_correction,
+    set_menu_context,
+)
 from uci.engine import FairPlayLock
 from pgn import ModeInfo
 from timecontrol import TimeControl
@@ -127,7 +134,8 @@ class LichessHostMixin:
     """Lichess support for MainLoop. See the module text."""
 
     lichess: LichessSession | None = None
-    _lichess_message = ""
+    _lichess_message = ""  # why the last command did not work, for the page
+    _lichess_message_state = "off"  # the state in which that was so
     _lichess_board_game = ""  # id of the Lichess game whose position the board holds
     _lichess_own_time_control: dict | None = None  # the player's own setting, for after Lichess
     _lichess_clock_taken = False  # a Lichess game has replaced that setting
@@ -355,12 +363,14 @@ class LichessHostMixin:
         )
         self.state.server_clock_provider = self._lichess_clock
         self.lichess = LichessSession(http, self)  # type: ignore[arg-type]
+        await DisplayMsg.show(Message.SHOW_TEXT(text_string="Lichess"))
+        await DisplayMsg.show(Message.ONLINE_LOGIN())  # before the connection can take it off again
+        login_text_shown()
         self.lichess.start()
+        await self._lichess_uncover_clock_menu()  # switched on from the page while the menu was open
         # online_mode() is true from here on: this stops a still running analysis at once
         await self._start_or_stop_analysis_as_needed()  # type: ignore[attr-defined]
         logger.info("lichess switched on; all engines are locked")
-        await DisplayMsg.show(Message.SHOW_TEXT(text_string="Lichess"))
-        await DisplayMsg.show(Message.ONLINE_LOGIN())
         return ""
 
     async def lichess_disable(self) -> str:
@@ -421,8 +431,11 @@ class LichessHostMixin:
             error = await session.seek(minutes, increment, bool(getattr(event, "rated", False)))
             if not error:
                 await DisplayMsg.show(Message.SEEKING())
+                await self._lichess_uncover_clock_menu()
         elif action == "cancel_seek":
             await session.cancel_seek()
+            if not session.game_in_progress:
+                await self.lichess_text_over()
         elif action == "resign":
             error = await session.resign()
         elif action == "abort":
@@ -443,6 +456,7 @@ class LichessHostMixin:
             error = "unknown command"
         self._lichess_message = error
         if error:
+            self._lichess_message_state = self.lichess_status()["state"]
             logger.info("lichess command %s refused: %s", action, error)
             if getattr(event, "from_clock", False):
                 await self.lichess_notice("refused")  # the clock has no page that shows the reason
@@ -861,12 +875,13 @@ class LichessHostMixin:
             await DisplayMsg.show(Message.SHOW_TEXT(text_string="K20_" + text_id if text_id else text))
         await self._lichess_uncover_clock_menu()
 
-    async def lichess_logged_in(self) -> None:
-        """Take "login" off the clock: a clock that stands keeps its last text."""
-        await DisplayMsg.show(Message.EXIT_MENU())
+    async def lichess_connected(self) -> None:
+        """Take "login..." off the clock, but not the result of a game that ended during an outage."""
+        if login_text_is_over():
+            await self.lichess_text_over()
 
-    async def lichess_challenge_gone(self) -> None:
-        """Take the challenge off the clock: a clock that stands keeps its last text."""
+    async def lichess_text_over(self) -> None:
+        """Take "login...", "seeking" or a challenge off the clock: one that stands keeps its last text."""
         await DisplayMsg.show(Message.EXIT_MENU())
 
     @staticmethod
@@ -906,6 +921,8 @@ class LichessHostMixin:
         from server import EventHandler  # local import: server imports the main loop's helpers
 
         status = self.lichess_status()
+        if status["state"] != self._lichess_message_state:
+            self._lichess_message = ""  # old news: the connection is back, or the game is over
         status["message"] = self._lichess_message or status.get("seek_error", "")
         # while Lichess is on, the token was found; do not read the secret again for every move
         status["token_problem"] = "" if self.lichess_online() else read_token_file(lichess_token_path(self.args))[1]

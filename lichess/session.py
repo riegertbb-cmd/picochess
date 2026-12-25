@@ -72,6 +72,13 @@ NO_GAME_AFTER = 5.0  # seconds after the end of a search in which its game must 
 GAME_RETRY_MAX = 4.0
 DRAW_ANSWER_WAIT = 1.5  # how long the game stream may take to show an own draw offer
 OPPONENT_GONE_FOR = 15.0  # Lichess repeats every five seconds that the opponent is away
+RUNNING_GAMES_WITHIN = 3.0  # Lichess reports the games that are running already at once after the connection
+# why the board does not take a game over: the notice on the clock, the reason on the page
+GAME_LEFT_TO_THE_APP = {
+    "too fast": "this game is too fast for the board",
+    "variant": "the board plays only standard chess with a clock",
+    "unsupported": "the board plays only standard chess with a clock",
+}
 _TOKEN_RE = re.compile(r"^[A-Za-z0-9_\-]{8,200}$")
 
 
@@ -213,11 +220,11 @@ class LichessHost(Protocol):
     async def lichess_notice(self, text: str) -> None:
         """Show a short text to the player."""
 
-    async def lichess_logged_in(self) -> None:
-        """Lichess has accepted the token and the connection stands, for the first time."""
+    async def lichess_connected(self) -> None:
+        """The connection stands, for the first time or again. Not told during a game."""
 
-    async def lichess_challenge_gone(self) -> None:
-        """The challenge the player was told of was withdrawn or declined."""
+    async def lichess_text_over(self) -> None:
+        """What the clock may still show is over: the challenge the player was told of is gone."""
 
     def lichess_status_changed(self) -> None:
         """Something in status() changed."""
@@ -237,7 +244,7 @@ class LichessSession:
         self.game: LichessGame | None = None
         self.last_result = ""
         self.seeking = ""
-        self.seek_error = ""  # why the last search ended without a game
+        self.seek_error = ""  # why the last search or game in the app led to none on the board
         self.challenge: dict[str, Any] | None = None  # an incoming challenge waiting for an answer
         self._tasks: set[asyncio.Task] = set()
         self._main_task: asyncio.Task | None = None
@@ -246,10 +253,10 @@ class LichessSession:
         self._waiting_start: dict | None = None  # gameStart of a further game, taken up afterwards
         self._seek_task: asyncio.Task | None = None
         self._wake = asyncio.Event()
-        self._login_reported = False
         self._started_reported = False
         self._finish_reported = False
         self._gone_stamp = 0.0  # when Lichess last said that the opponent is away
+        self._opened_at = 0.0  # when Lichess accepted the present event stream
         self._event_due: asyncio.Timeout | None = None  # ends the present event stream, see _expect_game()
         self._news_due: asyncio.Timeout | None = None  # ends the present game stream, see _expect_news()
         self._answer_due: asyncio.Timeout | None = None  # ends the sending of a move, see _answer_not_needed()
@@ -438,11 +445,11 @@ class LichessSession:
     def _event_stream_opened(self) -> None:
         """Lichess has accepted the event stream. Without news its first line takes seven seconds."""
         self.connected = True
+        self._opened_at = time.monotonic()
         self.error = ""
         self._changed()
-        if not self._login_reported:
-            self._login_reported = True
-            self._spawn(self._host.lichess_logged_in(), "lichess-login")
+        if not self.game_in_progress:
+            self._spawn(self._host.lichess_connected(), "lichess-login")
 
     async def _on_event(self, event: dict) -> None:
         kind = event.get("type")
@@ -450,7 +457,12 @@ class LichessSession:
         game_id = str(info.get("gameId") or info.get("id") or "")
         if kind == "gameStart" and game_id:
             if info.get("speed") == "correspondence":
-                return  # reported at every connection; such games stay in the Lichess app
+                # Such games stay in the Lichess app, and the running ones are reported at every
+                # connection. But one that has just begun was perhaps meant for the board: against
+                # its computer or a friend, Lichess proposes a game without a clock.
+                if time.monotonic() - self._opened_at > RUNNING_GAMES_WITHIN:
+                    await self._leave_to_the_app("unsupported")
+                return
             if self.challenge is not None and self.challenge["id"] == game_id:
                 self.challenge = None  # accepted, perhaps in the Lichess app; the game keeps its id
             following = self._game_id if self._game_task is not None and not self._game_task.done() else ""
@@ -459,12 +471,12 @@ class LichessSession:
             compat = info.get("compat") or {}
             if compat.get("board") is False:
                 logger.info("lichess game is not playable through the Board API (too fast)")
-                await self._host.lichess_notice("too fast")
+                await self._leave_to_the_app("too fast")
                 return
             variant = (info.get("variant") or {}).get("key", "standard")
             if variant != "standard":
                 logger.info("lichess variant %s is not supported", variant)
-                await self._host.lichess_notice("variant")
+                await self._leave_to_the_app("variant")
                 return
             if following and not (self.game is not None and self.game.finished):
                 logger.info("a second lichess game has to wait until the first is over")
@@ -485,6 +497,14 @@ class LichessSession:
             gone = str((event.get("challenge") or {}).get("id") or "")
             if self.challenge is not None and self.challenge["id"] == gone:
                 await self._drop_challenge()
+
+    async def _leave_to_the_app(self, notice: str) -> None:
+        """Say on the clock and on the page why a game that has begun is not taken over."""
+        if self.game_in_progress:
+            return  # nothing about another game while one is played on the board
+        self.seek_error = GAME_LEFT_TO_THE_APP[notice]
+        self._changed()
+        await self._host.lichess_notice(notice)
 
     async def _start_waiting_game(self) -> None:
         event, self._waiting_start = self._waiting_start, None
@@ -601,6 +621,7 @@ class LichessSession:
         """Follow the present game no longer. With it Lichess could never be switched off again."""
         logger.error("lichess game cannot be followed (%s); giving it up", notice or "refused")
         self.game = None
+        self.seek_error = GAME_LEFT_TO_THE_APP.get(notice, "")
         self._changed()
         if notice:
             await self._host.lichess_notice(notice)
@@ -964,7 +985,7 @@ class LichessSession:
         self.challenge = None
         self._changed()
         if not self.game_in_progress:
-            await self._host.lichess_challenge_gone()
+            await self._host.lichess_text_over()
 
     async def _game_action(self, action: str) -> str:
         game = self.game

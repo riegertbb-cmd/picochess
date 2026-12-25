@@ -200,7 +200,9 @@ Changed files of the original program:
   entry that is no longer shown (a mere correction of the times leaves it open);
   seconds per move as the player's own time control no longer put the first times
   back on the clock after every move of the opponent; the last move of an engine
-  game that Lichess has ended does not come back to the clock.
+  game that Lichess has ended does not come back to the clock; the clock keeps
+  "login..." and "seeking" as long as Lichess is connecting or searching, instead
+  of going back to the times.
 - `dgt/menu.py`: a mode that was only looked at no longer counts when something
   else is chosen afterwards (before, the clock showed evaluations instead of the
   times, in engine games as well); a mode that the engine cannot play closes the
@@ -227,7 +229,11 @@ Changed files of this fork:
   seconds for it, and a move that never arrived is sent again after 5 seconds; a
   challenge accepted in the Lichess app is not offered again after the game; a
   withdrawn challenge is named as such, not as "Not found"; a game that a search
-  has found is no longer reported as "no opponent" when the event stream had died.
+  has found is no longer reported as "no opponent" when the event stream had died;
+  a game without a clock, which Lichess proposes against its computer and against
+  friends, is no longer ignored without a word: the clock and the page say why the
+  board does not take it over, and the page now does so for too fast games and for
+  variants as well.
 - `lichess/host.py`: the opponent's next move is taken when it was set up in one
   go with a position after a takeback; when the pieces already stand in the
   starting position at the end of a game, a new game begins after the result
@@ -245,7 +251,10 @@ Changed files of this fork:
   is set again when a text on it delayed its start (before, it then showed two to
   four seconds more than the server); a new game after the result leaves the clock
   menu alone when it is open for the next search; "login..." leaves the clock when
-  the connection stands; no clock runs without a Lichess game.
+  the connection stands, and "seeking" when the search is stopped; no clock runs
+  without a Lichess game; switching Lichess on or searching on the page no longer
+  hides an open clock menu; the page no longer shows why a command was refused
+  when that is no longer so ("not connected" after the connection is back).
 - `lichess/session.py`, `lichess/host.py`, `lichess/texts.py`,
   `web/picoweb/templates/lichess.html`: a token file in another encoding no longer
   keeps PicoChess from starting; the page says whether the file is missing, cannot

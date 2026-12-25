@@ -75,9 +75,9 @@ Engine-Partien bleibt erhalten und gilt nach dem Ausschalten wieder.
 
 - **Gegner suchen:** auf der Seite oder im Uhrmenü eine Bedenkzeit wählen
   (10+0, 10+5, 15+10, 30+0, 30+20). Gewertete Partien gibt es nur über die
-  Seite; von der Uhr aus sucht PicoChess immer ungewertet. Lehnt Lichess eine
-  Suche ab, zum Beispiel wegen einer Spielsperre, meldet die Uhr „Suchfehler",
-  und die Seite nennt den Grund.
+  Seite; von der Uhr aus sucht PicoChess immer ungewertet. Solange die Suche
+  läuft, zeigt die Uhr „Suche...". Lehnt Lichess sie ab, zum Beispiel wegen einer
+  Spielsperre, meldet die Uhr „Suchfehler", und die Seite nennt den Grund.
 - **Herausforderung annehmen:** Fordert dich jemand heraus, meldet die Uhr
   „Herausforderung", und die Seite zeigt, wer es ist und mit welcher
   Bedenkzeit. Annehmen oder ablehnen geht auf der Seite und im Uhrmenü. Auch
@@ -86,10 +86,18 @@ Engine-Partien bleibt erhalten und gilt nach dem Ausschalten wieder.
   dass es sie nicht mehr gibt. PicoChess nimmt nie von selbst an.
 - **Oder in der Lichess-App:** dort eine Partie starten. PicoChess übernimmt
   jede laufende Partie des Kontos von selbst.
+- **Zum Ausprobieren gegen den Lichess-Computer:** im Browser auf
+  [lichess.org](https://lichess.org) mit demselben Konto „Gegen den Computer
+  spielen" wählen. Dabei wartet kein Mensch, und die Partie zählt nicht für die
+  Wertung. Stell die Bedenkzeit dort von „Unbegrenzt" auf „Normale Bedenkzeit"
+  um, zum Beispiel 10+5: Eine Partie ohne Uhr übernimmt PicoChess nicht. Der
+  Computergegner in der Lichess-App taugt dafür nicht. Er rechnet auf dem Handy,
+  und PicoChess erfährt nichts von dieser Partie.
 - Lichess erlaubt elektronischen Brettern nur Rapid, klassische Partien und
   Fernschach. Blitz geht nur bei direkten Herausforderungen und gegen den
   Lichess-Computer. Schnellere Partien übernimmt PicoChess nicht
-  ([Regel bei Lichess](https://lichess.org/page/eboards)).
+  ([Regel bei Lichess](https://lichess.org/page/eboards)), Fernschach und Partien
+  ohne Uhr auch nicht.
 - Zu Partiebeginn meldet PicoChess „Gegner gefunden", zeigt den Namen des
   Gegners auf der Uhr und sagt bei jeder Partie deine Farbe an. Hast du
   Schwarz, kommt der erste Zug des Gegners von selbst.
@@ -250,8 +258,8 @@ Die Sperre gilt ab dem Einschalten, auch wenn gerade keine Partie läuft.
 
 ## Grenzen dieser Fassung
 
-- Nur Standardschach. Varianten und Partien, die nicht aus der Grundstellung
-  beginnen, werden nicht übernommen.
+- Nur Standardschach mit Uhr. Varianten, Partien ohne Uhr, Fernschach und
+  Partien, die nicht aus der Grundstellung beginnen, werden nicht übernommen.
 - Selbst jemanden herausfordern geht nur in der Lichess-App. PicoChess zeigt
   nur Herausforderungen an, die am Brett spielbar sind (Standardschach mit
   Uhr); andere bleiben für die App liegen.
@@ -264,8 +272,8 @@ Die Sperre gilt ab dem Einschalten, auch wenn gerade keine Partie läuft.
   Daten schickt wie die Geräte über das Kabel, gegen einen nachgebauten Server
   und gegen die echte Lichess-Server-Software auf einem eigenen Rechner. Am
   echten DGT-Brett mit DGT 3000 und gegen lichess.org selbst ist diese Fassung
-  noch nicht erprobt. Für den ersten Versuch empfiehlt sich eine ungewertete
-  Partie.
+  noch nicht erprobt. Für den ersten Versuch empfiehlt sich eine Partie gegen
+  den Lichess-Computer (siehe „Spielen"), danach eine ungewertete Partie.
 
 ## Wenn etwas nicht geht
 
@@ -274,9 +282,10 @@ Die Sperre gilt ab dem Einschalten, auch wenn gerade keine Partie läuft.
 | „kein Lichess-Token hinterlegt" (Seite) | Die Datei `lichess.token` fehlt. |
 | „darf die Datei mit dem Lichess-Token nicht lesen" (Seite) | Sie gehört einem anderen Benutzer: `sudo chown $USER lichess.token`. |
 | „kein gültiges Token" (Seite) | Die Datei ist leer, enthält noch etwas anderes oder ist nicht als einfacher Text gespeichert. Das Token neu hineinschreiben. |
+| „login..." bleibt stehen (Uhr) / „Verbinde…" (Seite) | Der Pi erreicht Lichess nicht. WLAN und Internet prüfen; er versucht es von selbst weiter. |
 | „login error" (Uhr) / „Lichess lehnt das Token ab" (Seite) | Neues Token mit dem Recht `board:play` anlegen. |
 | „zu schnell" | Die Partie ist für die Brett-Schnittstelle zu schnell (Blitz oder Bullet). |
-| „nur Standard" | Keine Standardpartie aus der Grundstellung mit Uhr. |
+| „nur Standard" | Keine Standardpartie aus der Grundstellung mit Uhr. Oft ist es die Bedenkzeit „Unbegrenzt", die Lichess gegen den Computer und gegen Freunde vorschlägt. |
 | „Zug Fehler" | Lichess hat einen Zug abgelehnt; PicoChess stellt die Stellung des Servers wieder her. |
 | „geht nicht" | Der Befehl passt gerade nicht, zum Beispiel Annehmen ohne Herausforderung oder ein Remisangebot, das Lichess nicht weitergibt. Den Grund nennt die Seite. |
 | „Ausschalten geht erst, wenn die Lichess-Partie beendet ist" (Seite) | Lichess lässt sich während einer Partie nicht ausschalten. |
