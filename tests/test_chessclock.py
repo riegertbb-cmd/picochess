@@ -1299,7 +1299,6 @@ class CrashTest(unittest.TestCase):
     """A program that is killed while it saves again and again."""
 
     def test_the_saved_clock_is_whole_whenever_the_program_dies(self):
-        import signal
         import subprocess
         import sys
         import time
@@ -1316,7 +1315,7 @@ class CrashTest(unittest.TestCase):
                     time.sleep(wait)
                     self.assertIsNone(process.poll(), "the program ended by itself")
                 finally:
-                    process.send_signal(signal.SIGKILL)
+                    process.kill()  # at once, without a chance to tidy up
                     process.wait()
                 clock = ClockStore(path).load()
                 self.assertIsNotNone(clock, os.listdir(folder))
