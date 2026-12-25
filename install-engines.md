@@ -44,8 +44,8 @@ engines/
 If the folder already exists, the script skips installation to avoid overwriting
 existing engines. Use `update-engines.py` below to update an existing installation
 while retaining ROMs and menu selections. The older `move-engines-to-backup.sh`
-followed by `install-engines.sh` is a clean reinstall and requires manual
-restoration of ROMs and custom menus.
+followed by `install-engines.sh` is a clean reinstall: your ROMs come back by
+themselves, custom menus must be restored by hand.
 
 ---
 

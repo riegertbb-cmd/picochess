@@ -76,17 +76,31 @@ restore_mame() {
         echo "Restoring engines/mame_emulation from backup..."
         mkdir -p "$REPO_DIR/engines" || exit 1
         # fork: build the folder beside the old one, so that a copy that breaks off
-        # replaces nothing, and take along the ROMs added since the backup was made
+        # replaces nothing. The ROMs that are there now come first and win over the
+        # backup's. The old folder is only deleted when the new one is in its place.
         NEW_MAME="$REPO_DIR/engines/.mame_emulation.restore"
-        rm -rf "$NEW_MAME"
-        cp -R "$BACKUP_ROOT/mame_emulation" "$NEW_MAME" || { rm -rf "$NEW_MAME"; exit 1; }
         OLD_MAME="$REPO_DIR/engines/mame_emulation"
+        ASIDE="$REPO_DIR/engines/.mame_emulation.old"
+        # left behind by a power cut between the two renames below
+        if [ -d "$ASIDE" ] && [ ! -e "$OLD_MAME" ]; then
+            mv "$ASIDE" "$OLD_MAME" || return 1
+        fi
+        rm -rf "$NEW_MAME" "$ASIDE"
+        cp -R "$BACKUP_ROOT/mame_emulation" "$NEW_MAME" || { rm -rf "$NEW_MAME"; return 1; }
         if [ -e "$OLD_MAME/roms" ] || [ -L "$OLD_MAME/roms" ]; then
-            python3 "$KEEP_ROMS" "$OLD_MAME/roms" "$NEW_MAME/roms" || { rm -rf "$NEW_MAME"; exit 1; }
+            rm -rf "$NEW_MAME/roms"
+            python3 "$KEEP_ROMS" "$OLD_MAME/roms" "$NEW_MAME/roms" || { rm -rf "$NEW_MAME"; return 1; }
+            BACKUP_ROMS="$BACKUP_ROOT/mame_emulation/roms"
+            if [ -d "$BACKUP_ROMS" ] || [ -L "$BACKUP_ROMS" ]; then
+                python3 "$KEEP_ROMS" "$BACKUP_ROMS" "$NEW_MAME/roms" || { rm -rf "$NEW_MAME"; return 1; }
+            fi
         fi
         sync
-        rm -rf "$OLD_MAME"
-        mv "$NEW_MAME" "$OLD_MAME" || exit 1
+        if [ -e "$OLD_MAME" ]; then
+            mv "$OLD_MAME" "$ASIDE" || return 1
+        fi
+        mv "$NEW_MAME" "$OLD_MAME" || return 1
+        rm -rf "$ASIDE"
     else
         echo "No backup available for engines/mame_emulation" 1>&2
         return 1

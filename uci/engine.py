@@ -1345,6 +1345,7 @@ class UciEngine(object):
         self.engine_name_override: str | None = None
         self.mame_capabilities = MameCapabilities()
         self.options: dict[str, Any] = {}
+        self.startup_options: dict[str, Any] = {}  # fork: as given to startup()
         self.res: PlayResult | None = None
         self.level_support = False
         self.whoami = engine_debug_name
@@ -2552,6 +2553,7 @@ class UciEngine(object):
         self.level_support = bool(options)
 
         self.options = options.copy()
+        self.startup_options = dict(options)
 
         # Name is a PicoChess display-name override, not an option for the UCI
         # engine. In .uci files it normally comes from the DEFAULT section and

@@ -176,9 +176,19 @@ class KeepRomsTest(Folder):
         keep_roms.keep(self.tmp / "a/b/roms", self.tmp / "c/d/roms")
         self.assertEqual("../../not-plugged-in", os.readlink(self.tmp / "c/d/roms"))
 
-    @unittest.skipIf(not hasattr(os, "geteuid") or os.geteuid() == 0, "root can read everything")
+    @staticmethod
+    def can_open(path: Path) -> bool:
+        try:
+            with open(path, "rb"):
+                return True
+        except PermissionError:
+            return False
+
     def test_an_unreadable_file_is_a_failure(self):
-        self.write("old/mm5.zip", mode=0o000)
+        locked = self.write("old/mm5.zip", mode=0o000)
+        # the installer gives Python on a DGT Pi the right to read any file
+        if os.access(locked, os.R_OK) or self.can_open(locked):
+            self.skipTest("this Python may read every file")
         done = subprocess.run(
             [sys.executable, str(ROOT / "keep_roms.py"), str(self.tmp / "old"), str(self.tmp / "new")],
             capture_output=True,
@@ -307,6 +317,39 @@ class ScriptTest(Folder):
         emulation = self.tmp / "repo/engines/mame_emulation"
         self.assertEqual("old", (emulation / "mess").read_text())
         self.assertEqual(["first.zip", "later.zip"], sorted(p.name for p in (emulation / "roms").iterdir()))
+
+    def test_a_failed_copy_of_the_roms_leaves_the_engines_in_place(self):
+        self.downloads()
+        self.write("repo/engines/mame_emulation/roms/first.zip", "first")
+        self.move()
+        # the ROM folder is now a link to a disk that is not plugged in
+        self.write("repo/engines/x86_64/a-stockf", "engine")
+        (self.tmp / "repo/engines/mame_emulation").mkdir(parents=True)
+        (self.tmp / "repo/engines/mame_emulation/roms").symlink_to(self.tmp / "not-plugged-in")
+        with self.assertRaises(AssertionError):
+            self.move()
+        self.assertTrue((self.tmp / "repo/engines/x86_64/a-stockf").is_file())
+        self.assertTrue((self.tmp / "repo/engines/mame_emulation/roms").is_symlink())
+        self.assertEqual("first", (self.backup() / "first.zip").read_text())
+
+    def test_restoring_mame_keeps_the_newer_rom(self):
+        self.downloads()
+        self.write("repo/engines/mame_emulation/roms/mm5.zip", "broken")
+        self.move()
+        self.write("repo/engines/mame_emulation/roms/mm5.zip", "replaced since")
+        self.run_script("sh", str(ROOT / "restore-engines-from-backup.sh"), "mame")
+        engines = self.tmp / "repo/engines"
+        self.assertEqual("replaced since", (engines / "mame_emulation/roms/mm5.zip").read_text())
+        self.assertEqual(["mame_emulation"], [entry.name for entry in engines.iterdir()])
+
+    def test_restoring_mame_after_a_power_cut_takes_the_folder_set_aside(self):
+        self.downloads()
+        self.write("repo/engines/mame_emulation/roms/first.zip", "first")
+        self.move()
+        self.write("repo/engines/.mame_emulation.old/roms/later.zip", "later")
+        self.run_script("sh", str(ROOT / "restore-engines-from-backup.sh"), "mame")
+        roms = self.tmp / "repo/engines/mame_emulation/roms"
+        self.assertEqual(["first.zip", "later.zip"], sorted(p.name for p in roms.iterdir()))
 
     def test_restore_without_a_backup_is_no_fault(self):
         self.downloads()

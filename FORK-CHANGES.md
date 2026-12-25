@@ -393,5 +393,5 @@ New files (with a GPL-3.0-or-later header): `retro_roms.py`, `keep_roms.py`,
 Modified files of the original program: `install-engines.sh`, `install-picochess.sh`,
 `move-engines-to-backup.sh`, `restore-engines-from-backup.sh` (new action `roms`),
 `mainloop.py`, `uci/engine.py`, `tests/uci/test_cooperative_protocol.py`,
-`tests/test_update_engines.py`, `dgt/api.py`, `dgt/display.py`, `dgt/translate.py`, `install-engines.md`,
+`tests/test_update_engines.py`, `tests/test_retro_speed.py`, `tests/uci/test_engine.py`, `dgt/api.py`, `dgt/display.py`, `dgt/translate.py`, `install-engines.md`,
 `AGENTS.md`; fork files: `licenses/components.json`, `THIRD-PARTY.md`, `docs/appliance.md`.

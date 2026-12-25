@@ -258,6 +258,7 @@ class TestEngine(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(startup_ok)
             self.assertEqual("My Friendly Engine", eng.get_name())
             self.assertNotIn("Name", eng.get_pgn_options())
+            self.assertEqual("My Friendly Engine", eng.startup_options["Name"])
             eng.engine.configure.assert_awaited_once_with({"Hash": "64", "Threads": "1"})
 
     async def test_name_override_survives_engine_process_restart(self):

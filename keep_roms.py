@@ -45,7 +45,7 @@ def keep(source: Path, target: Path) -> None:
     if source.is_dir():
         target.mkdir(exist_ok=True)
         for entry in sorted(source.iterdir()):
-            if PART not in entry.name:
+            if not entry.name.startswith(PART):
                 keep(entry, target / entry.name)
     elif source.is_file() and not os.path.lexists(target):
         handle, name = tempfile.mkstemp(prefix=PART, dir=target.parent)

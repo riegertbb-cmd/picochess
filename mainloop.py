@@ -5427,6 +5427,10 @@ class MainLoop(LichessHostMixin):
             old_file = self.state.engine_file
             old_options = {}
             old_options = self.engine.get_pgn_options()
+            # fork: to go back with all of them, startup() takes Name, Variant and more out
+            untrimmed = getattr(self.engine, "startup_options", None)
+            if isinstance(untrimmed, dict) and untrimmed:
+                old_options = {**old_options, **untrimmed}
             old_rspeed = self.state.dgtmenu.get_engine_rspeed()
             engine_fallback = False
             missing_roms = False  # fork: the new retro computer has no ROMs
@@ -5679,6 +5683,9 @@ class MainLoop(LichessHostMixin):
                     if EngineProvider.installed_engines[index]["file"] == old_file:
                         logger.debug("molli index:%s", str(index))
                         self.state.dgtmenu.set_engine_index(index)
+                # fork: a queen on the board saves the new level before the engine starts
+                if not self.remote_engine_mode() and not self.online_mode() and not self.pgn_mode():
+                    write_picochess_ini("engine-level", self.state.old_engine_level or "")
                 # in case engine fails, reset level as well
                 if self.state.old_engine_level:
                     level_text = self.state.dgttranslate.text("B00_level", self.state.old_engine_level)
@@ -5720,12 +5727,13 @@ class MainLoop(LichessHostMixin):
                 Mode.ENGINE_MATCH,
             ):  # engine isnt started/searching => stop the clock
                 await self.state.stop_clock()
-            self.state.engine_text = self.state.dgtmenu.get_current_engine_name()
             self.state.dgtmenu.exit_menu()
 
             self.state.old_engine_level = self.state.new_engine_level
             self.state.engine_level = self.state.new_engine_level
             self.state.dgtmenu.set_state_current_engine(self.state.engine_file)
+            # fork: read the name after the menu points at the engine that runs
+            self.state.engine_text = self.state.dgtmenu.get_current_engine_name()
             self.state.dgtmenu.exit_menu()
             # here dont care if engine supports pondering, cause Mode.NORMAL from startup
             if (
