@@ -57,23 +57,19 @@ folder of the downloaded package empty. ROMs that are already on a computer stay
 whose ROMs are missing cannot be selected; the clock says `no ROMs`, and the previous engine
 keeps playing.
 
-Put ROMs that you may use into `engines/mame_emulation/roms/`. The download of the original
-project contains ten ROMs of Mephisto computers (Amsterdam, Dallas, Roma, Rebel 5.0, MM IV,
-MM V). They are not free software, they belong to their authors, and whether the permission
-they gave elsewhere covers this download is not stated. If you decide to use them, take only
-this folder out of the download (about 700 MB are transferred), as your normal user:
+Put ROMs that you own and may use into `engines/mame_emulation/roms/`. MAME finds them by
+their names: one archive per machine, named after the machine (for example `mm5.zip` for the
+Mephisto MM V), with the files inside named as MAME 0.289 expects them. The start script in
+`engines/<arch>/mame/` shows which machine an entry uses. Cartridges and modules belong into a
+subfolder named after their software list. No restart is needed: select the computer again.
+To check a set, run `./mess -verifyroms mm5` in `engines/mame_emulation`.
 
-```bash
-cd /opt/picochess/engines/mame_emulation
-curl -L https://github.com/JohanSjoblom/picochess/releases/download/v4.4.1/engines-mame-large.tar.gz |
-    tar -xzf - --skip-old-files ./roms
-```
-
-The ROMs are the same for aarch64 and x86_64.
+If the computer saved in `picochess.ini` has no ROMs at start, PicoChess says so and plays
+with another engine instead. The setting is kept.
 
 A reinstall with `sudo ./install-picochess.sh large` moves the old engines to
-`~/pico_backups/current/engines_backup` and copies your ROMs back. After a reinstall by hand,
-`./restore-engines-from-backup.sh roms` does that; it replaces no file.
+`~/pico_backups/current/engines_backup`, and your ROMs are copied back when MAME is installed
+again. `./restore-engines-from-backup.sh roms` does the same by hand; it replaces no file.
 
 ---
 

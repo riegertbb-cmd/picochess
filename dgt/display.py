@@ -1453,7 +1453,8 @@ class DgtDisplay(DisplayMsg):
             await DispatchDgt.fire(self.dgttranslate.text("B05_altmove"))
 
         elif isinstance(message, Message.LEVEL):
-            if not self.dgtmenu.get_engine_restart():
+            # fork: going back to an engine that had no level set sends no text
+            if message.level_text and not self.dgtmenu.get_engine_restart():
                 await DispatchDgt.fire(message.level_text)
 
         elif isinstance(message, Message.TIME_CONTROL):

@@ -176,8 +176,11 @@ if [ "$ARCH" = "aarch64" ]; then
 
             echo "MAME emulation package installed successfully."
             echo "ROMs of the historic chess computers are not installed, see install-engines.md."
-            if [ -d "$BACKUP_DIR_BASE/current/engines_backup/mame_emulation/roms" ]; then
-                echo "ROMs from before are in the backup, to get them back: ./restore-engines-from-backup.sh roms"
+            # fork: whoever moved the old engines to the backup gets the ROMs back
+            # (update-engines.py stages without this script and keeps them itself)
+            if [ -f "$RESTORE_SCRIPT" ]; then
+                REPO_DIR="$REPO_DIR" sh "$RESTORE_SCRIPT" roms ||
+                    echo "Warning: ROMs could not be restored, they are still in the backup." 1>&2
             fi
         else
             echo "MAME emulation files already present."
@@ -323,8 +326,11 @@ if [ "$ARCH" = "x86_64" ]; then
 
             echo "MAME emulation package installed successfully."
             echo "ROMs of the historic chess computers are not installed, see install-engines.md."
-            if [ -d "$BACKUP_DIR_BASE/current/engines_backup/mame_emulation/roms" ]; then
-                echo "ROMs from before are in the backup, to get them back: ./restore-engines-from-backup.sh roms"
+            # fork: whoever moved the old engines to the backup gets the ROMs back
+            # (update-engines.py stages without this script and keeps them itself)
+            if [ -f "$RESTORE_SCRIPT" ]; then
+                REPO_DIR="$REPO_DIR" sh "$RESTORE_SCRIPT" roms ||
+                    echo "Warning: ROMs could not be restored, they are still in the backup." 1>&2
             fi
         else
             echo "MAME emulation files already present."

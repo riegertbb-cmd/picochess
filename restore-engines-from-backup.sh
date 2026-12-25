@@ -30,6 +30,8 @@ if [ -z "$INSTALL_USER_HOME" ]; then
 fi
 BACKUP_ROOT="$INSTALL_USER_HOME/pico_backups/current/engines_backup"
 
+KEEP_ROMS="$(dirname -- "$0")/keep_roms.py"
+
 if [ ! -d "$REPO_DIR" ]; then
     echo "Repository directory $REPO_DIR does not exist." 1>&2
     exit 1
@@ -72,9 +74,19 @@ restore_lc0() {
 restore_mame() {
     if [ -d "$BACKUP_ROOT/mame_emulation" ]; then
         echo "Restoring engines/mame_emulation from backup..."
-        rm -rf "$REPO_DIR/engines/mame_emulation"
         mkdir -p "$REPO_DIR/engines" || exit 1
-        cp -R "$BACKUP_ROOT/mame_emulation" "$REPO_DIR/engines/" || exit 1
+        # fork: build the folder beside the old one, so that a copy that breaks off
+        # replaces nothing, and take along the ROMs added since the backup was made
+        NEW_MAME="$REPO_DIR/engines/.mame_emulation.restore"
+        rm -rf "$NEW_MAME"
+        cp -R "$BACKUP_ROOT/mame_emulation" "$NEW_MAME" || { rm -rf "$NEW_MAME"; exit 1; }
+        OLD_MAME="$REPO_DIR/engines/mame_emulation"
+        if [ -e "$OLD_MAME/roms" ] || [ -L "$OLD_MAME/roms" ]; then
+            python3 "$KEEP_ROMS" "$OLD_MAME/roms" "$NEW_MAME/roms" || { rm -rf "$NEW_MAME"; exit 1; }
+        fi
+        sync
+        rm -rf "$OLD_MAME"
+        mv "$NEW_MAME" "$OLD_MAME" || exit 1
     else
         echo "No backup available for engines/mame_emulation" 1>&2
         return 1
@@ -85,7 +97,7 @@ restore_mame() {
 restore_roms() {
     OLD_ROMS="$BACKUP_ROOT/mame_emulation/roms"
     NEW_ROMS="$REPO_DIR/engines/mame_emulation/roms"
-    if [ ! -d "$OLD_ROMS" ]; then
+    if [ ! -d "$OLD_ROMS" ] && [ ! -L "$OLD_ROMS" ]; then
         echo "No ROMs in the backup."
         return 0
     fi
@@ -94,15 +106,7 @@ restore_roms() {
         return 1
     fi
     echo "Restoring ROMs from backup..."
-    # A link to a ROM collection elsewhere is put back as a link
-    if [ -L "$OLD_ROMS" ] && [ ! -L "$NEW_ROMS" ]; then
-        if [ ! -e "$NEW_ROMS" ] || rmdir "$NEW_ROMS" 2>/dev/null; then
-            cp -P "$OLD_ROMS" "$NEW_ROMS" || return 1
-            return 0
-        fi
-    fi
-    mkdir -p "$NEW_ROMS" || return 1
-    tar -C "$OLD_ROMS/" -cf - . | tar -C "$NEW_ROMS/" -xf - --skip-old-files || return 1
+    python3 "$KEEP_ROMS" "$OLD_ROMS" "$NEW_ROMS" || return 1
 }
 
 restore_rodent3() {

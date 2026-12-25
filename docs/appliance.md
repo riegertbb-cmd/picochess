@@ -86,13 +86,11 @@ Vorhandene ROMs und die eigene Auswahl alter Schachcomputer bleiben dabei erhalt
 **ROMs.** Die alten Schachcomputer brauchen die ROMs der Originalgeräte. Dieser Fork
 installiert keine, auch nicht mit `large`. Fehlen sie, lässt sich der Schachcomputer nicht
 wählen; auf der Uhr steht `no ROMs` oder `ROMs fehlen`, und es spielt weiter das bisherige
-Programm. Im Download des Originalprojekts liegen zehn ROMs alter Mephisto-Geräte:
-Amsterdam, Dallas und Roma von Richard Lang sowie Rebel 5.0, MM IV und MM V von Ed Schröder.
-Auf [rebel13.nl](https://rebel13.nl/dedicated/dedicated%20as%20uci.html) werden diese
-Programme mit ausdrücklicher Erlaubnis der beiden Autoren angeboten. Sie bleiben aber deren
-Eigentum und sind keine freie Software, und ob die Erlaubnis auch für das Paket von PicoChess
-gilt, steht dort nicht. Ob du sie nutzt, entscheidest du selbst. Wie man sie oder eigene ROMs
-nachrüstet, steht in [install-engines.md](../install-engines.md#roms-of-historic-chess-computers).
+Programm. Eigene ROMs, die du rechtmäßig besitzt, gehören nach
+`/opt/picochess/engines/mame_emulation/roms/`. Wie die Dateien heißen müssen, steht in
+[install-engines.md](../install-engines.md#roms-of-historic-chess-computers). Ist beim Start ein
+Schachcomputer ohne ROMs eingestellt, meldet PicoChess das und spielt mit einem anderen
+Programm.
 
 **Lizenzen.** Das Paket `large` kommt vom Originalprojekt; bei einem Teil davon sind die Rechte
 ungeklärt oder eingeschränkt. Was du selbst hinzufügst (zum Beispiel Stimmen, Figuren,

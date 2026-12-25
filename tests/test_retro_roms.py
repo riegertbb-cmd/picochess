@@ -21,12 +21,19 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
 
+import keep_roms
 from dgt.api import Message
+from dgt.display import DgtDisplay
 from dgt.translate import DgtTranslate
+from mainloop import MainLoop
 from uci.engine import UciEngine, UciShell
+from uci.engine_provider import EngineProvider
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -85,6 +92,99 @@ class MameStartTest(Folder, unittest.IsolatedAsyncioTestCase):
         engine = await self.start("echo 'error while loading shared libraries' >&2; exit 127")
         self.assertFalse(engine.loaded_ok())
         self.assertFalse(engine.missing_roms)
+
+
+class StartWithoutRomsTest(unittest.IsolatedAsyncioTestCase):
+    """The saved retro computer has no ROMs when PicoChess starts."""
+
+    async def replace(self, installed, working):
+        def engine(file="", **_):
+            fake = SimpleNamespace(file=file, open_engine=AsyncMock(), quit=AsyncMock())
+            fake.loaded_ok = lambda: file in working
+            return fake
+
+        main = SimpleNamespace(
+            engine=engine("/e/mame/mm5"),
+            state=SimpleNamespace(engine_file="/e/mame/mm5", artwork_in_use=True, dgtmenu=MagicMock()),
+            args=SimpleNamespace(engine_level="Level 3"),
+            calc_engine_mame_par=lambda: "",
+            loop=asyncio.get_running_loop(),
+        )
+        with patch("mainloop.UciEngine", side_effect=engine), patch("mainloop.asyncio.sleep", AsyncMock()), patch(
+            "mainloop.DisplayMsg.show", AsyncMock()
+        ) as show, patch("mainloop.local_default_engine_path", lambda: Path("/e/a-stockf")), patch.object(
+            EngineProvider, "installed_engines", [{"file": file} for file in installed]
+        ):
+            await MainLoop._start_without_missing_roms(main, UciShell())
+        self.assertTrue(show.await_args_list[0].args[0].missing_roms)
+        return main
+
+    async def test_the_default_engine_takes_over(self):
+        main = await self.replace(["/e/other", "/e/mame/mm4", "/e/a-stockf"], {"/e/other", "/e/a-stockf"})
+        self.assertEqual("/e/a-stockf", main.engine.file)
+        self.assertEqual("/e/a-stockf", main.state.engine_file)
+        self.assertIsNone(main.args.engine_level)
+        self.assertFalse(main.state.artwork_in_use)
+        main.state.dgtmenu.set_state_current_engine.assert_called_once_with("/e/a-stockf")
+
+    async def test_the_next_engine_and_no_retro_computer(self):
+        main = await self.replace(["/e/mame/mm4", "/e/a-stockf", "/e/other"], {"/e/mame/mm4", "/e/other"})
+        self.assertEqual("/e/other", main.engine.file)
+
+    async def test_without_any_engine_the_start_fails_as_before(self):
+        main = await self.replace(["/e/a-stockf"], set())
+        self.assertFalse(main.engine.loaded_ok())
+        self.assertEqual("/e/mame/mm5", main.state.engine_file)
+
+
+class LevelTextTest(unittest.IsolatedAsyncioTestCase):
+    async def test_an_engine_without_level_sends_nothing_to_the_clock(self):
+        display = SimpleNamespace(dgtmenu=MagicMock())
+        display.dgtmenu.get_engine_restart.return_value = False
+        with patch("dgt.display.DispatchDgt.fire", AsyncMock()) as fire:
+            await DgtDisplay._process_message(
+                display, Message.LEVEL(level_text=None, level_name="", do_speak=False)
+            )
+        fire.assert_not_awaited()
+
+
+class KeepRomsTest(Folder):
+    def test_a_copy_that_breaks_off_leaves_nothing_under_the_name(self):
+        self.write("old/mm5.zip", "the good one")
+        (self.tmp / "new").mkdir()
+
+        def half(source, target):
+            Path(target).write_text("the g")
+            raise OSError("disk full")
+
+        with patch("keep_roms.shutil.copy2", half), self.assertRaises(OSError):
+            keep_roms.keep(self.tmp / "old", self.tmp / "new")
+        self.assertEqual([], list((self.tmp / "new").iterdir()))
+        keep_roms.keep(self.tmp / "old", self.tmp / "new")
+        self.assertEqual("the good one", (self.tmp / "new/mm5.zip").read_text())
+
+    def test_what_is_left_of_a_power_cut_is_not_taken_along(self):
+        self.write(f"old/{keep_roms.PART}abc", "half")
+        self.write("old/sensor/cart.zip")
+        keep_roms.keep(self.tmp / "old", self.tmp / "new")
+        self.assertEqual(["sensor"], [entry.name for entry in (self.tmp / "new").iterdir()])
+
+    def test_a_relative_link_stays_the_same_link(self):
+        (self.tmp / "a/b").mkdir(parents=True)
+        (self.tmp / "a/b/roms").symlink_to("../../not-plugged-in")
+        (self.tmp / "c/d/roms").mkdir(parents=True)
+        keep_roms.keep(self.tmp / "a/b/roms", self.tmp / "c/d/roms")
+        self.assertEqual("../../not-plugged-in", os.readlink(self.tmp / "c/d/roms"))
+
+    @unittest.skipIf(not hasattr(os, "geteuid") or os.geteuid() == 0, "root can read everything")
+    def test_an_unreadable_file_is_a_failure(self):
+        self.write("old/mm5.zip", mode=0o000)
+        done = subprocess.run(
+            [sys.executable, str(ROOT / "keep_roms.py"), str(self.tmp / "old"), str(self.tmp / "new")],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(1, done.returncode)
 
 
 class ClockTextTest(unittest.TestCase):
@@ -161,9 +261,10 @@ class ScriptTest(Folder):
         self.write("repo/engines/mame_emulation/roms/mm5.zip", "mine")
         self.write("repo/engines/mame_emulation/roms/sensor/cart.zip", "mine too")
         self.move()
+        # the clock menu and a reinstall by hand run only this afterwards
+        shutil.copy(ROOT / "restore-engines-from-backup.sh", self.tmp / "repo")
+        shutil.copy(ROOT / "keep_roms.py", self.tmp / "repo")
         self.run_script("sh", str(ROOT / "install-engines.sh"), "large")
-        self.assertEqual([], list(roms.iterdir()))
-        self.restore()
         self.assertEqual("mine", (roms / "mm5.zip").read_text())
         self.assertEqual("mine too", (roms / "sensor/cart.zip").read_text())
 
@@ -195,6 +296,17 @@ class ScriptTest(Folder):
         self.write("repo/engines/mame_emulation/roms/mm4.zip", "added since")
         self.restore()
         self.assertEqual("added since", roms.joinpath("mm4.zip").read_text())
+
+    def test_restoring_mame_keeps_the_roms_added_since(self):
+        self.downloads()
+        self.write("repo/engines/mame_emulation/roms/first.zip", "first")
+        self.write("repo/engines/mame_emulation/mess", "old")
+        self.move()
+        self.write("repo/engines/mame_emulation/roms/later.zip", "later")
+        self.run_script("sh", str(ROOT / "restore-engines-from-backup.sh"), "mame")
+        emulation = self.tmp / "repo/engines/mame_emulation"
+        self.assertEqual("old", (emulation / "mess").read_text())
+        self.assertEqual(["first.zip", "later.zip"], sorted(p.name for p in (emulation / "roms").iterdir()))
 
     def test_restore_without_a_backup_is_no_fault(self):
         self.downloads()

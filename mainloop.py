@@ -483,6 +483,29 @@ class MainLoop(LichessHostMixin):
         info = {"location": location, "ext_ip": ext_ip, "int_ip": int_ip, "version": version}
         await DisplayMsg.show(Message.IP_INFO(info=info))
 
+    async def _start_without_missing_roms(self, uci_shell):
+        """Fork: play with another engine when the saved retro computer has no ROMs.
+
+        picochess.ini is left as it is, so the computer is back once its ROMs are.
+        """
+        preferred = str(local_default_engine_path())
+        candidates = [eng["file"] for eng in EngineProvider.installed_engines if "/mame/" not in eng["file"]]
+        candidates.sort(key=lambda file: not EngineProvider.engine_matches(file, preferred))
+        logger.warning("ROMs are missing for %s", self.state.engine_file)
+        await DisplayMsg.show(Message.ENGINE_FAIL(missing_roms=True))
+        await asyncio.sleep(3)
+        for file in candidates:
+            await self.engine.quit()
+            self.engine = UciEngine(file=file, uci_shell=uci_shell, mame_par=self.calc_engine_mame_par(), loop=self.loop)
+            await self.engine.open_engine()
+            if self.engine.loaded_ok():
+                logger.warning("starting with %s instead", file)
+                self.state.engine_file = file
+                self.state.artwork_in_use = False
+                self.args.engine_level = None  # the level of the other computer
+                self.state.dgtmenu.set_state_current_engine(file)
+                return
+
     async def initialise(self, time_text):
         """Due to use of async some initialisation is moved here"""
 
@@ -520,6 +543,9 @@ class MainLoop(LichessHostMixin):
 
         await self.display_ip_info()
         await asyncio.sleep(1.0)
+
+        if not self.engine.loaded_ok() and getattr(self.engine, "missing_roms", False):
+            await self._start_without_missing_roms(uci_shell)
 
         if not self.engine.loaded_ok():
             logger.error("engine %s not started", self.state.engine_file)

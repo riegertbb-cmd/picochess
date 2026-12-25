@@ -382,11 +382,13 @@ original program besides.
 
 The package `large` contains ten ROMs of historic chess computers that are not free
 software. The install scripts and `update-engines.py` now leave them out; ROMs that are
-already on a computer stay, also after a reinstall. Selecting an emulated computer
+already on a computer stay, also after a reinstall or an engine update. If the saved computer
+has no ROMs at start, PicoChess plays with another engine. Selecting an emulated computer
 without ROMs shows that on the clock and keeps the previous engine (before, PicoChess would
 have waited for MAME without end). How to add ROMs: [`install-engines.md`](install-engines.md).
 
-New files (with a GPL-3.0-or-later header): `retro_roms.py`, `tests/test_retro_roms.py`.
+New files (with a GPL-3.0-or-later header): `retro_roms.py`, `keep_roms.py`,
+`tests/test_retro_roms.py`.
 
 Modified files of the original program: `install-engines.sh`, `install-picochess.sh`,
 `move-engines-to-backup.sh`, `restore-engines-from-backup.sh` (new action `roms`),
