@@ -66,6 +66,9 @@ APT = (
 )
 APT_UPGRADE = ("--with-new-pkgs", "upgrade")
 
+# By itself Git does not wait until every file is on the disk. After a power cut some would be empty then.
+GIT = ("git", "-c", "core.fsync=all")
+
 
 class UpdateError(Exception):
     """An update that cannot go on. The code is a reason the page has words for."""
@@ -129,11 +132,11 @@ class Updater:
 
     def git(self, *arguments: Any, code: str = "git", **kwargs) -> str:
         """Run Git in the PicoChess folder, as its user."""
-        return self.run(["git", "-C", self.repo, *arguments], code=code, as_user=True, **kwargs).strip()
+        return self.run([*GIT, "-C", self.repo, *arguments], code=code, as_user=True, **kwargs).strip()
 
     def mirror_git(self, *arguments: Any, code: str = "git", **kwargs) -> str:
         """Run Git in the mirror that belongs to root."""
-        return self.run(["git", "--git-dir", self.mirror, *arguments], code=code, **kwargs).strip()
+        return self.run([*GIT, "--git-dir", self.mirror, *arguments], code=code, **kwargs).strip()
 
     # -- telling how things stand ----------------------------------------------------------
 
@@ -183,7 +186,11 @@ class Updater:
         if self.git("rev-parse", "--abbrev-ref", "HEAD") != self.config.branch:
             raise UpdateError("branch")
         if not self.mirror.is_dir():
-            self.run(["git", "init", "-q", "--bare", self.mirror], code="git")
+            unfinished = self.state_dir / ".mirror.git"
+            shutil.rmtree(unfinished, ignore_errors=True)
+            self.run([*GIT, "init", "-q", "--bare", unfinished], code="git")
+            os.sync()  # what has the final name is complete, also after a power cut
+            unfinished.rename(self.mirror)
         ref = f"refs/heads/{self.config.branch}"
         self.mirror_git(
             "fetch", "-q", "--depth=1", "--no-tags", self.config.url, f"+{ref}:{ref}", code="offline", timeout=1800
@@ -265,6 +272,7 @@ class Updater:
         self.mirror_git("archive", "-o", archive, commit, "--", *SYSTEM_PATHS)
         self.run(["tar", "-x", "--no-same-owner", "-f", archive, "-C", unfinished], code="git")
         archive.unlink()
+        os.sync()  # what has the final name is complete, also after a power cut
         unfinished.rename(target)
         return target
 
@@ -543,6 +551,18 @@ class Updater:
 
     # -- start of the computer ------------------------------------------------------------------
 
+    def remove_git_locks(self, everywhere: bool) -> None:
+        """Remove the locks of a Git that was cut off. They would make every later search and update fail.
+
+        The mirror is used by one updater at a time only. In the PicoChess folder somebody may be
+        working with Git, but not at the start of the computer, nor when an updater has just ended.
+        """
+        find = ["-name", "*.lock", "-type", "f", "-delete"]  # Git allows no branch with such a name
+        if self.mirror.is_dir():
+            self.attempt(self.run, ["find", self.mirror, *find], code="git")
+        if everywhere:
+            self.attempt(self.run, ["find", self.repo / ".git", *find], code="git", as_user=True)
+
     def recover(self, running: bool) -> None:
         """Clean up what an interrupted update left behind.
 
@@ -551,6 +571,7 @@ class Updater:
         """
         marker = self.state_dir / "system-update"
         left = marker.exists() or self.status.get("state") in common.BUSY
+        self.remove_git_locks(everywhere=left or not running)
         if marker.exists():
             self.attempt(self.run, ["dpkg", "--configure", "-a"], code="system", timeout=1800)
             self.after_system_update(marker)
