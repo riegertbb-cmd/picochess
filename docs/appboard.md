@@ -6,8 +6,9 @@ Millennium ChessLink or a Chessnut Air. The moves of the app appear on the DGT
 clock and are spoken, because a DGT board has no lamps. Run
 `sudo ./install-appboard.sh` once, then switch it on at
 `http://<your-pi>/appboard` or in the menu of the clock (Game, App board).
-While it is on, every engine in PicoChess is locked. So far it has only been
-tested with simulated phones.*
+While it is on, every engine in PicoChess is locked. Its test program has been
+tried with two real apps, WhitePawn and the one of Chessnut; with a real DGT board
+it is still untested.*
 
 Ein DGT-Brett mit USB-Anschluss kennt kaum eine Schach-App auf dem Handy. Drei
 andere Bretter kennen viele: das DGT Pegasus, die Bretter von Millennium mit
@@ -19,11 +20,14 @@ Diese Bretter zeigen den Zug des Gegners mit Lampen in den Feldern. Dein Brett
 hat keine. Dafür zeigt die Uhr den Zug an, und die Stimme sagt ihn an. Beides
 lässt sich einzeln abschalten.
 
-> **Stand:** Getestet ist das bisher nur ohne echte Geräte: mit einem
-> nachgebauten Handy über nachgebauten Funk, mit einem nachgebauten DGT-Brett
-> samt Uhr und auf einem virtuellen Rechner, in dem das echte Bluetooth von Linux
-> mitspielt, auf der Seite des Pi und auf der des Handys. Ob eine bestimmte App
-> mitspielt, zeigt erst der Versuch.
+> **Stand (25.12.2026):** Mit einem echten Raspberry Pi und einem echten
+> Android-Handy sind zwei Apps ausprobiert, WhitePawn und die App von Chessnut,
+> beide mit dem Chessnut Air und mit dem virtuellen Brett des Testprogramms (siehe
+> unten). Sie haben sich verbunden, und Züge gingen in beide Richtungen. Was dabei
+> auffiel, ist behoben und an den Protokollen dieser Versuche geprüft. Mit einem
+> echten DGT-Brett samt Uhr, mit den beiden anderen Brettern und mit weiteren Apps
+> ist es bisher nur nachgestellt. Ob eine bestimmte App mitspielt, zeigt erst der
+> Versuch.
 
 ## Was du brauchst
 
@@ -113,11 +117,15 @@ beiden anderen.
 ### Zum Ausprobieren: Apps ohne Konto
 
 In diesen Apps spielst du ohne Konto gegen das Handy. Sie nennen die Bretter
-ausdrücklich, geprüft ist es mit ihnen aber noch nicht.
+ausdrücklich. Die ersten beiden sind auf Android mit dem Chessnut Air ausprobiert,
+die anderen noch nicht.
 
 - **WhitePawn** (für [Android](https://play.google.com/store/apps/details?id=im.khad.white_pawn)
   und für [iPhone und iPad](https://apps.apple.com/de/app/white-pawn/id1559535513))
   kennt alle drei Bretter.
+- **[Chessnut](https://play.google.com/store/apps/details?id=com.chessnut.newchessnut)**
+  (Android), die App des Herstellers, kennt das Chessnut Air. Bietet sie ein
+  Firmware-Update für das Brett an, lehne es ab.
 - **[MoveAPiece](https://f-droid.org/en/packages/de.schliweb.moveapiece)**
   (Android, deutsch, offener Quelltext) kennt das Chessnut Air und das DGT Pegasus:
   Brett-Knopf neben „Tipp", dann das Brett aus der Liste wählen. Mit dem Pegasus
@@ -135,6 +143,10 @@ ausdrücklich, geprüft ist es mit ihnen aber noch nicht.
 3. **Der Zug des Gegners:** Die Uhr piept und zeigt ihn, die Stimme sagt ihn
    an. Führe ihn auf dem Brett aus. Dann zeigt die Uhr „dein Zug".
 
+- **Du darfst auch am Handy ziehen.** Die Uhr nennt dann deinen Zug, und du
+  führst ihn auf dem Brett nach; „Zug ok" heißt, dass er steht. Fehlen auf dem Brett
+  mehrere Züge, nennt sie die Uhr der Reihe nach: Sobald einer steht, kommt der
+  nächste. Das gilt auch, wenn der Gegner schneller ist als du.
 - **Die Bedenkzeit läuft in der App,** nicht auf der DGT-Uhr. Keines der drei
   Bretter bekommt sie von der App mitgeteilt.
 - **Umwandlung:** Lampen zeigen nur Felder. Zieht der Gegner einen Bauern auf
@@ -142,6 +154,10 @@ ausdrücklich, geprüft ist es mit ihnen aber noch nicht.
   siehst du in der App.
 - **Lampen, die kein Zug sind** (ein Fehler auf dem Brett, eine Meldung der
   App): Nach zwei Sekunden zeigt die Uhr die Felder, zum Beispiel „e2 e4 g1".
+- **„Stellung?" auf der Uhr:** Die App hat eine ganz andere Stellung als das Brett,
+  zum Beispiel weil dort noch eine alte Partie läuft. Beginne in der App eine neue
+  Partie und stelle die Figuren in die Grundstellung, oder stelle das Brett so auf,
+  wie es das Handy zeigt.
 - **Zug verpasst?** Der letzte Zug bleibt auf der Uhr stehen. Zeigt sie etwas
   anderes, bringt die linke Taste ihn für drei Sekunden zurück.
 - **Den Zug des Gegners falsch ausgeführt?** Stell die Figur einfach auf das
@@ -183,8 +199,8 @@ appboard/venv/bin/python -m appboard.tryout
 ```
 
 Das Programm fragt, welches Brett es zeigen soll. Züge gibst du ein wie `e4`,
-`Sf3` oder `e2e4`; Enter führt den Zug der App aus, `?` zeigt alle Befehle, `q`
-beendet es. Alles, was App und Brett gesprochen haben, steht danach in der Datei
+`Sf3` oder `e2e4`. Enter führt den Zug der App aus; ist sie mehrere Züge voraus,
+bringt jedes Enter den nächsten. `?` zeigt alle Befehle, `q` beendet das Programm. Alles, was App und Brett gesprochen haben, steht danach in der Datei
 `appboard-tryout.log`. PicoChess darf dabei laufen, nur sein App-Brett muss aus
 sein.
 

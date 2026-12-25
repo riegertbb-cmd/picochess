@@ -73,6 +73,7 @@ class AppBoard:
         self.spoken = False  # whether the app has said anything since it connected
         self.reader = LampReader()
         self.log: deque[tuple[float, str]] = deque(maxlen=LOG_SIZE)
+        self._ahead = ""  # what the log says about moves that are missing on the board
         self._listener = listener
         self._link = HelperLink(self._heard, path)
         self._news: asyncio.Queue[Awaitable[None]] = asyncio.Queue()
@@ -134,11 +135,14 @@ class AppBoard:
         what = self.reader.set_pieces(placement, time.monotonic())
         self._link.position(placement)
         if what is not Pieces.NOTHING:
-            stack = self.reader.board.move_stack
-            move = stack[-1] if stack and what in (Pieces.APP_MOVE, Pieces.OWN_MOVE) else None
-            self._note(f"board: {what.value} {move.uci() if move else placement}")
-            self._news.put_nowait(self._listener.appboard_moved(what, move))
+            self._has_moved(what)
         self._look()
+
+    def _has_moved(self, what: Pieces) -> None:
+        stack = self.reader.board.move_stack
+        move = stack[-1] if stack and what in (Pieces.APP_MOVE, Pieces.OWN_MOVE) else None
+        self._note(f"board: {what.value} {move.uci() if move else self.reader.pieces.board_fen()}")
+        self._news.put_nowait(self._listener.appboard_moved(what, move))
 
     async def make_move(self, board: chess.Board, move: chess.Move) -> None:
         """Move the pieces of a virtual board like a hand does."""
@@ -169,7 +173,16 @@ class AppBoard:
             self._look()
 
     def _look(self) -> None:
+        moves = len(self.reader.board.move_stack)
         reading = self.reader.look(time.monotonic())
+        if len(self.reader.board.move_stack) > moves:
+            self._has_moved(Pieces.APP_MOVE)  # the pieces stand as the app has them, but were not moved one by one
+        line = self.reader.wanted
+        ahead = str(line) if any(len(way) > 1 for way in line.ways) else ""
+        if ahead != self._ahead:
+            self._ahead = ahead
+            if ahead:
+                self._note(f"the app is ahead by {ahead}")
         if reading is None:
             return
         if reading.move is not None:

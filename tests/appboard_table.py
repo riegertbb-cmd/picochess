@@ -1,0 +1,149 @@
+# Copyright (C) 2026 riegertbb-cmd and PicoChess contributors
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/>.
+
+"""A chess board on a table, for the tests of ``appboard.moves``: hands, lamps, time, and an app."""
+
+from collections.abc import Iterable
+
+import chess
+
+from appboard.emulation import Lights
+from appboard.moves import LampReader, Pieces, Reading, changed_squares, lamps_of, placements_during
+
+
+def squares(text: str) -> tuple[int, ...]:
+    """Return the squares with these names."""
+    return tuple(chess.parse_square(name) for name in text.split())
+
+
+def names_of(those: Iterable[int]) -> str:
+    """Return the names of these squares."""
+    return " ".join(chess.square_name(square) for square in those)
+
+
+class Table:
+    """A board on a table: hands move the pieces, an app switches lamps, time goes by."""
+
+    def __init__(self, fen: str = "", corners: bool = False):
+        self.reader = LampReader()
+        self.corners = corners
+        self.now = 100.0
+        if fen:
+            board = chess.Board(fen)
+            self.reader.set_pieces(board.board_fen(), self.now)
+            # the first move of the right side tells the reader whose turn it is; tests start with it known
+            self.reader.board = board.copy()
+            self.reader._seen.clear()
+
+    @property
+    def board(self) -> chess.Board:
+        """The position the reader has in mind."""
+        return self.reader.board
+
+    def light(self, names: str, brief: bool = False) -> Reading | None:
+        """Switch these lamps on and all others off."""
+        lit = lamps_of(squares(names), self.corners)
+        self.reader.set_lights(Lights(tuple(sorted(lit)), self.corners, brief), self.now)
+        return self.reader.look(self.now)
+
+    def wait(self, seconds: float) -> list[Reading]:
+        """Let time go by and collect what the lamps mean meanwhile."""
+        readings = []
+        for _ in range(round(seconds * 10)):
+            self.now += 0.1
+            reading = self.reader.look(self.now)
+            if reading is not None:
+                readings.append(reading)
+        return readings
+
+    def put(self, placement: str) -> Pieces:
+        """Show the reader a position."""
+        self.now += 0.3
+        return self.reader.set_pieces(placement, self.now)
+
+    def lift(self, names: str) -> Pieces:
+        """Take pieces off the board."""
+        pieces = self.reader.pieces.copy()
+        for square in squares(names):
+            pieces.remove_piece_at(square)
+        return self.put(pieces.board_fen())
+
+    def make(self, uci: str) -> list[Pieces]:
+        """Make a move as a hand does; returns everything that is not nothing."""
+        steps = [self.put(placement) for placement in placements_during(self.board, chess.Move.from_uci(uci))]
+        return [step for step in steps if step is not Pieces.NOTHING]
+
+
+class Mirror:
+    """An app that lights every square on which its game and the pieces differ, like WhitePawn and the Chessnut app."""
+
+    def __init__(self, table: Table, late: float = 0.2):
+        self.table = table
+        self.game = table.board.copy()
+        self.late = late  # seconds until it has seen a change on the board
+        self.said: list[str] = []  # what the reader has said, moves as "e2e4", squares as "e2 e4"
+
+    def hear(self, readings: Iterable[Reading | None]) -> None:
+        """Remember what the reader has said."""
+        for reading in readings:
+            if reading is not None:
+                self.said.append(reading.move.uci() if reading.move else names_of(reading.squares))
+
+    def new_words(self) -> list[str]:
+        """Return what the reader has said since the last time."""
+        said, self.said = self.said, []
+        return said
+
+    def look(self) -> None:
+        """The app sees the pieces as they are now and sets its lamps."""
+        differ = changed_squares(self.game, self.table.reader.pieces)
+        self.hear([self.table.light(names_of(chess.scan_forward(differ)))])
+
+    def play(self, moves: str) -> list[str]:
+        """Moves are made in the app, all at once. Returns what the reader says to that within a second."""
+        for uci in moves.split():
+            self.game.push_uci(uci)
+        self.look()
+        self.wait(1)
+        return self.new_words()
+
+    def wait(self, seconds: float) -> None:
+        """Nothing happens."""
+        self.hear(self.table.wait(seconds))
+
+    def put(self, placement: str) -> Pieces:
+        """The pieces change, and the app sees it a moment later."""
+        what = self.table.put(placement)
+        self.hear([self.table.reader.look(self.table.now)])
+        self.wait(self.late)
+        self.look()
+        return what
+
+    def make(self, uci: str) -> list[Pieces]:
+        """A hand makes a move on the board. Returns everything that is not nothing."""
+        steps = [self.put(placement) for placement in placements_during(self.table.board, chess.Move.from_uci(uci))]
+        return [step for step in steps if step is not Pieces.NOTHING]
+
+    def make_all(self, most: int = 100) -> list[str]:
+        """The hand makes one move after the other, as they are said. Returns them."""
+        made: list[str] = []
+        while len(made) < most:
+            self.wait(1)
+            move = self.table.reader.announced
+            if move is None:
+                break
+            made.append(move.uci())
+            self.make(move.uci())
+        return made

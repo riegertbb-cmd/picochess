@@ -582,37 +582,6 @@ class TestStateDirectory(unittest.TestCase):
             self.assertEqual(stat.S_IMODE(made.stat().st_mode), 0o700)
 
 
-class TestTypedMoves(unittest.TestCase):
-    """What people type into the test program."""
-
-    @needs_bumble
-    def test_english_and_german(self):
-        board = chess.Board("r3k2r/pPp2ppp/2n2n2/3qp3/1bB5/2N2N2/PPPP1PPP/R1BQK2R w KQkq - 0 1")
-        for text, uci in (
-            ("O-O", "e1g1"),
-            ("0-0", "e1g1"),
-            ("o-o", "e1g1"),
-            ("Nxd5", "c3d5"),
-            ("Sxd5", "c3d5"),
-            ("Lxd5", "c4d5"),
-            ("Bxd5", "c4d5"),
-            ("bxa8=Q", "b7a8q"),
-            ("bxa8=D", "b7a8q"),
-            ("b8=S+", "b7b8n"),
-            ("d2-d4", "d2d4"),
-            ("D2D4", "d2d4"),
-            ("d4", "d2d4"),
-            ("b7a8", "b7a8q"),
-            ("De2", "d1e2"),
-            ("Tg1", "h1g1"),
-        ):
-            with self.subTest(text=text):
-                self.assertEqual(tryout.read_move(board, text), chess.Move.from_uci(uci))
-        for text in ("", "x", "e9", "Ke5", "0-0-0", "-", "=", "hello"):
-            with self.subTest(text=text):
-                self.assertIsNone(tryout.read_move(board, text))
-
-
 @needs_bumble
 class TestTryout(RadioCase):
     """The stand-alone test program."""
@@ -639,12 +608,12 @@ class TestTryout(RadioCase):
                 await app.light([chess.G8, chess.F6])
                 await shows("Die App zeigt ihren Zug: g8-f6 (Sf6).")
                 print("d4", file=fingers)
-                await shows("Erst den Zug der App ausführen (Enter).")
+                await shows("Die App wartet noch auf ihren Zug g8-f6 (Sf6), Enter führt ihn aus.")
                 print("", file=fingers)
                 await app.until(lambda: app.pieces.get(chess.F6) == "n")
                 await app.light([])
                 print("z\nb\n?\nxyz", file=fingers)
-                await shows("xyz ist hier kein Zug.")
+                await shows("xyz ist hier kein Zug, Schwarz ist dran.")
                 await app.until(lambda: chess.F6 not in app.pieces)
                 print("n", file=fingers)
                 await app.until(lambda: chess.E4 not in app.pieces)

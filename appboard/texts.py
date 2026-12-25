@@ -91,6 +91,10 @@ CLOCK_TEXTS: dict[str, tuple[Forms, Forms]] = {
         ("Your move", "your move", "yourmove", "you"),
         ("Dein Zug", "dein Zug", "dein Zug", "du"),
     ),
+    "appboard_move_ok": (
+        ("The move is on the board", "move ok", "move ok", "ok"),
+        ("Der Zug steht auf dem Brett", "Zug ok", "Zug ok", "ok"),
+    ),
     "appboard_new_game": (
         ("New game", "new game", "new game", "new"),
         ("Neue Partie", "neue Partie", "neuParti", "neu"),
@@ -102,6 +106,10 @@ CLOCK_TEXTS: dict[str, tuple[Forms, Forms]] = {
     "appboard_squares": (
         ("The app has lit {}", "{}", "{}", "{}"),
         ("Die App lässt {} leuchten", "{}", "{}", "{}"),
+    ),
+    "appboard_differs": (
+        ("The app has another position", "position?", "positio?", "pos ?"),
+        ("Die App hat eine andere Stellung", "Stellung?", "Stellng?", "stlg ?"),
     ),
     "appboard_refused": (
         ("Not while an app uses the board", "App board", "AppBoard", "appbrd"),

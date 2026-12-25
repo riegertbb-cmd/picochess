@@ -79,6 +79,8 @@ DROPPED = (
 )
 # The engine or the remote player has the board in these modes.
 OTHER_MODES = (Mode.REMOTE, Mode.ENGINE_MATCH)
+# An app that lights more squares than this has another position, and nobody can look at all of them.
+MOST_SQUARES = 8
 # Switching Lichess on or off takes about a second. The app board waits this long for it.
 LICHESS_TIME = 3.0
 
@@ -349,6 +351,8 @@ class AppBoardHostMixin:
                     voice=self._appboard_announces("voice"),
                 )
             )
+        elif len(reading.squares) > MOST_SQUARES:
+            await DisplayMsg.show(Message.APPBOARD(text_id="appboard_differs", clock=clock, voice=False))
         else:
             squares = " ".join(chess.square_name(square) for square in reading.squares[:3])
             await DisplayMsg.show(
@@ -359,8 +363,9 @@ class AppBoardHostMixin:
         """Something has happened on the board."""
         self.appboard_status_changed()
         clock = self._appboard_announces("clock")
+        your_move = self.appboard is not None and self.appboard.reader.your_move
         text_id = {
-            Pieces.APP_MOVE: "appboard_your_move",
+            Pieces.APP_MOVE: "appboard_your_move" if your_move else "appboard_move_ok",
             Pieces.NEW_GAME: "appboard_new_game",
             Pieces.TAKEBACK: "appboard_takeback",
         }.get(what)

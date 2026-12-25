@@ -31,6 +31,7 @@ import os
 import sys
 import tempfile
 import time
+from collections.abc import Iterator
 from pathlib import Path
 
 import chess
@@ -43,6 +44,8 @@ from appboard.texts import detail_text, reason_text
 
 CHECK_TIME = 1.0  # seconds that each board stays visible when only checking
 CHECK_TIMEOUT = 30.0
+NEXT_MOVE_TIME = 2.0  # seconds that Enter waits for the next move of an app that is known to have made more
+MOST_SQUARES = 8  # an app that lights more than this has another position
 
 GERMAN_PIECES = {"S": "N", "L": "B", "T": "R", "D": "Q"}
 
@@ -71,21 +74,41 @@ TEXTS = {
         "Die App zeigt ihren Zug: {}. Mit Enter wird er auf dem Brett ausgeführt.",
     ),
     "app squares": ("The app has lit: {}", "Die App lässt leuchten: {}"),
+    "app differs": (
+        "The app has another position than the board, it has lit {} squares. "
+        "n sets up the starting position, z takes the last move back.",
+        "Die App hat eine andere Stellung als das Brett, sie lässt {} Felder leuchten. "
+        "n stellt die Grundstellung auf, z nimmt den letzten Zug zurück.",
+    ),
     "moved": ("On the board: {}", "Auf dem Brett: {}"),
     "new game": ("The pieces are in the starting position.", "Die Figuren stehen in der Grundstellung."),
     "error": ("That did not work: {}", "Das hat nicht geklappt: {}"),
     "no move": ("The app has not shown a move.", "Die App hat keinen Zug gezeigt."),
-    "wrong": ("{} is no move here. ? shows what can be typed.", "{} ist hier kein Zug. ? zeigt, was man eingeben kann."),
-    "app first": ("First make the move of the app (Enter).", "Erst den Zug der App ausführen (Enter)."),
+    "wrong": (
+        "{} is no move here, it is {}'s turn. ? shows what can be typed.",
+        "{} ist hier kein Zug, {} ist dran. ? zeigt, was man eingeben kann.",
+    ),
+    "black": ("Black", "Schwarz"),
+    "white": ("White", "Weiß"),
+    "app first": (
+        "The app still waits for its own move {}, Enter makes it. "
+        "If yours shall come first all the same, type it once more.",
+        "Die App wartet noch auf ihren Zug {}, Enter führt ihn aus. "
+        "Soll deiner trotzdem zuerst aufs Brett, gib ihn noch einmal ein.",
+    ),
+    "instead": (
+        "But the app waits for {}. z takes the other move back.",
+        "Die App wartet aber auf {}. z nimmt den anderen Zug zurück.",
+    ),
     "help": (
         "Type a move such as e4, Nf3, e2e4 or 0-0.\n"
-        "Enter  makes the move of the app\n"
+        "Enter  makes the move of the app; if it is ahead by several, one after the other\n"
         "b      shows the board\n"
         "z      takes the last move back\n"
         "n      sets up the starting position\n"
         "q      ends the program",
         "Einen Zug eingeben, zum Beispiel e4, Sf3, e2e4 oder 0-0.\n"
-        "Enter  führt den Zug der App aus\n"
+        "Enter  führt den Zug der App aus; ist sie mehrere voraus, einen nach dem anderen\n"
         "b      zeigt das Brett\n"
         "z      nimmt den letzten Zug zurück\n"
         "n      stellt die Grundstellung auf\n"
@@ -102,20 +125,31 @@ TEXTS = {
 }
 
 
+def _spellings(text: str) -> Iterator[str]:
+    """Return what may be meant by a move that somebody has typed, in English notation."""
+    if text[1:2].isdigit():
+        text = text.lower()  # it begins with a square
+    for letters in ({}, GERMAN_PIECES):
+        rest = text[1:]
+        if len(rest) > 1 and rest[-1].isalpha():  # what a pawn becomes
+            rest = rest[:-1] + letters.get(rest[-1].upper(), rest[-1].upper())
+        for first in (text[0], letters.get(text[0].upper(), text[0].upper())):
+            yield first + rest
+            yield first + rest + "Q"
+
+
 def read_move(board: chess.Board, text: str) -> chess.Move | None:
-    """Return the legal move that somebody has typed, in English or German, or None."""
-    text = text.strip().rstrip("+#")
+    """Return the legal move that somebody has typed, or None.
+
+    It may be written in English or in German, in small letters ("sf6"), with both
+    squares ("Sb8-c6") or with nothing else than them ("b8c6").
+    """
+    text = "".join(text.split()).rstrip("+#!?")
     if set(text) <= set("0oO-"):
-        text = text.upper().replace("0", "O")
-    german = GERMAN_PIECES.get(text[:1], text[:1]) + text[1:]
-    if german[-2:-1] == "=":
-        german = german[:-1] + GERMAN_PIECES.get(german[-1], german[-1])
-    for attempt in (text, german):
+        text = "-".join("O" * sum(letter != "-" for letter in text))
+    for spelling in _spellings(text) if text else ():
         with contextlib.suppress(ValueError):
-            return board.parse_san(attempt)
-    for attempt in (text.lower().replace("-", ""), text.lower().replace("-", "") + "q"):
-        with contextlib.suppress(ValueError):
-            return board.parse_uci(attempt)
+            return board.parse_san(spelling)
     return None
 
 
@@ -129,6 +163,7 @@ class Tryout:
         self._written = 0
         self._state = ""
         self._spoken = False
+        self._refused = ""  # a move that was typed while the app waited for its own
 
     def text(self, key: str, *arguments: object) -> str:
         """Return a text in the language of the user."""
@@ -183,6 +218,8 @@ class Tryout:
         self.write_down()
         if reading.move is not None and reading.board is not None:
             self.say("\a" + self.text("app move", self.move_text(reading.board, reading.move)))
+        elif len(reading.squares) > MOST_SQUARES:
+            self.say(self.text("app differs", len(reading.squares)))
         else:
             self.say(self.text("app squares", " ".join(chess.square_name(square) for square in reading.squares)))
 
@@ -192,9 +229,12 @@ class Tryout:
         if what is Pieces.NEW_GAME:
             self.say(self.text("new game"))
         elif move is not None and self.app_board is not None:
-            before = self.app_board.reader.board.copy()
-            before.pop()
-            self.say(self.text("moved", self.move_text(before, move)))
+            reader = self.app_board.reader
+            before = reader.board.copy()
+            if before.move_stack and before.pop() == move:
+                self.say(self.text("moved", self.move_text(before, move)))
+                if reader.passed_over is not None:
+                    self.say(self.text("instead", self.move_text(before, reader.passed_over)))
 
     def move_text(self, board: chess.Board, move: chess.Move) -> str:
         """Return a move as "e2-e4 (e4)", with the letters of the language."""
@@ -226,6 +266,7 @@ class Tryout:
         app_board = self.app_board
         assert app_board is not None
         reader = app_board.reader
+        refused, self._refused = self._refused, ""
         self._write("> " + line)
         if line in ("q", "quit", "exit"):
             return False
@@ -242,17 +283,30 @@ class Tryout:
                 app_board.set_placement(before.board_fen())
                 self.show_board()
         elif line == "":
-            if reader.announced is None:
+            move = await self.next_app_move()
+            if move is None:
                 self.say(self.text("no move"))
             else:
-                await app_board.make_move(reader.board.copy(), reader.announced)
+                await app_board.make_move(reader.board.copy(), move)
         else:
             move = read_move(reader.board, line)
-            if move is not None:
-                await app_board.make_move(reader.board.copy(), move)
+            if reader.announced not in (None, move) and line != refused:
+                self._refused = line
+                self.say(self.text("app first", self.move_text(reader.board, reader.announced)))
+            elif move is None:
+                self.say(self.text("wrong", line, self.text(chess.COLOR_NAMES[reader.board.turn])))
             else:
-                self.say(self.text("app first") if reader.announced else self.text("wrong", line))
+                await app_board.make_move(reader.board.copy(), move)
         return True
+
+    async def next_app_move(self) -> chess.Move | None:
+        """Return the move that the app has shown. An app that is ahead by several needs a moment for each."""
+        assert self.app_board is not None
+        reader = self.app_board.reader
+        end = time.monotonic() + NEXT_MOVE_TIME
+        while reader.announced is None and reader.wanted and time.monotonic() < end:
+            await asyncio.sleep(0.05)
+        return reader.announced
 
     async def run(self, key: str, path: str, name: str, classic: bool) -> None:
         """Show the board until the user ends the program."""

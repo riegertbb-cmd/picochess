@@ -1225,14 +1225,29 @@ Behaviour inside PicoChess (`appboard/host.py`, mixed into `MainLoop`):
   An app that lets its lamps blink gets `STALE_TIME` to stop. Before changing
   `LampReader`, think of apps that keep lamps on, blink, light one square after the
   other, or add the last move, and of a player who answers at once.
+- WhitePawn and the app of Chessnut light every square on which their game and the
+  pieces differ. When moves are made on the phone, these are the squares of several
+  moves together. `LampReader` keeps such moves in a `Line` and says them one after
+  the other, each when the one before stands on the board. Lamps do not tell what
+  stands on a square, so there can be several ways to understand them. Only what all
+  ways have in common is said, and every new picture has to fit the line with a few
+  moves more or less; otherwise the squares are shown.
+- What such an app shows may be about pieces as they stood up to `LATENCY` ago. That
+  value was found by measuring: with a longer one, late lamps of an app that blinks
+  pass for new moves when somebody plays blitz. Both apps need up to 1.2 seconds to
+  take over a move from the board and light its squares until then. This is never a
+  move of the app, not even back.
+- The search for the ways runs in the shared event loop, several times for each
+  picture. Keep it quick (`MOST_CHANGES`, `MOST_WAYS`): a Raspberry Pi needs about
+  four times as long as a PC.
 - Hands make mistakes: a wrong square, an illegal move, a second try, everything
   back. Some apps then light what is wrong on the board. Such lamps are never read as
   a move (`_corrects()`), nor are lamps that are older than the last move on the
   board. The move that the app has shown stays wanted until the right piece stands on
   the right square, and the left button of the clock brings it back meanwhile
   (`instead` in `Message.APPBOARD`). Random games in which many moves go wrong at
-  first found all of this; play some after a change (that script is not part of the
-  repository).
+  first found all of this; play some after a change (`TestWholeGames`, and scripts
+  that are not part of the repository).
 - A real Pegasus switches its lamps off by itself when a piece leaves or reaches a
   lit square, and apps rely on that: some never switch them off, others light them
   again after every report. The emulation does the same. It reports no lamps with
@@ -1248,7 +1263,11 @@ Behaviour inside PicoChess (`appboard/host.py`, mixed into `MainLoop`):
   moves are announced.
 
 Tests: `tests/test_appboard*.py` and `tests/test_install_appboard.py`. The phone in
-`tests/appboard_phone.py` follows what real apps are known to send. The radio tests
+`tests/appboard_phone.py` follows what real apps are known to send.
+`tests/appboard_records.py` holds what real apps have said, written down by the test
+program. Take the habits of apps from such records and add new ones; what was only
+imagined had missed the most common habit. `Mirror` in `tests/appboard_table.py` is an
+app that lights all differences. The radio tests
 need Bumble (`test-requirements.txt`) and are skipped without it. `test_appboard.py`
 notices when any of the hooks in the upstream files is missing (`HooksTest` holds those
 that no other test needs). When it fails after a merge from upstream, put the hook back;

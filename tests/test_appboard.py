@@ -175,6 +175,42 @@ class SessionTest(unittest.IsolatedAsyncioTestCase):
         # "starting" was not told twice, although both sides say it
         self.assertEqual(self.listener.news.count(("state", "starting", "")), 1)
 
+    async def test_an_app_that_is_ahead(self):
+        """It lights every square on which its game and the board differ. The log tells how many moves are missing."""
+        await self.board.start("chessnut", START)
+        await until(lambda: self.helper.requests)
+        self.helper.state("connected")
+        self.helper.light("e2 e4")
+        await until(lambda: ("shows", "e2e4") in self.listener.news)
+        self.helper.light("e2 e4 e7 e5")
+        self.helper.light("e2 e4 e7 e5 g1 f3")
+        await until(lambda: len(self.board.lit) == 6)
+        self.board.set_placement(AFTER_E4)
+        await until(lambda: ("shows", "e7e5") in self.listener.news)
+        self.board.set_placement(AFTER_E4_E5)
+        await until(lambda: ("shows", "g1f3") in self.listener.news)
+        self.assertEqual(
+            [news[1:] for news in self.listener.news if news[0] != "state"],
+            [("e2e4",), (Pieces.APP_MOVE, "e2e4"), ("e7e5",), (Pieces.APP_MOVE, "e7e5"), ("g1f3",)],
+        )
+        self.assertEqual(
+            [text for _when, text in self.board.log if text.startswith("the app is ahead")],
+            ["the app is ahead by " + moves for moves in ("e2e4 e7e5", "e2e4 e7e5 g1f3", "e7e5 g1f3")],
+        )
+
+    async def test_pieces_that_are_put_where_the_app_has_them(self):
+        """Not move by move. The listener hears that the board has caught up."""
+        await self.board.start("chessnut", START)
+        await until(lambda: self.helper.requests)
+        self.helper.state("connected")
+        for names in ("e2 e4", "e2 e4 e7 e5", "e2 e4 e7 e5 g1 f3"):
+            self.helper.light(names)
+            await until(lambda: len(self.board.lit) == len(names.split()))
+        with patch("appboard.moves.LATENCY", 0.05):
+            self.board.set_placement("rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R")
+            await until(lambda: ("moved", Pieces.APP_MOVE, "g1f3") in self.listener.news)
+        self.assertEqual(len(self.board.reader.board.move_stack), 3)
+
     async def test_a_phone_that_goes_takes_its_lamps_with_it(self):
         await self.board.start("chessnut", START)
         await until(lambda: self.helper.requests)
@@ -496,12 +532,27 @@ class HostTest(unittest.IsolatedAsyncioTestCase):
         await until(lambda: self.texts()[-1] == "e7e5")
         self.assertFalse(self.shown[-1].instead)
 
+    async def test_whose_turn_it_is(self):
+        """Moves of both sides may be made in the app. The clock only says "your move" when that is right."""
+        await self.switch_on()
+        for names, uci, placement, text in (
+            ("e2 e4", "e2e4", AFTER_E4, "appboard_your_move"),  # the app has White, as far as one can tell
+            ("e7 e5", "e7e5", AFTER_E4_E5, "appboard_move_ok"),
+        ):
+            self.shown.clear()
+            self.helper.light(names)
+            await until(lambda: self.texts() == [uci + " +voice"])
+            self.host.appboard.set_placement(placement)
+            await until(lambda: self.texts() == [uci + " +voice", text])
+
     async def test_squares_that_are_no_move(self):
         await self.switch_on()
         with patch("appboard.moves.SQUARES_AFTER", 0.1):
             self.helper.light("a3 c5 d6 h8")
             await until(lambda: "appboard_squares" in self.texts())
-        self.assertEqual(self.shown[-1].argument, "a3 c5 d6")
+            self.assertEqual(self.shown[-1].argument, "a3 c5 d6")
+            self.helper.light("a1 b1 c1 d1 e1 f1 g1 h1 a2")  # nobody can look at all of them
+            await until(lambda: self.texts()[-1] == "appboard_differs")
 
     async def test_the_events_of_the_main_loop(self):
         gate = self.host.appboard_gate_event

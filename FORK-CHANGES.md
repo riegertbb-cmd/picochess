@@ -45,8 +45,10 @@ of packages):
 - `appboard/requirements.txt`, `install-appboard.sh`,
   `etc/picochess-appboard.service`, `etc/picochess-appboard.socket`
 - `web/picoweb/templates/appboard.html`
-- `tests/appboard_phone.py`, `tests/test_appboard.py`, `tests/test_appboard_boards.py`,
-  `tests/test_appboard_moves.py`, `tests/test_appboard_radio.py`,
+- `tests/appboard_phone.py`, `tests/appboard_records.py`, `tests/appboard_table.py`,
+  `tests/test_appboard.py`, `tests/test_appboard_ahead.py`,
+  `tests/test_appboard_boards.py`, `tests/test_appboard_moves.py`,
+  `tests/test_appboard_radio.py`, `tests/test_appboard_tryout.py`,
   `tests/test_install_appboard.py`
 - `docs/appboard.md`
 

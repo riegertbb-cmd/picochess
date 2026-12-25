@@ -20,73 +20,8 @@ import chess
 
 from appboard.emulation import Lights
 from appboard.millennium import corner_lamps
-from appboard.moves import (
-    SQUARES_AFTER,
-    LampReader,
-    Pieces,
-    Reading,
-    lamps_of,
-    lit_squares,
-    placements_during,
-    with_turn,
-)
-
-
-def squares(text: str) -> tuple[int, ...]:
-    return tuple(chess.parse_square(name) for name in text.split())
-
-
-class Table:
-    """A board on a table: hands move the pieces, an app switches lamps, time goes by."""
-
-    def __init__(self, fen: str = "", corners: bool = False):
-        self.reader = LampReader()
-        self.corners = corners
-        self.now = 100.0
-        if fen:
-            board = chess.Board(fen)
-            self.reader.set_pieces(board.board_fen(), self.now)
-            # the first move of the right side tells the reader whose turn it is; tests start with it known
-            self.reader.board = board.copy()
-            self.reader._seen.clear()
-
-    @property
-    def board(self) -> chess.Board:
-        """The position the reader has in mind."""
-        return self.reader.board
-
-    def light(self, names: str, brief: bool = False) -> Reading | None:
-        """Switch these lamps on and all others off."""
-        lit = lamps_of(squares(names), self.corners)
-        self.reader.set_lights(Lights(tuple(sorted(lit)), self.corners, brief), self.now)
-        return self.reader.look(self.now)
-
-    def wait(self, seconds: float) -> list[Reading]:
-        """Let time go by and collect what the lamps mean meanwhile."""
-        readings = []
-        for _ in range(round(seconds * 10)):
-            self.now += 0.1
-            reading = self.reader.look(self.now)
-            if reading is not None:
-                readings.append(reading)
-        return readings
-
-    def put(self, placement: str) -> Pieces:
-        """Show the reader a position."""
-        self.now += 0.3
-        return self.reader.set_pieces(placement, self.now)
-
-    def lift(self, names: str) -> Pieces:
-        """Take pieces off the board."""
-        pieces = self.reader.pieces.copy()
-        for square in squares(names):
-            pieces.remove_piece_at(square)
-        return self.put(pieces.board_fen())
-
-    def make(self, uci: str) -> list[Pieces]:
-        """Make a move as a hand does; returns everything that is not nothing."""
-        steps = [self.put(placement) for placement in placements_during(self.board, chess.Move.from_uci(uci))]
-        return [step for step in steps if step is not Pieces.NOTHING]
+from appboard.moves import SQUARES_AFTER, Pieces, Reading, lamps_of, lit_squares, placements_during, with_turn
+from tests.appboard_table import Table, squares
 
 
 class TestMovesOfTheApp(unittest.TestCase):
@@ -494,8 +429,9 @@ class TestLampsThatAreNoMove(unittest.TestCase):
         table.lift("d2")
         self.assertIsNone(table.light("e1 f1 h1"))
         self.assertEqual(table.put("4k3/8/8/8/8/8/8/4K2R"), Pieces.TAKEBACK)
-        self.assertEqual(table.wait(1), [])
-        self.assertEqual(table.light("h1 f1").move.uci(), "h1f1")
+        self.assertEqual([reading.move.uci() for reading in table.wait(1)], ["h1f1"])  # still wanted, so it is said again
+        self.assertIsNone(table.light("h1 f1"))
+        self.assertEqual(table.make("h1f1"), [Pieces.APP_MOVE])
 
     def test_a_move_made_too_early_is_taken_back(self):
         """White moves twice. The app shows its answer to the first move, and it still does afterwards."""
