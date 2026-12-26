@@ -13,7 +13,8 @@
     var LATER_KEY = 'picoUpdateLater';
     var LATER_FOR = 3 * 24 * 3600 * 1000;  // "later" means some days, or until there is something newer
     var ASK_EVERY = 30000;
-    var HEALTH_KEY = 'picoHealthLater';
+    var ASK_EVERY_WITH_BAR = 4000;  // a game may begin, and then the bar has to go
+    var HEALTH_KEY = 'picoHealthLater';  // with the name of the problem behind it
     var HEALTH_LATER_FOR = 24 * 3600 * 1000;
 
     function t(de, en) { return german ? de : en; }
@@ -118,6 +119,7 @@
         later.addEventListener('click', function () {
             localStorage.setItem(key, JSON.stringify({ notice: notice, time: Date.now() }));
             hideBar();
+            askForUpdates();  // there may be something else to tell
         });
         bar.append(look, later);
         document.body.appendChild(bar);
@@ -125,8 +127,11 @@
 
     function askForUpdates() {
         fetch('/update/status').then(function (answer) { return answer.json(); }).then(function (status) {
-            if (HEALTH[status.health] && location.pathname !== '/network' && !putOff(status.health, HEALTH_KEY, HEALTH_LATER_FOR)) {
-                showBar(status.health, HEALTH[status.health], '/network', HEALTH_KEY);
+            var problem = location.pathname === '/network' ? '' : (status.health || []).filter(function (name) {
+                return HEALTH[name] && !putOff(name, HEALTH_KEY + name, HEALTH_LATER_FOR);
+            })[0];
+            if (problem) {
+                showBar(problem, HEALTH[problem], '/network', HEALTH_KEY + problem);
             } else if (status.notice && !putOff(status.notice, LATER_KEY, LATER_FOR)) {
                 showBar(status.notice, describe(status), '/update', LATER_KEY);
             } else {
@@ -138,6 +143,7 @@
     if (location.pathname !== '/update') {
         askForUpdates();
         setInterval(askForUpdates, ASK_EVERY);
+        setInterval(function () { if (bar) { askForUpdates(); } }, ASK_EVERY_WITH_BAR);
     }
 
     if (!settings.kiosk) { return; }

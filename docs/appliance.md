@@ -190,7 +190,9 @@ Gewarnt wird, wenn
 - auf der **Speicherkarte** weniger als 500 MB frei sind.
 
 Die Warnung steht oben auf der Seite. Auf den anderen Seiten erscheint eine kleine Meldung, aber nie während einer
-Partie, sondern danach, wenn es höchstens eine halbe Stunde her ist. `Später` hält sie einen Tag lang zurück.
+Partie, sondern danach, wenn es höchstens eine halbe Stunde her ist. Steht sie noch da, wenn eine Partie beginnt,
+verschwindet sie nach wenigen Sekunden. `Später` hält sie einen Tag lang zurück, jede Art von Warnung für sich. Auch ein
+kurzer Einbruch der Spannung wird gemeldet. Was schon vor dem Start von PicoChess war, steht nur auf dieser Seite.
 
 Die Seite gibt es auch auf einem Computer, der nicht als Schachcomputer eingerichtet ist. Dort zeigt sie die Daten,
 ändert aber kein WLAN, und die Meldung auf den anderen Seiten entfällt.

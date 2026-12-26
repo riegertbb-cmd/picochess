@@ -295,18 +295,19 @@ def country_known() -> bool:
 def remembering(allowed: Callable) -> Callable[[Any, str], bool]:
     """Return ``allowed`` for what an open page asks every few seconds: a password that was right counts for a while."""
     salt = os.urandom(32)
-    signed_in: tuple[bytes, float] = (b"", 0.0)  # a hash of the login that was right, not the login itself
+    signed_in: dict[bytes, float] = {}  # until when; hashes of the logins that were right, not the logins themselves
 
     def may_look(handler: Any, realm: str) -> bool:
-        nonlocal signed_in
         login = handler.request.headers.get("Authorization", "")
         who = hashlib.blake2b(f"{handler.request.remote_ip} {login}".encode(), key=salt).digest()
-        if login and who == signed_in[0] and time.monotonic() < signed_in[1]:
+        for known in [known for known, until in signed_in.items() if until <= time.monotonic()]:
+            del signed_in[known]
+        if login and who in signed_in:
             return True
         if not allowed(handler, realm):
             return False
-        if login:  # the display needs none, and must not take the place of a phone
-            signed_in = (who, time.monotonic() + SIGNED_IN_SECONDS)
+        if login:  # the display needs none
+            signed_in[who] = time.monotonic() + SIGNED_IN_SECONDS
         return True
 
     return may_look

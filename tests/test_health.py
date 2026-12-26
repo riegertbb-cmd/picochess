@@ -16,7 +16,10 @@
 """How the computer is doing (appliance/health.py): values from made-up files of the kernel, and what follows from them."""
 
 import json
+import os
 import re
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -25,7 +28,7 @@ from unittest.mock import AsyncMock, Mock, patch
 import tornado.testing
 import tornado.web
 
-from appliance import common, health, web
+from appliance import common, health, network, web
 
 ROOT = Path(__file__).resolve().parent.parent
 GIGABYTE = 10 ** 9
@@ -119,6 +122,7 @@ class JudgeTest(unittest.TestCase):
             ({"bits": 0x1}, ("power",)), ({"bits": 0x50005}, ("power",)), ({"undervoltage": True}, ("power",)),
             ({"bits": 0x2}, ("heat",)), ({"bits": 0x4}, ("heat",)), ({"bits": 0x8}, ("heat",)), ({"degrees": 80.0}, ("heat",)),
             ({"space": low}, ("disk",)), ({"bits": 0x1, "space": low}, ("power", "disk")),
+            ({"bits": 0x50005, "degrees": 84.0}, ("power", "heat")), ({"bits": 0x9}, ("power", "heat")),
         ):
             with self.subTest(values):
                 self.assertEqual(wanted, self.judge(**values).now)
@@ -128,16 +132,32 @@ class JudgeTest(unittest.TestCase):
         self.assertEqual(["heat"], self.judge(0x60000 & ~0x10000).report("")["before"])
         self.assertEqual([], self.judge(0x50005).report("")["before"])  # it still is
 
+    def test_a_moment_between_two_looks(self):
+        for past, wanted in (
+            ((0, 0x50000), ["power"]), ((0, 0x60000), ["heat"]), ((0, 0x80000), ["heat"]),
+            ((0x50000, 0x50000), []), ((None, 0x50000), []), ((0, None, 0x50000), ["power"]), ((0x50000, 0xD0000), ["heat"]),
+            ((0x10000, 0x50000), []), ((0x50000, 0, 0x50000), ["power"]),
+        ):
+            with self.subTest(past):
+                computer = health.Health()
+                for bits in past:
+                    computer.judge(bits, False, 50.0, ROOM)
+                    self.assertEqual((), computer.now)
+                self.assertEqual(wanted, computer.notices())
+
+    def test_one_problem_does_not_hide_another(self):
+        self.assertEqual(["power", "disk"], self.judge(bits=1, space={"total": 32 * GIGABYTE, "free": 1000}).notices())
+
     def test_pages_tell_of_it_for_a_while(self):
         with patch.object(health.time, "monotonic") as clock:
             clock.return_value = 1000.0
             computer = self.judge(bits=0x4)
-            self.assertEqual("heat", computer.notice())
+            self.assertEqual(["heat"], computer.notices())
             computer.judge(0x40000, False, 50.0, ROOM)
             clock.return_value = 1000.0 + health.TELL_FOR - 1
-            self.assertEqual("heat", computer.notice())  # after the game, for example
+            self.assertEqual(["heat"], computer.notices())  # after the game, for example
             clock.return_value = 1000.0 + health.TELL_FOR + 1
-            self.assertEqual("", computer.notice())
+            self.assertEqual([], computer.notices())
             self.assertIn("heat", computer.report("")["ago"])
             clock.return_value = 1000.0 + health.SHOW_FOR + 1
             self.assertEqual({}, computer.report("")["ago"])
@@ -167,8 +187,10 @@ class FirmwareTest(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(await self.ask("echo 'Can not open vcio file'; exit 1"))
 
     async def test_no_answer(self):
-        with patch.object(health, "ANSWER_WITHIN", 0.05):
-            self.assertIsNone(await self.ask("exec sleep 5"))
+        with tempfile.NamedTemporaryFile("r") as number, patch.object(health, "ANSWER_WITHIN", 0.5):
+            self.assertIsNone(await self.ask(f"echo $$ > {number.name}; exec sleep 5"))
+            with self.assertRaises(ProcessLookupError):  # one more would hang about after every look
+                os.kill(int(number.read()), 0)
         with patch.object(health, "VCGENCMD", "/nowhere"):
             self.assertIsNone(await health.throttled())
 
@@ -177,7 +199,7 @@ class FirmwareTest(unittest.IsolatedAsyncioTestCase):
         with patch.object(health, "throttled", AsyncMock(side_effect=RuntimeError)), self.assertLogs(health.logger, "ERROR"):
             computer.look()
             await computer._task
-        self.assertEqual("", computer.notice())
+        self.assertEqual([], computer.notices())
 
     async def test_many_pages_are_one_look(self):
         computer = health.Health()
@@ -186,6 +208,16 @@ class FirmwareTest(unittest.IsolatedAsyncioTestCase):
                 computer.look()
             await computer._task
         firmware.assert_awaited_once()
+
+
+class WindowsTest(unittest.TestCase):
+    def test_nothing_of_unix_is_needed(self):
+        """PicoChess loads these modules everywhere. Windows has neither the modules left out here nor os.uname."""
+        program = (
+            "import sys, os; sys.modules.update(dict.fromkeys(('fcntl', 'grp', 'pwd'))); del os.uname\n"
+            "from appliance import health, web; health.Health().report('4.4.1')"
+        )
+        subprocess.run([sys.executable, "-c", program], cwd=ROOT, check=True, timeout=60)
 
 
 class PagesTest(tornado.testing.AsyncHTTPTestCase):
@@ -216,9 +248,9 @@ class PagesTest(tornado.testing.AsyncHTTPTestCase):
 
     def test_no_word_during_a_game(self):
         self.ask("/update/status")  # begins to look
-        self.assertEqual("power", self.ask("/update/status")["health"])
+        self.assertEqual(["power"], self.ask("/update/status")["health"])
         self.shared["game_running"].return_value = True
-        self.assertEqual("", self.ask("/update/status")["health"])
+        self.assertEqual([], self.ask("/update/status")["health"])
 
     def test_the_values_need_a_password_from_elsewhere(self):
         self.assertEqual("4.4.1", self.ask("/network/system")["versions"]["program"])
@@ -233,6 +265,15 @@ class PagesTest(tornado.testing.AsyncHTTPTestCase):
         self.assertEqual([200, 401], [
             self.fetch("/network/system", headers={"Authorization": f"Basic {login}"}).code for login in ("right", "wrong")
         ])
+
+    def test_two_phones_at_a_time(self):
+        for login in ("one", "two"):
+            self.fetch("/network/system", headers={"Authorization": f"Basic {login}"})
+        self.allowed = False
+        for login in ("one", "two", "one"):
+            self.assertEqual(200, self.fetch("/network/system", headers={"Authorization": f"Basic {login}"}).code)
+        with patch.object(network.time, "monotonic", return_value=network.time.monotonic() + network.SIGNED_IN_SECONDS):
+            self.assertEqual(401, self.fetch("/network/system", headers={"Authorization": "Basic one"}).code)
 
     def test_the_pages_know_every_problem(self):
         for name in ("appliance/network.html", "appliance/appliance.js"):

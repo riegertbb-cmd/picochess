@@ -837,7 +837,8 @@ other pages do so as well, but never during a game. The menu entry is there on e
 New files with a GPL-3.0-or-later header: `appliance/health.py`, `tests/test_health.py`.
 
 Modified files of this fork: `appliance/network.py`, `appliance/network.html`, `appliance/web.py`, `appliance/appliance.js`,
-`appliance/system.py` (the user joins the group `video`, which may ask the firmware), `web/picoweb/static/css/ivory-pages.css`,
+`appliance/system.py` (the user joins the group `video`, which may ask the firmware), `appliance/common.py` and `appliance/wifi.py`
+(no module of Unix at the top, so that PicoChess starts on Windows again), `web/picoweb/static/css/ivory-pages.css`,
 `tests/test_network.py`, `tests/test_appliance.py`, `docs/appliance.md`, `AGENTS.md`.
 
 Modified files of the original program: `web/picoweb/templates/clock.html`, `web/menu_translate.py` (the menu entry),

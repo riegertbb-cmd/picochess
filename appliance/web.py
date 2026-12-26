@@ -136,7 +136,7 @@ def handlers(base: Any, shared: Optional[dict], allowed: Callable, foreign: Call
             self.set_header("Cache-Control", "no-store")
             computer.look()
             status = update_status(shared)
-            self.write({**status, "page_silent": silent, "health": "" if status["game"] else computer.notice()})
+            self.write({**status, "page_silent": silent, "health": [] if status["game"] else computer.notices()})
 
     class UpdateActionHandler(base):
         async def post(self):

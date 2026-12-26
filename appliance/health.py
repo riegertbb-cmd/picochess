@@ -26,6 +26,7 @@ There is no timer: ``look()`` is called whenever a page asks for updates, on the
 import asyncio
 import logging
 import os
+import platform
 import re
 import shutil
 import subprocess
@@ -130,7 +131,7 @@ def versions(program: str) -> dict[str, str]:
     """Return what runs here, for whoever asks for help."""
     system = re.search(r'^PRETTY_NAME="?([^"\n]*)', read(OS_RELEASE), re.MULTILINE)
     model = read(PROC / "device-tree/model")
-    names = {"program": program, "system": system.group(1) if system else "", "kernel": os.uname().release, "model": model}
+    names = {"program": program, "system": system.group(1) if system else "", "kernel": platform.release(), "model": model}
     return {key: value for key, value in names.items() if value}
 
 
@@ -150,15 +151,22 @@ async def throttled() -> Optional[int]:
             VCGENCMD, "get_throttled", stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL
         )
         answer, _ = await asyncio.wait_for(process.communicate(), ANSWER_WITHIN)
-    except OSError:
+    except (OSError, asyncio.TimeoutError):  # the same since Python 3.11
         return None
-    except asyncio.TimeoutError:
-        if process is not None:
+    finally:
+        if process is not None and process.returncode is None:
             process.kill()
-            await process.communicate()
-        return None
+            await process.wait()
     found = re.search(rb"throttled=0x([0-9a-fA-F]{1,8})\b", answer)
     return int(found.group(1), 16) if found else None
+
+
+def problems(bits: int, weak: int = 0) -> list[str]:
+    """Return what the bits mean. A weak supply slows the computer down as well; ``weak`` tells of one besides."""
+    found = ["power"] if bits & UNDERVOLTAGE else []
+    if bits & SOFT_LIMIT or (bits & (CAPPED | THROTTLED) and not (bits | weak) & UNDERVOLTAGE):
+        found.append("heat")
+    return found
 
 
 class Health:
@@ -168,6 +176,7 @@ class Health:
         self.seen: dict[str, float] = {}  # when each problem was there last
         self.now: tuple[str, ...] = ()
         self.before: tuple[str, ...] = ()  # since the computer was switched on, says the firmware
+        self._past: Optional[int] = None  # the bits of the past at the last look
         self._looked_at = -LOOK_EVERY
         self._task: Optional[asyncio.Task] = None
         self._ticks = (0, 0)
@@ -187,26 +196,24 @@ class Health:
             logger.exception("cannot tell how the computer is doing")
 
     def judge(self, bits: Optional[int], undervoltage: bool, degrees: Optional[float], space: dict[str, int]) -> None:
-        flags = bits or 0
-        slowed = CAPPED | THROTTLED | SOFT_LIMIT
-        now, before = [], []
-        if flags & UNDERVOLTAGE or undervoltage:
-            now.append("power")
-        elif flags & slowed or (degrees is not None and degrees >= HOT):  # a weak supply slows it down as well
+        now = problems((bits or 0) | (UNDERVOLTAGE if undervoltage else 0))
+        if degrees is not None and degrees >= HOT and "heat" not in now:
             now.append("heat")
         if space and space["free"] < DISK_LOW:
             now.append("disk")
-        if flags >> 16 & UNDERVOLTAGE:
-            before.append("power")
-        elif flags >> 16 & slowed:
-            before.append("heat")
-        self.now, self.before = tuple(now), tuple(before)
-        self.seen.update({problem: time.monotonic() for problem in now})
+        lately: list[str] = []
+        if bits is not None:
+            past = bits >> 16
+            if self._past is not None:  # most often the voltage fails for a moment only, between two looks
+                lately = problems(past & ~self._past, past)
+            self.before, self._past = tuple(problems(past)), past
+        self.now = tuple(now)
+        self.seen.update({problem: time.monotonic() for problem in (*now, *lately)})
 
-    def notice(self) -> str:
-        """Return the problem that a page should tell of, also when it is over since a few minutes."""
+    def notices(self) -> list[str]:
+        """Return the problems that a page should tell of, also when they are over since a few minutes."""
         lately = [problem for problem, moment in self.seen.items() if time.monotonic() - moment < TELL_FOR]
-        return next((problem for problem in ("power", "heat", "disk") if problem in lately), "")
+        return [problem for problem in ("power", "heat", "disk") if problem in lately]
 
     def load(self) -> Optional[int]:
         """Return how busy the processor was since the last question, in percent; nothing when that is long ago."""

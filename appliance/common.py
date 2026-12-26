@@ -21,7 +21,6 @@ web server uses the copy in the PicoChess folder.
 """
 
 import configparser
-import fcntl
 import http.client
 import json
 import os
@@ -108,6 +107,8 @@ def write_file(path: Path, text: str, mode: int = 0o644) -> None:
 def only_one(wait: bool = True) -> Iterator[bool]:
     """Let only one program at a time change the system. Yields whether it is our turn; when waiting, it always is."""
     STATE_DIR.mkdir(parents=True, exist_ok=True)
+    import fcntl  # not at the top: PicoChess imports this module on Windows too, which has none
+
     with open(STATE_DIR / "lock", "w", encoding="utf-8") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
