@@ -29,6 +29,13 @@ if cmp -s requirements.txt venv/installed.txt && venv/bin/python -c 'import bumb
     exit 0
 fi
 
+# The proxy that was set on the page /network, see appliance/proxy.py
+if [ -r ../proxy.env ]; then
+    set -a
+    . ../proxy.env
+    set +a
+fi
+
 # Beside the present one: what is called venv is complete, also after a power cut.
 rm -rf venv.new
 python3 -m venv venv.new

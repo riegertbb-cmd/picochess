@@ -57,6 +57,8 @@
         .facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .25rem 1.2rem; margin: .7rem 0 0; }
         .facts dt { color: var(--muted); }
         .facts dd { margin: 0; overflow-wrap: anywhere; }
+        .pair { display: grid; grid-template-columns: minmax(0, 1fr) 7rem; gap: .8rem; }
+        .pair.even { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
         #computer { margin-top: 1.2rem; }
         .warning { margin: 0 0 .8rem; padding: .6rem .8rem; border-left: .4rem solid var(--danger); }
         .warning b { display: block; }
@@ -65,7 +67,7 @@
         .hidden { display: none !important; }
     </style>
     {% if look == 'ivory' %}
-    <link rel="stylesheet" href="/static/css/ivory-pages.css?v=3">
+    <link rel="stylesheet" href="/static/css/ivory-pages.css?v=4">
     {% end %}
 </head>
 <body>
@@ -122,6 +124,32 @@
         <h2 id="known-title"></h2>
         <ul class="networks" id="saved"></ul>
     </section>
+
+    <section id="proxy" class="hidden">
+        <div class="top"><h2 id="proxy-title"></h2><button id="proxy-open"></button></div>
+        <div class="muted" id="proxy-text"></div>
+    </section>
+
+    <section id="proxy-edit" class="hidden">
+        <form id="proxy-form" autocomplete="off">
+            <h2 id="proxy-form-title"></h2>
+            <div class="error hidden" id="proxy-problem" role="alert"></div>
+            <div class="pair">
+                <label><span id="host-label"></span><input id="proxy-host" maxlength="253" inputmode="url" autocapitalize="none" spellcheck="false"></label>
+                <label><span id="port-label"></span><input id="proxy-port" maxlength="5" inputmode="numeric"></label>
+            </div>
+            <div class="pair even">
+                <label><span id="user-label"></span><input id="proxy-user" maxlength="256" autocapitalize="none" spellcheck="false"></label>
+                <label><span id="proxy-password-label"></span><input id="proxy-password" type="password" maxlength="256" autocomplete="new-password" autocapitalize="none" spellcheck="false"></label>
+            </div>
+            <label><span id="exceptions-label"></span><input id="proxy-exceptions" autocapitalize="none" spellcheck="false"></label>
+            <div class="row">
+                <button class="primary" id="proxy-save"></button>
+                <button type="button" id="proxy-remove"></button>
+                <button type="button" id="proxy-cancel"></button>
+            </div>
+        </form>
+    </section>
 </main>
 <script>
 (function () {
@@ -146,6 +174,11 @@
         no_device: t('Hier ist kein WLAN-Gerät.', 'There is no Wi-Fi device here.'),
         missing: t('Der NetworkManager fehlt auf diesem Computer.', 'NetworkManager is missing on this computer.'),
         busy: t('Es läuft schon eine andere Änderung. Bitte einen Moment warten.', 'Another change is under way. Please wait a moment.'),
+        proxy_host: t('Die Adresse des Proxys ist ein Name wie proxy.firma.de oder eine IP-Adresse, ohne http:// davor.', 'The address of the proxy is a name like proxy.company.com or an IP address, without http:// in front.'),
+        proxy_port: t('Der Port ist eine Zahl von 1 bis 65535, oft 3128 oder 8080.', 'The port is a number from 1 to 65535, often 3128 or 8080.'),
+        proxy_user: t('Der Benutzername darf keinen Doppelpunkt haben, und ein Passwort braucht einen Benutzernamen.', 'The user name must not contain a colon, and a password needs a user name.'),
+        proxy_password: t('Der Proxy oder der Benutzer ist ein anderer. Bitte gib auch das Passwort neu ein.', 'The proxy or the user is another one. Please enter the password again, too.'),
+        proxy_exceptions: t('Ausnahmen sind Namen oder IP-Adressen, mit Komma getrennt.', 'Exceptions are names or IP addresses, separated by commas.'),
         update: t('Gerade läuft ein Update. Bitte warte, bis es fertig ist.', 'An update is running. Please wait until it is done.'),
         request: t('Das geht auf diesem Computer nicht.', 'This is not possible on this computer.'),
         refused: t('PicoChess darf das WLAN nicht ändern. Bitte install-appliance.sh noch einmal ausführen.', 'PicoChess is not allowed to change the Wi-Fi. Please run install-appliance.sh again.')
@@ -288,10 +321,11 @@
 
     /* -- talking to the computer --------------------------------------------- */
 
-    function send(request) {
+    function send(request, done) {
         trouble = '';
         fetch('/network/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request) })
             .then(function (answer) { return answer.json(); })
+            .then(function (answer) { if (!answer.error && done) { done(); } return answer; })
             .then(function (answer) { if (answer.error && request.action !== 'scan') { trouble = PROBLEMS[answer.error] || PROBLEMS.failed; } })
             .catch(function () { trouble = PROBLEMS.failed; })
             .finally(ask);
@@ -343,7 +377,7 @@
             : state.cable ? t('Verbunden über Kabel', 'Connected by cable')
             : t('Nicht verbunden', 'Not connected');
         element('net-facts').replaceChildren.apply(element('net-facts'), working ? [] : facts([
-            [t('Internet', 'Internet'), internet(state.internet)],
+            [t('Internet', 'Internet'), internet(state)],
             [t('Adresse', 'Address'), state.connected || !state.manager ? state.address : ''],
             [t('Adresse (Kabel)', 'Address (cable)'), state.cable_address],
             [t('Router', 'Router'), state.gateway],
@@ -364,11 +398,12 @@
                 (active && active.name !== result.name && (result.action === 'connect' || result.action === 'saved')
                     ? ' ' + t('Verbunden ist weiter ', 'Still connected: ') + quoted(active.name) + '.' : '')
             : '';
-        element('problem').textContent = chosen ? '' : trouble || failure;
-        show('problem', !chosen && Boolean(trouble || failure));
+        element('problem').textContent = chosen || editing ? '' : trouble || failure;
+        show('problem', !chosen && !editing && Boolean(trouble || failure));
         element('form-problem').textContent = trouble;
         show('form-problem', Boolean(trouble));
-        document.querySelector('main').classList.toggle('joining', Boolean(chosen) && !working);
+        document.querySelector('main').classList.toggle('joining', (Boolean(chosen) && !working) || editing);
+        drawProxy(state);
         show('leave', Boolean(active && active.uuid && state.here && state.may_change && !working));
         if (active) {
             element('leave').dataset.uuid = active.uuid;
@@ -381,11 +416,11 @@
 
         var usable = state.may_change && !working;
         show('join', Boolean(chosen) && !working);
-        show('off', Boolean(state.device) && !state.on && state.may_change);
+        show('off', Boolean(state.device) && !state.on && state.may_change && !editing);
         show('country-row', state.countries.length > 0);
         if (state.countries.length && !element('country').options.length) { listCountries(state.countries); }
-        show('reach', Boolean(state.device) && state.on && !chosen);
-        show('known', state.saved.length > 0 && !chosen && state.on);
+        show('reach', Boolean(state.device) && state.on && !chosen && !editing);
+        show('known', state.saved.length > 0 && !chosen && state.on && !editing);
         ['go', 'scan', 'other', 'switch-on'].forEach(function (id) { element(id).disabled = !usable; });
         element('scan').disabled = !usable || state.work === 'scan';
         element('scan').textContent = state.work === 'scan' ? t('Sucht …', 'Searching …') : t('Neu suchen', 'Search again');
@@ -397,11 +432,16 @@
         }));
     }
 
-    function internet(reached) {
+    function internet(state) {
+        var reached = state.internet, code = reached.updates || reached.lichess;
         if (reached.updates === undefined) { return t('wird geprüft …', 'checking …'); }
-        if (reached.updates && reached.lichess) { return t('erreichbar', 'can be reached'); }
-        if (!reached.updates && !reached.lichess) { return t('nicht erreichbar', 'cannot be reached'); }
-        return reached.updates ? t('erreichbar, Lichess antwortet nicht', 'can be reached, Lichess does not answer')
+        if (!code) { return state.proxy.host ? t('erreichbar über den Proxy', 'can be reached through the proxy') : t('erreichbar', 'can be reached'); }
+        if (reached.updates && reached.lichess) {
+            return code === 'proxy_login' ? t('Der Proxy nimmt Benutzer und Passwort nicht an', 'The proxy does not accept user and password')
+                : code === 'proxy_refused' ? t('Der Proxy lässt die Verbindung nicht zu', 'The proxy does not permit the connection')
+                : state.proxy.host ? t('Der Proxy antwortet nicht', 'The proxy does not answer') : t('nicht erreichbar', 'cannot be reached');
+        }
+        return !reached.updates ? t('erreichbar, Lichess antwortet nicht', 'can be reached, Lichess does not answer')
             : t('erreichbar, GitHub (Updates) antwortet nicht', 'can be reached, GitHub (updates) does not answer');
     }
 
@@ -479,6 +519,55 @@
         }).catch(function () { show('computer', false); });
     }
 
+    /* -- the proxy ----------------------------------------------------------- */
+
+    var editing = false;
+
+    function editProxy(open) {
+        var old = last.proxy;
+        editing = open;
+        trouble = '';
+        if (open) {
+            close();
+            element('proxy-host').value = old.host || '';
+            element('proxy-port').value = old.port || '';
+            element('proxy-user').value = old.user || '';
+            element('proxy-exceptions').value = old.exceptions || '';
+            element('proxy-password').placeholder = old.has_password ? t('gespeichert', 'saved') : '';
+        }
+        element('proxy-password').value = '';
+        draw();
+        if (open) { window.scrollTo(0, 0); }
+    }
+
+    function saveProxy(remove) {
+        var password = element('proxy-password').value;
+        var request = { action: 'proxy' };
+        if (!remove) {
+            request.host = element('proxy-host').value.trim();
+            request.port = element('proxy-port').value.trim();
+            request.user = element('proxy-user').value;
+            request.exceptions = element('proxy-exceptions').value;
+            if (!request.host) { trouble = PROBLEMS.proxy_host; draw(); return; }
+            if (password || !last.proxy.has_password || !request.user) { request.password = password; }  // else the saved one stays
+        }
+        if (document.activeElement) { document.activeElement.blur(); }
+        send(request, function () { editProxy(false); });
+    }
+
+    function drawProxy(state) {
+        var proxy = state.proxy;
+        show('proxy', state.may_change && !chosen && !editing);
+        show('proxy-edit', editing);
+        show('proxy-remove', Boolean(proxy.host));
+        element('proxy-open').textContent = proxy.host ? t('Ändern', 'Change') : t('Einrichten', 'Set up');
+        element('proxy-text').textContent = proxy.host
+            ? proxy.host + ':' + proxy.port + (proxy.user ? t(', Benutzer ', ', user ') + proxy.user : '')
+            : t('Kein Proxy. Zu Hause braucht man keinen.', 'No proxy. At home there is no need for one.');
+        element('proxy-problem').textContent = trouble;
+        show('proxy-problem', Boolean(trouble));
+    }
+
     function listCountries(codes) {
         var names = window.Intl && Intl.DisplayNames ? new Intl.DisplayNames([german ? 'de' : 'en'], { type: 'region' }) : null;
         var list = codes.map(function (code) { return { code: code, name: names ? names.of(code) : code }; });
@@ -505,6 +594,20 @@
     element('off-title').textContent = t('Das WLAN ist ausgeschaltet', 'The Wi-Fi is switched off');
     element('country-label').textContent = t('In welchem Land steht der Schachcomputer? Danach richten sich die erlaubten Funkkanäle.', 'In which country is the chess computer? The permitted radio channels depend on it.');
     element('switch-on').textContent = t('WLAN einschalten', 'Switch the Wi-Fi on');
+    element('proxy-title').textContent = 'Proxy';
+    element('proxy-form-title').textContent = t('Proxy für Updates und Lichess', 'Proxy for updates and Lichess');
+    element('host-label').textContent = t('Adresse', 'Address');
+    element('port-label').textContent = 'Port';
+    element('user-label').textContent = t('Benutzer (falls nötig)', 'User (if needed)');
+    element('proxy-password-label').textContent = t('Passwort', 'Password');
+    element('exceptions-label').textContent = t('Ohne Proxy erreichen (mit Komma getrennt)', 'Reach without the proxy (separated by commas)');
+    element('proxy-save').textContent = t('Speichern', 'Save');
+    element('proxy-remove').textContent = t('Keinen Proxy verwenden', 'Use no proxy');
+    element('proxy-cancel').textContent = t('Abbrechen', 'Cancel');
+    element('proxy-open').addEventListener('click', function () { editProxy(true); });
+    element('proxy-cancel').addEventListener('click', function () { editProxy(false); });
+    element('proxy-remove').addEventListener('click', function () { saveProxy(true); });
+    element('proxy-form').addEventListener('submit', function (event) { event.preventDefault(); saveProxy(false); });
     element('form').addEventListener('submit', submit);
     element('see').addEventListener('mousedown', function (event) { event.preventDefault(); });  // the field and its keyboard stay
     element('see').addEventListener('click', function () { see(element('password').type === 'password'); });

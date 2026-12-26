@@ -1448,8 +1448,12 @@ that a computer without the appliance behaves as upstream does.
   asks for updates, which the display does every 20 seconds. A value that a computer does not tell is left out. Its
   warnings never come during a game (`game` of `update_status()`), and a page that shows one asks every few seconds, so
   that it goes when a game begins. A new problem needs its words in `network.html` and `appliance.js`.
-- PicoChess imports `appliance/common.py`, `health.py`, `network.py`, `web.py` and `wifi.py` on every computer, Windows
-  included: no module or function there that only Unix has, except inside a function that only an appliance calls.
+- PicoChess imports `appliance/common.py`, `health.py`, `network.py`, `proxy.py`, `web.py` and `wifi.py` on every computer,
+  Windows included: no module or function there that only Unix has, except inside a function that only an appliance calls.
+- `appliance/proxy.py` is the only place that knows the proxy. Its file `proxy.env` belongs to the user, holds a password
+  and is read by a shell too: everything in it stays percent-encoded and checked (`variables()`, `parse()`). Root reads
+  it as that user, never as systemd's `EnvironmentFile`, which would open what a link points to. A saved password is not
+  sent to another proxy. A new connection of PicoChess that does not use `urllib` has to ask `proxy_for()`.
 - The page `/network` needs a password from other devices, for reading as well. On an appliance the open page `/onboard`
   of the original program is closed (`_allow_onboard_without_auth()`), and `/onboard/wifi` and `wifi-hotspot` refuse.
 - Updates are looked for by a timer and only announced. Nothing is installed without a

@@ -200,6 +200,27 @@ Die Seite gibt es auch auf einem Computer, der nicht als Schachcomputer eingeric
 > **Stand der Prüfung:** Die Werte und Warnungen sind mit nachgemachten Meldungen des Raspberry Pi erprobt, nicht mit
 > einem echten.
 
+## Proxy
+
+Zu Hause braucht man keinen. In manchen Firmen-, Schul- und Vereinsnetzen geht es nur über einen Proxy ins Internet. Dann
+auf der Seite `Netzwerk und System` unter `Proxy` Adresse und Port eintragen, falls nötig auch Benutzer und Passwort.
+Danach zeigt die Zeile `Internet`, ob es klappt.
+
+- Er gilt für die Updates von PicoChess und Betriebssystem, für Lichess und für alles andere, was PicoChess selbst aus dem
+  Internet holt. Lichess und die Updates von GitHub laufen verschlüsselt durch den Proxy hindurch.
+- Das Gerät selbst wird nie über den Proxy angesprochen. Weitere Ausnahmen trägt man als Namen oder IP-Adresse ein;
+  `.lan` steht für alles, was so endet.
+- Die Angaben stehen in `proxy.env` im PicoChess-Ordner. Die Datei darf nur der Benutzer von PicoChess lesen, und das
+  Passwort steht im Klartext darin, sonst könnte der Computer es nicht benutzen. Die Seite zeigt es nicht wieder an. Mit
+  `Keinen Proxy verwenden` ist die Datei weg.
+- Möglich sind HTTP-Proxys, die Verbindungen durchreichen (`CONNECT`) und keine Anmeldung oder eine mit Benutzername und
+  Passwort (`Basic`) verlangen. Nicht möglich sind SOCKS, automatische Einstellungen (PAC) und Proxys, die verschlüsselte
+  Verbindungen aufbrechen. Umlaute im Passwort verstehen nicht alle Programme.
+- Die Installation selbst (`install-appliance.sh`) kennt die Einstellung nicht.
+
+> **Stand der Prüfung:** Erprobt mit nachgemachten Proxys: Lichess-Verbindung, Git, apt und pip, auch mit Sonderzeichen
+> im Passwort. In einem echten Firmennetz noch nicht.
+
 ## Updates
 
 Vier Minuten nach dem Einschalten und dann alle zwölf Stunden sieht der Computer nach, ob
@@ -275,6 +296,7 @@ sudo /opt/picochess/install-appliance.sh            # alles noch einmal prüfen 
 | `appliance/update.py` | nach Updates suchen, einspielen, zurückkehren |
 | `appliance/web.py`, `update.html`, `appliance.js` | Update-Seite, Meldung, Bildschirmtastatur |
 | `appliance/network.py`, `network.html` | Seite für Netzwerk und System |
+| `appliance/proxy.py` | Proxy für Updates, Lichess und PicoChess |
 | `appliance/health.py` | Temperatur, Takt, Speicher, Lüfter und Warnungen |
 | `appliance/wifi.py` | WLAN suchen, verbinden und vergessen, läuft als root |
 

@@ -35,7 +35,7 @@ import tornado.testing
 import tornado.web
 
 import server
-from appliance import common, network, system, wifi
+from appliance import common, network, proxy, system, wifi
 from appliance.common import Config
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -366,11 +366,11 @@ class PageTest(tornado.testing.AsyncHTTPTestCase):
         self.folder = Path(folder.name)
         self.allowed, self.foreign = True, False
         self.helper = AsyncMock(return_value="")
-        self.reach = AsyncMock(side_effect=lambda host: host == "github.com")
+        self.reach = AsyncMock(side_effect=lambda host: "" if host == "github.com" else "silent")
         for target, name, value in (
             (common, "CONFIG_FILE", self.folder / "appliance.conf"), (common, "STATE_DIR", self.folder / "state"),
             (wifi, "NMCLI", sys.executable), (network, "ask_helper", self.helper), (network, "ask_nmcli", self.answer),
-            (network, "can_reach", self.reach),
+            (network, "can_reach", self.reach), (proxy, "FILE", self.folder / "proxy.env"),
         ):
             patcher = patch.object(target, name, value)
             patcher.start()
@@ -437,7 +437,7 @@ class PageTest(tornado.testing.AsyncHTTPTestCase):
         self.assertEqual("192.168.1.1", state["gateway"])
         self.assertEqual(["192.168.1.1", "9.9.9.9"], state["dns"])
         self.assertTrue(state["host"])
-        self.assertEqual({"updates": True, "lichess": False}, self.status()["internet"])
+        self.assertEqual({"updates": "", "lichess": "silent"}, self.status()["internet"])
         self.status()
         self.assertEqual(2, self.reach.await_count)  # once a minute is enough
 
@@ -446,6 +446,25 @@ class PageTest(tornado.testing.AsyncHTTPTestCase):
         self.assertTrue(self.status()["internet"])
         self.post({"action": "saved", "uuid": GUESTS})
         self.assertEqual({}, self.status()["internet"])
+
+    def test_the_proxy(self):
+        self.assertEqual({}, self.status()["proxy"])
+        with patch.dict(proxy.os.environ):
+            wish = {"action": "proxy", "host": "proxy.test", "port": "8080", "user": "anna", "password": SECRET}
+            with self.assertLogs(level="DEBUG") as log:
+                self.assertEqual((200, {"error": ""}), self.post(wish))
+                state = self.status()
+            self.assertEqual({"host": "proxy.test", "port": 8080, "user": "anna", "has_password": True, "exceptions": ""}, state["proxy"])
+            for text in (json.dumps(state), "\n".join(log.output)):
+                self.assertNotIn(SECRET, text)
+                self.assertNotIn(proxy.encoded(SECRET), text)
+            self.assertEqual((400, {"error": "proxy_host"}), self.post({**wish, "host": "http://proxy.test"}))
+            self.assertIn("proxy.test", proxy.os.environ["https_proxy"])
+            self.post({"action": "proxy"})
+            self.assertEqual({}, self.status()["proxy"])
+        self.helper.assert_not_awaited()  # root has nothing to do with it
+        self.allowed = False
+        self.assertEqual(401, self.fetch("/network/action", method="POST", body=json.dumps(wish)).code)
 
     def test_a_computer_without_networkmanager(self):
         with patch.object(network, "ask_nmcli", AsyncMock(return_value="")), patch.object(network, "own_address", lambda: "10.0.0.2"):
@@ -522,7 +541,8 @@ class PageTest(tornado.testing.AsyncHTTPTestCase):
         sources = (ROOT / "appliance/wifi.py").read_text(encoding="utf-8")
         reasons = set(re.findall(r'WifiError\("(\w+)"\)', sources)) | set(re.findall(r'(?:return|problem =|"error":|else) "(\w+)"', sources))
         reasons |= set(ANSWERS) | set(re.findall(r'return "(refused|failed|busy|update|request)"', (ROOT / "appliance/network.py").read_text(encoding="utf-8")))
-        self.assertLess({"rejected", "refused", "in_use", "country"}, reasons)
+        reasons |= set(re.findall(r'SettingError\("(\w+)"\)', (ROOT / "appliance/proxy.py").read_text(encoding="utf-8")))
+        self.assertLess({"rejected", "proxy_host", "refused", "in_use", "country"}, reasons)
         known = page[page.index("var PROBLEMS"):page.index("var KINDS")]
         for reason in reasons:
             self.assertRegex(known, rf"\b{reason}: t\(", reason)
