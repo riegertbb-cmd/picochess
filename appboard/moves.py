@@ -48,6 +48,9 @@ BLINK_TIME = 1.5
 # An app needs a moment to see that its move was made, and some let their lamps blink
 # to the end. Until then the same lamps are not taken for the move back.
 STALE_TIME = 2.0
+# A program may switch all lamps off just before it lights others. That says nothing. When WhitePawn and the app of
+# Chessnut take over a move and answer it, their lamps are off for 0.2 seconds, and that does say something.
+CLEARING_TIME = 0.1
 # Lamps that are no move are shown as squares once they have stayed this long.
 SQUARES_AFTER = 2.0
 # What the app says about the pieces may be about how they stood this long ago.
@@ -589,6 +592,7 @@ class LampReader:
         # what the app may have seen of the pieces when it set them
         self._seen_with_sign: tuple[chess.BaseBoard, ...] = self._placements
         self._on_since = self._off_since = 0.0
+        self._before_dark: dict[str, object] = {}  # what would be if the app had not switched its lamps off just now
         self._other_square: Lights | None = None  # the one square lit just before this one
         self._tries = iter(range(0))  # what is left of the ``MOST_TRIED`` positions
         self._to_check = False  # something has changed since the lamps were compared with what is known
@@ -684,7 +688,7 @@ class LampReader:
         self.wanted = self.missed = self._perhaps = Line()
         self._before = self.wanted, self.missed
         self._said = self._agreed = self._strange = False
-        self._used = frozenset()
+        self._used = self._before_dark["_used"] = frozenset()
         self._seen.clear()
         self._last_move, self._moved_at = last_squares(board), 0.0
 
@@ -710,10 +714,10 @@ class LampReader:
         self._done = self.earlier is None and (self._done or shown or self._shows_last_move(self._sign))
         if announced or shown:
             others = () if self._mirrors else self._sign.lit  # what differs elsewhere is about another move
-            self._used = lamps_of(self._last_move, self._sign.corners).union(others)
+            self._used = self._before_dark["_used"] = lamps_of(self._last_move, self._sign.corners).union(others)
             self._used_until = self._pieces_since + STALE_TIME
         self._seen.clear()
-        self._agreed_on = ()  # that was before the move
+        self._agreed_on = self._before_dark["_agreed_on"] = ()  # that was before the move
 
     def _step(self, after: chess.BaseBoard) -> chess.Move | None:
         """Return the move of the side to move that led to these pieces."""
@@ -885,10 +889,20 @@ class LampReader:
 
     def set_lights(self, lights: Lights, now: float) -> None:
         """Take the lamps that the app has switched on."""
+        cleared = now - self._off_since < CLEARING_TIME and not set(lights.lit).isdisjoint(self._sign.lit)
+        if cleared:
+            vars(self).update(self._before_dark)  # it has only cleared them to set these
+        if lights:
+            self._before_dark = {}
         if set(lights.lit) == set(self._lights.lit) and not lights.brief and (lights or not self._lights.brief):
             return
         dark_for = 0.0 if self._lights else now - self._off_since
         by_itself = lights.brief or self._lights.brief
+        if not lights and not lights.brief:
+            changing = ["_used", "_agreed_on", "_apart"]
+            if by_itself:
+                changing += ["_lights", "_off_since"]  # the board had already switched them off
+            self._before_dark = {name: getattr(self, name) for name in changing}
         if not lights and not by_itself and now - self._on_since > BLINK_TIME:
             self._used = frozenset()  # they did not blink, so the app has seen its move
         self._lights = lights
@@ -903,7 +917,8 @@ class LampReader:
         # Lamps that come back after a piece was moved answer that piece, although they look like the ones before.
         # Taken for blinking, they were compared with the pieces as they stood before.
         # The same goes for lamps that the board has switched off because of a piece.
-        answer = dark_for > 0.0 and (self._pieces_since > self._off_since or by_itself)
+        # An app that has only cleared its lamps cannot know of that piece yet.
+        answer = dark_for > 0.0 and (self._pieces_since > self._off_since and not cleared or by_itself)
         if set(lights.lit) == set(self._sign.lit) and dark_for < BLINK_TIME and not answer:
             if not self._done or self._shows_last_move(lights):
                 return  # they blink
@@ -930,7 +945,7 @@ class LampReader:
         self._app_colours.clear()
         self._lights = self._sign = Lights()
         self._other_square, self._used = None, frozenset()
-        self._agreed_on, self._apart = (), None
+        self._agreed_on, self._apart, self._before_dark = (), None, {}
 
     def _placements_at(self, now: float) -> tuple[chess.BaseBoard, ...]:
         """Return what the app may have seen of the pieces if it sets its lamps now, the latest first."""

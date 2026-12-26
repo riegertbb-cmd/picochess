@@ -21,6 +21,7 @@ The board stood somewhere else then, and there was no way to make up for that.
 
 import random
 import unittest
+from unittest import mock
 
 import chess
 
@@ -218,6 +219,11 @@ class TestAPositionThatIsSetUp(SetUpCase):
         app.wait(2)
         self.assertEqual(table.found, [Pieces.AGREED])
         self.assertEqual(app.play("b1c3"), ["b1c3"])
+
+
+@mock.patch.object(Table, "clears_first", True)
+class TestLampsThatAreClearedFirst(TestAPositionThatIsSetUp):
+    """The same with an app that switches its lamps off each time before it lights the next ones."""
 
 
 class TestAnotherPhone(AheadTestCase):
