@@ -345,12 +345,12 @@ class LektionenTest(unittest.TestCase):
         self.assertEqual([], self.fehler)
         self.assertEqual(["P.1", "P.2", "P.3", "P.4", "P.5"], [gelesen.id for gelesen in self.lektionen])
         self.assertEqual(list(DATEIEN), [gelesen.datei for gelesen in self.lektionen])
-        self.assertEqual([10, 10, 11, 15, 10], [len(gelesen.aufgaben) for gelesen in self.lektionen])
+        self.assertEqual([10, 10, 11, 18, 10], [len(gelesen.aufgaben) for gelesen in self.lektionen])
         arten = collections.Counter(eintrag.art for eintrag in self.aufgaben)
-        self.assertEqual({"felder": 6, "weg": 6, "sammeln": 6, "zug": 19, "frage": 15, "folge": 4}, dict(arten))
+        self.assertEqual({"felder": 6, "weg": 6, "sammeln": 6, "zug": 22, "frage": 15, "folge": 4}, dict(arten))
 
     def test_the_ids_of_the_first_lessons_stay(self):
-        erwartet = [f"P{lektion_nr}-{nr:02d}" for lektion_nr, anzahl in ((1, 10), (2, 10), (3, 11), (4, 15), (5, 10)) for nr in range(1, anzahl + 1)]
+        erwartet = [f"P{lektion_nr}-{nr:02d}" for lektion_nr, anzahl in ((1, 10), (2, 10), (3, 11), (4, 18), (5, 10)) for nr in range(1, anzahl + 1)]
         vorhanden = {eintrag.id for eintrag in self.aufgaben}
         self.assertEqual([], [kennung for kennung in erwartet if kennung not in vorhanden])
 
@@ -367,14 +367,28 @@ class LektionenTest(unittest.TestCase):
         self.assertIn(f"Von den {len(self.aufgaben)} Aufgaben gehen {herkunft['buch']} auf Stellungen und {herkunft['abgewandelt']} auf abgewandelte", liesmich)
         self.assertIn(f"Die übrigen {herkunft['eigen']} Aufgaben", liesmich)
 
+    def test_introductions_and_first_hints(self):
+        for gelesen in self.lektionen:
+            self.assertIsNotNone(gelesen.einleitung, gelesen.id)
+        for eintrag in self.aufgaben:
+            with self.subTest(aufgabe=eintrag.id):
+                self.assertEqual(["idee"], [hinweis.stufe for hinweis in eintrag.hinweise])
+                # the first hint names no square to move to that the task has not named
+                text = eintrag.hinweise[0].text.standard
+                ziele = {chess.square_name(zug.to_square) for zug in eintrag.zuege}
+                ziele |= {chess.square_name(feld) for feld in eintrag.felder}
+                for feld in ziele:
+                    if feld in text:
+                        self.assertIn(feld, eintrag.aufgabe.standard)
+
     def test_on_the_board_and_on_the_display(self):
         am_brett = [eintrag.id for eintrag in self.aufgaben if eintrag.am_brett()]
-        self.assertEqual(29, len(am_brett))
-        self.assertEqual(["P4-01", "P4-02"], [kennung for kennung in am_brett if kennung.startswith("P4")])
+        self.assertEqual(32, len(am_brett))
+        self.assertEqual(["P4-01", "P4-02", "P4-16", "P4-17", "P4-18"], [kennung for kennung in am_brett if kennung.startswith("P4")])
         self.assertIn("P3-08", am_brett)  # seven pieces
         self.assertNotIn("P2-04", am_brett)  # nine pieces
         self.assertNotIn("P1-01", am_brett)  # squares are named on the display
-        self.assertEqual(27, sum(1 for eintrag in self.aufgaben if eintrag.am_brett(grenze=6)))
+        self.assertEqual(30, sum(1 for eintrag in self.aufgaben if eintrag.am_brett(grenze=6)))
         sieben = next(eintrag for eintrag in self.aufgaben if eintrag.id == "P3-08")
         self.assertEqual((7, True, False), (sieben.steine(), sieben.am_brett(grenze=7), sieben.am_brett(grenze=6)))
         self.assertEqual(["P3-11"], [eintrag.id for eintrag in self.aufgaben if eintrag.reserve])
@@ -1258,7 +1272,7 @@ class OrdnerTest(unittest.TestCase):
         ausgabe = io.StringIO()
         with contextlib.redirect_stdout(ausgabe):
             self.assertEqual(0, lektion.main([]))
-        self.assertIn("p4-rochade.json: P.4 Rochade, 15 Aufgaben, davon 2 am Brett", ausgabe.getvalue())
+        self.assertIn("p4-rochade.json: P.4 Rochade, 18 Aufgaben, davon 5 am Brett", ausgabe.getvalue())
         self.assertIn("5 Lektionen gelesen, 0 Dateien ausgelassen.", ausgabe.getvalue())
         kaputt = daten("p1-turm.json")
         aufgabe(kaputt, "P1-04")["zuege_min"] = 3

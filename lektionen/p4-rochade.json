@@ -6,6 +6,10 @@
   "reihenfolge": 4,
   "lizenz": "CC-BY-SA-4.0",
   "urheber": "Andreas Rieger und Claude (KI von Anthropic)",
+  "einleitung": {
+    "standard": "Bei der Rochade ziehen König und Turm in einem Zug. Der König geht zwei Felder zum Turm, dann springt der Turm über ihn und stellt sich daneben. Es geht nur, wenn beide noch nie gezogen haben und zwischen ihnen alles frei ist. Der König darf nicht im Schach stehen, nicht über ein angegriffenes Feld ziehen und nicht im Schach landen. Kurz heißt zum näheren Turm, lang zum weiter entfernten.",
+    "kinder": "Die Rochade ist ein besonderer Zug mit König und Turm. Zuerst geht der König zwei Felder zum Turm. Dann hüpft der Turm über ihn und stellt sich daneben. Das geht nur, wenn beide noch nie gezogen haben und nichts zwischen ihnen steht. Auf seinem ganzen Weg darf niemand den König angreifen, auch nicht am Anfang und am Ende."
+  },
   "quellen": {
     "dufresne-1887": {
       "werk": "Jean Dufresne, Kleines Lehrbuch des Schachspiels",
@@ -25,6 +29,12 @@
       "loesung": [
         "e1g1"
       ],
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Der König zieht zuerst. Auf welcher Seite steht der Turm?"
+        }
+      ],
       "quelle": {
         "herkunft": "eigen"
       },
@@ -41,10 +51,79 @@
       "loesung": [
         "e8c8"
       ],
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Lang heißt: zu dem Turm, der weiter vom König entfernt ist."
+        }
+      ],
       "quelle": {
         "herkunft": "eigen"
       },
       "notiz": "Von Hand ergänzt, nicht aus dem API-Auftrag."
+    },
+    {
+      "id": "P4-16",
+      "art": "zug",
+      "titel": "Nur eine Seite ist frei",
+      "fen": "4k3/8/8/8/8/8/8/R3K1NR w KQ - 0 1",
+      "aufgabe": "Du spielst Weiß. Nur eine der beiden Rochaden geht. Führe sie aus.",
+      "erklaerung": "Kurz geht nicht, denn auf g1 steht dein Springer. Lang ist der Weg frei: König nach c1, Turm nach d1.",
+      "bedingung": "rochade",
+      "loesung": [
+        "e1c1"
+      ],
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Schau auf beiden Seiten, ob zwischen König und Turm alles leer ist."
+        }
+      ],
+      "quelle": {
+        "herkunft": "eigen"
+      }
+    },
+    {
+      "id": "P4-17",
+      "art": "zug",
+      "titel": "Der Turm schaut zu",
+      "fen": "r3k2r/8/8/8/8/8/8/3RK3 b kq - 0 1",
+      "aufgabe": "Du spielst Schwarz. Nur eine der beiden Rochaden ist erlaubt. Führe sie aus.",
+      "erklaerung": "Der weiße Turm greift d8 an. Darüber darf dein König nicht ziehen. Also geht nur die kurze Rochade.",
+      "bedingung": "rochade",
+      "loesung": [
+        "e8g8"
+      ],
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Welche Felder greift der weiße Turm an?"
+        }
+      ],
+      "quelle": {
+        "herkunft": "eigen"
+      }
+    },
+    {
+      "id": "P4-18",
+      "art": "zug",
+      "titel": "Rochade mit Schach",
+      "fen": "5k2/8/8/8/8/8/8/4K2R w K - 0 1",
+      "aufgabe": "Du spielst Weiß. Rochiere kurz und schau, was mit dem schwarzen König passiert.",
+      "erklaerung": "Dein Turm landet auf f1 und gibt Schach. Auch mit der Rochade kann man Schach geben.",
+      "bedingung": "rochade",
+      "loesung": [
+        "e1g1"
+      ],
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Rochiere wie gewohnt und schau dann, wohin dein Turm jetzt zielt."
+        }
+      ],
+      "quelle": {
+        "herkunft": "eigen"
+      }
     },
     {
       "id": "P4-03",
@@ -58,6 +137,12 @@
       "loesung": [
         "e1g1",
         "e1c1"
+      ],
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Einmal geht es zum näheren Turm, einmal zum weiter entfernten."
+        }
       ],
       "quelle": {
         "herkunft": "buch",
@@ -79,6 +164,12 @@
         "e8g8",
         "e8c8"
       ],
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Schau nach beiden Seiten deines Königs."
+        }
+      ],
       "quelle": {
         "herkunft": "buch",
         "werk": "dufresne-1887",
@@ -96,6 +187,12 @@
       "loesung": [
         "e1g1",
         "e8c8"
+      ],
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Achte bei beiden Farben darauf, in welche Richtung der König ziehen muss."
+        }
       ],
       "quelle": {
         "herkunft": "buch",
@@ -115,6 +212,12 @@
         "e1c1",
         "e8g8"
       ],
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Der König zieht in beiden Fällen zwei Felder. Entscheidend ist die Richtung."
+        }
+      ],
       "quelle": {
         "herkunft": "buch",
         "werk": "dufresne-1887",
@@ -132,6 +235,12 @@
       "zug": "e1g1",
       "loesung": false,
       "grund": "rochade_im_schach",
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Steht dein König gerade im Schach?"
+        }
+      ],
       "quelle": {
         "herkunft": "eigen"
       }
@@ -142,10 +251,19 @@
       "titel": "Der König war schon unterwegs",
       "fen": "4k3/8/8/8/8/8/8/4K2R w - - 0 1",
       "aufgabe": "Dein König ist früher in der Partie nach f1 gezogen und wieder zurückgekehrt. Darfst du kurz rochieren?",
-      "erklaerung": "Nein. Hat der König einmal gezogen, ist das Rochaderecht für immer verloren.",
+      "erklaerung": {
+        "standard": "Nein. Hat der König einmal gezogen, ist das Rochaderecht für immer verloren.",
+        "kinder": "Nein. Dein König hat schon einmal gezogen. Dann darf er nie mehr rochieren, auch wenn er zurückgekommen ist."
+      },
       "zug": "e1g1",
       "loesung": false,
       "grund": "rochade_recht_weg",
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Was hat dein König früher in der Partie getan?"
+        }
+      ],
       "quelle": {
         "herkunft": "eigen"
       }
@@ -160,6 +278,12 @@
       "zug": "e1g1",
       "loesung": false,
       "grund": "rochade_recht_weg",
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Für die Rochade zählt die Vorgeschichte von König und Turm."
+        }
+      ],
       "quelle": {
         "herkunft": "eigen"
       },
@@ -175,6 +299,12 @@
       "zug": "e1g1",
       "loesung": false,
       "grund": "rochade_ins_schach",
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Auf welchem Feld würde der König landen? Wer greift es an?"
+        }
+      ],
       "quelle": {
         "herkunft": "eigen"
       }
@@ -189,6 +319,12 @@
       "zug": "e1g1",
       "loesung": false,
       "grund": "rochade_durch_schach",
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Prüfe jedes Feld, das der König betritt, nicht nur das letzte."
+        }
+      ],
       "quelle": {
         "herkunft": "buch",
         "werk": "dufresne-1887",
@@ -206,6 +342,12 @@
       "zug": "e8g8",
       "loesung": false,
       "grund": "rochade_durch_schach",
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Auch eine weit entfernte Figur kann ein Feld angreifen."
+        }
+      ],
       "quelle": {
         "herkunft": "buch",
         "werk": "dufresne-1887",
@@ -223,6 +365,12 @@
       "zug": "e8c8",
       "loesung": false,
       "grund": "rochade_versperrt",
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Sieh dir alle Felder zwischen König und Turm an."
+        }
+      ],
       "quelle": {
         "herkunft": "buch",
         "werk": "dufresne-1887",
@@ -239,6 +387,12 @@
       "erklaerung": "Ja. Verboten ist nur ein Angriff auf den König oder auf die Felder, die er betritt.",
       "zug": "e1g1",
       "loesung": true,
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Welche Figur und welche Felder dürfen nicht angegriffen sein?"
+        }
+      ],
       "quelle": {
         "herkunft": "eigen"
       }
@@ -252,6 +406,12 @@
       "erklaerung": "Ja. Über b8 zieht nur dein Turm. Der König geht über d8 nach c8.",
       "zug": "e8c8",
       "loesung": true,
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Welche Felder betritt der König wirklich?"
+        }
+      ],
       "quelle": {
         "herkunft": "eigen"
       }

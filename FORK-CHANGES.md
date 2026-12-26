@@ -605,3 +605,15 @@ Modified files of this fork: `trainer/__init__.py`, `trainer/lektion.py`,
 `tests/test_trainer_lektion.py`, `AGENTS.md`.
 
 No file of the original program was changed.
+
+## 2026-12-26: Schachtrainer, Lehrtexte / chess trainer, teaching texts
+
+Package 7E: an introduction for each of the five lessons, a first hint for every
+task, second wordings for children for the introductions and some harder texts,
+and three small castling tasks for the board (P4-16 to P4-18). The texts are new,
+written for this fork, and under CC BY-SA 4.0 like all of `lektionen/`.
+
+Modified files of this fork: `lektionen/*.json`, `lektionen/README.md`,
+`tests/test_trainer_lektion.py`, `tests/test_trainer_spieler.py`.
+
+No file of the original program was changed.
