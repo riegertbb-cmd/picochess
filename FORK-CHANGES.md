@@ -873,3 +873,15 @@ Modified files of this fork: `appliance/network.py`, `appliance/network.html`, `
 
 Modified files of the original program: `web/picoweb/templates/clock.html`, `web/menu_translate.py` (the menu entry),
 `README.md`.
+
+## 2026-12-26: Proxy für Updates und Lichess / proxy for updates and Lichess
+
+On an appliance the page `/network` sets an HTTP proxy. Updates, Lichess and whatever PicoChess fetches itself use it.
+
+New files with a GPL-3.0-or-later header: `appliance/proxy.py`, `tests/test_proxy.py`.
+
+Modified files of this fork: `appliance/network.py`, `appliance/network.html`, `appliance/update.py`,
+`lichess/http.py`, `appboard/environment.sh`, `web/picoweb/static/css/ivory-pages.css`, `tests/test_network.py`,
+`docs/appliance.md`, `AGENTS.md`.
+
+Modified files of the original program: `picochess.py` (one call at the start), `.gitignore`.

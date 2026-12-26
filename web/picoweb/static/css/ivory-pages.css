@@ -191,6 +191,7 @@ progress { height: 14px; }
 .network-page .state { overflow-wrap: anywhere; }
 .network-page .row:not(:has(> :not(.hidden))) { display: none; }
 .facts { gap: .15rem 1.2rem; }
+.pair { gap: 10px; }
 .facts dt { white-space: nowrap; }
 .warning { padding: 10px 14px; border: 0; background: var(--iv-ivory); color: var(--iv-black); }
 .networks li { border-color: var(--line); }
