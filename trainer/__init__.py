@@ -18,5 +18,6 @@
 So far this is the part that knows chess and the lessons, and nothing of
 PicoChess: ``regeln`` judges moves, ``lektion`` reads and checks the lesson
 files of the folder ``lektionen/``, ``umwandeln`` makes such files from a list
-of positions. The names are German because the lesson files are.
+of positions. ``spieler`` keeps the players and ``lernstand`` what each one has
+learned. The names are German because the lesson files are.
 """

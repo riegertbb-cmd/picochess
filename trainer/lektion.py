@@ -31,8 +31,10 @@ import dataclasses
 import json
 import logging
 import math
+import os
 import re
 import sys
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
@@ -63,6 +65,22 @@ RECHENBUDGET = 250000
 #: What all files of a folder together may cost. A file is begun as long as
 #: something is left, so the most is this and one file more.
 ORDNERBUDGET = 10 * RECHENBUDGET
+#: What else bounds the reading of a folder, however it was made. Entries of
+#: the folder that are looked at, lesson files that are read (the first ones in
+#: the order of their names), bytes of all of them together, and seconds, for
+#: all files and for each one. Time is looked at while a file is checked, not
+#: while it is read and its form is looked at: that takes up to a few seconds
+#: for the largest file on a slow computer and can come on top.
+MAX_EINTRAEGE = 5000
+MAX_DATEIEN = 200
+ORDNER_BYTES = 8 * MAX_BYTES
+ORDNER_SEKUNDEN = 30.0
+DATEI_SEKUNDEN = 3.0
+#: The lessons that come with the program. They are read first and do not count
+#: towards what a folder may cost, so that no other file can push them out.
+#: Each has the limits of a file all the same. A test holds this list equal to
+#: the folder ``lektionen/``.
+MITGELIEFERT = ("p1-turm.json", "p2-springer.json", "p3-schach-abwehren.json", "p4-rochade.json", "p5-en-passant.json")
 #: The longest message about a file; what a message quotes from the file can be long.
 MAX_ZEICHEN = 300
 #: Characters no text of a lesson has: control characters other than the line
@@ -78,6 +96,23 @@ ALTERSSTUFEN = ("kinder", "jugendliche", "erwachsene")
 
 #: What the page tells the player; the details go to the log.
 SATZ_VERSION = "Diese Lektion braucht eine neuere Programmversion."
+
+
+class _ZeitAbgelaufen(regeln.BudgetAufgebraucht):
+    """The time for reading a folder is over."""
+
+
+class _BudgetMitFrist(regeln.Rechenbudget):
+    """A budget of moves that also ends at a moment of ``time.monotonic()``."""
+
+    def __init__(self, zuege: int, ende: float) -> None:
+        super().__init__(zuege)
+        self.ende = ende
+
+    def nimm(self, zuege: int = 1) -> None:
+        if time.monotonic() >= self.ende:
+            raise _ZeitAbgelaufen("Die Zeit zum Prüfen ist abgelaufen.")
+        super().nimm(zuege)
 
 
 def _zeigbar(text: str) -> str:
@@ -526,8 +561,8 @@ def _pruefe_alleingang(aufgabe: Aufgabe, brett: chess.Board, budget: regeln.Rech
 def _pruefe_zug(aufgabe: Aufgabe, brett: chess.Board, budget: regeln.Rechenbudget) -> List[str]:
     assert aufgabe.bedingung is not None
     fehler: List[str] = []
-    budget.nimm(len(aufgabe.zuege))
     for zug in aufgabe.zuege:
+        budget.nimm()  # one by one: the time is looked at between them
         _zaehlt(lambda zug: regeln.pruefe_zug(brett, zug), zug, "Der Lösungszug {}", fehler)
     if aufgabe.alle and len(aufgabe.zuege) < 2:
         fehler.append("alle verlangt mindestens zwei Lösungszüge.")
@@ -592,7 +627,10 @@ def lies_lektion(daten: Any, datei: str = "", budget: Optional[regeln.Rechenbudg
         if aufgabe is None:
             continue
         try:
+            budget.nimm(0)  # not every kind of task tries a move, but each one takes time
             meldungen = pruefe_aufgabe(aufgabe, budget)
+        except _ZeitAbgelaufen as grund:
+            raise LektionsFehler("aufwand", [f"{kennung}: {grund}"]) from grund
         except regeln.BudgetAufgebraucht:
             fehler.append(f"{kennung}: Die Lektion ist zu aufwendig zu prüfen: mehr als {erlaubt} Züge wären auszuprobieren.")
             break
@@ -635,50 +673,106 @@ def lade_ordner(pfad: Union[str, Path] = ORDNER) -> Tuple[List[Lektion], List[La
     Returns the lessons in the order they are offered, and the files that were
     left out. It never raises: a lesson that cannot be read must not stop
     anything else. An id that an earlier file has already used leaves the
-    later file out. So does a folder that costs too much to check
-    (``ORDNERBUDGET``): the reading ends in a time that does not depend on
-    what the files hold.
+    later file out. The files of ``MITGELIEFERT`` are read before all others,
+    so their ids are theirs.
+
+    The reading ends in a time that does not depend on what the folder holds.
+    A file is checked for at most ``DATEI_SEKUNDEN`` and ``RECHENBUDGET``
+    moves. Beside the files of ``MITGELIEFERT``, the first ``MAX_DATEIEN``
+    lesson files are read, and they are left out once they together have more
+    than ``ORDNER_BYTES``, have cost more than ``ORDNERBUDGET`` moves or
+    ``ORDNER_SEKUNDEN`` have passed. A folder with more than ``MAX_EINTRAEGE``
+    entries is not looked through: only ``MITGELIEFERT`` is read from it.
+
+    The time is checked between files, tasks and moves, not while one file is
+    read and its form is checked (at most 2.5 s on a Raspberry Pi 4). So other
+    files take at most about ``ORDNER_SEKUNDEN`` and one such reading. The files
+    of ``MITGELIEFERT`` take a fraction of a second; if somebody replaced them,
+    at most ``DATEI_SEKUNDEN`` and a reading each.
     """
     pfad = Path(pfad)
     lektionen: List[Lektion] = []
     fehler: List[Ladefehler] = []
-    try:
-        namen = sorted(eintrag.name for eintrag in pfad.iterdir() if eintrag.name.endswith(".json"))
-    except OSError as grund:
-        fehler.append(Ladefehler(_zeigbar(str(pfad)), "datei", (_zeigbar(f"Der Ordner lässt sich nicht lesen: {grund}"[:MAX_ZEICHEN]),)))
-        namen = []
     vergeben: Dict[str, str] = {}
-    rest = ORDNERBUDGET
-    for name in namen:
+
+    def zum_ordner(art: str, meldung: str) -> None:
+        fehler.append(Ladefehler(_zeigbar(str(pfad))[:MAX_ZEICHEN], art, (_zeigbar(meldung[:MAX_ZEICHEN]),)))
+
+    def lies_eine(name: str, budget: regeln.Rechenbudget) -> None:
         zeige = _zeigbar(name)  # the name of a file need not be text
         try:
-            try:
-                if not (pfad / name).is_file():  # a folder, or a link that leads nowhere
-                    continue
-            except OSError as grund:
-                raise LektionsFehler("datei", [f"Die Datei lässt sich nicht lesen: {grund}"]) from grund
-            if not DATEINAME.match(name):
-                raise LektionsFehler("datei", ["Der Dateiname darf nur a-z, 0-9 und Bindestriche enthalten."])
-            if rest <= 0:
-                raise LektionsFehler("aufwand", ["Die Dateien davor waren zu aufwendig zu prüfen, diese wurde nicht mehr gelesen."])
-            budget = regeln.Rechenbudget(RECHENBUDGET)
-            try:
-                lektion = lade_datei(pfad / name, budget)
-            finally:
-                rest -= RECHENBUDGET - budget.rest
+            lektion = lade_datei(pfad / name, budget)
             kennungen = [lektion.id] + [aufgabe.id for aufgabe in lektion.aufgaben]
             doppelt = [f"Die Kennung {kennung} gibt es schon in {vergeben[kennung]}." for kennung in kennungen if kennung in vergeben]
             if doppelt:
                 raise LektionsFehler("doppelt", doppelt)
         except LektionsFehler as grund:
             fehler.append(Ladefehler(zeige, grund.art, grund.meldungen))
-            continue
+            return
         except Exception as grund:  # a defect of the program must not take the other lessons along
             logger.exception("Lektion %s: unerwarteter Fehler", zeige)
             fehler.append(Ladefehler(zeige, "programm", (_zeigbar(f"Unerwarteter Fehler: {grund!r}"[:MAX_ZEICHEN]),)))
-            continue
+            return
         vergeben.update((kennung, name) for kennung in kennungen)
         lektionen.append(lektion)
+
+    def groesse(name: str) -> Optional[int]:
+        """Return the size of a file; None for what is no file. Notes what is wrong with it."""
+        try:
+            if not (pfad / name).is_file():  # a folder, or a link that leads nowhere
+                return None
+            anzahl = (pfad / name).stat().st_size
+        except OSError as grund:
+            fehler.append(Ladefehler(_zeigbar(name), "datei", (_zeigbar(f"Die Datei lässt sich nicht lesen: {grund}"[:MAX_ZEICHEN]),)))
+            return None
+        if anzahl > MAX_BYTES:
+            fehler.append(Ladefehler(_zeigbar(name), "datei", (f"Die Datei ist größer als {MAX_BYTES} Bytes.",)))
+            return None
+        return anzahl
+
+    for name in MITGELIEFERT:
+        if os.path.lexists(pfad / name) and groesse(name) is not None:
+            lies_eine(name, _BudgetMitFrist(RECHENBUDGET, time.monotonic() + DATEI_SEKUNDEN))
+
+    ende = time.monotonic() + ORDNER_SEKUNDEN
+    namen: List[str] = []
+    try:
+        with os.scandir(pfad) as eintraege:
+            for nummer, gefunden in enumerate(eintraege):
+                if nummer >= MAX_EINTRAEGE:
+                    zum_ordner("aufwand", f"Der Ordner hat mehr als {MAX_EINTRAEGE} Einträge und wird nicht durchsucht.")
+                    namen = []
+                    break
+                # hidden files, such as those a Mac puts beside its own, are no lessons
+                if gefunden.name.endswith(".json") and not gefunden.name.startswith(".") and gefunden.name not in MITGELIEFERT:
+                    namen.append(gefunden.name)
+    except OSError as grund:
+        zum_ordner("datei", f"Der Ordner lässt sich nicht lesen: {grund}")
+        namen = []
+    namen.sort()
+    falsch = [name for name in namen if not DATEINAME.match(name)]
+    for name in falsch[:MAX_DATEIEN]:  # they are not read and take no place of the others
+        fehler.append(Ladefehler(_zeigbar(name), "datei", ("Der Dateiname darf nur a-z, 0-9 und Bindestriche enthalten.",)))
+    namen = [name for name in namen if DATEINAME.match(name)]
+    if len(namen) > MAX_DATEIEN:
+        zum_ordner("aufwand", f"Nur die ersten {MAX_DATEIEN} Lektionsdateien werden gelesen, {len(namen) - MAX_DATEIEN} weitere nicht.")
+        del namen[MAX_DATEIEN:]
+    rest = ORDNERBUDGET
+    rest_bytes = ORDNER_BYTES
+    for name in namen:
+        anzahl = groesse(name)
+        if anzahl is None:
+            continue
+        if rest <= 0 or time.monotonic() >= ende:
+            fehler.append(Ladefehler(name, "aufwand", ("Die Dateien davor waren zu aufwendig zu prüfen, diese wurde nicht mehr gelesen.",)))
+            continue
+        if anzahl > rest_bytes:
+            fehler.append(Ladefehler(name, "aufwand", ("Die Dateien des Ordners sind zusammen zu groß, diese wurde nicht mehr gelesen.",)))
+            continue
+        rest_bytes -= anzahl
+        budget = _BudgetMitFrist(RECHENBUDGET, min(ende, time.monotonic() + DATEI_SEKUNDEN))
+        lies_eine(name, budget)
+        rest -= RECHENBUDGET - budget.rest
     for eintrag in fehler:
         for meldung in eintrag.meldungen:
             logger.warning("Lektion %s nicht geladen (%s): %s", eintrag.datei, eintrag.art, meldung)

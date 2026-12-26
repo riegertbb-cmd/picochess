@@ -585,3 +585,23 @@ a rook in the corner is told "not how this piece moves"; `letzter_zug` has to be
 a move that can have led to the position; title and text of task P3-05.
 
 No file of the original program was changed.
+
+## 2026-12-26: Schachtrainer, Spieler und Lernstand / chess trainer, players and progress
+
+Package 7D-1: the players of the trainer with what each one has learned, one
+file per player outside the program folder, up to 256 as delivered and 1024 at
+most, with a bin from which a deleted player can be brought back for seven days.
+Nothing of it is connected to PicoChess yet.
+
+Reading the lessons now has a bound as well: entries of the folder, lesson
+files, their bytes together, moves of a solution and the time, per file and in
+all. The lessons that come with the program are read first and outside the
+limits of the folder.
+
+New files with a GPL-3.0-or-later header: `trainer/lernstand.py`,
+`trainer/spieler.py`, `tests/test_trainer_spieler.py`.
+
+Modified files of this fork: `trainer/__init__.py`, `trainer/lektion.py`,
+`tests/test_trainer_lektion.py`, `AGENTS.md`.
+
+No file of the original program was changed.
