@@ -244,7 +244,7 @@ class LernstandTest(Basis):
         for eine in lektionen:
             for aufgabe in eine.aufgaben:
                 stand.verbuche(eine.id, aufgabe.id, "richtig", 0, 0, HEUTE)
-        self.assertEqual(56, len(stand.aufgaben))
+        self.assertEqual(59, len(stand.aufgaben))
         self.assertEqual(lektion.ALTERSSTUFEN, lernstand.ALTERSSTUFEN)
 
     def test_the_guest_is_never_written(self):

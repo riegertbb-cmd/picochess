@@ -6,6 +6,10 @@
   "reihenfolge": 3,
   "lizenz": "CC-BY-SA-4.0",
   "urheber": "Andreas Rieger und Claude (KI von Anthropic)",
+  "einleitung": {
+    "standard": "Ein König steht im Schach, wenn eine gegnerische Figur ihn angreift. Das musst du sofort abwehren. Du kannst mit dem König wegziehen, den Angreifer schlagen oder eine Figur dazwischenstellen. Gegen Turm, Läufer und Dame geht Dazwischenstellen, wenn zwischen ihnen und dem König ein Feld frei ist. Geht gar nichts, ist es Schachmatt.",
+    "kinder": "Wird dein König angegriffen, heißt das Schach. Dann musst du ihn gleich retten. Du kannst weggehen, den Angreifer schlagen oder eine Figur dazwischenstellen. Dazwischenstellen hilft nur gegen Turm, Läufer und Dame, und nur, wenn dazwischen ein Feld frei ist. Geht nichts davon, ist es Schachmatt."
+  },
   "quellen": {
     "dufresne-1887": {
       "werk": "Jean Dufresne, Kleines Lehrbuch des Schachspiels",
@@ -29,6 +33,12 @@
         "e1d2",
         "e1f2"
       ],
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Welche Felder greift der schwarze Turm an?"
+        }
+      ],
       "quelle": {
         "herkunft": "eigen"
       }
@@ -43,6 +53,12 @@
       "bedingung": "schach_schlagen",
       "loesung": [
         "g2f3"
+      ],
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Welche deiner Figuren kann auf das Feld des Springers ziehen?"
+        }
       ],
       "quelle": {
         "herkunft": "eigen"
@@ -59,6 +75,12 @@
       "loesung": [
         "a2e2"
       ],
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Der Turm greift auf einer Linie an. Wo kannst du sie unterbrechen?"
+        }
+      ],
       "quelle": {
         "herkunft": "eigen"
       }
@@ -69,10 +91,16 @@
       "titel": "Darf der König zugreifen?",
       "fen": "k7/8/8/8/2b5/8/4r3/4K3 w - - 0 1",
       "aufgabe": "Der Turm auf e2 gibt Schach. Darf dein König ihn schlagen?",
-      "erklaerung": "Nein. Der Läufer auf c4 deckt den Turm. Der König darf sich nie ins Schach stellen.",
+      "erklaerung": "Nein. Der Läufer auf c4 deckt den Turm, das heißt: Er greift das Feld e2 an. Der König darf sich nie ins Schach stellen.",
       "zug": "e1e2",
       "loesung": false,
       "grund": "koenig_ins_schach",
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Stell dir vor, dein König steht auf e2. Greift ihn dort eine schwarze Figur an?"
+        }
+      ],
       "quelle": {
         "herkunft": "eigen"
       }
@@ -94,6 +122,12 @@
         "e1f1",
         "e1f2"
       ],
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Denk an die drei Wege: schlagen, dazwischenstellen, wegziehen."
+        }
+      ],
       "quelle": {
         "herkunft": "eigen"
       }
@@ -110,6 +144,13 @@
       "loesung": [
         "b6c5",
         "e3e2"
+      ],
+      "letzter_zug": "c4c5",
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Kann eine deiner Figuren die Dame schlagen? Und wohin kann dein König?"
+        }
       ],
       "quelle": {
         "herkunft": "buch",
@@ -128,6 +169,13 @@
       "bedingung": "schach_dazwischen",
       "loesung": [
         "c3e4"
+      ],
+      "letzter_zug": "c4e6",
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Welche Felder liegen zwischen Dame und König? Wer kommt dorthin?"
+        }
       ],
       "quelle": {
         "herkunft": "buch",
@@ -151,6 +199,13 @@
         "e4d5",
         "e4f3"
       ],
+      "letzter_zug": "c2h2",
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Finde zuerst die Figur, die Schach gibt. Dann prüfe: schlagen, dazwischenstellen, wegziehen."
+        }
+      ],
       "quelle": {
         "herkunft": "buch",
         "werk": "dufresne-1887",
@@ -164,12 +219,22 @@
       "titel": "Doppelschach",
       "fen": "8/8/5K2/2B5/4kp2/n7/4R3/1Q6 b - - 1 1",
       "aufgabe": "Du spielst Schwarz. Nach dem Turmzug c2-e2 geben Turm und Dame zugleich Schach. Zeige alle Königszüge, die dich retten.",
-      "erklaerung": "Gegen zwei Angreifer auf einmal hilft nur ein Königszug.",
+      "erklaerung": {
+        "standard": "Gegen zwei Angreifer auf einmal hilft nur ein Königszug.",
+        "kinder": "Zwei Figuren greifen gleichzeitig an. Dann muss der König selbst weglaufen."
+      },
       "bedingung": "schach_wegziehen",
       "alle": true,
       "loesung": [
         "e4d5",
         "e4f3"
+      ],
+      "letzter_zug": "c2e2",
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Zähle, wie viele Figuren Schach geben. Was folgt daraus?"
+        }
       ],
       "quelle": {
         "herkunft": "buch",
@@ -184,10 +249,20 @@
       "titel": "Die Falle im Doppelschach",
       "fen": "8/8/5K2/2B5/2R1kp2/n7/8/1Q6 b - - 1 1",
       "aufgabe": "Du spielst Schwarz. Der Turm ist von c2 nach c4 gezogen: Turm und Dame geben Schach. Darf dein Springer die Dame schlagen?",
-      "erklaerung": "Nein. Auch ohne Dame stünde dein König noch im Schach des Turms.",
+      "erklaerung": {
+        "standard": "Nein. Auch ohne Dame stünde dein König noch im Schach des Turms.",
+        "kinder": "Nein. Auch wenn die Dame weg ist, greift der Turm deinen König noch an."
+      },
       "zug": "a3b1",
       "loesung": false,
       "grund": "doppelschach",
+      "letzter_zug": "c2c4",
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Zähle die Figuren, die Schach geben."
+        }
+      ],
       "quelle": {
         "herkunft": "buch",
         "werk": "dufresne-1887",
@@ -205,6 +280,13 @@
       "zug": "c6d5",
       "loesung": false,
       "grund": "koenig_ins_schach",
+      "letzter_zug": "f5d5",
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Ist die Dame gedeckt?"
+        }
+      ],
       "quelle": {
         "herkunft": "buch",
         "werk": "dufresne-1887",

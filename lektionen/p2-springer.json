@@ -6,6 +6,10 @@
   "reihenfolge": 2,
   "lizenz": "CC-BY-SA-4.0",
   "urheber": "Andreas Rieger und Claude (KI von Anthropic)",
+  "einleitung": {
+    "standard": "Der Springer zieht zwei Felder geradeaus und dann eines zur Seite. Das sieht aus wie der Buchstabe L. Als einzige Figur darf er über andere Figuren springen. Bei jedem Sprung wechselt er die Feldfarbe.",
+    "kinder": "Der Springer hüpft: zwei Felder geradeaus und eins zur Seite. Das sieht aus wie ein L. Er darf über andere Figuren drüberhüpfen. Nach jedem Sprung steht er auf der anderen Farbe."
+  },
   "quellen": {
     "dufresne-1887": {
       "werk": "Jean Dufresne, Kleines Lehrbuch des Schachspiels",
@@ -32,6 +36,12 @@
         "d2",
         "f2"
       ],
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Geh zwei Felder in eine Richtung und eins zur Seite. Probiere alle vier Richtungen."
+        }
+      ],
       "quelle": {
         "herkunft": "buch",
         "werk": "dufresne-1887",
@@ -55,6 +65,12 @@
         "d2",
         "f2"
       ],
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Zähle wie auf dem leeren Brett und prüfe dann jedes Zielfeld."
+        }
+      ],
       "quelle": {
         "herkunft": "abgewandelt",
         "werk": "dufresne-1887",
@@ -72,6 +88,12 @@
       "bedingung": "frei",
       "loesung": [
         "e4f6"
+      ],
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Geh alle Sprünge durch. Auf welchem Zielfeld steht der Bauer?"
+        }
       ],
       "quelle": {
         "herkunft": "abgewandelt",
@@ -98,6 +120,12 @@
         "d2",
         "f2"
       ],
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Es zählt nur, wo der Springer landet."
+        }
+      ],
       "quelle": {
         "herkunft": "abgewandelt",
         "werk": "dufresne-1887",
@@ -119,6 +147,12 @@
         "g1f3",
         "f3e5"
       ],
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Suche ein Feld, das du von g1 erreichst und von dem aus du e5 erreichst."
+        }
+      ],
       "quelle": {
         "herkunft": "eigen"
       }
@@ -137,6 +171,12 @@
         "g1f3",
         "f3d4"
       ],
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Wohin kommt der Springer über die Bauern hinweg, und von wo aus weiter nach d4?"
+        }
+      ],
       "quelle": {
         "herkunft": "eigen"
       }
@@ -154,6 +194,12 @@
         "b1c3",
         "c3d5",
         "d5e7"
+      ],
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Welchen Bauern erreichst du mit dem ersten Sprung?"
+        }
       ],
       "quelle": {
         "herkunft": "eigen"
@@ -174,6 +220,12 @@
         "e4f6",
         "f6h5"
       ],
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Nimm immer den Bauern, der genau einen Sprung entfernt ist."
+        }
+      ],
       "quelle": {
         "herkunft": "eigen"
       }
@@ -193,6 +245,12 @@
         "c5d7",
         "d7e5"
       ],
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Denk an die Feldfarbe: Nach zwei Sprüngen stehst du wieder auf der alten Farbe."
+        }
+      ],
       "quelle": {
         "herkunft": "eigen"
       },
@@ -204,7 +262,10 @@
       "titel": "Aus der Ecke schräg nebenan",
       "fen": "8/8/8/8/8/8/8/N7 w - - 0 1",
       "aufgabe": "Bringe den Springer mit möglichst wenigen Zügen von a1 nach b2.",
-      "erklaerung": "Aus der Ecke ist das schräge Nachbarfeld besonders schwer zu erreichen: Du brauchst vier Sprünge.",
+      "erklaerung": {
+        "standard": "Aus der Ecke ist das schräge Nachbarfeld besonders schwer zu erreichen: Du brauchst vier Sprünge.",
+        "kinder": "Aus der Ecke ist das Feld schräg daneben richtig schwer. Du brauchst vier Sprünge."
+      },
       "figur": "a1",
       "ziel": "b2",
       "zuege_min": 4,
@@ -213,6 +274,12 @@
         "b3c5",
         "c5a4",
         "a4b2"
+      ],
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Das Ziel ist ganz nah, aber der Weg ist lang. Geh erst hinaus ins Brett und komm dann zurück."
+        }
       ],
       "quelle": {
         "herkunft": "eigen"

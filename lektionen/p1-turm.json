@@ -6,6 +6,10 @@
   "reihenfolge": 1,
   "lizenz": "CC-BY-SA-4.0",
   "urheber": "Andreas Rieger und Claude (KI von Anthropic)",
+  "einleitung": {
+    "standard": "Der Turm zieht nur gerade: auf einer Linie nach oben und unten oder auf einer Reihe nach links und rechts, so weit er will. Er springt über keine Figur. Eine gegnerische Figur, die ihm im Weg steht, darf er schlagen.",
+    "kinder": "Der Turm fährt immer geradeaus: nach oben, nach unten, nach links oder nach rechts. Er darf so weit fahren, wie der Weg frei ist. Er springt nicht. Steht ihm ein Gegner im Weg, darf er ihn schlagen."
+  },
   "quellen": {
     "dufresne-1887": {
       "werk": "Jean Dufresne, Kleines Lehrbuch des Schachspiels",
@@ -38,6 +42,12 @@
         "g4",
         "h4"
       ],
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Geh vom Turm aus nacheinander in alle vier geraden Richtungen."
+        }
+      ],
       "quelle": {
         "herkunft": "buch",
         "werk": "dufresne-1887",
@@ -65,6 +75,12 @@
         "f4",
         "g4",
         "h4"
+      ],
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Prüfe jede Richtung einzeln: Wo ist der Weg zu Ende?"
+        }
       ],
       "quelle": {
         "herkunft": "buch",
@@ -95,6 +111,12 @@
         "g4",
         "h4"
       ],
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Ein gegnerischer Bauer ist etwas anderes als ein eigener."
+        }
+      ],
       "quelle": {
         "herkunft": "buch",
         "werk": "dufresne-1887",
@@ -115,6 +137,12 @@
         "a1a8",
         "a8h8"
       ],
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Der Turm zieht nie schräg. Ein einziger Zug reicht deshalb nicht."
+        }
+      ],
       "quelle": {
         "herkunft": "eigen"
       },
@@ -130,6 +158,12 @@
       "bedingung": "frei",
       "loesung": [
         "d4d7"
+      ],
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Schau in jede gerade Richtung bis zur ersten Figur."
+        }
       ],
       "quelle": {
         "herkunft": "eigen"
@@ -148,6 +182,12 @@
       "loesung": [
         "d1d6",
         "d6g6"
+      ],
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Welchen Bauern erreichst du sofort?"
+        }
       ],
       "quelle": {
         "herkunft": "eigen"
@@ -168,6 +208,12 @@
         "b1b8",
         "b8a8"
       ],
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Nach oben ist der Weg versperrt. Gibt es eine freie Linie daneben?"
+        }
+      ],
       "quelle": {
         "herkunft": "eigen"
       },
@@ -187,6 +233,12 @@
         "a5e5",
         "e5e2"
       ],
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Am Anfang erreichst du nur einen Bauern. Fang dort an."
+        }
+      ],
       "quelle": {
         "herkunft": "eigen"
       }
@@ -204,6 +256,12 @@
         "a1a6",
         "a6h6",
         "h6h1"
+      ],
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Wenn unten etwas im Weg steht, geh außen herum."
+        }
       ],
       "quelle": {
         "herkunft": "eigen"
@@ -223,6 +281,12 @@
         "b7f7",
         "f7f3",
         "f3d3"
+      ],
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Am Anfang kannst du nur einen Stein schlagen. Schau, was du von dort aus erreichst."
+        }
       ],
       "quelle": {
         "herkunft": "eigen"

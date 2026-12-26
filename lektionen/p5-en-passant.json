@@ -6,6 +6,10 @@
   "reihenfolge": 5,
   "lizenz": "CC-BY-SA-4.0",
   "urheber": "Andreas Rieger und Claude (KI von Anthropic)",
+  "einleitung": {
+    "standard": "En passant heißt „im Vorbeigehen“. Zieht ein Bauer zwei Felder vor (das ist ein Doppelschritt) und steht dann direkt neben einem gegnerischen Bauern, darf dieser ihn schlagen, als wäre er nur ein Feld gezogen. Das geht nur im Zug direkt danach.",
+    "kinder": "En passant spricht man ungefähr „ang passang“. Es heißt „im Vorbeigehen“. Läuft ein gegnerischer Bauer zwei Felder auf einmal, ist das ein Doppelschritt. Landet er dabei neben deinem Bauern, darf dein Bauer ihn schlagen, als wäre er nur ein Feld gegangen. Aber nur sofort, im nächsten Zug."
+  },
   "quellen": {
     "dufresne-1887": {
       "werk": "Jean Dufresne, Kleines Lehrbuch des Schachspiels",
@@ -25,6 +29,12 @@
         "e2e4",
         "d4e3"
       ],
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Der schlagende Bauer landet nicht dort, wo der geschlagene steht."
+        }
+      ],
       "quelle": {
         "herkunft": "buch",
         "werk": "dufresne-1887",
@@ -42,6 +52,12 @@
       "loesung": [
         "f7f5",
         "g5f6"
+      ],
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Der schlagende Bauer landet nicht dort, wo der geschlagene steht."
+        }
       ],
       "quelle": {
         "herkunft": "buch",
@@ -61,6 +77,13 @@
       "loesung": [
         "e5d6"
       ],
+      "letzter_zug": "d7d5",
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Welches Feld hat der schwarze Bauer übersprungen?"
+        }
+      ],
       "quelle": {
         "herkunft": "eigen"
       }
@@ -76,6 +99,13 @@
       "loesung": [
         "d4c3"
       ],
+      "letzter_zug": "c2c4",
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Welches Feld hat der weiße Bauer übersprungen?"
+        }
+      ],
       "quelle": {
         "herkunft": "eigen"
       }
@@ -85,11 +115,24 @@
       "art": "frage",
       "titel": "Zwei kleine Schritte",
       "fen": "8/8/8/3pP3/8/8/8/8 w - - 0 1",
-      "aufgabe": "Der schwarze Bauer ist zuerst von d7 nach d6 und gerade eben von d6 nach d5 gezogen. Darfst du en passant schlagen?",
-      "erklaerung": "Nein. En passant geht nur direkt nach einem Doppelschritt.",
+      "aufgabe": {
+        "standard": "Der schwarze Bauer ist zuerst von d7 nach d6 und gerade eben von d6 nach d5 gezogen. Darfst du en passant schlagen?",
+        "kinder": "Der schwarze Bauer ist in zwei Zügen nach d5 gelaufen: erst von d7 nach d6, gerade eben von d6 nach d5. Darfst du ihn en passant schlagen?"
+      },
+      "erklaerung": {
+        "standard": "Nein. En passant geht nur direkt nach einem Doppelschritt.",
+        "kinder": "Nein. Das geht nur, wenn der Bauer gerade zwei Felder auf einmal gegangen ist."
+      },
       "zug": "e5d6",
       "loesung": false,
       "grund": "enpassant_nicht_sofort",
+      "letzter_zug": "d6d5",
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Wie weit ist der Bauer in seinem letzten Zug gezogen?"
+        }
+      ],
       "quelle": {
         "herkunft": "eigen"
       }
@@ -104,6 +147,13 @@
       "zug": "e5d6",
       "loesung": false,
       "grund": "enpassant_nicht_sofort",
+      "letzter_zug": "h7h6",
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Wann war der Doppelschritt, und was ist seither passiert?"
+        }
+      ],
       "quelle": {
         "herkunft": "eigen"
       }
@@ -121,6 +171,13 @@
         "b5c6",
         "d5c6"
       ],
+      "letzter_zug": "c7c5",
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Welche deiner Bauern stehen direkt neben dem Bauern, der gerade gezogen ist?"
+        }
+      ],
       "quelle": {
         "herkunft": "eigen"
       }
@@ -135,6 +192,13 @@
       "bedingung": "enpassant",
       "loesung": [
         "e5f6"
+      ],
+      "letzter_zug": "f7f5",
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Welcher Bauer hat eben den Doppelschritt gemacht?"
+        }
       ],
       "quelle": {
         "herkunft": "eigen"
@@ -151,6 +215,13 @@
       "loesung": [
         "b4c3"
       ],
+      "letzter_zug": "c2c4",
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Welcher Bauer hat eben den Doppelschritt gemacht?"
+        }
+      ],
       "quelle": {
         "herkunft": "eigen"
       }
@@ -161,10 +232,20 @@
       "titel": "Der König geht vor",
       "fen": "4k3/8/8/K2pP2r/8/8/8/8 w - d6 0 1",
       "aufgabe": "Schwarz hat gerade d7-d5 gezogen. Darfst du en passant schlagen?",
-      "erklaerung": "Nein. Beide Bauern wären dann von der 5. Reihe verschwunden, und der Turm gäbe deinem König Schach.",
+      "erklaerung": {
+        "standard": "Nein. Beide Bauern wären dann von der 5. Reihe verschwunden, und der Turm gäbe deinem König Schach.",
+        "kinder": "Nein. Dann wären beide Bauern aus der Reihe weg, und der Turm würde deinen König angreifen."
+      },
       "zug": "e5d6",
       "loesung": false,
       "grund": "enpassant_deckt_koenig_auf",
+      "letzter_zug": "d7d5",
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Stell dir das Brett nach dem Schlag vor. Wohin kann dann der Turm auf h5?"
+        }
+      ],
       "quelle": {
         "herkunft": "eigen"
       },

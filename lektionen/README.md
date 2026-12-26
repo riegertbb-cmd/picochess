@@ -25,7 +25,7 @@ unter der GPL-3.0-or-later.
 | P.4 Rochade | `p4-rochade.json` |
 | P.5 En passant | `p5-en-passant.json` |
 
-Von den 56 Aufgaben gehen 19 auf Stellungen und 3 auf abgewandelte Stellungen
+Von den 59 Aufgaben gehen 19 auf Stellungen und 3 auf abgewandelte Stellungen
 aus einem gemeinfreien Buch zurück:
 
 Jean Dufresne, *Kleines Lehrbuch des Schachspiels*, 5. vermehrte Auflage,
@@ -34,13 +34,19 @@ Leipzig, Philipp Reclam jun., 1887. Dufresne starb 1893.
 Übernommen sind nur Stellungen und Regeln. Texte und Bilder des Buchs wurden
 nicht übernommen; alle Aufgabentexte und Erklärungen sind neu geschrieben. Bei
 jeder Aufgabe steht unter `quelle`, woher sie kommt, mit der Seite des Buchs.
-Die übrigen 34 Aufgaben sind eigene.
+Die übrigen 37 Aufgaben sind eigene.
 
-Die Texte sind Entwürfe. Einleitungen, Tipps und der letzte Schliff fehlen noch.
+Jede Lektion hat eine Einleitung, jede Aufgabe einen ersten Tipp (`hinweise`,
+Stufe `idee`), der den Gedanken anstößt, ohne die Lösung zu verraten. Die
+weiteren Stufen (Figur, Feld, Lösung) soll später das Programm selbst aus der
+Lösung bilden. Die Einleitungen und einige schwierige Texte haben eine zweite
+Fassung für Kinder; wo keine steht, gilt `standard` für alle. Die Texte sind
+noch nicht mit Spielern erprobt.
 
 `entwurf/stellungsliste-7a.json` ist die Liste, aus der die fünf Dateien mit
 `python -m trainer.umwandeln` entstanden sind. Gearbeitet wird seither in den
-Lektionsdateien, nicht mehr in der Liste.
+Lektionsdateien, nicht mehr in der Liste. P4-16 bis P4-18 und alle Einleitungen und
+Tipps stehen nur dort.
 
 ## Format
 
