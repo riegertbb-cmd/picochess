@@ -1484,6 +1484,9 @@ that a computer without the appliance behaves as upstream does.
   not work on the display; neither will a file dialog, a new tab or a download.
 - `appliance.js` is added to every page by `ApplianceTransform`. jQuery may run a script
   again when it moves the page around; the guard at its top is needed.
+- The on-screen keyboard writes its height into `--pa-keys` while it is open. A part of a
+  page that is fixed to the screen and has something to type in ends above it:
+  `bottom: var(--pa-keys, 0px)`.
 - Every reason and step that `update.py` reports needs its wording in `update.html`; a
   test compares them.
 - `config.txt` and `cmdline.txt` are changed by `appliance/boot.py` only: a marked block,
@@ -1534,6 +1537,8 @@ it yet.
 - The page draws the strings it is given. It does not count time down: the
   controller sends a new state when a shown string changes. Keep it that way;
   a time counted in the browser would drift and disagree with the clock.
+- The `:active` rule for the halves of the clock in `chessclock.html` keeps browsers
+  from moving a touch at their edge to "Pause". It has to stay, in every look.
 - A press by hand asks `Table.takes_press()` first: while the electronic board
   works the clock, a press without a move does not switch it.
 - Tap and keyboard end in `ClockController.lever()`, the real lever in

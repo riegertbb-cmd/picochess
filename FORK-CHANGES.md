@@ -63,6 +63,15 @@ New files (GPL-3.0-or-later):
 - `web/picoweb/static/js/boardview.js`, `web/picoweb/static/css/boardview.css`
 - `tests/test_boardview.py`, `tests/boardview_test.js`
 
+## 2026-12-26: Two small faults of the chess clock on the display
+
+- A finger at the lower edge of a half of the clock could hit "Pause" below it.
+- On an appliance the on-screen keyboard covered the fields for the names of the players.
+
+Changed files: `clockview/chessclock.html`, `appliance/appliance.js`,
+`web/picoweb/static/css/ivory-clock.css`, `tests/test_clockview.py`, `AGENTS.md`,
+`web/AGENTS.md`.
+
 ## 2026-12-26: The second look for the other pages
 
 "Ivory and Black" now also covers the chess clock (digital and with hands), the pages for
