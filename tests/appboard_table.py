@@ -141,12 +141,29 @@ class Mirror:
         self.late = late  # seconds until it has seen a change on the board
         self.quick_hand = False  # the board never sees a piece in the air (not for castling)
         self.said: list[str] = []  # what the reader has said, moves as "e2e4", squares as "e2 e4"
+        self.positions: set[str] = set()  # all that the app has ever had
 
     def hear(self, readings: Iterable[Reading | None]) -> None:
         """Remember what the reader has said."""
         for reading in readings:
             if reading is not None:
                 self.said.append(reading.move.uci() if reading.move else names_of(reading.squares))
+        self._check_known_game()
+
+    def _check_known_game(self) -> None:
+        """What the board view may ask for (``known_game``) has to be a position of the app, in all these stories."""
+        game = self.game.copy()
+        self.positions.add(game.board_fen())
+        while game.move_stack:
+            game.pop()
+            self.positions.add(game.board_fen())
+        known = self.table.reader.known_game
+        if known is not None:
+            board, move = known
+            if move is not None:
+                board.push(move)
+            if board.board_fen() not in self.positions:
+                raise AssertionError(f"the app never had {board.board_fen()}, last said: {self.said[-3:]}")
 
     def new_words(self) -> list[str]:
         """Return what the reader has said since the last time."""

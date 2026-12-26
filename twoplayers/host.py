@@ -265,6 +265,13 @@ def two_players_hold(main: Any) -> bool:
     return _host is not None and _host.main is main and _host.holds()
 
 
+def two_players_have_pieces(main: Any) -> bool:
+    """Whether the pieces show a game of two players, running or just over, and not the one of PicoChess."""
+    if _host is None or _host.main is not main or _host.table is None:
+        return False
+    return _host.table.stage is not Stage.OFF
+
+
 async def two_players_take_event(main: Any, event: Any) -> bool:
     """The gate of the main loop. True: the event is not for PicoChess."""
     return _host is not None and _host.main is main and await _host.takes_event(event)

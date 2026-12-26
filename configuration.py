@@ -533,6 +533,12 @@ class Configuration:
             help='Look of the main web page: "classic" or "ivory" (big clocks and large keys), default is "classic"',
         )
         self.parser.add_argument(
+            "--board-hints",
+            type=str,
+            default="blink",
+            help='Show on the web page which pieces stand wrong on the electronic board: "blink", "steady" (without blinking) or "off", default is "blink"',
+        )
+        self.parser.add_argument(
             "-rspeed",
             "--rspeed",
             type=str,

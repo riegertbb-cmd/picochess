@@ -627,6 +627,40 @@ class LampReader:
             return self._app_colours == {not self.board.turn}
         return self.board.turn == self._own_colour
 
+    @property
+    def known_game(self) -> tuple[chess.Board, chess.Move | None] | None:
+        """Return the position that the app has for certain, and its next move if it was said and is not made yet.
+
+        This is for a hint that somebody may follow, so None is returned as soon as the lamps may mean anything else.
+        """
+        if self.earlier is not None or not self._app_is_there:
+            return None
+        lights = self._sign if self._lights.brief else self._lights  # what the app wants to have lit
+        if not self._corrects(lights) if lights else self._strange:
+            return None
+        before, line = self._line()
+        if line:
+            move = line.next
+            if move is None or line.told != move or not before.is_legal(move):
+                return None
+            if move.promotion:
+                return None  # lamps do not say what the pawn has become
+            if any(len(way) > 1 for way in line.ways):
+                return None  # the app is further ahead, and may have come there on another way
+            after = before.copy(stack=False)
+            after.push(move)
+            if (
+                lights
+                and shows_difference(lights, before, self.pieces)
+                and not shows_difference(lights, after, self.pieces)
+                and not shows_difference(lights, before, after)  # they still show the move, both pieces are in the hand
+            ):
+                return None  # the lamps fit the position without that move: it may have been taken back
+            return before.copy(stack=2), move
+        if lights and shows_difference(lights, self.board, self.pieces):
+            return self.board.copy(stack=2), None  # the app points at what is wrong
+        return None
+
     # --------------------------------------------------------------- pieces
 
     def set_pieces(self, placement: str, now: float) -> Pieces:

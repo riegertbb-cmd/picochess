@@ -21,7 +21,7 @@ import unittest
 import chess
 
 from appboard.moves import SQUARES_AFTER, Pieces
-from tests.appboard_table import ALL_BOARDS, AheadTestCase
+from tests.appboard_table import ALL_BOARDS, AheadTestCase, after
 
 
 def uci(moves: list[chess.Move]) -> str:
@@ -365,6 +365,7 @@ class TestAnAppThatLeavesOutSquares(AheadTestCase):
                     table, app = self.table_and_app(moves, board=board)
                     app.play_and_make(ahead)
                     app.wait(2)
+                    app.positions.add(after(f"{moves} {ahead} {move}"))
                     reading = table.light(lamps)
                     self.assertIsNotNone(reading)
                     self.assertEqual(reading.move, chess.Move.from_uci(move))

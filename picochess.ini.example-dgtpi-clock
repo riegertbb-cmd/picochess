@@ -428,6 +428,10 @@ web-board-theme = natural_wood
 ## Default is 'classic'.
 #web-look = classic
 
+## Show on the web page which pieces stand wrong on the electronic board, and where they belong:
+## 'blink', 'steady' (without blinking) or 'off'. Default is 'blink'.
+#board-hints = blink
+
 ## Retro-Artwork setting for MAME engines: default artwork display is off. If you want to enable it, set rdisplay = True.
 ## Only use with a Raspberry Pi 4B hardware or better. NOTE: PicoChess will crash if no desktop GUI is installed and this setting
 ## is enabled. If it does, this file will need to be manually edited to reset rdisplay to False below.

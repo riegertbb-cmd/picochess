@@ -1493,6 +1493,9 @@ that a computer without the appliance behaves as upstream does.
   not work on the display; neither will a file dialog, a new tab or a download.
 - `appliance.js` is added to every page by `ApplianceTransform`. jQuery may run a script
   again when it moves the page around; the guard at its top is needed.
+- The on-screen keyboard writes its height into `--pa-keys` while it is open. A part of a
+  page that is fixed to the screen and has something to type in ends above it:
+  `bottom: var(--pa-keys, 0px)`.
 - Every reason and step that `update.py` reports needs its wording in `update.html`; a
   test compares them.
 - `config.txt` and `cmdline.txt` are changed by `appliance/boot.py` only: a marked block,
@@ -1544,6 +1547,8 @@ it yet.
 - The page draws the strings it is given. It does not count time down: the
   controller sends a new state when a shown string changes. Keep it that way;
   a time counted in the browser would drift and disagree with the clock.
+- The `:active` rule for the halves of the clock in `chessclock.html` keeps browsers
+  from moving a touch at their edge to "Pause". It has to stay, in every look.
 - A press by hand asks `Table.takes_press()` first: while the electronic board
   works the clock, a press without a move does not switch it.
 - Tap and keyboard end in `ClockController.lever()`, the real lever in
@@ -1768,6 +1773,69 @@ because the lesson files are; comments and docstrings are English.
 - The limit is 256 players as delivered and 1024 at most; a lower limit keeps
   everybody who is there.
 
+## Board View (Fork Feature)
+
+The package `boardview/` and `web/picoweb/static/js/boardview.js` with
+`css/boardview.css` show on the display where pieces have to go, and the lamps of
+an app. The main page uses them (guide: [`docs/board-hints.md`](docs/board-hints.md));
+the trainer will, too.
+
+- `boardview.plan(current, target)` gives the hand moves between two positions, no
+  plan being shorter, in an order that can be followed (pieces that swap squares:
+  one waits aside). `hand_moves()` counts them; `trainer/umwandeln.handgriffe()`
+  gives the same number (a test compares).
+- `boardview.picture()` turns this, and lit squares, into the data for the script.
+  It knows only the positions it is given. `target` must be a position that is
+  known to be the one the pieces should have, including an announced move; never
+  one that somebody would like to see. Without it, as with an app of which only
+  the lamps are certain, nothing is said about setting up. No move is suggested
+  and no engine is asked, so the view stays fair in games against others.
+- The script decides only when to show: hints wait (`delay`, or `wait` of the
+  picture), lamps are shown at once and blink only when the app does, `stay` keeps
+  the board on the screen. It draws the whole board itself (pieces as they stand,
+  ghosts of the missing ones), so it can lie over any board. Call `show()` again
+  after every change, also with nothing to do, or the view does not go away.
+- Red solid frames mean a piece has to go, green dashed frames that one has to
+  come, amber rings are lamps; every mark has a sign as well (cross, dot, plus,
+  arrow), so that colour is never the only sign. No blur, shadows or gradients,
+  and blinking changes in two steps only (Raspberry Pi 4).
+- The package imports only the standard library, `chess` and itself, apart from
+  `host.py`. Words for the six languages of the page are in `boardview/texts.py`.
+- `boardview/host.py` is the connection to PicoChess and not imported by the package.
+  `BoardHelp` looks at the state of `MainLoop` every 0.15 s, changes nothing there and
+  sends `BoardView` to the pages when the picture has changed, `null` for nothing. Keep
+  it a reader: no event, no lock, no hook in the game logic. The picture is made anew
+  only when something in `_is_new()` differs; whatever else it comes to depend on has to
+  be added there.
+- While a game is being read (`no_hints()`, `@without_hints` in `mainloop.py`) the game of
+  PicoChess is not the one on the board, and nothing is said. Whatever else replaces the
+  game over several `await` needs the same.
+- Nothing may get out of `BoardHelp.run()`: its task ends PicoChess when it fails.
+- `boardview/follow.py` decides what counts as wrong. A lifted piece and every step of a
+  legal move, of the announced move or of a takeback is no mistake (`HAND_WAIT`).
+  `Follower` tells whether PicoChess has left the pieces (takeback on the page, a loaded
+  game) or the hand: only in the first case are many pieces named, or any after the end
+  of a game. Legal moves are used only to stay silent; what they lead to is shown to
+  nobody. An answer that was made without the announced move first is kept in the target.
+- PicoChess needs more than half a second to take a finished move, and seconds for another move
+  than the announced one (`OTHER_MOVE_WAIT`, longer than training needs). `is_finished()` marks
+  such a picture `anew`: a hint on the screen goes away and waits again, or it would ask to
+  undo a right move. Not for a position that PicoChess has asked for: there a step on the way
+  may look like a move, and the hint has to stay.
+- For an app the target comes from `LampReader.known_game` only. It is `None` as soon
+  as the lamps may mean anything else: an app that is further ahead, moves taken back
+  there, a promotion, lamps that do not fit. Rather say nothing. `Mirror` in
+  `tests/appboard_table.py` checks in all stories of the app board that it is always a
+  position of the app; keep that check.
+- `NOEBOARD`, the Citrine and the OSA boards get no hints (`WITHOUT_PIECES`): nobody
+  knows where their pieces stand. Neither do two players, nor `Mode.PONDER`, except on
+  the way back to the checkpoint.
+- `board-hints.js` puts the view into the page. A tap hides hints until the pieces were
+  right once; the lamps of an app stay. The setting `board-hints` (`WAYS`) travels with
+  the picture, so that it takes effect at once on every page.
+- `HooksTest` in `tests/test_board_hints.py` checks the hooks in the upstream files. When
+  one fails after a merge from upstream, put the hook back.
+
 ## Third-Party Components (Fork Feature)
 
 `licenses/components.json` is the only list of third-party components. Whoever adds, updates
@@ -1808,6 +1876,9 @@ rights as `unclear`; do not guess a licence.
 - `trainer/`, `lektionen/`
   - chess trainer: rules with reasons, lesson format, the lessons, players and
     their progress (fork feature)
+- `boardview/`
+  - shows on the display where pieces have to go, and the lamps of an app (fork
+    feature)
 
 - `mainloop.py`
   - tutor/engine routing policy

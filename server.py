@@ -42,7 +42,7 @@ import chess.variant  # type: ignore
 
 import tornado.web  # type: ignore
 import tornado.wsgi  # type: ignore
-from tornado.websocket import WebSocketHandler  # type: ignore
+from tornado.websocket import WebSocketClosedError, WebSocketHandler  # type: ignore
 
 from utilities import (
     Observable,
@@ -59,6 +59,7 @@ from audio_volume import set_system_volume
 from appliance import common as appliance
 import licenses
 from appliance.web import ApplianceTransform, handlers as appliance_handlers, start_update as start_appliance_update
+from boardview.picture import way_of_hints  # fork: which pieces stand wrong
 from clockview.web import handlers as chess_clock_handlers  # fork: chess clock, see docs/chessclock.md
 from web.picoweb import picoweb as pw
 from web.menu_translate import get_menu_catalog, get_menu_source_map, get_menu_text
@@ -1982,6 +1983,12 @@ class EventHandler(WebSocketHandler):
                 self.write_message({"event": "Header", "headers": dict(self.shared["headers"])})
             except Exception as exc:  # pragma: no cover - websocket errors
                 logger.warning("failed to sync headers to client: %s", exc)
+        # Fork: the pieces that stand wrong, or nothing, so that a page that was away forgets old ones.
+        if self.shared and "board_view" in self.shared:
+            try:
+                self.write_message({"event": "BoardView", "msg": self.shared["board_view"]})
+            except Exception as exc:  # pragma: no cover - websocket errors
+                logger.warning("failed to sync board view to client: %s", exc)
         # If the engine has suggested a move not yet confirmed on the board, send the
         # arrow so this new client shows the same hint as already-connected clients.
         if self.shared and "pending_computer_move" in self.shared:
@@ -2043,7 +2050,10 @@ class EventHandler(WebSocketHandler):
     def write_to_clients(cls, msg):
         """This is the main event loop message producer for WebDisplay and WebVR"""
         for client in cls.clients:
-            client.write_message(project_message(client.shared or {}, msg))
+            try:
+                client.write_message(project_message(client.shared or {}, msg))
+            except WebSocketClosedError:  # fork: on_close() comes a moment later; the others still get the message
+                logger.debug("a web client has gone")
 
 
 class DGTHandler(ServerRequestHandler):
@@ -2496,6 +2506,7 @@ class ChessBoardHandler(ServerRequestHandler):
             pieces=pieces,
             board=board,
             look=look,
+            board_hints=way_of_hints(self.shared or {}),
             web_speech=web_speech,
             web_speech_fallback=web_speech_fallback,
             web_audio_backend=web_audio_backend,
@@ -3089,6 +3100,10 @@ class SettingsSaveHandler(ServerRequestHandler):
             look_entry = entries_by_key.get("web-look")  # fork
             if look_entry:
                 self.shared["web-look"] = look_entry["value"] if look_entry["enabled"] else "classic"
+
+            hints_entry = entries_by_key.get("board-hints")  # fork
+            if hints_entry and hints_entry["enabled"]:
+                self.shared["board-hints"] = hints_entry["value"]
 
             theme_entry = entries_by_key.get("theme")
             if theme_entry and theme_entry["enabled"]:
