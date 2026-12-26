@@ -63,6 +63,7 @@ from eboard.chesslink.board import ChessLinkBoard
 from eboard.chessnut.board import ChessnutBoard
 from eboard.ichessone.board import IChessOneBoard
 from eboard.certabo.board import CertaboBoard, CertaboDisplay
+from appliance import proxy
 from appliance.web import game_running as appliance_game_running
 import pairing_ipc
 from mainloop import MainLoop
@@ -140,6 +141,7 @@ async def main() -> None:
     fischer_inc = 0
     login = ""
 
+    proxy.apply()  # fork: before anything asks for the internet
     config = Configuration()
     args, unknown = config._args, config.unknown
     set_window_control_backend_preference(args.window_control_backend)

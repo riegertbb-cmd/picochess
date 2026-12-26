@@ -32,6 +32,8 @@ import ssl
 from typing import Any, AsyncIterator, Callable
 from urllib.parse import urlencode, urlsplit
 
+from appliance import proxy
+
 logger = logging.getLogger(__name__)
 
 # The system repeats a request for a connection after 1, 3 and 7 seconds and then not before
@@ -150,6 +152,7 @@ class LichessHttp:
         self._port = parts.port or (443 if self._secure else 80)
         self._ssl = ssl.create_default_context() if self._secure else None
         self._address = ""  # the address that answered last
+        self._proxy = ""  # whose address that is, when a proxy leads out of this network
         self._lookup: asyncio.Future | None = None
 
     def __repr__(self) -> str:  # keep the token out of any debug output
@@ -162,22 +165,31 @@ class LichessHttp:
         worker threads which the board, its clock and the voice need as well, so all
         attempts wait for the same lookup. An address that has just worked needs none.
         """
+        by = proxy.proxy_for(self._host) if self._secure else ""
+        if by != self._proxy:  # another way out than last time
+            self._proxy, self._address, self._lookup = by, "", None
+        way = urlsplit(by)
+        host, port = (way.hostname or "", way.port or 80) if by else (self._host, self._port)
         address, self._address = self._address, ""  # given up as soon as it does not answer
         if not address:
             if self._lookup is None or self._lookup.done():
-                lookup = asyncio.get_running_loop().getaddrinfo(self._host, self._port, type=socket.SOCK_STREAM)
+                lookup = asyncio.get_running_loop().getaddrinfo(host, port, type=socket.SOCK_STREAM)
                 self._lookup = asyncio.ensure_future(lookup)
             await asyncio.shield(self._lookup)
         # Try the next address soon when one does not answer: a home network with a
         # dead IPv6 route must not keep the board from reaching Lichess over IPv4.
-        reader, writer = await asyncio.open_connection(
-            address or self._host,
-            self._port,
-            ssl=self._ssl,
-            server_hostname=self._host if self._secure else None,
-            limit=MAX_LINE_BYTES,
-            happy_eyeballs_delay=NEXT_ADDRESS_AFTER,
-        )
+        if by and self._ssl is not None:
+            tunnel = await proxy.open_tunnel(by, self._host, self._port, at=address)
+            reader, writer = await proxy.encrypt(tunnel, self._ssl, self._host, MAX_LINE_BYTES)
+        else:
+            reader, writer = await asyncio.open_connection(
+                address or host,
+                port,
+                ssl=self._ssl,
+                server_hostname=self._host if self._secure else None,
+                limit=MAX_LINE_BYTES,
+                happy_eyeballs_delay=NEXT_ADDRESS_AFTER,
+            )
         peer = writer.get_extra_info("peername")
         self._address = str(peer[0]) if peer else ""
         return reader, writer

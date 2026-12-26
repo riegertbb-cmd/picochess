@@ -30,14 +30,14 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Optional
 
-from appliance import common, wifi
+from appliance import common, proxy, wifi
 
 logger = logging.getLogger(__name__)
 
 PAGE = Path(__file__).parent / "network.html"
 LOCAL = ("127.0.0.1", "::1")
 MAX_BODY = 4096
-PARTS = ("action", "ssid", "security", "password", "hidden", "uuid", "in_use", "country")
+PARTS = ("action", "ssid", "security", "password", "hidden", "uuid", "in_use", "country", "host", "port", "user", "exceptions")
 FRESH_SECONDS = 2.0  # several open pages share one look at the network
 READ_SECONDS = 15
 SIGNED_IN_SECONDS = 60.0  # checking a password holds up PicoChess, and an open page asks every few seconds
@@ -127,26 +127,27 @@ def own_address() -> str:
             return ""
 
 
-async def can_reach(host: str) -> bool:
-    """Return whether a service answers. Nothing is sent: a connection that comes about is enough."""
+async def can_reach(host: str) -> str:
+    """Return why a service cannot be reached, or nothing. A connection that comes about is enough, nothing is sent."""
     try:
-        _, writer = await asyncio.wait_for(asyncio.open_connection(host, 443, happy_eyeballs_delay=0.25), CHECK_WITHIN)
+        await asyncio.wait_for(proxy.reach(host, 443), CHECK_WITHIN)
+    except proxy.ProxyError as exc:
+        return exc.code
     except (OSError, asyncio.TimeoutError):
-        return False
-    writer.close()
-    return True
+        return "silent"
+    return ""
 
 
 class Internet:
     """Whether the services that PicoChess uses can be reached; looked for only while somebody looks at the page."""
 
     def __init__(self) -> None:
-        self.reached: dict[str, bool] = {}
+        self.reached: dict[str, str] = {}
         self._checked_at = -CHECK_EVERY
         self._task: Optional[asyncio.Task] = None
 
-    def look(self) -> dict[str, bool]:
-        """Return what is known, and look again in the background when that is old."""
+    def look(self) -> dict[str, str]:
+        """Return what is known, for each service why it cannot be reached or nothing, and look again in the background when that is old."""
         idle = self._task is None or self._task.done()
         if idle and time.monotonic() - self._checked_at >= CHECK_EVERY:
             self._task = asyncio.get_running_loop().create_task(self._check())
@@ -269,12 +270,12 @@ class Network:
 
 
 def read_request(body: bytes) -> Optional[dict[str, Any]]:
-    """Return the wish of the page with the parts that appliance/wifi.py knows, which checks them itself."""
+    """Return the wish of the page with the parts that appliance/wifi.py and proxy.py know, which check them themselves."""
     try:
         request = json.loads(body) if len(body) <= MAX_BODY else None
     except (ValueError, RecursionError):
         return None
-    if not isinstance(request, dict) or request.get("action") not in wifi.ACTIONS:
+    if not isinstance(request, dict) or request.get("action") not in (*wifi.ACTIONS, "proxy"):
         return None
     return {key: request[key] for key in PARTS if key in request}
 
@@ -337,7 +338,8 @@ def handlers(base: Any, shared: Optional[dict], allowed: Callable, foreign: Call
             state = await network.state()
             countries = [] if state["on"] or country_known() else wifi.countries()
             self.write(
-                {**state, "may_change": may_change(), "here": here, "countries": countries, "internet": network.internet.look()}
+                {**state, "may_change": may_change(), "here": here, "countries": countries, "internet": network.internet.look(),
+                 "proxy": proxy.describe(proxy.load())}
             )
 
     class NetworkActionHandler(base):
@@ -347,20 +349,34 @@ def handlers(base: Any, shared: Optional[dict], allowed: Callable, foreign: Call
                 return
             if not allowed(self, "Settings"):
                 return
-            error = self.begin()
+            error = await self.begin()
             if error:
                 self.set_status(409 if error in ("busy", "update") else 400)
             self.write({"error": error})
 
-        def begin(self) -> str:
+        async def begin(self) -> str:
             request = read_request(self.request.body)
             if request is None or not may_change():
                 return "request"
             if common.read_status().get("state") in ("preparing", "switching"):
                 return "update"
+            if request["action"] == "proxy":
+                return await self.set_proxy(request)
             if self.request.remote_ip not in LOCAL:
                 request.pop("in_use", None)  # it would cut off whoever asks, and maybe leave no way back
             return "" if network.start(request, name_of(request)) else "busy"
+
+        @staticmethod
+        async def set_proxy(request: dict[str, Any]) -> str:
+            try:
+                await asyncio.to_thread(proxy.change, request)  # waits for the disk
+            except proxy.SettingError as exc:
+                return str(exc)
+            except OSError as exc:
+                logger.error("cannot save the proxy: %s", type(exc).__name__)
+                return "failed"
+            network.internet.forget()
+            return ""
 
     return [
         (r"/network", NetworkPageHandler),
