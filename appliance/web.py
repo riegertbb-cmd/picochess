@@ -15,7 +15,7 @@
 
 """What the web server of PicoChess adds when PicoChess runs as an appliance.
 
-``/update`` shows and installs updates. ``appliance.js`` is put into every page: it tells
+``/update`` shows and installs updates, ``/network`` is in network.py. ``appliance.js`` is put into every page: it tells
 of updates when nobody plays, and makes the pages usable on a display without keyboard
 and browser buttons. ``server.py`` hands in its own checks of who asks.
 """
@@ -31,7 +31,7 @@ from typing import Any, Callable, Optional, Sequence
 
 import tornado.web  # type: ignore
 
-from appliance import common
+from appliance import common, network
 
 logger = logging.getLogger(__name__)
 
@@ -169,6 +169,7 @@ def handlers(base: Any, shared: Optional[dict], allowed: Callable, foreign: Call
             self.write((FOLDER / "appliance.js").read_bytes())
 
     return [
+        *network.handlers(base, shared, allowed, foreign, lambda: common.ini_setting(repository(), "language", "en")),
         (r"/update", UpdatePageHandler),
         (r"/update/status", UpdateStatusHandler),
         (r"/update/action", UpdateActionHandler),

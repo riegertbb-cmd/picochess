@@ -3284,6 +3284,7 @@
                 { label:'📱 App Board',      value:'appboard' },
                 { label:'⏱ Chess Clock',    value:'chessclock' },
                 { label:'⚖️ Licenses',       value:'licenses' },
+                { label:'📡 Network',        value:'network' },
                 { label:'🔇 Phone Speaker',  value:'phone-speaker' },
                 { label:'🛠 Audio Backend',  value:'audio-backend' },
                 { label:'🔔 DGT Beep',       value:'sound' },
@@ -3304,7 +3305,9 @@
             function renderSysCatGrid() {
                 var gridEl = document.getElementById('ovl-sys-cat-grid');
                 if (!gridEl) return;
-                var items = _sysCatItems.map(function(it) {
+                var items = _sysCatItems.filter(function(it) {
+                    return it.value !== 'network' || window.picoWebConfig.appliance;  // fork, see appliance/network.py
+                }).map(function(it) {
                     if (it.value === 'phone-speaker') {
                         var on = getPhoneSpeakerEnabled();
                         return { label: (on ? '🔊' : '🔇') + ' Phone Speaker',
@@ -3324,7 +3327,7 @@
                         window.location.href = '/settings';
                         return;
                     }
-                    if (item.value === 'lichess' || item.value === 'appboard') {
+                    if (item.value === 'lichess' || item.value === 'appboard' || item.value === 'network') {
                         window.location.href = '/' + item.value;
                         return;
                     }

@@ -144,8 +144,37 @@ Skript sein Ergebnis selbst und zeigt für jeden Teil `ok` oder `FEHLER`.
   Strom erst trennen, wenn die grüne Lampe am Pi aus bleibt. An der DGT-Uhr geht es
   wie bisher über deren Menü.
 - **Texte eingeben:** Tippt man in ein Textfeld, erscheint eine Tastatur.
+- **WLAN:** Zahnrad, `System`, `Netzwerk`, siehe unten.
 - **Dateien** (PGN) laden und speichern geht am Handy oder PC, nicht am Display.
 - Hängt PicoChess oder der Browser, startet beides von selbst neu.
+
+## WLAN
+
+Die Seite `Netzwerk` (am Display Zahnrad, `System`, `Netzwerk`, am Handy `http://<Name-des-Pi>/network`) zeigt, womit der
+Schachcomputer verbunden ist, und die Netze in Reichweite. Ein Netz antippen, Passwort eingeben, `Verbinden`.
+
+- **Klappt es nicht**, sagt die Seite, warum, und der Computer geht in das bisherige Netz zurück. Ein neues Netz wird erst
+  gespeichert, wenn es funktioniert hat; auch ein falsches neues Passwort für ein schon bekanntes Netz schadet deshalb
+  nicht. Fällt dabei der Strom aus, startet der Computer mit dem alten Netz.
+- **Gespeicherte Netze** wählt der Computer von selbst wieder, sobald sie da sind. Antippen verbindet sie, `Vergessen`
+  löscht sie samt Passwort. Das Netz, das gerade verbunden ist, lässt sich nur am Display vergessen, damit sich niemand
+  vom Handy aus aussperrt.
+- **`Anderes Netz …`** ist für Netze, die ihren Namen verstecken.
+- **WLAN aus:** Ein Raspberry Pi schaltet das WLAN erst ein, wenn er das Land kennt. Die Seite fragt dann danach.
+- **Vom Handy aus** braucht die Seite Name und Passwort eines Benutzers des Pi. Wechselt der Schachcomputer das Netz,
+  muss auch das Handy dorthin wechseln. Ein WLAN-Passwort, das du am Handy eintippst, geht unverschlüsselt durch das
+  Heimnetz; am Display bleibt es im Gerät.
+
+Nicht möglich sind Firmennetze mit Benutzernamen (802.1X), das veraltete WEP, versteckte Netze, die nur WPA3 können, und Netze, bei denen man sich erst auf
+einer Webseite anmeldet (Hotel): Der Browser am Display zeigt keine fremden Seiten. Es braucht den NetworkManager, den
+Raspberry Pi OS mitbringt.
+
+Die Freigabe aus `enable-wifi-setup.sh` (`/etc/sudoers.d/picochess-nmcli`) ist auf diesem Gerät überflüssig und erlaubt
+mehr als nötig; das Installationsskript weist darauf hin, wenn es sie findet. Die alte Seite `/onboard` führt hierher, und die alten
+Befehle dahinter lehnt PicoChess auf diesem Gerät ab.
+
+> **Stand der Prüfung:** Erprobt in einem virtuellen Computer mit dem NetworkManager 1.52 und nachgemachten Funknetzen
+> (WPA2, WPA3, offen, versteckt, ohne Adresse, falsche Passwörter). Auf einem echten Raspberry Pi noch nicht.
 
 ## Updates
 
@@ -221,11 +250,16 @@ sudo /opt/picochess/install-appliance.sh            # alles noch einmal prüfen 
 | `appliance/kiosk.py` | Display suchen, labwc und Chromium starten und beobachten, eigene Startseite |
 | `appliance/update.py` | nach Updates suchen, einspielen, zurückkehren |
 | `appliance/web.py`, `update.html`, `appliance.js` | Update-Seite, Meldung, Bildschirmtastatur |
+| `appliance/network.py`, `network.html` | Seite für das Netzwerk |
+| `appliance/wifi.py` | WLAN suchen, verbinden und vergessen, läuft als root |
 
 **Rechte.** PicoChess und der Browser laufen als normaler Benutzer. Der Kiosk gibt
-diesem Benutzer genau fünf Befehle ohne Passwort frei (`/etc/sudoers.d/picochess-appliance`):
-herunterfahren, neu starten und drei Dienste anstoßen: suchen, PicoChess aktualisieren,
-System aktualisieren. Keiner davon nimmt Angaben entgegen. Alles, was als root läuft,
+diesem Benutzer genau sechs Befehle ohne Passwort frei (`/etc/sudoers.d/picochess-appliance`):
+herunterfahren, neu starten, drei Dienste anstoßen (suchen, PicoChess aktualisieren,
+System aktualisieren) und das WLAN ändern. Keiner davon nimmt in der Befehlszeile Angaben entgegen. Nur das
+WLAN-Programm (`appliance/wifi.py`) liest, was es tun soll; es prüft jede Angabe und kann nichts anderes als Netze suchen,
+verbinden und vergessen und das WLAN einschalten. Passwörter stehen dabei weder in der Prozessliste noch in einem
+Protokoll; gespeichert sind sie, wie beim NetworkManager üblich, in Dateien, die nur root lesen darf. Alles, was als root läuft,
 liegt in `/usr/local/lib/picochess-appliance` und gehört root; der Quelltext dafür kommt aus einem
 eigenen Abbild des Forks in `/var/lib/picochess-appliance`, nicht aus dem Ordner des
 Benutzers. Gestartet werden kann ein Update von jedem Gerät im Heimnetz, das auch die
@@ -235,7 +269,7 @@ und Passwort eines Benutzers des Pi. Das Passwort geht dabei unverschlüsselt du
 Heimnetz, wie bei den übrigen Einstellungen von PicoChess.
 
 Diese Grenze schützt davor, dass ein Fehler in PicoChess oder ein manipulierter Aufruf mehr
-auslöst als diese fünf Befehle. Sie gilt nur, soweit nichts anderes dem Benutzer mehr erlaubt:
+auslöst als diese sechs Befehle. Sie gilt nur, soweit nichts anderes dem Benutzer mehr erlaubt:
 
 - Raspberry Pi OS vor Version 6.2 (April 2026) lässt den ersten Benutzer mit `sudo` alles
   ohne Passwort tun. `install-appliance.sh` weist am Ende darauf hin. Ob es so ist, zeigt
@@ -245,7 +279,7 @@ auslöst als diese fünf Befehle. Sie gilt nur, soweit nichts anderes dem Benutz
   starten (Bluetooth-Hilfen), führt beim Start des Computers auf Anforderung
   Installationsskripte aus diesem Ordner als root aus und gibt dem Python des Systems auf
   dem Raspberry Pi das Recht, Dateizugriffsrechte zu übergehen. Wer PicoChess selbst
-  übernimmt, kommt darüber weiter als über die fünf Befehle.
+  übernimmt, kommt darüber weiter als über die sechs Befehle.
 
 Vom Display aus erreicht man davon nichts: Der Browser zeigt nur PicoChess.
 

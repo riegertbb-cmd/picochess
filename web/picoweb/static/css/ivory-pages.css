@@ -183,6 +183,21 @@ progress { height: 14px; }
     .system ~ section button { flex-shrink: 0; margin: 0; }
 }
 
+/* -- network --------------------------------------------------------------- */
+
+.network-page { min-height: 0; }
+.network-page :is(input:not([type=checkbox]), select) { min-height: 60px; border: 2px solid var(--iv-black); border-radius: 0; background: #fffaeb; color: var(--iv-black); }
+.network-page .top { gap: 10px; }
+.network-page .state { overflow-wrap: anywhere; }
+.network-page .row:not(:has(> :not(.hidden))) { display: none; }
+.networks li { border-color: var(--line); }
+button.network { min-height: 72px; padding: 6px 0; background: none; color: var(--iv-black); text-align: left; }
+button.network b { font-size: 1.15em; }
+button.network:active { background: var(--iv-blue); color: #fff; --muted: #fff; }
+button.network:disabled { background: none; color: var(--iv-soft-on-ivory); }
+.iv-black-side progress { accent-color: var(--iv-ivory); }
+@media (orientation: landscape) and (min-width: 800px) { .joining > .iv-black-side { display: block; } }
+
 /* -- licences -------------------------------------------------------------- */
 
 body:has(> nav) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-content: start; padding-bottom: 40px; }

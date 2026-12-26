@@ -811,3 +811,19 @@ Modified files of this fork: `lektionen/*.json`, `lektionen/README.md`,
 `tests/test_trainer_lektion.py`, `tests/test_trainer_spieler.py`.
 
 No file of the original program was changed.
+
+## 2026-12-26: Netzwerk-Seite mit WLAN / network page with Wi-Fi
+
+On an appliance the page `/network` shows the network and the Wi-Fi networks in reach, joins one, and goes back to the
+network from before when that fails. The changes are made by a small program that runs as root and checks what it is asked
+for; the user of PicoChess gets no free `nmcli`. User guide: `docs/appliance.md`, section "WLAN".
+
+New files with a GPL-3.0-or-later header: `appliance/wifi.py`, `appliance/network.py`, `appliance/network.html`,
+`tests/test_network.py`.
+
+Modified files of this fork: `appliance/common.py`, `appliance/web.py`, `install-appliance.sh`,
+`web/picoweb/static/css/ivory-pages.css`, `tests/test_appliance.py`, `docs/appliance.md`, `AGENTS.md`, `web/AGENTS.md`.
+
+Modified files of the original program: `server.py` (on an appliance the old commands for the Wi-Fi refuse, `/onboard` leads to the new page and is not open to
+everybody in the network), `web/picoweb/templates/clock.html` and `web/menu_translate.py` (menu entry "Network" on an
+appliance), `web/picoweb/templates/settings.html` (a link instead of the old form) and `README.md` (a link).
