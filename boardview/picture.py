@@ -22,13 +22,22 @@ of an opponent is part of the target once it has been announced; a move that
 nobody has made or announced never is.
 """
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from typing import Any
 
 import chess
 
 from boardview.compare import Change, hand_moves, plan
 from boardview.texts import TEXTS
+
+#: How the page shows hints, setting ``board-hints``.
+WAYS = ("blink", "steady", "off")
+
+
+def way_of_hints(settings: Mapping[str, Any]) -> str:
+    """Return the setting ``board-hints``, or the usual one if there is none or a wrong one."""
+    way = settings.get("board-hints")
+    return way if way in WAYS else WAYS[0]
 
 
 def sentence(change: Change, language: str) -> str:
@@ -50,6 +59,7 @@ def picture(
     language: str = "de",
     flipped: bool = False,
     stay: bool = False,
+    wait: int | None = None,
 ) -> dict[str, Any]:
     """Return what the view shows for the pieces ``current``.
 
@@ -57,7 +67,8 @@ def picture(
     has lit; for a board with lamps on the corners pass
     ``appboard.moves.lit_squares()``. ``flipped`` puts Black at the bottom. With
     ``stay`` the view remains on the screen when there is nothing to mark, as for
-    an app whose lamps blink. The result can be sent to the page as it is.
+    an app whose lamps blink. ``wait`` is the time in milliseconds before a hint, if
+    it is not the usual one. The result can be sent to the page as it is.
     """
     changes = plan(current, target) if target is not None else ()
     marks: list[dict[str, str]] = []
@@ -87,6 +98,7 @@ def picture(
         "board": current.board_fen(),
         "flipped": flipped,
         "stay": stay,
+        "wait": wait,
         "marks": marks,
         "arrows": arrows,
         "count": count,

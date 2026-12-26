@@ -78,3 +78,13 @@ TEXTS: dict[str, dict[str, str]] = {
         "more": "poi ancora {count} spostamenti",
     },
 }
+
+# The entry of the display menu, for web/menu_translate.py.
+MENU_TEXTS: dict[str, dict[str, str]] = {
+    "en": {"display.hints": "Setup help", "display.hints_blink": "Blinking", "display.hints_steady": "Steady"},
+    "de": {"display.hints": "Aufstellhilfe", "display.hints_blink": "Blinkend", "display.hints_steady": "Ruhig"},
+    "nl": {"display.hints": "Opstelhulp", "display.hints_blink": "Knipperend", "display.hints_steady": "Rustig"},
+    "fr": {"display.hints": "Aide au placement", "display.hints_blink": "Clignotant", "display.hints_steady": "Fixe"},
+    "es": {"display.hints": "Ayuda al colocar", "display.hints_blink": "Parpadeante", "display.hints_steady": "Fija"},
+    "it": {"display.hints": "Aiuto disposizione", "display.hints_blink": "Lampeggiante", "display.hints_steady": "Fisso"},
+}

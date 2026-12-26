@@ -207,6 +207,9 @@ die anderen noch nicht.
   sich App und Brett unterscheiden. Zeigt die Uhr danach statt eines Zuges nur zwei
   Felder, könnten sich dort zwei Figuren gegenseitig schlagen, und niemand hat
   PicoChess gesagt, wer am Zug ist: Schau dann aufs Handy.
+- **Auf dem Display** siehst du währenddessen die Figuren auf dem Brett und die Felder, die die App leuchten lässt. Steht
+  etwas falsch und kennt PicoChess die Stellung der App sicher, zeigt es auch, wohin es gehört, siehe
+  [Aufstellhilfe](board-hints.md).
 - **Zug verpasst?** Der letzte Zug bleibt auf der Uhr stehen. Zeigt sie etwas
   anderes, bringt die linke Taste ihn für drei Sekunden zurück.
 - **Den Zug des Gegners falsch ausgeführt?** Stell die Figur einfach auf das

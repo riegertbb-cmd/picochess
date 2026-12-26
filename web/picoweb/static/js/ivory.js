@@ -462,6 +462,7 @@
         if (document.querySelector('.dgt-clock-menu-active')) { return { text: message, large: true }; }
         if (byId('picoFooterDgt').classList.contains('footer-disconnected')) { return { text: t('no_board') }; }
         if (window.webExploreMovesActive) { return { text: t('trying'), back: true }; }
+        if (window.PicoBoardHints.words) { return { text: window.PicoBoardHints.words }; }  // pieces stand wrong
         // An answer to a key counts more than the note that this is not the current position. Without a clock the
         // message stands there all the time.
         if (message && !(elsewhere && window.isAnalysisClockMode()) && !(move && isTheMove(message, move))) {
@@ -635,6 +636,7 @@
         after('updateStatus', refresh);
         after('updateWebExploreButton', refresh);
         after('syncClockControls', refresh);
+        document.addEventListener('picoboardhints', refresh);
         var menuWasOpen = false;
         after('setClockMenuActive', function (open) {
             if (menuWasOpen && !open) { loadSettings(); }  // the language may have changed there

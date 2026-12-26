@@ -1749,8 +1749,8 @@ because the lesson files are; comments and docstrings are English.
 
 The package `boardview/` and `web/picoweb/static/js/boardview.js` with
 `css/boardview.css` show on the display where pieces have to go, and the lamps of
-an app. No page uses them yet; that comes with the built-in step, and the trainer
-will use them too.
+an app. The main page uses them (guide: [`docs/board-hints.md`](docs/board-hints.md));
+the trainer will, too.
 
 - `boardview.plan(current, target)` gives the hand moves between two positions, no
   plan being shorter, in an order that can be followed (pieces that swap squares:
@@ -1762,17 +1762,42 @@ will use them too.
   one that somebody would like to see. Without it, as with an app of which only
   the lamps are certain, nothing is said about setting up. No move is suggested
   and no engine is asked, so the view stays fair in games against others.
-- The script decides only when to show: hints wait (`delay`), lamps are shown at
-  once and blink only when the app does, `stay` keeps the board on the screen. It
-  draws the whole board itself (pieces as they stand, ghosts of the missing
-  ones), so it can lie over any board. Call `show()` again after every change,
-  also with nothing to do, or the view does not go away.
+- The script decides only when to show: hints wait (`delay`, or `wait` of the
+  picture), lamps are shown at once and blink only when the app does, `stay` keeps
+  the board on the screen. It draws the whole board itself (pieces as they stand,
+  ghosts of the missing ones), so it can lie over any board. Call `show()` again
+  after every change, also with nothing to do, or the view does not go away.
 - Red solid frames mean a piece has to go, green dashed frames that one has to
   come, amber rings are lamps; every mark has a sign as well (cross, dot, plus,
   arrow), so that colour is never the only sign. No blur, shadows or gradients,
   and blinking changes in two steps only (Raspberry Pi 4).
-- The package imports only the standard library, `chess` and itself. Words for the
-  six languages of the page are in `boardview/texts.py`.
+- The package imports only the standard library, `chess` and itself, apart from
+  `host.py`. Words for the six languages of the page are in `boardview/texts.py`.
+- `boardview/host.py` is the connection to PicoChess and not imported by the package.
+  `BoardHelp` looks at the state of `MainLoop` every 0.15 s, changes nothing there and
+  sends `BoardView` to the pages when the picture has changed, `null` for nothing. Keep
+  it a reader: no event, no lock, no hook in the game logic. The picture is made anew
+  only when something in `_is_new()` differs; whatever else it comes to depend on has to
+  be added there.
+- `boardview/follow.py` decides what counts as wrong. A lifted piece and every step of a
+  legal move, of the announced move or of a takeback is no mistake (`HAND_WAIT`).
+  `Follower` tells whether PicoChess has left the pieces (takeback on the page, a loaded
+  game) or the hand: only in the first case are many pieces named, or any after the end
+  of a game. Legal moves are used only to stay silent; what they lead to is shown to
+  nobody. An answer that was made without the announced move first is kept in the target.
+- For an app the target comes from `LampReader.known_game` only. It is `None` as soon
+  as the lamps may mean anything else: an app that is further ahead, moves taken back
+  there, a promotion, lamps that do not fit. Rather say nothing. `Mirror` in
+  `tests/appboard_table.py` checks in all stories of the app board that it is always a
+  position of the app; keep that check.
+- `NOEBOARD`, the Citrine and the OSA boards get no hints (`WITHOUT_PIECES`): nobody
+  knows where their pieces stand. Neither do two players, nor `Mode.PONDER`, except on
+  the way back to the checkpoint.
+- `board-hints.js` puts the view into the page. A tap hides hints until the pieces were
+  right once; the lamps of an app stay. The setting `board-hints` (`WAYS`) travels with
+  the picture, so that it takes effect at once on every page.
+- `HooksTest` in `tests/test_board_hints.py` checks the hooks in the upstream files. When
+  one fails after a merge from upstream, put the hook back.
 
 ## Third-Party Components (Fork Feature)
 

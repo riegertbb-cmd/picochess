@@ -726,6 +726,7 @@ function isWebBoardMoveEntryRelevant() {
 }
 
 function updateSyncButtonAttention() {
+    if (window.PicoBoardHints) { window.PicoBoardHints.refresh(); }  // fork: not over moves that are tried in the browser
     var btn = document.getElementById('DgtSyncBtn');
     if (!btn) {
         return;
@@ -4153,6 +4154,9 @@ $(function () {
                     case 'PromotionDlg':
                         // for e-boards that do not feature piece recognition
                         promotionDialog(data.move);
+                        break;
+                    case 'BoardView':  // fork: which pieces stand wrong, see board-hints.js
+                        window.PicoBoardHints.show(data.msg);
                         break;
                     case 'SystemInfo':
                         // Live update of interaction_mode / play_mode so the

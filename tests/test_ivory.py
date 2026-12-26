@@ -44,6 +44,7 @@ SCRIPT = read("web/picoweb/static/js/ivory.js")
 STYLE = read("web/picoweb/static/css/ivory.css")
 PAGE = read("web/picoweb/templates/clock.html")
 APP = read("web/picoweb/static/js/app.js")
+HINTS = read("web/picoweb/static/js/board-hints.js")
 
 
 def draw(look: str) -> str:
@@ -124,7 +125,7 @@ class HooksTest(unittest.TestCase):
         used -= {"location", "dispatchEvent", "Chess"}  # of the browser and of chess960.min.js
         for name in used:
             declared = rf"(?m)^(?:var|function) (?:\w+, )*{name}\b|window\.{name} ="
-            self.assertTrue(re.search(declared, APP + PAGE), name)
+            self.assertTrue(re.search(declared, APP + PAGE + HINTS), name)
 
     def test_the_words_that_are_translated_are_those_of_the_page(self):
         block = re.search(r"var ENGLISH = \{(.*?)\};", SCRIPT, re.S).group(1)

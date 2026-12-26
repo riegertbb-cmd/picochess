@@ -543,8 +543,9 @@
     <script type="text/javascript" src="/static/js/bootstrap-5.5.2.min.js"></script>
     <script type="text/javascript" src="/static/js/chess960.min.js"></script>
     <script type="text/javascript" src="/static/js/chessground.min.js"></script>
+    <link rel="stylesheet" href="/static/css/boardview.css?v=1" />
     {% if look == 'ivory' %}
-    <link rel="stylesheet" href="/static/css/ivory.css?v=1" />
+    <link rel="stylesheet" href="/static/css/ivory.css?v=2" />
     {% end %}
 </head>
 
@@ -863,9 +864,11 @@
             window.picoWebConfig.lichessLock = {{ "true" if lichess_lock else "false" }};
         </script>
         {% if look == 'ivory' %}
-        <script type="text/javascript" src="/static/js/ivory.js?v=1"></script>
+        <script type="text/javascript" src="/static/js/ivory.js?v=2"></script>
         {% end %}
-        <script type="text/javascript" src="/static/js/app.js?v=29-lichess3-ivory"></script>
+        <script type="text/javascript" src="/static/js/boardview.js?v=1"></script>
+        <script type="text/javascript" src="/static/js/board-hints.js?v=1"></script>
+        <script type="text/javascript" src="/static/js/app.js?v=30-board-hints"></script>
         <script>
             document.addEventListener('DOMContentLoaded', function () {
                 // Script del input de movimientos
@@ -2165,6 +2168,23 @@
                             }).catch(function(){});
                     }
                 },
+                hints: {  // fork: see static/js/board-hints.js
+                    label: 'Setup help',
+                    items: [
+                        ['Blinking', 'blink'],
+                        ['Steady',   'steady'],
+                        ['Off',      'off']
+                    ],
+                    current: '{{ board_hints }}',
+                    getCurrent: function() { return DISPLAY_CATS.hints.current; },
+                    apply: function(val) {
+                        fetch('/settings/save', {method:'POST', headers:{'Content-Type':'application/json'},
+                            body: JSON.stringify({entries:[{key:'board-hints',value:val,enabled:true}]})})
+                            .then(function(response) {
+                                if (response.ok) DISPLAY_CATS.hints.current = val;
+                            }).catch(function(){});
+                    }
+                },
                 clock: {
                     label: 'Clock Only',
                     items: [
@@ -2313,6 +2333,7 @@
                     { icon:'♟️', label:'Pieces', key:'pieces' },
                     { icon:'🌓', label:'Theme',  key:'theme'  },
                     { icon:'🕰️', label:'Clock Only', key:'clock' },
+                    { icon:'🧩', label:'Setup help', key:'hints' },
                     { icon:'↳', label:'PGN Lines', key:'pgn-lines' }
                 ].filter(function(cat) { return !(cat.key === 'theme' && '{{ look }}' === 'ivory'); });  // has its own colours
                 var grid = document.createElement('div');

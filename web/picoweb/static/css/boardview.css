@@ -35,3 +35,17 @@
 @keyframes bv-blink { 0% { opacity: 1; } 60% { opacity: .35; } 100% { opacity: 1; } }
 .bv.bv-calm .bv-mark:not(.bv-lamp) { animation: none; }
 @media (prefers-reduced-motion: reduce) { .bv .bv-mark:not(.bv-lamp) { animation: none; } }
+
+/* Over the board of the page, see static/js/board-hints.js. The place is that of #xboardsection: a position for
+   .board-container itself would take the height away from the board of the page. */
+.pico-board-hints { position: absolute; top: 0; left: 0; width: 100%; z-index: 20; }
+.pico-board-hints:has(> .bv[hidden]) { display: none; }
+#ivory .pico-board-hints { width: var(--iv-board); z-index: 2; }  /* the coordinates stay on top */
+.pico-board-words {
+    margin-top: 4px;
+    padding: 5px 8px;
+    background: #151412;
+    color: #fff;
+    font: 600 16px/1.3 sans-serif;
+    text-align: center;
+}

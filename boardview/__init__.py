@@ -21,7 +21,8 @@ what ``web/picoweb/static/js/boardview.js`` draws. Both know only positions that
 they are given; no engine is asked and no move is ever suggested.
 
 Only the standard library and ``chess`` are used, so that the main program, the
-app board and the trainer can all call it.
+app board and the trainer can all call it. ``follow`` says what counts as wrong
+during a game. ``host`` connects all this to PicoChess and is not imported here.
 """
 
 from boardview.compare import Change, hand_moves, plan

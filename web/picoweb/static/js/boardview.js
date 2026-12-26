@@ -94,7 +94,8 @@
                 draw(picture, true);
                 return;
             }
-            var key = picture.board + ' ' + JSON.stringify(hints);
+            var wait = typeof picture.wait === 'number' ? picture.wait : delay;
+            var key = picture.board + ' ' + wait + ' ' + JSON.stringify(hints);
             if (key !== waitingFor) {  // the pieces have moved: wait anew
                 stopWaiting();
                 waitingFor = key;
@@ -103,7 +104,7 @@
                     waitingFor = '';
                     told = true;
                     draw(latest, true);
-                }, delay);
+                }, wait);
             }
             drawWithoutHints(picture, lamps);
         }
