@@ -136,6 +136,7 @@ from appboard.host import AppBoardHostMixin, appboard_on
 from lichess.host import LichessHostMixin, lichess_online
 from appliance import common as appliance
 from appliance.web import start_update as start_appliance_update
+from gamekeys import give_black, handle_draw_offer, note_new_game, note_opinion  # fork: see docs/look.md
 from boardview.host import no_hints, without_hints  # fork: shows which pieces stand wrong
 from twoplayers.host import two_players_hold, two_players_take_event  # fork: see docs/chessclock.md
 from trainer.gate import trainer_on, trainer_take_event  # fork: see docs/trainer.md
@@ -1051,6 +1052,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                             await self._cache_engine_abort_result()
                         info: InfoDict | None = engine_res.info
                         analysed_fen = getattr(engine_res, "analysed_fen", "")
+                        note_opinion(self, info, analysed_fen or search_fen)  # fork: the answer to a draw offer
                         if move and not ponder_move and info and "pv" in info:
                             pv_line = info["pv"]
                             if pv_line and pv_line[0] == move and len(pv_line) > 1:
@@ -6064,6 +6066,8 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
             # Bump before any await: a DRAWRESIGN task that is still stopping the
             # search must see that its game has been replaced.
             self.state.game_generation += 1
+            wanted_generation = self.state.game_generation
+            replaces_black = note_new_game(self, event)  # fork
             self.state.local_timeout_reported = False
             self._clear_set_position_ack()
             self._clear_position_checkpoint()
@@ -6116,6 +6120,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                 or (self.state.game.chess960_pos() != event.pos960)
                 or self.state.best_move_posted
                 or self.state.done_computer_fen
+                or replaces_black  # fork: the engine may be thinking about its first move
                 or mame_search_discarded or game_already_ended  # fork: also after a result without a move
                 or (self.state.game_declared and not lichess_online(self))  # fork: result restored without its text
             )
@@ -6415,10 +6420,15 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                 await DisplayMsg.show(Message.SHOW_TEXT(text_string="remote ready"))
             elif remote_new_game_error is not None:
                 await DisplayMsg.show(Message.SHOW_TEXT(text_string="remote error"))
+            await give_black(self, wanted_generation)  # fork
 
         elif isinstance(event, Event.PAUSE_RESUME):
             if self.pgn_mode():
                 self.engine.pause_pgn_audio()
+            elif should_reject_user_move_after_game_end(
+                self.state.interaction_mode, self.state.game_declared, ModeInfo.get_game_ending()
+            ):
+                logger.debug("the game is over, no clock and no search")  # fork
             else:
                 if self.engine.is_thinking():
                     self.engine.force_move()
@@ -6695,6 +6705,9 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                     logger.info("dropping game result %s: a new game has started", event.result)
                 else:
                     await self._declare_game_result(event.result, game_generation)
+
+        elif isinstance(event, Event.OFFER_DRAW):
+            await handle_draw_offer(self)
 
         elif isinstance(event, Event.LICHESS):
             await self.lichess_handle_action(event)
@@ -7194,6 +7207,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                             ):
                                 await self.state.start_clock()
                             return
+                        move_generation = self.state.game_generation  # fork
                         # Claim the accepted move before yielding to display or Tutor work.
                         # SET_INTERACTION_MODE relies on done_computer_fen to reject a
                         # conflicting mode change, so there must be no await between the
@@ -7265,6 +7279,9 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                             )
 
                             await asyncio.sleep(0.5)
+                            if move_generation != self.state.game_generation:  # fork
+                                logger.info("engine move [%s] dropped: a new game has started", event.move)
+                                return
                             # Push the move and sync variant boards (e.g. 3check counter)
                             # BEFORE firing COMPUTER_MOVE_DONE so that the server-side
                             # _attach_variant_info re-stamp in COMPUTER_MOVE_DONE reads
@@ -7326,6 +7343,8 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                                     await DisplayMsg.show(opening_message)
                                     await asyncio.sleep(0.7)
 
+                                if move_generation != self.state.game_generation:  # fork: a new game has started
+                                    return
                                 if not self.online_mode() or self.state.game.fullmove_number > 1:
                                     await self.state.start_clock()
                                 else:

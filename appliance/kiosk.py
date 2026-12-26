@@ -327,7 +327,8 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/":
             language = common.ini_setting(self.kiosk.config.repo, "language", "en")
             page = (Path(__file__).parent / "waiting.html").read_text(encoding="utf-8")
-            look = ' class="ivory"' if common.ini_setting(self.kiosk.config.repo, "web-look") == "ivory" else ""
+            setting = common.ini_setting(self.kiosk.config.repo, "web-look")
+            look = ' class="ivory"' if common.web_look(setting) == "ivory" else ""
             page = page.replace('<html lang="en">', f'<html lang="{"de" if language == "de" else "en"}"{look}>')
             self.answer(200, page.encode(), "text/html; charset=utf-8")
         elif self.path == "/state":

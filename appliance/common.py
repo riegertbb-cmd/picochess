@@ -156,6 +156,11 @@ def ini_setting(repo: str | Path, key: str, default: str = "") -> str:
     return value
 
 
+def web_look(setting: Optional[str]) -> str:
+    """Return the look of the web pages for the setting ``web-look``; "Ivory and Black" is the default."""
+    return "classic" if setting == "classic" else "ivory"
+
+
 def web_ports(repo: str) -> list[int]:
     """Return the ports on which PicoChess may answer; without the right for port 80 it takes 8080."""
     value = ini_setting(repo, "web-server", "80")

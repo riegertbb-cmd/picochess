@@ -424,9 +424,9 @@ pieces = merida
 #web-board-theme = natural_wood
 web-board-theme = natural_wood
 
-## Look of the main web page: 'classic', or 'ivory' with big clocks and large keys ("Ivory and Black").
-## Default is 'classic'.
-#web-look = classic
+## Look of the web pages: 'ivory' with big clocks and large keys ("Ivory and Black"), or 'classic'.
+## Default is 'ivory'. As long as this line is not set, a board in 'natural_wood' is drawn in 'ivory' as well.
+#web-look = ivory
 
 ## Show on the web page which pieces stand wrong on the electronic board, and where they belong:
 ## 'blink', 'steady' (without blinking) or 'off'. Default is 'blink'.

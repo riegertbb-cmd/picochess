@@ -402,8 +402,9 @@ checkpoint operation.
 
 ## Look "Ivory and Black" (Fork Feature)
 
-The main page has a second look (`web-look = ivory`; user guide `docs/look.md`).
-`classic` stays the default and must not change through work on the other one.
+The main page has a look of its own (`web-look = ivory`, the default; user guide
+`docs/look.md`). `classic` is the page of the original program and must not change through
+work on the other one.
 
 - The code is `static/js/ivory.js`, `static/css/ivory.css` and the words in
   `web/ivory_texts.py`. `clock.html` loads the two files only when the look is
@@ -448,7 +449,14 @@ The main page has a second look (`web-look = ivory`; user guide `docs/look.md`).
 - The look is drawn with the light style sheets, whatever `theme` says; the
   setting is kept for the classic look. The board `ivory` comes and goes with it.
 - A new menu entry gets here by itself. A new tile of the first menu page needs a
-  drawing in `TILES`; the page is a board of four times three squares and full.
+  drawing in `TILES` and a place in `MENU`; the page is a board of four times four squares
+  and full. The menu at the side (`buildRail()`) is made from the same list.
+- There are two layouts for a wide screen: for fingers, and `iv-desk` for a PC with a mouse,
+  where the menu and the lists are always there. `chooseLayout()` decides; the display of an
+  appliance always gets the one for fingers.
+- A sub page with more than nine entries has four in a row and no "More" (`iv-many`).
+  An entry of the system page that names a `tile` is hidden when the look has that tile.
+- `clock.html` sends a browser that is too old for this look to `/?look=classic`.
 - The view that shows where pieces have to go (`static/js/board-hints.js`, see "Board
   View" in the top-level `AGENTS.md`) lies in `.iv-board` over the board and under
   `.iv-coordinates`; its words go to `.iv-say` through `whatToSay()`. In the classic
@@ -456,6 +464,13 @@ The main page has a second look (`web-look = ivory`; user guide `docs/look.md`).
   Look at the page without hints as well: the view covers a board that is broken.
 - Look at a change on 1280x720, 1024x600, a phone in both directions and a PC, in
   German and French (long words), and once at the classic look.
+
+## Keys That Start And End A Game (Fork Feature)
+
+`game-keys.js` belongs to both looks: `PicoAsk()` is the dialog, `PicoGame` the commands.
+`newGameBtn`, `drawBtn` and `resignBtn` are in `clock.html`; "Ivory and Black" presses them.
+See the top-level `AGENTS.md`, "Starting And Ending A Game On The Page". The words are in
+`web/game_texts.py`, `tests/game_keys_test.js` runs the script with a made-up page.
 
 ## Merge And Risk Guidance
 

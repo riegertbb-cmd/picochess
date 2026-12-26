@@ -28,6 +28,7 @@ from dgt.api import Dgt
 from appboard.texts import clock_text as appboard_clock_text
 from lichess.texts import clock_text as lichess_clock_text
 from retro_roms import CLOCK_TEXT_ID as ROMS_TEXT_ID, CLOCK_TEXTS as ROMS_TEXTS
+from web.game_texts import CLOCK_TEXTS as DRAW_TEXTS
 
 
 logger = logging.getLogger(__name__)
@@ -9829,6 +9830,11 @@ class DgtTranslate(object):
             entxt, detxt = (
                 Dgt.DISPLAY_TEXT(web_text=form[0], large_text=form[1], medium_text=form[2], small_text=form[3])
                 for form in ROMS_TEXTS
+            )
+        if text_id == "draw_refused":  # fork
+            entxt, detxt = (
+                Dgt.DISPLAY_TEXT(web_text=form[0], large_text=form[1], medium_text=form[2], small_text=form[3])
+                for form in DRAW_TEXTS
             )
         for txt in [entxt, detxt, nltxt, frtxt, estxt, ittxt]:
             if txt:

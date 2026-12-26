@@ -16,8 +16,8 @@ PicoChess
 >
 > **Andere Bretter:** Was dieser Fork ergänzt, geht auch mit Brettern von Chessnut, Millennium, Certabo, iChessOne
 > und mit dem Novag Citrine, bisher nur mit Nachbildungen geprüft, siehe [docs/boards.md](docs/boards.md).
-> **Zweites Aussehen:** Die Webseite gibt es auch mit großen Uhren und großen Tasten für das 7-Zoll-Display, siehe
-> [docs/look.md](docs/look.md).
+> **Webseite:** Große Uhren und Tasten für das 7-Zoll-Display, das Handy und den PC, mit Neuer Partie, Remisangebot und
+> Aufgeben auf einen Griff; das ursprüngliche Aussehen bleibt wählbar, siehe [docs/look.md](docs/look.md).
 > **Aufstellhilfe:** Steht eine Figur auf dem elektronischen Brett falsch, zeigt die Webseite, wohin sie gehört, siehe
 > [docs/board-hints.md](docs/board-hints.md).
 > **Schachtrainer:** Lektionen mit kleinen Aufgaben laufen am Brett und am Display ab, bisher ohne eigene Seite, siehe

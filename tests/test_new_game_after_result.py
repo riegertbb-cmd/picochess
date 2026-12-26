@@ -13,7 +13,7 @@ import chess.pgn
 
 import mainloop
 from dgt.api import Event, Message, MessageApi
-from dgt.util import Mode, PlayMode
+from dgt.util import EBoard, Mode, PlayMode
 from move_policy import should_reject_user_move_after_game_end
 from pgn import ModeInfo
 from tests.test_retro_speed import SelectionHarness, StopHere
@@ -106,6 +106,79 @@ class TestNewGameAfterResultWithoutMoves(unittest.IsolatedAsyncioTestCase):
         starts = [msg for msg in shown if repr(msg) == MessageApi.START_NEW_GAME]
         self.assertEqual([bool(msg.newgame) for msg in starts], [False])
         controller.engine.newgame.assert_not_awaited()
+
+
+class TestNewGameWhileTheEngineMoves(unittest.IsolatedAsyncioTestCase):
+    """Without a board PicoChess makes the move of the engine itself, half a second after announcing it."""
+
+    async def _move(self, new_game_meanwhile):
+        controller = object.__new__(mainloop.MainLoop)
+        controller.lichess = None
+        controller.shared = {}
+        controller.board_type = EBoard.NOEBOARD
+        state = MagicMock(interaction_mode=Mode.NORMAL, play_mode=PlayMode.USER_BLACK, game=chess.Board())
+        state.configure_mock(
+            game_generation=3, engine_search_revision=1, done_computer_fen=None, newgame_happened=False,
+            done_move=chess.Move.from_uci("e2e4"),
+        )
+        state.get_fen.side_effect = lambda: state.game.fen()
+        state.check_game_state.return_value = False
+        state.time_control.moves_to_go_orig = 0
+        state.stop_clock = AsyncMock()
+        state.start_clock = AsyncMock()
+        state.push_move.side_effect = lambda move: state.game.push(move)
+        state.get_variant_board.return_value = None
+        controller.state = state
+        controller.eng_plays = lambda: True
+        for name in ("pgn_mode", "online_mode", "emulation_mode", "picotutor_mode"):
+            setattr(controller, name, lambda: False)
+        for name in ("_prepare_engine_move", "_update_variant_shared"):
+            setattr(controller, name, MagicMock())
+        controller._current_opening_message = MagicMock(return_value=None)
+
+        async def sleep(_):
+            if new_game_meanwhile:
+                state.game_generation += 1
+
+        event = Event.BEST_MOVE(
+            move=chess.Move.from_uci("e2e4"), ponder=None, inbook=False, fen=chess.STARTING_FEN, search_revision=1
+        )
+        with (
+            patch.object(mainloop.DisplayMsg, "show", new_callable=AsyncMock),
+            patch.object(mainloop.asyncio, "sleep", sleep),
+        ):
+            await controller.process_main_events(event)
+        return state.push_move.call_count, state.start_clock.await_count
+
+    async def test_the_move_does_not_get_into_the_new_game(self):
+        self.assertEqual((1, 1), await self._move(new_game_meanwhile=False))
+        self.assertEqual((0, 0), await self._move(new_game_meanwhile=True))
+
+
+class TestPauseAfterResult(unittest.IsolatedAsyncioTestCase):
+    """The key would start the clock or a search for a game that has ended."""
+
+    async def _press(self, ending, declared, mode=Mode.NORMAL):
+        self.addCleanup(ModeInfo.set_game_ending, ModeInfo.get_game_ending())
+        ModeInfo.set_game_ending(result=ending)
+        controller = object.__new__(mainloop.MainLoop)
+        controller.lichess = None
+        controller.shared = {}
+        controller.state = MagicMock(interaction_mode=mode, game_declared=declared, done_computer_fen=None)
+        controller.state.is_not_user_turn.return_value = False
+        controller.state.time_control.internal_running.return_value = False
+        controller.state.start_clock = AsyncMock()
+        controller.engine = MagicMock()
+        controller.engine.is_thinking.return_value = False
+        controller.eng_plays = lambda: True
+        controller.pgn_mode = lambda: False
+        controller._set_game_started = MagicMock()
+        await controller.process_main_events(Event.PAUSE_RESUME())
+        return controller.state.start_clock.await_count, controller._set_game_started.call_count
+
+    async def test_the_clock_starts_only_while_there_is_no_result(self):
+        for ending, declared, wanted in (("*", False, 1), ("0-1", True, 0), ("1-0", False, 0), ("*", True, 0)):
+            self.assertEqual((wanted, wanted), await self._press(ending, declared), (ending, declared))
 
 
 def moves_are_refused(state):

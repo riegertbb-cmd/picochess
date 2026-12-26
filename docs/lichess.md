@@ -137,7 +137,7 @@ Engine-Partien bleibt erhalten und gilt nach dem Ausschalten wieder.
 - **Uhr:** Maßgeblich ist die Zeit des Lichess-Servers. PicoChess stellt die
   Uhr bei jedem Zug auf die Serverzeit. Wie bei Lichess beginnt die Zeit erst
   zu laufen, wenn beide ihren ersten Zug gemacht haben.
-- **Remis:** auf der Seite, im Uhrmenü oder mit dem Zeichen auf dem Brett. Ein
+- **Remis:** auf der Seite, auf der PicoChess-Hauptseite, im Uhrmenü oder mit dem Zeichen auf dem Brett. Ein
   Angebot des Gegners meldet die Uhr und zeigt die Seite. Lichess gibt ein
   Angebot nicht immer weiter: nicht vor dem zweiten Zug, nicht innerhalb von
   20 Halbzügen nach deinem letzten Angebot und nicht gegen den
@@ -156,16 +156,16 @@ Engine-Partien bleibt erhalten und gilt nach dem Ausschalten wieder.
 - **Gegner weg:** Verlässt der Gegner die Partie, meldet die Uhr einmal
   „Gegner weg", und die Seite zeigt es an, bis er zurück ist. Die Partie läuft
   weiter, bis er wiederkommt oder seine Zeit abgelaufen ist.
-- **Aufgabe:** über den Knopf auf der Seite (vor dem zweiten Zug heißt er
-  „Partie abbrechen") oder im Lichess-Menü der Uhr mit dem letzten Eintrag
-  „Aufgeben". Beide fragen nach; an der Uhr steht zuerst „nein", mit einer
+- **Aufgabe:** über den Knopf auf der Seite oder der PicoChess-Hauptseite (vor
+  dem zweiten Zug heißt es „Partie abbrechen") oder im Lichess-Menü der Uhr mit
+  dem letzten Eintrag „Aufgeben". Alle fragen nach; an der Uhr steht zuerst „nein", mit einer
   Pfeiltaste wechselst du auf „ja" und bestätigst. Aus „Partie abbrechen"
   wird nie eine Aufgabe, auch wenn der Gegner zieht, während die Frage noch
   offen ist: Die Seite meldet dann, dass Abbrechen nicht mehr geht. Andere
   Wege sind gesperrt, damit keine Partie aus Versehen verloren geht: Beide
-  Könige in der Brettmitte, „Partie beenden" an der Uhr und das Aufgeben auf
-  der PicoChess-Hauptseite wirken in einer Lichess-Partie nicht, die Uhr zeigt
-  dann „geht nicht". Das Zeichen für Remis (beide Könige nebeneinander in der
+  Könige in der Brettmitte, „Partie beenden" an der Uhr und „Ergebnis setzen" im
+  Menü der PicoChess-Hauptseite wirken in einer Lichess-Partie nicht, die Uhr
+  zeigt dann „geht nicht". Das Zeichen für Remis (beide Könige nebeneinander in der
   Brettmitte) bietet weiterhin Remis an.
 - **Einstellungen:** Engine, Modus, Stellung und Trainer lassen sich erst
   ändern, wenn Lichess ausgeschaltet ist, die Bedenkzeit für Engine-Partien nur

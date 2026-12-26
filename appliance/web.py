@@ -130,7 +130,7 @@ def handlers(base: Any, shared: Optional[dict], allowed: Callable, foreign: Call
                 self.render(
                     str(FOLDER / "update.html"),
                     theme=(shared or {}).get("theme", "dark"),
-                    look=(shared or {}).get("web-look", "classic"),
+                    look=common.web_look((shared or {}).get("web-look")),
                     language=common.ini_setting(repository(), "language", "en"),
                 )
 
@@ -200,7 +200,7 @@ class ApplianceTransform(tornado.web.OutputTransform):
                 {
                     "kiosk": self.kiosk,
                     "language": common.ini_setting(folder, "language", "en"),
-                    "look": common.ini_setting(folder, "web-look", "classic"),
+                    "look": common.web_look(common.ini_setting(folder, "web-look")),
                 }
             )
             tag = f'<script src="/update/appliance.js" data-settings="{html.escape(settings)}" defer></script>'

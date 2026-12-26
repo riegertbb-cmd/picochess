@@ -1,24 +1,57 @@
-# Aussehen „Elfenbein und Schwarz“
+# Die Webseite: Aussehen, Tasten und Menü
 
-*English summary: the main web page has a second look with two big clocks, the last move in words, large keys with
-labels, and a menu that looks like a chess board. The chess clock and the pages for Lichess, chess apps, updates
-and licences follow it. Choose it in the menu under Display > Look, or with
-`web-look = ivory` in `picochess.ini`. The original look stays the default. Needs a browser from 2024 or later.*
+*English summary: the web pages have two looks. "Ivory and Black" is the default: two big clocks, the last move in
+words, large keys with labels, a menu like a chess board, and on a PC a layout of its own with the menu at the side.
+The original look is still there: menu Display > Look, or `web-look = classic` in `picochess.ini`. Both have keys for
+a new game (with the choice of the colour), a draw offer and resigning, and ask before a game ends. "Ivory and Black"
+needs a browser from 2024 or later; an older one gets the classic page.*
 
-Die Hauptseite von PicoChess gibt es in zwei Aussehen. „Klassisch“ ist das gewohnte und bleibt voreingestellt.
-„Elfenbein und Schwarz“ ist für das 7-Zoll-Display, das Handy und den PC neu gezeichnet: zwei große Uhren, der
-letzte Zug in Worten, große beschriftete Tasten. Die Schachuhr und die Seiten für Lichess, App-Brett, Updates und
-Lizenzen erscheinen im selben Aussehen.
+Die Hauptseite von PicoChess gibt es in zwei Aussehen. „Elfenbein und Schwarz“ ist voreingestellt: zwei große Uhren,
+der letzte Zug in Worten, große beschriftete Tasten, mit eigenen Anordnungen für das 7-Zoll-Display, das Handy und den
+PC. Die Schachuhr und die Seiten für Lichess, App-Brett, Netzwerk, Updates und Lizenzen erscheinen im selben Aussehen.
+„Klassisch“ ist das Aussehen des ursprünglichen PicoChess.
 
-> **Stand der Prüfung:** Erprobt im Browser Chromium auf dem PC in acht Bildschirmgrößen und ohne elektronisches
-> Brett. Auf dem Touch Display 2, mit einem echten Brett und auf dem iPad ist es noch nicht gelaufen.
+> **Stand der Prüfung:** Erprobt im Browser Chromium auf dem PC in acht Bildschirmgrößen, mit einem nachgebauten
+> DGT-Brett samt Uhr und einem nachgebauten Lichess-Server. Auf dem Touch Display 2, mit einem echten Brett und auf dem
+> iPad ist es noch nicht gelaufen.
 
 ## Umschalten
 
 Im Menü unter **Anzeige > Aussehen**. Die Seite lädt danach einmal neu. Zurück geht es an derselben Stelle. Die Wahl
-gilt für alle Geräte, die diese PicoChess-Seite öffnen, und steht als `web-look = classic` oder `web-look = ivory`
+gilt für alle Geräte, die diese PicoChess-Seite öffnen, und steht als `web-look = ivory` oder `web-look = classic`
 in der `picochess.ini`. Mit dem Aussehen wechselt auch die Brettfarbe, beim Zurückschalten auf Naturholz; eine
 andere Brettfarbe kannst du danach trotzdem wählen.
+
+Bis Dezember 2026 war „Klassisch“ voreingestellt. Wer nie etwas gewählt hat, sieht nach dem Update „Elfenbein und
+Schwarz“, auch auf einem Brett in Naturholz; eine andere Brettfarbe bleibt.
+
+## Partie beginnen und beenden
+
+Drei Tasten stehen in beiden Aussehen auf der Partieseite, dieselben Befehle auch im Menü unter **Partie**:
+
+- **Neue Partie:** Du wählst Weiß, Schwarz oder Zufall und siehst Gegner und Bedenkzeit; „Ändern“ führt zur
+  jeweiligen Menüseite. Mit Schwarz eröffnet die Engine, sobald die Figuren auf dem elektronischen Brett in der
+  Grundstellung stehen, und das Brett auf der Seite dreht sich um. Stellst du die Figuren später ohne diese Taste
+  neu auf, hast du wie gewohnt Weiß.
+- **Remis:** Gegen eine Engine entscheidet sie nach der Bewertung bei ihrem letzten Zug. Sie nimmt an, wenn sie um
+  mindestens anderthalb Bauern schlechter steht, ab dem 30. Zug auch, wenn die Stellung ausgeglichen ist oder sie
+  schlechter steht. Sonst erscheint „Remis abgelehnt“, und die Partie geht weiter. Alte Schachcomputer und Engines,
+  die keine Bewertung mitteilen, lehnen immer ab. Werden beide Seiten am Brett gezogen (Analyse, Partie zu zweit und
+  Ähnliches), fragt die Seite, ob beide einverstanden sind.
+- **Aufgeben:** beendet die Partie als verloren. Werden beide Seiten am Brett gezogen, fragt die Seite, wer aufgibt.
+
+Alles, was eine Partie beendet, fragt vorher nach. Vorausgewählt ist „Weiterspielen“, und die erste halbe Sekunde nimmt
+die Frage keine Antwort an, damit ein doppeltes Tippen nichts auslöst. Endet die Partie inzwischen von selbst,
+verschwindet die Frage. Steht das Ergebnis fest, sind Remis, Aufgeben und die Uhr gesperrt, bis eine neue Partie beginnt
+oder du einen Zug zurücknimmst.
+
+**Deine Figuren stehen unten:** In Partien gegen eine Engine und auf Lichess drehen alle geöffneten Seiten das Brett,
+sobald deine Farbe wechselt, und beim Öffnen gleich richtig. Von Hand gedreht bleibt es, bis sie das nächste Mal
+wechselt.
+
+**In einer Lichess-Partie** gehen Remis und Aufgeben an Lichess (vor dem zweiten Zug heißt es „Partie abbrechen“).
+Bietet dein Gegner Remis an, steht das im blauen Streifen, die Taste „Remis“ ist blau und fragt, ob du annimmst. Neue Partien beginnst du auf der [Lichess-Seite](lichess.md). Solange eine Schach-App das Brett benutzt, gehört die
+Partie der [App](appboard.md).
 
 ## Partieseite
 
@@ -28,18 +61,23 @@ andere Brettfarbe kannst du danach trotzdem wählen.
   aktuellen. Ein angesagter Zug der Engine bleibt stehen, bis er auf dem Brett ausgeführt ist.
 - **Falsche Figur:** Steht auf dem elektronischen Brett etwas falsch, zeigen Brett und Streifen, wohin es gehört, siehe
   [Aufstellhilfe](board-hints.md).
-- **Bewertung** und **Seiten** stehen bei den Uhren.
-- **Tasten:** Tipp, Pause (oder Start, Weiter, „Zieh jetzt“, „Anderer Zug“, je nachdem, was gerade geht), Zug zurück,
-  Verlauf, Menü.
+- **Obere Tasten, zum Spielen:** Zug zurück, Tipp, Bewertung, Seite wechseln, Pause (oder Start, Weiter, „Zieh jetzt“, „Anderer
+  Zug“, je nachdem, was gerade geht).
+- **Untere Tasten:** Neue Partie, Remis, Aufgeben, Verlauf, Menü. Ist die Partie zu Ende, wird „Neue Partie“ blau.
 
 **Verlauf** zeigt neben dem Brett die Züge zum Blättern, die Analyse, den Beobachter, das Buch und die Partien; die
 Uhren und der blaue Streifen bleiben klein darüber stehen. Dieselbe Taste heißt dann **Uhren** und führt zurück.
 
+**Am PC** (Maus, Fenster ab 1100 x 560 Punkten) steht das Menü links am Rand, und Züge und Analyse sind immer zu sehen.
+Verlauf und Menü als Tasten entfallen dort. Das eigene Display eines Schachcomputers zeigt immer die Anordnung für
+Finger, auch wenn eine Maus angeschlossen ist.
+
 ## Menü
 
-Alle Bereiche liegen als Felder eines Schachbretts nebeneinander, auch die Schachuhr für zwei, Lichess und das
-App-Brett. **Uhrmenü** öffnet das Menü der DGT-Uhr: Der Streifen zeigt dann den Eintrag, und statt der gewohnten
-Tasten stehen dort Zurück, Voriges, Nächstes und OK.
+Alle Bereiche liegen als sechzehn Felder eines Schachbretts nebeneinander: was zur Partie gehört, die Schachuhr für
+zwei, Lichess und das App-Brett, dann Ton, Anzeige, Netzwerk, System, Handbuch und Ausschalten. Unterseiten mit bis zu
+sechzehn Einträgen passen ohne Blättern auf das Display. **Uhrmenü** öffnet das Menü der DGT-Uhr: Der Streifen zeigt
+dann den Eintrag, und statt der gewohnten Tasten stehen dort Zurück, Voriges, Nächstes und OK.
 
 ## Schachuhr und die übrigen Seiten
 
@@ -56,5 +94,5 @@ Tasten stehen dort Zurück, Voriges, Nächstes und OK.
 
 ## Browser
 
-Die Seite braucht Chrome oder Edge ab Version 108, Safari ab 16 oder Firefox ab 121. Mit einem älteren Browser
-nimm „Klassisch“.
+Das Aussehen „Elfenbein und Schwarz“ braucht Chrome oder Edge ab Version 108, Safari ab 16 oder Firefox ab 121. Ein
+älterer Browser bekommt die Hauptseite von selbst in „Klassisch“, auch unter der Adresse `/?look=classic`.

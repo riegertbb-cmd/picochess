@@ -15,6 +15,7 @@ from __future__ import annotations
 from string import Formatter
 
 from boardview.texts import MENU_TEXTS as BOARD_VIEW_TEXTS
+from web.game_texts import GAME_TEXTS
 from web.ivory_texts import IVORY_TEXTS
 
 
@@ -1057,8 +1058,8 @@ TRANSLATIONS = {
     "it": ITALIAN,
 }
 
-# fork: the words of the look "Ivory and Black" and of the board view are in files of their own
-for _language, _texts in (*IVORY_TEXTS.items(), *BOARD_VIEW_TEXTS.items()):
+# fork: the words of the look "Ivory and Black", of the board view and of the game keys are in files of their own
+for _language, _texts in (*IVORY_TEXTS.items(), *BOARD_VIEW_TEXTS.items(), *GAME_TEXTS.items()):
     (ENGLISH if _language == "en" else TRANSLATIONS[_language]).update(_texts)
 
 
