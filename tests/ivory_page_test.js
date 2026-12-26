@@ -1,0 +1,235 @@
+// Runs the script of the look "Ivory and Black" with a page that is only made up here.
+// Called by tests/test_ivory.py: node ivory_page_test.js <ivory.js> <chess960.min.js>
+// Copyright (C) 2026 riegertbb-cmd and PicoChess contributors.
+// This file is part of PicoChess and is licensed under the GNU General Public
+// License, version 3 or (at your option) any later version. See LICENSE.
+'use strict';
+const assert = require('assert');
+const fs = require('fs');
+const vm = require('vm');
+
+const source = fs.readFileSync(process.argv[2], 'utf8');
+const end = source.indexOf('    buildGame();\n    loadSettings();');
+assert(end > 0, 'the script starts in another way now');
+const body = source.slice(source.indexOf("'use strict';"), end) + `
+    return { complete, describe, whatToSay, names, runningGame, liveNode, readClock, listen, loadSettings, refresh, show, part, times,
+             draw: function () { draw(); }, setReady: function () { ready = true; }, setWords: function (catalog) { words = catalog; } };`;
+
+const rules = {};
+vm.runInNewContext(fs.readFileSync(process.argv[3], 'utf8') + '\nthis.Chess = Chess;', rules);
+const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+
+/** A page with the functions and variables of app.js that the look uses. */
+function open(fetch) {
+    const elements = {};
+    const observers = [];
+    const timers = new Map();
+    let nextTimer = 1;
+    let menu = false;
+    const element = function () {
+        return {
+            textContent: '', parts: {}, dataset: {}, hidden: false, style: {}, offsetWidth: 0, scrollTop: 0, scrollHeight: 0,
+            classes: new Set(),
+            classList: { contains: () => false, toggle: () => {} },
+            querySelector(name) { return this.parts[name] || null; },
+            querySelectorAll: () => [], addEventListener: () => {}
+        };
+    };
+    const byId = (id) => elements[id] || (elements[id] = element());
+    const window = {
+        Chess: rules.Chess, chessGameType: 0, livePgnTreeActive: true, webExploreMovesActive: false,
+        _picoSystemInfo: {}, analysis: false,
+        localizeSanPieceLetters: (san) => san, analysisClockLanguage: () => 'en', isAnalysisClockMode: () => analysing,
+        isCurrentPicoLivePosition: () => window.currentPosition === window.fenHash.last,
+        dispatchEvent: () => {},
+        loadGame(lines, options) {
+            window.livePgnTreeActive = (options || {}).livePgnTree !== false;
+            window.gameHistory = tree(lines.moves, lines.headers.Result);
+            window.setHeaders(lines.headers);
+        },
+        setHeaders(headers) { window.gameHistory.originalHeader = headers; window.gameHistory.result = headers.Result; }
+    };
+    let analysing = false;
+    ['highlightBoard', 'removeHighlights', 'updateStatus', 'updateWebExploreButton', 'syncClockControls',
+        'setClockMenuActive', 'getAllInfo'].forEach((name) => { window[name] = () => {}; });
+    /** Moves as [from, to, san] or complete ones, one after the other. */
+    function tree(moves, result) {
+        const root = { fen: START, previous: null, variations: [], result: result };
+        let last = root;
+        moves.forEach((move) => {
+            const node = { move: move, fen: move.fen, previous: last, variations: [] };
+            last.variations = [node];
+            last = node;
+        });
+        window.fenHash = { last: last };
+        window.currentPosition = last;
+        return root;
+    }
+    const look = new Function('window', 'document', 'MutationObserver', 'Event', 'fetch', 'setTimeout', 'clearTimeout', body)(
+        window,
+        { getElementById: byId, querySelector: () => (menu ? element() : null), querySelectorAll: () => [], documentElement: {} },
+        class { constructor(then) { this.then = then; } observe(target) { observers.push([target, this.then]); } },
+        class {},
+        fetch || (() => new Promise(() => {})),
+        (then) => { timers.set(nextTimer, then); return nextTimer++; },
+        (id) => timers.delete(id)
+    );
+    const words = {};
+    ['no_server', 'no_board', 'trying', 'earlier', 'other_game', 'starts', 'plays', 'played', 'move'].forEach((word) => { words[word] = word; });
+    look.setWords(words);
+    look.listen();
+    return {
+        look, window, byId, timers, tree,
+        analyse(on) { analysing = on; },
+        openMenu(on) { menu = on; },
+        write(id, text) {
+            byId(id).textContent = text;
+            observers.filter(([target]) => target === byId(id)).forEach(([, then]) => then([]));
+        },
+        play(moves) {
+            const game = new rules.Chess(START, 0);
+            window.loadGame({
+                headers: { White: 'Mia', Black: 'Engine', Result: '*' },
+                moves: moves.map((san) => Object.assign(game.move(san), { fen: game.fen() }))
+            });
+        }
+    };
+}
+
+/** draw() needs the whole page; what it does before whatToSay() is enough here. */
+function say(page, message) {
+    try { page.look.draw(); } catch (error) { assert(/undefined/.test(error.message), error.stack); }
+    return page.look.whatToSay(message || '');
+}
+
+const tests = {
+    'the times belong to the colours, not to the sides'() {
+        const page = open();
+        const text = page.byId('DGTClockText');
+        text.parts = { '.ctime-black': { textContent: '0:09.00' }, '.ctime-white': { textContent: '1:01.00' } };
+        assert.strictEqual(page.look.readClock(), '');
+        assert.deepStrictEqual(page.look.times, { white: '1:01:00', black: '9:00' });
+    },
+
+    'a game from the list leaves names, result and position of the running game alone'() {
+        const page = open();
+        page.play(['e4', 'e5']);
+        const running = page.window.gameHistory;
+        page.window.loadGame({
+            headers: { White: 'Kramnik', Black: 'Leko', Result: '1-0' }, moves: [{ from: 'd2', to: 'd4', san: 'd4', fen: 'x' }]
+        }, { livePgnTree: false });
+        assert.deepStrictEqual(page.look.names(), { white: 'Mia', black: 'Engine' });
+        assert.strictEqual(page.look.runningGame(), running);
+        assert.strictEqual(page.look.runningGame().result, '*');
+        assert.strictEqual(page.look.liveNode().move.san, 'e5');
+        assert.deepStrictEqual([say(page).text, say(page).back], ['other_game', true]);
+        page.window.setHeaders({ White: 'Mia', Black: 'Engine', Result: '0-1' });  // the running game ends meanwhile
+        assert.strictEqual(page.look.runningGame().result, '0-1');
+        page.play(['e4', 'e5', 'Nf3']);
+        assert.strictEqual(page.look.liveNode().move.san, 'Nf3');
+        assert.strictEqual(say(page).back, false);
+    },
+
+    'moves of variants come without piece and colour'() {
+        const page = open();
+        const move = (from, to, san, fen) => page.look.complete({ from, to, san }, fen);
+        const after = 'rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1';
+        assert.deepStrictEqual(move('e7', 'e5', 'e5', after), {
+            from: 'e7', to: 'e5', san: 'e5', color: 'b', piece: 'p', captured: false
+        });
+        const queen = move('d1', 'h5', '', 'rnbqkbnr/pppp1pp1/8/4p2p/4P3/8/PPPP1PPP/RNBQKBNR w KQkq h6 0 3');
+        assert.deepStrictEqual([queen.color, queen.piece, queen.captured], ['w', 'q', true]);
+        assert.strictEqual(move('e5', 'd6', '', '4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1').captured, true);
+        assert.strictEqual(move('e1', 'h1', 'O-O', '4k3/8/8/8/8/8/8/4K2R w K - 0 1').captured, false);
+        const known = { piece: 'n', color: 'w' };
+        assert.strictEqual(page.look.complete(known, after), known);
+    },
+
+    'only a lost connection is told, not a question without an answer'() {
+        const page = open();
+        page.play(['e4']);
+        page.write('DGTClockStatus', 'error');
+        assert.strictEqual(say(page).text, 'played');
+        page.write('DGTClockStatus', 'connecting…');
+        assert.strictEqual(say(page, 'message').text, 'no_server');
+        page.write('DGTClockStatus', 'error');
+        assert.strictEqual(say(page).text, 'no_server');
+        page.window.getAllInfo();
+        assert.strictEqual(say(page).text, 'played');
+    },
+
+    'an announced move stays while somebody looks at earlier positions'() {
+        const page = open();
+        page.play(['e4']);
+        page.window._picoSystemInfo.pending_engine_move = true;
+        page.window.highlightBoard('e7e5', 'computer');
+        assert.deepStrictEqual([say(page).text, say(page).move], ['plays', 'e5']);
+        page.window.currentPosition = page.window.gameHistory;  // one step back
+        page.window.removeHighlights();
+        assert.deepStrictEqual([say(page).move, say(page).back], ['e5', true]);
+        page.window.currentPosition = page.window.fenHash.last;
+        assert.strictEqual(say(page).move, 'e5');
+        assert.deepStrictEqual([say(page, '-0.32').text, say(page, '-0.32').move], ['-0.32', 'e5']);
+        page.window._picoSystemInfo.pending_engine_move = false;  // a takeback
+        assert.strictEqual(say(page).move, 'e4');
+        page.window._picoSystemInfo.pending_engine_move = true;
+        assert.strictEqual(say(page).move, 'e4');
+    },
+
+    'the move is announced for the current position, also when the page shows another one'() {
+        const page = open();
+        page.play(['e4']);
+        page.window.currentPosition = page.window.gameHistory;
+        page.window._picoSystemInfo.pending_engine_move = true;
+        page.window.highlightBoard('g8f6', 'computer');
+        assert.strictEqual(say(page).move, 'Nf6');
+    },
+
+    'squares that are lit without an announced move say nothing'() {
+        const page = open();
+        page.play(['e4']);
+        page.window.highlightBoard('e7e5', 'computer');
+        assert.strictEqual(say(page).move, 'e4');
+    },
+
+    'an answer is seen at an earlier position, too, but not the standing evaluation'() {
+        const page = open();
+        page.play(['e4', 'e5']);
+        page.window.currentPosition = page.window.gameHistory;
+        assert.deepStrictEqual([say(page, 'Nf3').text, say(page, 'Nf3').back], ['Nf3', true]);
+        page.analyse(true);
+        assert.strictEqual(say(page, '+0.32').text, 'earlier');
+    },
+
+    async 'one question for the settings at a time'() {
+        let asked = 0;
+        const page = open(() => { asked++; return Promise.reject(new Error('no server')); });
+        for (let i = 0; i < 5; i++) { page.look.loadSettings(); }
+        await new Promise((then) => setImmediate(then));
+        assert.strictEqual(asked, 5);
+        assert.strictEqual(page.timers.size, 1);
+    },
+
+    'nothing is drawn before everything is built'() {
+        const page = open();
+        page.look.refresh();
+        assert.strictEqual(page.timers.size, 0);
+        page.look.setReady();
+        page.look.refresh();
+        assert.strictEqual(page.timers.size, 1);
+    },
+
+    'the list of moves shows its end when it can be seen again'() {
+        const page = open();
+        const button = { dataset: {}, querySelector: () => ({ dataset: {}, setAttribute: () => {} }) };
+        Object.assign(page.look.part, { root: { dataset: {} }, history: button, moves: { scrollTop: 0, scrollHeight: 243 } });
+        page.look.show('game');
+        assert.strictEqual(page.look.part.moves.scrollTop, 243);
+    }
+};
+
+(async function () {
+    for (const [name, test] of Object.entries(tests)) {
+        try { await test(); } catch (error) { console.error(name + '\n' + error.stack); process.exitCode = 1; }
+    }
+}());

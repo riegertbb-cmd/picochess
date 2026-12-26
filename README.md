@@ -16,6 +16,8 @@ PicoChess
 >
 > **Andere Bretter:** Was dieser Fork ergänzt, geht auch mit Brettern von Chessnut, Millennium, Certabo, iChessOne
 > und mit dem Novag Citrine, bisher nur mit Nachbildungen geprüft, siehe [docs/boards.md](docs/boards.md).
+> **Zweites Aussehen:** Die Webseite gibt es auch mit großen Uhren und großen Tasten für das 7-Zoll-Display, siehe
+> [docs/look.md](docs/look.md).
 > Alle Änderungen des Forks stehen wie PicoChess selbst unter der GPL-3.0-or-later und sind in
 > [FORK-CHANGES.md](FORK-CHANGES.md) vermerkt.
 

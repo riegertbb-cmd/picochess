@@ -392,6 +392,48 @@ PGN navigation alone remains browser review. `Position -> Set Pos` explicitly
 promotes the selected node's PGN prefix to the backend live game; it is not a
 checkpoint operation.
 
+## Look "Ivory and Black" (Fork Feature)
+
+The main page has a second look (`web-look = ivory`; user guide `docs/look.md`).
+`classic` stays the default and must not change through work on the other one.
+
+- The code is `static/js/ivory.js`, `static/css/ivory.css` and the words in
+  `web/ivory_texts.py`. `clock.html` loads the two files only when the look is
+  chosen; everything else in the files of the original program is a small hook.
+- `ivory.js` lies over the page. It moves the board and the lists into its own
+  layout; the original clock, buttons and menu stay in the document. Its keys
+  press the original buttons and its clocks read the original clock text. Keep it
+  so: rules about what a button may do, the fair-play lock and the Explore state
+  live in one place only. Do not copy logic of `app.js`.
+- It is loaded right before `app.js`, because the board has to stand in its place
+  when `app.js` draws it, and wraps functions of `app.js` later (`after()`). When a merge from upstream renames a
+  function, an id or a word that it uses, `HooksTest` in `tests/test_ivory.py`
+  names it: change `ivory.js` then, not the test.
+- The span of a time says whose it is (`ctime-white`, `ctime-black`, set in
+  `server.py`). Do not work it out from the setting `clockside`: it can change on
+  another device or in the clock menu while the page is open.
+- The page may show something else than the running game. Clocks, names, result and
+  announced move come from `liveNode()` and `runningGame()`, never from
+  `currentPosition` or `gameHistory`. Moves pass `complete()`, because those of
+  variants come without piece and colour.
+- A move counts as announced only while the server says `pending_engine_move`;
+  app.js lights squares and clears them for other reasons as well.
+- `#ivory` scrolls in place of the window, which chessground does not notice: hence
+  the `scroll` events for the window.
+- `tests/ivory_page_test.js` runs the script with a made-up page.
+- `ivory.css` overrides the original style sheets from outside. Take colours from
+  its variables. No blur, shadows or gradients (Raspberry Pi 4). Keys on the
+  7-inch display are at least 60 px high.
+- The look is drawn with the light style sheets, whatever `theme` says; the
+  setting is kept for the classic look. The board `ivory` comes and goes with it.
+- A new menu entry gets here by itself. A new tile of the first menu page needs a
+  drawing in `TILES`; the page is a board of four times three squares and full.
+- The view that shows on the display where pieces have to go belongs into
+  `.iv-board` (marks, beside `.iv-coordinates`) and `.iv-say` (words, through
+  `whatToSay()`). For wrong pieces red `#b92a1b`, for targets green `#0c7a3f`.
+- Look at a change on 1280x720, 1024x600, a phone in both directions and a PC, in
+  German and French (long words), and once at the classic look.
+
 ## Merge And Risk Guidance
 
 - Keep web-client commits small and separable from backend game-flow changes.

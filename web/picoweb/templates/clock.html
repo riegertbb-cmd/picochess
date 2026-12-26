@@ -543,6 +543,9 @@
     <script type="text/javascript" src="/static/js/bootstrap-5.5.2.min.js"></script>
     <script type="text/javascript" src="/static/js/chess960.min.js"></script>
     <script type="text/javascript" src="/static/js/chessground.min.js"></script>
+    {% if look == 'ivory' %}
+    <link rel="stylesheet" href="/static/css/ivory.css?v=1" />
+    {% end %}
 </head>
 
 <body>
@@ -859,7 +862,10 @@
             window.picoWebConfig.appliance = {{ "true" if appliance else "false" }};
             window.picoWebConfig.lichessLock = {{ "true" if lichess_lock else "false" }};
         </script>
-        <script type="text/javascript" src="/static/js/app.js?v=29-lichess3"></script>
+        {% if look == 'ivory' %}
+        <script type="text/javascript" src="/static/js/ivory.js?v=1"></script>
+        {% end %}
+        <script type="text/javascript" src="/static/js/app.js?v=29-lichess3-ivory"></script>
         <script>
             document.addEventListener('DOMContentLoaded', function () {
                 // Script del input de movimientos
@@ -2137,6 +2143,28 @@
             var currentThemeSetting = {% raw theme_setting_json %};
 
             var DISPLAY_CATS = {
+                look: {  // fork: see static/js/ivory.js
+                    label: 'Look',
+                    items: [
+                        ['Classic',         'classic'],
+                        ['Ivory and Black', 'ivory']
+                    ],
+                    getCurrent: function() { return '{{ look }}'; },
+                    apply: function(val) {
+                        if (val === '{{ look }}') return;
+                        // the board that belongs to the look comes and goes with it
+                        var entries = [{key:'web-look',value:val,enabled:true}];
+                        var board = DISPLAY_CATS.board.getCurrent();
+                        if (val === 'ivory' || board === 'ivory') {
+                            entries.push({key:'web-board-theme',value:val === 'ivory' ? 'ivory' : 'natural_wood',enabled:true});
+                        }
+                        fetch('/settings/save', {method:'POST', headers:{'Content-Type':'application/json'},
+                            body: JSON.stringify({entries:entries})})
+                            .then(function(response) {
+                                if (response.ok) window.location.reload();
+                            }).catch(function(){});
+                    }
+                },
                 clock: {
                     label: 'Clock Only',
                     items: [
@@ -2160,12 +2188,13 @@
                         ['Natural Wood', 'natural-wood'],
                         ['Newspaper',    'newspaper'],
                         ['Soft',         'soft'],
-                        ['Wood',         'wood']
+                        ['Wood',         'wood'],
+                        ['Ivory',        'ivory']
                     ],
                     getCurrent: function() {
                         var sec = document.getElementById('xboardsection');
                         if (!sec) return '';
-                        var themes = ['blue','green','metal','natural-wood','newspaper','soft','wood'];
+                        var themes = ['blue','green','metal','natural-wood','newspaper','soft','wood','ivory'];
                         for (var i = 0; i < themes.length; i++) {
                             if (sec.classList.contains(themes[i])) return themes[i];
                         }
@@ -2174,7 +2203,7 @@
                     apply: function(val) {
                         var sec = document.getElementById('xboardsection');
                         if (!sec) return;
-                        ['blue','green','metal','natural-wood','newspaper','soft','wood'].forEach(function(t) { sec.classList.remove(t); });
+                        ['blue','green','metal','natural-wood','newspaper','soft','wood','ivory'].forEach(function(t) { sec.classList.remove(t); });
                         sec.classList.add(val);
                         // Dynamically load CSS if not already present
                         var cssId = 'theme-css-' + val;
@@ -2279,12 +2308,13 @@
                 if (!gridEl) return;
                 gridEl.innerHTML = '';
                 var cats = [
+                    { icon:'🖥️', label:'Look',   key:'look'   },
                     { icon:'🎨', label:'Board',  key:'board'  },
                     { icon:'♟️', label:'Pieces', key:'pieces' },
                     { icon:'🌓', label:'Theme',  key:'theme'  },
                     { icon:'🕰️', label:'Clock Only', key:'clock' },
                     { icon:'↳', label:'PGN Lines', key:'pgn-lines' }
-                ];
+                ].filter(function(cat) { return !(cat.key === 'theme' && '{{ look }}' === 'ivory'); });  // has its own colours
                 var grid = document.createElement('div');
                 grid.className = 'pico-sub-tile-grid';
                 cats.forEach(function(cat) {
@@ -2336,7 +2366,7 @@
                     board: {
                         blue:'display.blue', green:'display.green', metal:'display.metal',
                         'natural-wood':'display.natural_wood', newspaper:'display.newspaper',
-                        soft:'display.soft', wood:'display.wood'
+                        soft:'display.soft', wood:'display.wood', ivory:'display.ivory'
                     },
                     theme: {
                         dark:'display.dark', light:'display.light', time:'display.time', auto:'display.auto'

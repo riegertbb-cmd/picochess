@@ -524,7 +524,13 @@ class Configuration:
             "--web-board-theme",
             type=str,
             default="natural_wood",
-            help='Web board theme: "blue", "green", "metal", "natural_wood", "newspaper", "soft" or "wood", default is "natural_wood"',
+            help='Web board theme: "blue", "green", "metal", "natural_wood", "newspaper", "soft", "wood" or "ivory", default is "natural_wood"',
+        )
+        self.parser.add_argument(
+            "--web-look",
+            type=str,
+            default="classic",
+            help='Look of the main web page: "classic" or "ivory" (big clocks and large keys), default is "classic"',
         )
         self.parser.add_argument(
             "-rspeed",

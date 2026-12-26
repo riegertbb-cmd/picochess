@@ -253,6 +253,23 @@
   },
   {
    "section": "web",
+   "id": "atkinson-hyperlegible-next",
+   "name": "Atkinson Hyperlegible Next",
+   "version": "6.0.0 (Fontsource)",
+   "author": "The Atkinson Hyperlegible Next Project Authors",
+   "license": "OFL-1.1",
+   "source": "https://github.com/googlefonts/atkinson-hyperlegible-next",
+   "status": "clear",
+   "note": {
+    "de": "Schrift des Aussehens „Elfenbein und Schwarz“, unverändert aus dem npm-Paket @fontsource-variable/atkinson-hyperlegible-next.",
+    "en": "Font of the look \"Ivory and Black\", unchanged from the npm package @fontsource-variable/atkinson-hyperlegible-next."
+   },
+   "texts": [
+    "OFL-Atkinson"
+   ]
+  },
+  {
+   "section": "web",
    "id": "merida",
    "name": "Chess pieces \"merida\"",
    "version": "",
@@ -314,7 +331,7 @@
   {
    "section": "web",
    "id": "boards",
-   "name": "Board images (blue, green, metal, newspaper, soft, wood)",
+   "name": "Board images (blue, green, ivory, metal, newspaper, soft, wood)",
    "version": "",
    "author": "Andreas Rieger and Claude (AI by Anthropic)",
    "license": "GPL-3.0-or-later",
