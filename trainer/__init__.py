@@ -15,9 +15,11 @@
 
 """The chess trainer: lessons with tasks that are solved on the board or the display.
 
-So far this is the part that knows chess and the lessons, and nothing of
-PicoChess: ``regeln`` judges moves, ``lektion`` reads and checks the lesson
-files of the folder ``lektionen/``, ``umwandeln`` makes such files from a list
-of positions. ``spieler`` keeps the players and ``lernstand`` what each one has
-learned. The names are German because the lesson files are.
+``regeln`` judges moves, ``lektion`` reads and checks the lesson files of the
+folder ``lektionen/``, ``umwandeln`` makes such files from a list of positions.
+``spieler`` keeps the players and ``lernstand`` what each one has learned.
+``brett`` reads a move from what the pieces show, ``ablauf`` leads through one
+task and ``sitzung`` through a lesson. All of these know nothing of PicoChess.
+``host`` and ``web`` connect them to it, and ``gate`` is what PicoChess asks.
+The names are German because the lesson files are.
 """

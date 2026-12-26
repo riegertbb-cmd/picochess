@@ -149,6 +149,7 @@ PAGE_MESSAGES_DE = {
     "Das App-Brett braucht den Adapter für das Handy, beides zusammen geht nicht.",
     "two players use the board beside the chess clock": "Zwei Spieler benutzen gerade das Brett mit der Schachuhr. "
     "Beende dort zuerst die Partie.",
+    "the chess trainer uses the board": "Der Schachtrainer benutzt gerade das Brett. Beende dort zuerst die Lektion.",
     "switch Lichess off first": "Erst Lichess ausschalten: Beides zusammen geht nicht.",
     "not in this playing mode": "In diesem Spielmodus geht das nicht. Bitte erst den normalen Modus wählen.",
     "the app board is switched off": "Das App-Brett ist ausgeschaltet.",

@@ -61,6 +61,7 @@ import licenses
 from appliance.web import ApplianceTransform, handlers as appliance_handlers, start_update as start_appliance_update
 from boardview.picture import way_of_hints  # fork: which pieces stand wrong
 from clockview.web import handlers as chess_clock_handlers  # fork: chess clock, see docs/chessclock.md
+from trainer.web import handlers as trainer_handlers, holds as trainer_holds  # fork: see docs/trainer.md
 from web.picoweb import picoweb as pw
 from web.menu_translate import get_menu_catalog, get_menu_source_map, get_menu_text
 
@@ -1193,6 +1194,10 @@ class ChannelHandler(ServerRequestHandler):
             self.set_status(409)
             self.write({"success": False, "error": "A chess app uses the board"})
             await DisplayMsg.show(Message.APPBOARD(text_id="appboard_refused", clock=True, voice=False))
+            return
+        if action in APPBOARD_REFUSES and trainer_holds(self.shared):  # fork: the game rests for a lesson
+            self.set_status(409)
+            self.write({"success": False, "error": "The chess trainer uses the board"})
             return
 
         if action == "broadcast":
@@ -3335,6 +3340,9 @@ class WebServer:
         )
         handlers.extend(
             chess_clock_handlers(ServerRequestHandler, shared, _require_auth_if_remote, _request_from_another_site)
+        )
+        handlers.extend(
+            trainer_handlers(ServerRequestHandler, shared, _require_auth_if_remote, _request_from_another_site)
         )
         handlers.append((r".*", tornado.web.FallbackHandler, {"fallback": wsgi_app}))
         return tornado.web.Application(handlers, transforms=[ApplianceTransform])

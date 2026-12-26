@@ -38,6 +38,7 @@ from appboard.moves import Pieces, Reading, with_turn
 from appboard.session import AppBoard
 from dgt.api import Event, Message
 from dgt.util import EBoard, Mode
+from trainer.gate import trainer_on
 from twoplayers.host import two_players_hold
 from uci.engine import FairPlayLock
 from utilities import DisplayMsg, Observable, write_picochess_ini
@@ -126,6 +127,8 @@ class AppBoardHostMixin:
             return "the board itself is connected over Bluetooth"
         if before is None and two_players_hold(self):
             return "two players use the board beside the chess clock"
+        if before is None and trainer_on(self):
+            return "the chess trainer uses the board"
         if before is None and not await self._appboard_lichess_is_off():
             return "switch Lichess off first"
         if self.state.interaction_mode in OTHER_MODES:

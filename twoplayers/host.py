@@ -272,6 +272,21 @@ def two_players_have_pieces(main: Any) -> bool:
     return _host.table.stage is not Stage.OFF
 
 
+def two_players_let_go(main: Any) -> Optional[str]:
+    """Something else takes the pieces of a game that is over, as an event for PicoChess does.
+
+    Returns what the board shows, as the board reported it, when the pieces were those of the two
+    players, else None. Without this every position would still be kept from PicoChess, and from
+    whoever comes after the two players in the display.
+    """
+    if not two_players_have_pieces(main) or two_players_hold(main):
+        return None
+    assert _host is not None and _host.table is not None
+    _host.table.taken_over()
+    last = _host.feed.last()
+    return None if last is None else last[0]
+
+
 async def two_players_take_event(main: Any, event: Any) -> bool:
     """The gate of the main loop. True: the event is not for PicoChess."""
     return _host is not None and _host.main is main and await _host.takes_event(event)

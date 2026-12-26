@@ -20,6 +20,50 @@ Die Änderungen dieses Forks stammen von Andreas Rieger (GitHub: `riegertbb-cmd`
 und Claude (KI von Anthropic). „riegertbb-cmd“ in den Dateiköpfen steht für
 Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 
+## 2026-12-26: Chess trainer, lessons run on the board
+
+Package 7C-2: a lesson of the chess trainer now runs inside PicoChess. A task
+with at most eight pieces is set up and solved on the electronic board, with the
+board view showing where the pieces go; the others are solved on the display.
+Meanwhile the game of PicoChess rests untouched: no engine works, the clock
+stands, and nothing the pieces show is a move, a takeback or a new game. At the
+end the pieces are put back before PicoChess looks at them again. Help comes in
+steps, the clock on the table shows short texts, and the speaker "thorsten" says
+twelve short sentences. There is no page of its own yet; `/trainer/status`,
+`/trainer/lektionen` and `/trainer/action` are what it will be built on. Guide:
+[`docs/trainer.md`](docs/trainer.md).
+
+New files with a GPL-3.0-or-later header: `trainer/brett.py`,
+`trainer/ablauf.py`, `trainer/sitzung.py`, `trainer/gate.py`, `trainer/host.py`,
+`trainer/web.py`, `docs/trainer.md`, `tests/trainer_tisch.py`,
+`tests/test_trainer_brett.py`, `tests/test_trainer_ablauf.py`,
+`tests/test_trainer_sitzung.py`, `tests/test_trainer_host.py`.
+
+New clips of the speaker "thorsten" (`talker/voices/de/thorsten/trainer_*.ogg`,
+twelve files), computer speech made with `build/make_voice.py` from new lines in
+`texts.txt`, with the same program and voice file as the other clips of that
+folder (see its `README.md`); GPL-3.0-or-later.
+
+Modified files of this fork: `trainer/__init__.py`, `trainer/texte.py`,
+`lichess/host.py`, `lichess/texts.py`, `appboard/host.py`, `appboard/texts.py`,
+`appliance/web.py`, `boardview/host.py`, `twoplayers/host.py`,
+`tests/test_trainer_regeln.py`, `tests/test_twoplayers.py`,
+`talker/voices/de/thorsten/texts.txt`, `talker/voices/de/thorsten/README.md`,
+`AGENTS.md`, `README.md`.
+
+After the final check: a lesson that begins after a game of two players takes
+their pieces over (`two_players_let_go()` in `twoplayers/host.py`); the buttons
+and the lever of the clock do nothing in a lesson, because its menu notes a
+choice before it asks; no lesson begins in the seconds in which PicoChess takes
+a move and answers it, and a clock that runs in a lesson is stopped.
+
+Modified files of the original program, each by a few marked lines:
+`mainloop.py` (no analysis while a lesson runs; events pass the trainer first),
+`dgt/display.py` (positions of the board and buttons of the clock go to the
+lesson), `server.py` (the
+three addresses of the trainer; `/channel` refuses game actions meanwhile),
+`picochess.py` (the trainer is set up at the start).
+
 ## 2026-12-26: Keys to start and end a game, a new menu, a layout for the PC
 
 New game (with the choice of the colour), draw offer and resigning are keys on the main page

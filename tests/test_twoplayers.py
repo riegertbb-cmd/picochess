@@ -43,6 +43,7 @@ from twoplayers.host import (
     TwoPlayersHost,
     install,
     two_players_hold,
+    two_players_let_go,
     two_players_take_event,
     two_players_take_message,
 )
@@ -1621,6 +1622,28 @@ class HostTest(unittest.IsolatedAsyncioTestCase):
             self.players.table.stage = Stage.OVER
             self.assertFalse(await two_players_take_event(self.main, wants_the_board))
             self.assertIs(self.players.table.stage, Stage.OFF)
+
+    async def test_somebody_else_takes_the_pieces_of_a_game_that_is_over(self):
+        """The chess trainer does: it starts with no event that would tell the table."""
+        self._install()
+        self.assertIsNone(two_players_let_go(self.main))  # nobody has played
+        self.players.begin()
+        self.players.play("e4", "e5")
+        after = self.players.board.board_fen()
+        self.assertIsNone(two_players_let_go(self.main))  # they play: nobody takes anything
+        self.assertIs(self.players.table.stage, Stage.PLAYING)
+        self.players.table.set_result("1/2-1/2")
+        self.assertIs(self.players.table.stage, Stage.OVER)
+        elsewhere = Message.DGT_FEN(fen="8/8/8/8/8/8/8/R7", raw=True)
+        self.assertTrue(two_players_take_message(elsewhere, self.display))  # kept from everybody else
+        self.assertIsNone(two_players_let_go(object()))  # another main loop
+        self.assertIs(self.players.table.stage, Stage.OVER)
+        self.assertEqual(two_players_let_go(self.main), "8/8/8/8/8/8/8/R7")  # what the board reported last
+        self.assertIs(self.players.table.stage, Stage.OFF)
+        self.assertFalse(two_players_take_message(elsewhere, self.display))
+        self.assertIsNone(two_players_let_go(self.main))
+        self.assertEqual(self.players.board.board_fen(), after)
+        self.assertEqual(self.players.moves(), ["e4", "e5"])  # their game is still there
 
     async def test_every_event_that_is_named_exists_once(self):
         self.assertFalse(set(PASSED_ON) & set(DROPPED))

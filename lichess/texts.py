@@ -170,6 +170,7 @@ PAGE_MESSAGES_DE = {
     "two players use the board beside the chess clock": (
         "Zwei Spieler benutzen gerade das Brett mit der Schachuhr. Beende dort zuerst die Partie."
     ),
+    "the chess trainer uses the board": "Der Schachtrainer benutzt gerade das Brett. Beende dort zuerst die Lektion.",
     "no Lichess token found": "Auf dem PicoChess-Rechner ist kein Lichess-Token hinterlegt.",
     "the Lichess token file cannot be read": (
         "PicoChess darf die Datei mit dem Lichess-Token nicht lesen. "

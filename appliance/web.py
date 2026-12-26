@@ -47,6 +47,8 @@ def game_running(main: Any) -> bool:
 
     if lichess_online(main) or app_board_on(main.shared) or chess_clock_in_use(main.shared):
         return True
+    if trainer_in_use(main.shared):
+        return True
     state = main.state
     if state.game_declared or ModeInfo.get_game_ending() != "*" or state.game.is_game_over():
         return False
@@ -63,6 +65,12 @@ def chess_clock_in_use(shared: Optional[dict]) -> bool:
     """Return whether two players have a game on the chess clock of the display (docs/chessclock.md)."""
     clock = (shared or {}).get("chess_clock")
     return clock is not None and clock.in_use()
+
+
+def trainer_in_use(shared: Optional[dict]) -> bool:
+    """Return whether somebody practises with the chess trainer just now (docs/trainer.md)."""
+    trainer = (shared or {}).get("trainer")
+    return trainer is not None and trainer.in_use()
 
 
 def play_goes_on(shared: Optional[dict]) -> bool:

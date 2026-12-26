@@ -51,6 +51,7 @@ from lichess.texts import (
 from uci.engine import FairPlayLock
 from pgn import ModeInfo
 from timecontrol import TimeControl
+from trainer.gate import trainer_on
 from twoplayers.host import two_players_hold
 from utilities import DisplayMsg, Observable, write_picochess_ini
 
@@ -327,6 +328,8 @@ class LichessHostMixin:
             return "Lichess needs standard chess"
         if two_players_hold(self):
             return "two players use the board beside the chess clock"
+        if trainer_on(self):
+            return "the chess trainer uses the board"
         if (
             self.pgn_mode()  # type: ignore[attr-defined]
             or self.emulation_mode()  # type: ignore[attr-defined]
