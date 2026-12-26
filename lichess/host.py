@@ -34,6 +34,7 @@ from typing import Any
 
 import chess
 
+from appboard.host import appboard_on
 from board_position import boards_match_position_and_history, compute_legal_fens
 from dgt.api import Event, Message
 from dgt.util import EBoard, GameResult, Mode, PicoCoach, PicoComment, PlayMode, TimeMode
@@ -318,6 +319,8 @@ class LichessHostMixin:
         """Switch Lichess on. Returns "" or a short reason why not."""
         if self.lichess_online():
             return ""
+        if appboard_on(self):
+            return "switch the app board off first"
         if self.state.interaction_mode != Mode.NORMAL:
             return "Lichess needs the normal playing mode"
         if self.state.variant != "chess":

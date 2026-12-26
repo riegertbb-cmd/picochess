@@ -163,6 +163,7 @@ NOTICE_TEXT_IDS = {
 # keeps the two in step. Answers of the Lichess server itself stay as they come,
 # except for the last two: {n} stands for the number in them.
 PAGE_MESSAGES_DE = {
+    "switch the app board off first": "Erst das App-Brett ausschalten: Beides zusammen geht nicht.",
     "Lichess needs the normal playing mode": "Lichess braucht den normalen Spielmodus.",
     "Lichess needs standard chess": "Lichess braucht Standardschach.",
     "select a normal chess engine first": "Wähle zuerst eine gewöhnliche Schach-Engine.",

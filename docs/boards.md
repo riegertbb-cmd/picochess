@@ -1,7 +1,7 @@
 # Andere Bretter als das DGT-Brett
 
-*English summary: what this fork adds to PicoChess (Lichess, the appliance with its display, piece sets,
-voices, the saved engine level) also works with the other boards that PicoChess reads: Chessnut, Millennium
+*English summary: what this fork adds to PicoChess (Lichess, the app board, the appliance with its display, piece
+sets, voices, the saved engine level) also works with the other boards that PicoChess reads: Chessnut, Millennium
 (ChessLink), Certabo, iChessOne and Novag Citrine. All of this was checked with emulated boards only, not with
 the real devices.*
 
@@ -44,8 +44,9 @@ Weboberfläche oder das Display die Zeiten, Züge und Texte der Uhr, und die Sti
 **Gedrehtes Brett:** Sitzt du mit Schwarz vorne, erkennt PicoChess das an der Grundstellung und merkt es sich für
 den nächsten Start. Wie es bei Certabo, Sentio und Citrine ist, steht unten.
 
-**Bluetooth und App-Brett:** Das App-Brett (eine spätere Ergänzung dieses Forks) benutzt das Bluetooth des
-Computers für die Verbindung zum Handy. Solange es an ist, erreicht PicoChess ein Brett mit Bluetooth nicht.
+**Bluetooth und App-Brett:** Das [App-Brett](appboard.md) benutzt das Bluetooth des Computers für die Verbindung
+zum Handy. Zusammen mit einem Brett, das PicoChess über Bluetooth liest, geht es deshalb nicht; PicoChess sagt das
+beim Einschalten. Bretter mit Kabel gehen.
 
 ## Was bei den einzelnen Brettern anders ist
 

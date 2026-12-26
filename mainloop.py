@@ -132,6 +132,7 @@ from picotalker import PicoTalkerDisplay
 from web_history import history_scope
 from dispatcher import Dispatcher
 from relay import EngineMatchClient, RelayError
+from appboard.host import AppBoardHostMixin, appboard_on
 from lichess.host import LichessHostMixin, lichess_online
 from appliance import common as appliance
 from appliance.web import start_update as start_appliance_update
@@ -311,7 +312,7 @@ async def rollback_picotutor_for_alternative(picotutor, game: chess.Board, resyn
     return valid
 
 
-class MainLoop(LichessHostMixin):
+class MainLoop(LichessHostMixin, AppBoardHostMixin):
     """main turned into a class"""
 
     def __init__(
@@ -3632,7 +3633,7 @@ class MainLoop(LichessHostMixin):
 
     def need_engine_analyser(self) -> bool:
         """return true if engine is analysing moves based on PlayMode"""
-        if self.online_mode():
+        if self.online_mode() or appboard_on(self):
             return False  # no engine help against a person
         if self.state.position_checkpoint_restore_pending:
             return False
@@ -3673,7 +3674,7 @@ class MainLoop(LichessHostMixin):
 
     def tutor_analysis_enabled_for_current_mode(self) -> bool:
         """Return whether tutor analysis should run for the current mode."""
-        if self.online_mode():
+        if self.online_mode() or appboard_on(self):
             return False  # no engine help against a person
         if not tutor_analysis_allowed_in_mode(self.state.interaction_mode):
             return False
@@ -3992,6 +3993,8 @@ class MainLoop(LichessHostMixin):
     async def analyse(self, triggered_by_timer: bool = False, allow_autoplay: bool = True) -> InfoDict | None:
         """analyse, observe etc depening on mode - create analysis info
         this is executed periodically in the background_analyse_timer task"""
+        if appboard_on(self):
+            return None  # fork: a chess app has the board, and the game here rests
         checkpoint_restore_pending = self.state.position_checkpoint_restore_pending
         cycle_action = decide_analysis_cycle_action(
             AnalysisCycleContext(
@@ -5107,6 +5110,8 @@ class MainLoop(LichessHostMixin):
         await self._stop_engine_match()
         if lichess_online(self):
             await self.lichess_shutdown()
+        if appboard_on(self):
+            await self.appboard_shutdown()
         if self.state.fen_timer_running:
             self.state.stop_fen_timer()
         # @todo are there other timers to stop here?
@@ -5367,6 +5372,8 @@ class MainLoop(LichessHostMixin):
             and not isinstance(event, Event.NEW_SCORE)
         ):
             logger.debug("received event from evt_queue: %s", event)
+        if appboard_on(self) and await self.appboard_gate_event(event):
+            return
         if lichess_online(self) and await self.lichess_gate_event(event):
             return
         if await two_players_take_event(self, event):
@@ -6682,6 +6689,9 @@ class MainLoop(LichessHostMixin):
 
         elif isinstance(event, Event.LICHESS):
             await self.lichess_handle_action(event)
+
+        elif isinstance(event, Event.APPBOARD):
+            await self.appboard_handle_action(event)
 
         elif isinstance(event, Event.ENGINE_MATCH_MOVE):
             if self.state.interaction_mode != Mode.ENGINE_MATCH:

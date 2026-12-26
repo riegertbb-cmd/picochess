@@ -1,0 +1,4 @@
+# For the Bluetooth service of the app board only (install-appboard.sh puts them
+# into an environment of its own). PicoChess itself does not need Bumble.
+bumble==0.0.236
+chess==1.11.2

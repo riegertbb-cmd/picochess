@@ -41,6 +41,7 @@ logger = logging.getLogger(__name__)
 # These have nothing to do with a game, or only set something for the next one.
 PASSED_ON = (
     Event.LICHESS,  # answers itself why it does not work now
+    Event.APPBOARD,  # so does this
     Event.KEYBOARD_BUTTON,
     Event.KEYBOARD_FEN,
     Event.PROMOTION,
@@ -212,7 +213,7 @@ class TwoPlayersHost(Host):
         table = self.table
         if table is None or table.stage is Stage.OFF:
             return False
-        if isinstance(event, PASSED_ON) and (self.holds() or not isinstance(event, Event.LICHESS)):
+        if isinstance(event, PASSED_ON) and (self.holds() or not isinstance(event, (Event.LICHESS, Event.APPBOARD))):
             return False
         if self._reports_moves and self.holds():
             if isinstance(event, Event.KEYBOARD_MOVE):

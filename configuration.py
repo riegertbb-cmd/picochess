@@ -459,6 +459,40 @@ class Configuration:
             help="Lichess server address (only changed for tests)",
         )
         self.parser.add_argument(
+            "--app-board",
+            type=str,
+            default="",
+            choices=["", "pegasus", "millennium", "chessnut"],
+            help="Let chess apps on a phone use the board from the start: PicoChess shows itself over Bluetooth "
+            "as this board (all engines stay locked). Needs install-appboard.sh once",
+        )
+        self.parser.add_argument(
+            "--app-board-announce",
+            type=str,
+            default="both",
+            choices=["both", "clock", "voice", "none"],
+            help="How the moves of a chess app are announced, because a DGT board has no lamps: on the clock, "
+            "by voice, or both",
+        )
+        self.parser.add_argument(
+            "--app-board-name",
+            type=str,
+            default="",
+            help="Bluetooth name of the board that chess apps see. Default: the name of the real board",
+        )
+        self.parser.add_argument(
+            "--app-board-classic",
+            type=str_to_bool,
+            default=True,
+            help="Whether the Millennium board also offers its serial port over classic Bluetooth",
+        )
+        self.parser.add_argument(
+            "--app-board-socket",
+            type=str,
+            default="",
+            help="Socket of the Bluetooth service for the app board (only changed for tests)",
+        )
+        self.parser.add_argument(
             "-odec",
             "--online-decrement",
             type=float,

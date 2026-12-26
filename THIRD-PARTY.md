@@ -213,6 +213,7 @@ Status: on record = belegt, likely = wahrscheinlich, unclear = ungeklärt, restr
 | audiotsm | 0.1.2 | Muges | MIT | https://pypi.org/project/audiotsm/ | on record |
 | blinker | 1.9.0 | Jason Kirtland | MIT | https://pypi.org/project/blinker/ | on record |
 | bluepy | 1.3.0 | Ian Harvey | public domain; bluepy-helper (BlueZ) GPL-2.0-or-later | https://pypi.org/project/bluepy/ | on record |
+| bumble | 0.0.236 | Google | Apache-2.0 | https://pypi.org/project/bumble/ | on record |
 | certifi | 2026.11.20 | Kenneth Reitz | MPL-2.0 | https://pypi.org/project/certifi/ | on record |
 | cffi | 2.1.1 | Armin Rigo, Maciej Fijalkowski | MIT-0 | https://pypi.org/project/cffi/ | on record |
 | charset-normalizer | 3.5.3 | Ahmed R. Tahri | MIT | https://pypi.org/project/charset-normalizer/ | on record |
@@ -226,23 +227,35 @@ Status: on record = belegt, likely = wahrscheinlich, unclear = ungeklärt, restr
 | geopy | 2.4.1 | geopy authors | MIT | https://pypi.org/project/geopy/ | on record |
 | gpiod | 2.6.0 | Bartosz Golaszewski | LGPL-2.1-or-later | https://pypi.org/project/gpiod/ | on record |
 | idna | 3.22 | Kim Davies and contributors | BSD-3-Clause | https://pypi.org/project/idna/ | on record |
+| importlib_resources | 7.1.0 | Barry Warsaw | Apache-2.0 | https://pypi.org/project/importlib-resources/ | on record |
 | itsdangerous | 2.2.0 | Pallets | BSD | https://pypi.org/project/itsdangerous/ | on record |
 | Jinja2 | 3.1.6 | Pallets | BSD | https://pypi.org/project/Jinja2/ | on record |
+| libusb-package | 1.0.26.4 | Chris Reed; libusb: its authors | Apache-2.0; libusb LGPL-2.1-or-later | https://pypi.org/project/libusb-package/ | on record |
+| libusb1 | 3.4.0 | Vincent Pelletier | LGPL-2.1-or-later | https://pypi.org/project/libusb1/ | on record |
 | MarkupSafe | 3.0.4 | Pallets | BSD-3-Clause | https://pypi.org/project/MarkupSafe/ | on record |
 | numpy | 2.3.5 | NumPy Developers | BSD | https://pypi.org/project/numpy/ | on record |
 | pip | 26.3.1 | The pip developers | MIT | https://pypi.org/project/pip/ | on record |
+| platformdirs | 4.16.0 | The platformdirs developers | MIT | https://pypi.org/project/platformdirs/ | on record |
+| prompt_toolkit | 3.0.53 | Jonathan Slenders | BSD-3-Clause | https://pypi.org/project/prompt-toolkit/ | on record |
 | pycparser | 3.12 | Eli Bendersky | BSD-3-Clause | https://pypi.org/project/pycparser/ | on record |
+| pyee | 16.1.2 | Josh Holbrook | MIT | https://pypi.org/project/pyee/ | on record |
 | pygame | 2.6.1 | pygame community | LGPL | https://pypi.org/project/pygame/ | on record |
 | pyserial | 3.5 | Chris Liechti | BSD | https://pypi.org/project/pyserial/ | on record |
 | pyserial-asyncio | 0.6 | pySerial-team | BSD | https://pypi.org/project/pyserial-asyncio/ | on record |
 | python-pam | 2.1.3 | David Ford | MIT | https://pypi.org/project/python-pam/ | on record |
+| pyusb | 1.3.1 | Wander Lairson Costa and PyUSB contributors | BSD-3-Clause | https://pypi.org/project/pyusb/ | on record |
 | requests | 2.32.5 | Kenneth Reitz | Apache-2.0 | https://pypi.org/project/requests/ | on record |
 | sounddevice | 0.5.3 | Matthias Geier | MIT | https://pypi.org/project/sounddevice/ | on record |
 | soundfile | 0.13.1 | Bastian Bechtold | BSD-3-Clause | https://pypi.org/project/soundfile/ | on record |
 | tornado | 6.5.3 | Facebook and the Tornado authors | Apache-2.0 | https://pypi.org/project/tornado/ | on record |
 | typing_extensions | 4.15.0 | Guido van Rossum, Jukka Lehtosalo, Łukasz Langa, Michael Lee | PSF-2.0 | https://pypi.org/project/typing_extensions/ | on record |
 | urllib3 | 2.8.1 | Andrey Petrov and contributors | MIT | https://pypi.org/project/urllib3/ | on record |
+| wcwidth | 0.9.6 | Jeff Quast | MIT | https://pypi.org/project/wcwidth/ | on record |
+| websockets | 17.4 | Aymeric Augustin and contributors | BSD-3-Clause | https://pypi.org/project/websockets/ | on record |
 | Werkzeug | 3.1.9 | Pallets | BSD-3-Clause | https://pypi.org/project/Werkzeug/ | on record |
+
+- **bumble:** Bluetooth part of the app board. It is in an environment of its own (appboard/venv), made by install-appboard.sh or by the appliance, with the packages that Bumble needs: importlib_resources, libusb-package, libusb1, platformdirs, prompt_toolkit, pyee, pyusb, wcwidth and websockets. / Bluetooth-Teil des App-Bretts. Liegt in einer eigenen Umgebung (appboard/venv), die install-appboard.sh oder die Appliance einrichtet, zusammen mit den Paketen, die Bumble braucht: importlib_resources, libusb-package, libusb1, platformdirs, prompt_toolkit, pyee, pyusb, wcwidth und websockets.
+- **libusb-package:** Brings the library libusb (https://libusb.info). / Bringt die Bibliothek libusb mit (https://libusb.info).
 
 ## Operating system and other platforms / Betriebssystem und andere Plattformen
 

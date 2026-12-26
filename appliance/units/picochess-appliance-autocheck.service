@@ -2,6 +2,8 @@
 # GNU General Public License, version 3 or (at your option) any later version. See LICENSE.
 [Unit]
 Description=Look for updates now and then, without a word when it fails
+# once more, in case the computer was switched off before it was done
+Wants=picochess-appliance-appboard.service
 
 [Service]
 Type=oneshot

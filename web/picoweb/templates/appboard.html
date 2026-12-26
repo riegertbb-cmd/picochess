@@ -1,0 +1,272 @@
+<!doctype html>
+<!--
+  PicoChess page for the board that chess apps see over Bluetooth.
+  Copyright (C) 2026 riegertbb-cmd and PicoChess contributors.
+  This file is part of PicoChess and is licensed under the GNU General Public
+  License, version 3 or (at your option) any later version. See LICENSE.
+-->
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>PicoChess App-Board</title>
+    <link rel="shortcut icon" type="image/x-icon" href="/static/img/favicon.ico">
+    <style>
+        :root {
+            --bg: {% if theme == 'light' %}#f4f4f1{% else %}#1d1f21{% end %};
+            --card: {% if theme == 'light' %}#ffffff{% else %}#2a2d30{% end %};
+            --text: {% if theme == 'light' %}#1d1f21{% else %}#e8e6e3{% end %};
+            --muted: {% if theme == 'light' %}#5f6368{% else %}#a0a4a8{% end %};
+            --line: {% if theme == 'light' %}#d5d5d0{% else %}#44484c{% end %};
+            --accent: #3692e7;
+            --danger: #c9463d;
+        }
+        * { box-sizing: border-box; }
+        body { margin: 0; background: var(--bg); color: var(--text);
+               font: 17px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+        main { max-width: 34rem; margin: 0 auto; padding: 1rem; }
+        h1 { font-size: 1.35rem; margin: .2rem 0 1rem; display: flex; justify-content: space-between; align-items: baseline; }
+        h1 a { font-size: .95rem; color: var(--accent); text-decoration: none; }
+        h2 { font-size: 1rem; margin: 0 0 .6rem; color: var(--muted); font-weight: 600; }
+        section { background: var(--card); border: 1px solid var(--line); border-radius: .6rem;
+                  padding: .9rem 1rem; margin-bottom: .9rem; }
+        p { margin: .6rem 0 0; }
+        .state { font-size: 1.2rem; font-weight: 600; }
+        .muted { color: var(--muted); }
+        .row { display: flex; flex-wrap: wrap; gap: .5rem; }
+        button { font: inherit; padding: .7rem 1rem; border-radius: .5rem; border: 1px solid var(--line);
+                 background: transparent; color: var(--text); min-width: 5.2rem; cursor: pointer; }
+        button.chosen { background: var(--accent); border-color: var(--accent); color: #fff; }
+        button:disabled { opacity: .4; cursor: default; }
+        .error { color: var(--danger); }
+        .hidden { display: none; }
+        #squares { display: grid; grid-template-columns: repeat(8, 1fr); border: 1px solid var(--line);
+                   border-radius: .3rem; overflow: hidden; touch-action: manipulation; user-select: none; }
+        .square { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; position: relative;
+                  font: min(10vw, 3.2rem)/1 "DejaVu Sans", "Segoe UI Symbol", "Noto Sans Symbols 2", sans-serif; }
+        .light { background: #e4d3b2; }
+        .dark { background: #a97c50; }
+        .lit { box-shadow: inset 0 0 0 .28rem #e0322a; }
+        .last::after { content: ""; position: absolute; inset: 0; background: #f7ec59; opacity: .28; }
+        .from { box-shadow: inset 0 0 0 .28rem var(--accent); }
+        .white-piece { color: #fff; -webkit-text-stroke: 1.2px #222; paint-order: stroke fill; }
+        .black-piece { color: #161616; }
+        .move { font-size: 1.15rem; font-weight: 600; min-height: 1.7rem; margin: .7rem 0; }
+        pre { margin: .6rem 0 0; max-height: 16rem; overflow: auto; font-size: .8rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+        summary { cursor: pointer; }
+    </style>
+</head>
+<body>
+<main>
+    <h1><span data-t="title">Board for chess apps</span> <a href="/" data-t="back">PicoChess</a></h1>
+
+    <section>
+        <div class="state" id="state">…</div>
+        <div class="error hidden" id="error"></div>
+        <p class="muted hidden" id="hint"></p>
+        <h2 style="margin-top:1rem" data-t="which">Which board shall the app see?</h2>
+        <div class="row">
+            {% for board in boards %}
+            <button data-action="on" data-value="{{ board['key'] }}">{{ board['label'] }}</button>
+            {% end %}
+            <button id="btn-off" data-action="off" data-t="off">Switch off</button>
+        </div>
+    </section>
+
+    <section id="board-box" class="hidden">
+        <div id="squares"></div>
+        <div class="move" id="move"></div>
+        <p class="hidden" id="differs"></p>
+        <div class="row">
+            <button class="virtual" id="btn-app-move" data-action="app_move" data-t="make">Make the app's move</button>
+            <button class="virtual" id="btn-take-over" data-action="take_over" data-t="take_over">Take over the app's position</button>
+            <button class="virtual" data-action="takeback" data-t="takeback">Take back</button>
+            <button class="virtual" data-action="new_game" data-t="start">Starting position</button>
+            <button id="btn-turn" data-t="turn">Turn the board</button>
+        </div>
+        <p class="muted virtual" data-t="virtual"></p>
+    </section>
+
+    <section>
+        <h2 data-t="announce">How to announce the moves of the app</h2>
+        <div class="row" id="announce">
+            <button data-action="announce" data-value="both" data-t="both">Clock and voice</button>
+            <button data-action="announce" data-value="clock" data-t="clock">Only clock</button>
+            <button data-action="announce" data-value="voice" data-t="voice">Only voice</button>
+            <button data-action="announce" data-value="none" data-t="none">Neither</button>
+        </div>
+    </section>
+
+    <section class="muted">
+        <div data-t="lock"></div>
+        <p data-t="bluetooth"></p>
+    </section>
+
+    <section>
+        <details id="log-box">
+            <summary data-t="log">What the app and the board say to each other</summary>
+            <pre id="log"></pre>
+        </details>
+    </section>
+</main>
+<script>
+(function () {
+    'use strict';
+    var TEXT = {
+        en: {
+            title: 'Board for chess apps', back: 'PicoChess', which: 'Which board shall the app see?', off: 'Switch off',
+            s_off: 'Switched off', s_starting: 'Taking over Bluetooth…', s_waiting: 'Waiting for the app',
+            s_connected: 'Phone connected', s_spoken: 'The app uses the board', s_error: 'That did not work',
+            hint: 'The phone can see the board “{name}” now. Choose “{label}” in the app and connect. No pairing in the settings of the phone is needed.',
+            app_move: 'The app plays', make: 'Make the app\'s move', takeback: 'Take back', start: 'Starting position',
+            turn: 'Turn the board', take_over: 'Take over the app\'s position',
+            differs: 'The app has another position. Set the pieces up as the phone shows them, then the game goes on, whoever is to move.',
+            asking: 'Trying which pieces the app has. That takes a few seconds…',
+            virtual: 'No electronic board is connected. Move the pieces here: tap the piece, then the square.',
+            announce: 'How to announce the moves of the app', both: 'Clock and voice', clock: 'Only clock', voice: 'Only voice', none: 'Neither',
+            lock: 'While the app board is on, PicoChess gives no engine help at all, and the game in PicoChess rests.',
+            bluetooth: 'Meanwhile Bluetooth of the PicoChess computer belongs to the app board: Bluetooth speakers and other Bluetooth devices pause. It is given back when you switch the app board off.',
+            log: 'What the app and the board say to each other'
+        },
+        de: {
+            title: 'Brett für Schach-Apps', back: 'PicoChess', which: 'Welches Brett soll die App sehen?', off: 'Ausschalten',
+            s_off: 'Ausgeschaltet', s_starting: 'Übernehme Bluetooth…', s_waiting: 'Warte auf die App',
+            s_connected: 'Handy verbunden', s_spoken: 'Die App benutzt das Brett', s_error: 'Das hat nicht geklappt',
+            hint: 'Das Handy kann jetzt das Brett „{name}“ sehen. In der App „{label}“ wählen und verbinden. In den Bluetooth-Einstellungen des Handys muss nichts gekoppelt werden.',
+            app_move: 'Die App zieht', make: 'Zug der App ausführen', takeback: 'Zurücknehmen', start: 'Grundstellung',
+            turn: 'Brett drehen', take_over: 'Stellung der App übernehmen',
+            differs: 'Die App hat eine andere Stellung. Stelle die Figuren so auf, wie das Handy sie zeigt. Dann geht die Partie weiter, egal wer am Zug ist.',
+            asking: 'Probiere aus, welche Figuren die App hat. Das dauert einige Sekunden…',
+            virtual: 'Es ist kein elektronisches Brett angeschlossen. Die Figuren werden hier bewegt: erst die Figur antippen, dann das Feld.',
+            announce: 'Wie die Züge der App angesagt werden', both: 'Uhr und Stimme', clock: 'Nur Uhr', voice: 'Nur Stimme', none: 'Gar nicht',
+            lock: 'Solange das App-Brett an ist, gibt PicoChess keinerlei Engine-Hilfe, und die Partie in PicoChess ruht.',
+            bluetooth: 'Solange gehört Bluetooth des PicoChess-Rechners dem App-Brett: Bluetooth-Lautsprecher und andere Bluetooth-Geräte machen Pause. Beim Ausschalten wird es zurückgegeben.',
+            log: 'Was App und Brett miteinander sprechen'
+        }
+    };
+    // reasons and answers of PicoChess: English form or key -> [English, German] (appboard/texts.py)
+    var MESSAGES = {% raw messages %};
+    var PIECES = { k: '\u265A', q: '\u265B', r: '\u265C', b: '\u265D', n: '\u265E', p: '\u265F' };
+    var german = (navigator.language || 'en').toLowerCase().indexOf('de') === 0;
+    var status = {}, from = null, turned = false;
+    var ANSWER_SHOWN = 15000, answerUntil = 0;  // milliseconds; after that, the reason may no longer be true
+
+    function t(key) { return TEXT[german ? 'de' : 'en'][key] || key; }
+    function byId(id) { return document.getElementById(id); }
+    function show(node, visible) { node.classList.toggle('hidden', !visible); }
+    function all(selector) { return Array.prototype.slice.call(document.querySelectorAll(selector)); }
+    function words(message) { return MESSAGES[message] ? MESSAGES[message][german ? 1 : 0] : message; }
+
+    all('[data-t]').forEach(function (node) { node.textContent = t(node.getAttribute('data-t')); });
+
+    // the pieces of a FEN placement as square -> letter
+    function read(placement) {
+        var pieces = {};
+        (placement || '').split('/').forEach(function (row, index) {
+            var file = 0;
+            row.split('').forEach(function (letter) {
+                if (letter >= '1' && letter <= '8') { file += Number(letter); return; }
+                pieces['abcdefgh'.charAt(file) + (8 - index)] = letter;
+                file += 1;
+            });
+        });
+        return pieces;
+    }
+
+    function drawBoard() {
+        var pieces = read(status.pieces), box = byId('squares');
+        var appMove = status.app_move || '', last = status.last_move || '';
+        box.textContent = '';
+        for (var row = 0; row < 8; row += 1) {
+            for (var column = 0; column < 8; column += 1) {
+                var file = turned ? 7 - column : column, rank = turned ? row + 1 : 8 - row;
+                var name = 'abcdefgh'.charAt(file) + rank, letter = pieces[name];
+                var square = document.createElement('div');
+                square.className = 'square ' + ((file + rank) % 2 ? 'dark' : 'light');  // a1 is dark
+                square.setAttribute('data-square', name);
+                if ((status.lit || []).indexOf(name) >= 0 || appMove.slice(0, 2) === name || appMove.slice(2, 4) === name) {
+                    square.classList.add('lit');
+                } else if (last.slice(0, 2) === name || last.slice(2, 4) === name) {
+                    square.classList.add('last');
+                }
+                if (from === name) { square.classList.add('from'); }
+                if (letter) {
+                    // the second character asks for a plain sign instead of a coloured picture
+                    square.textContent = PIECES[letter.toLowerCase()] + '\uFE0E';
+                    square.classList.add(letter === letter.toUpperCase() ? 'white-piece' : 'black-piece');
+                }
+                box.appendChild(square);
+            }
+        }
+    }
+
+    function render(news) {
+        status = news;
+        var on = Boolean(status.enabled), state = status.state || 'off';
+        byId('state').textContent = t('s_' + (state === 'connected' && status.spoken ? 'spoken' : state));
+        var error = status.message && Date.now() < answerUntil ? words(status.message) : '';
+        if (state === 'error') { error = words(status.reason) + (status.detail ? ' (' + status.detail + ')' : ''); }
+        byId('error').textContent = error;
+        show(byId('error'), Boolean(error));
+        byId('hint').textContent = t('hint').replace('{name}', status.name || '').replace('{label}', status.label || '');
+        show(byId('hint'), state === 'waiting');
+        all('button[data-action=on]').forEach(function (button) {
+            button.classList.toggle('chosen', on && button.getAttribute('data-value') === status.board);
+        });
+        byId('btn-off').disabled = !on;
+        all('#announce button').forEach(function (button) {
+            button.classList.toggle('chosen', button.getAttribute('data-value') === status.announce);
+        });
+        show(byId('board-box'), on && Boolean(status.pieces));
+        all('.virtual').forEach(function (node) { show(node, Boolean(status.virtual)); });
+        byId('btn-app-move').disabled = !status.app_move;
+        byId('btn-take-over').disabled = !status.can_take_over;
+        byId('differs').textContent = t(status.asking ? 'asking' : 'differs');
+        show(byId('differs'), Boolean(status.differs || status.asking));
+        byId('move').textContent = status.app_move
+            ? t('app_move') + ' ' + status.app_move.slice(0, 2) + '–' + status.app_move.slice(2, 4) : '';
+        byId('log').textContent = (status.log || []).join('\n');
+        drawBoard();
+    }
+
+    function refresh() {
+        return fetch('/appboard/status', {cache: 'no-store'})
+            .then(function (response) { return response.json(); })
+            .then(render)
+            .catch(function () { byId('state').textContent = '…'; });
+    }
+
+    function send(action, value) {
+        answerUntil = Date.now() + ANSWER_SHOWN;
+        fetch('/appboard/action', {method: 'POST', body: new URLSearchParams({action: action, value: value || ''})})
+            .then(function () {
+                window.setTimeout(refresh, 150);
+                window.setTimeout(refresh, 600);
+            });
+    }
+
+    document.addEventListener('click', function (event) {
+        var button = event.target.closest('button');
+        if (button && !button.disabled) {
+            if (button.id === 'btn-turn') { turned = !turned; drawBoard(); return; }
+            send(button.getAttribute('data-action'), button.getAttribute('data-value'));
+            return;
+        }
+        var square = event.target.closest('.square');
+        if (!square || !status.virtual) { return; }
+        var name = square.getAttribute('data-square');
+        if (from && from !== name) {
+            send('move', from + name);
+            from = null;
+        } else {
+            from = from || !read(status.pieces)[name] ? null : name;
+        }
+        drawBoard();
+    });
+
+    refresh();
+    window.setInterval(refresh, 1000);
+}());
+</script>
+</body>
+</html>

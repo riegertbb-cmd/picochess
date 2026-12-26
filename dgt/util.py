@@ -88,6 +88,7 @@ class Game(MyEnum):
     READ = "B00_game_read_menu"
     ALTMOVE = "B00_game_altmove_menu"
     CONTLAST = "B00_game_contlast_menu"
+    APPBOARD = "B00_appboard_menu"  # let chess apps on a phone use the board (fork feature)
     LICHESS = "B00_lichess_menu"  # play on lichess.org (fork feature)
 
     @classmethod
@@ -100,6 +101,7 @@ class Game(MyEnum):
             Game.READ,
             Game.ALTMOVE,
             Game.CONTLAST,
+            Game.APPBOARD,
             Game.LICHESS,
         ]
 
