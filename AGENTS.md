@@ -1435,9 +1435,9 @@ display and writes the game down; see [`docs/chessclock.md`](docs/chessclock.md)
 
 ## Chess Trainer (Fork Feature)
 
-The package `trainer/` is the part of the chess trainer that knows chess and the
-lessons; the lessons are the JSON files in `lektionen/`. Nothing of it is
-connected to PicoChess yet: there is no page, no board and no hook in a file of
+The package `trainer/` is the part of the chess trainer that knows chess, the
+lessons and the players; the lessons are the JSON files in `lektionen/`. Nothing
+of it is connected to PicoChess yet: there is no page, no board and no hook in a file of
 the original program. Its words are German (`regeln`, `lektion`, `pruefe_zug`)
 because the lesson files are; comments and docstrings are English.
 
@@ -1470,10 +1470,12 @@ because the lesson files are; comments and docstrings are English.
   left out as a whole. `lade_ordner()` never raises; whatever goes wrong ends in
   its second result. Keep it so: a broken lesson must not stop PicoChess.
 - A lesson file may come from anybody, so reading the folder ends in a time that
-  does not depend on what the files hold. A file has at most 1 MiB, 200 tasks
-  (the schema says so) and `RECHENBUDGET` moves to try, a folder `ORDNERBUDGET`.
-  Whatever calculates for a file takes its moves from the `Rechenbudget` it is
-  given. A search for a shorter way runs only when the solution of the file was
+  does not depend on what the folder holds. A file has at most 1 MiB, 200 tasks
+  (the schema says so) and `RECHENBUDGET` moves to try. A folder has at most
+  `MAX_EINTRAEGE` entries, of which `MAX_DATEIEN` lesson files with together
+  `ORDNER_BYTES` are read, `ORDNERBUDGET` moves and `ORDNER_SEKUNDEN`; the time
+  is checked before each file, each task and each step of a search. Whatever
+  calculates for a file takes its moves from the `Rechenbudget` it is given. A search for a shorter way runs only when the solution of the file was
   played through and found right, and only up to one move less; never search in
   a task that is already known to be wrong.
 - One entry of the folder that cannot be read (a broken link, a failing card)
@@ -1496,8 +1498,25 @@ because the lesson files are; comments and docstrings are English.
   `lektionen/entwurf/stellungsliste-7a.json`. Authors now work in the lesson
   files; the tool never overwrites one, and it leaves no half-written file.
 - The package imports the standard library, `chess` and itself only (a test
-  checks it). What connects it to PicoChess, the board and the players comes in
-  later packages and needs its hooks checked by a `HooksTest`, as for Lichess.
+  checks it). What connects it to PicoChess, the board and a page comes in later
+  packages and needs its hooks checked by a `HooksTest`, as for Lichess.
+- The players (`spieler.py`, `lernstand.py`) are often children. Store nothing
+  the trainer does not need: no birthday, address, full name or time of day.
+  Names and results never go into the log, and a page that lets players be
+  picked shows no progress (`Eintrag` has none).
+- One file per player under `~/.local/share/picochess-trainer/` (folders 700,
+  files 600), outside the program folder, so that an update takes nothing away.
+  No list beside the files. A file is written beside, forced to disk and renamed,
+  the one before stays as `.bak`. A damaged file is set aside and the `.bak`
+  used; a file of a later `VERSION` or one that cannot be read is never written
+  over. A new field needs a new `VERSION`, or an older program drops it.
+- A path is only ever made from a `kennung` the folder has given out, never from
+  what a caller or a page sends.
+- `Spielerverzeichnis` waits for the disk, `oeffne()` for seconds with many
+  players: call it through `asyncio.to_thread`, never in the event loop. Use one
+  for a folder.
+- The limit is 256 players as delivered and 1024 at most; a lower limit keeps
+  everybody who is there.
 
 ## Third-Party Components (Fork Feature)
 
@@ -1534,7 +1553,8 @@ rights as `unclear`; do not guess a licence.
 - `twoplayers/`
   - the electronic board works that clock and writes the game down (fork feature)
 - `trainer/`, `lektionen/`
-  - chess trainer: rules with reasons, lesson format, the lessons (fork feature)
+  - chess trainer: rules with reasons, lesson format, the lessons, players and
+    their progress (fork feature)
 
 - `mainloop.py`
   - tutor/engine routing policy

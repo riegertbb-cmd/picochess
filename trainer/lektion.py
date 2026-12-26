@@ -31,8 +31,10 @@ import dataclasses
 import json
 import logging
 import math
+import os
 import re
 import sys
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
@@ -63,6 +65,15 @@ RECHENBUDGET = 250000
 #: What all files of a folder together may cost. A file is begun as long as
 #: something is left, so the most is this and one file more.
 ORDNERBUDGET = 10 * RECHENBUDGET
+#: What else bounds the reading of a folder, however it was made. Entries of
+#: the folder that are looked at, lesson files that are read (the first ones in
+#: the order of their names), bytes of all of them together, and seconds. The
+#: time is the last net for what no count foresees, such as a slow card; a
+#: folder of real lessons needs a small part of each.
+MAX_EINTRAEGE = 5000
+MAX_DATEIEN = 200
+ORDNER_BYTES = 8 * MAX_BYTES
+ORDNER_SEKUNDEN = 30.0
 #: The longest message about a file; what a message quotes from the file can be long.
 MAX_ZEICHEN = 300
 #: Characters no text of a lesson has: control characters other than the line
@@ -78,6 +89,23 @@ ALTERSSTUFEN = ("kinder", "jugendliche", "erwachsene")
 
 #: What the page tells the player; the details go to the log.
 SATZ_VERSION = "Diese Lektion braucht eine neuere Programmversion."
+
+
+class _ZeitAbgelaufen(regeln.BudgetAufgebraucht):
+    """The time for reading a folder is over."""
+
+
+class _BudgetMitFrist(regeln.Rechenbudget):
+    """A budget of moves that also ends at a moment of ``time.monotonic()``."""
+
+    def __init__(self, zuege: int, ende: float) -> None:
+        super().__init__(zuege)
+        self.ende = ende
+
+    def nimm(self, zuege: int = 1) -> None:
+        if time.monotonic() >= self.ende:
+            raise _ZeitAbgelaufen("Die Zeit zum Prüfen ist abgelaufen.")
+        super().nimm(zuege)
 
 
 def _zeigbar(text: str) -> str:
@@ -592,7 +620,10 @@ def lies_lektion(daten: Any, datei: str = "", budget: Optional[regeln.Rechenbudg
         if aufgabe is None:
             continue
         try:
+            budget.nimm(0)  # not every kind of task tries a move, but each one takes time
             meldungen = pruefe_aufgabe(aufgabe, budget)
+        except _ZeitAbgelaufen as grund:
+            raise LektionsFehler("aufwand", [f"{kennung}: {grund}"]) from grund
         except regeln.BudgetAufgebraucht:
             fehler.append(f"{kennung}: Die Lektion ist zu aufwendig zu prüfen: mehr als {erlaubt} Züge wären auszuprobieren.")
             break
@@ -635,20 +666,42 @@ def lade_ordner(pfad: Union[str, Path] = ORDNER) -> Tuple[List[Lektion], List[La
     Returns the lessons in the order they are offered, and the files that were
     left out. It never raises: a lesson that cannot be read must not stop
     anything else. An id that an earlier file has already used leaves the
-    later file out. So does a folder that costs too much to check
-    (``ORDNERBUDGET``): the reading ends in a time that does not depend on
-    what the files hold.
+    later file out.
+
+    The reading ends in a time that does not depend on what the folder holds:
+    a folder with more than ``MAX_EINTRAEGE`` entries is not read, only the
+    first ``MAX_DATEIEN`` lesson files are, and files are left out once they
+    together have more than ``ORDNER_BYTES``, have cost more than
+    ``ORDNERBUDGET`` moves or ``ORDNER_SEKUNDEN`` have passed.
     """
     pfad = Path(pfad)
     lektionen: List[Lektion] = []
     fehler: List[Ladefehler] = []
+    ende = time.monotonic() + ORDNER_SEKUNDEN
+
+    def zum_ordner(art: str, meldung: str) -> None:
+        fehler.append(Ladefehler(_zeigbar(str(pfad))[:MAX_ZEICHEN], art, (_zeigbar(meldung[:MAX_ZEICHEN]),)))
+
+    namen: List[str] = []
     try:
-        namen = sorted(eintrag.name for eintrag in pfad.iterdir() if eintrag.name.endswith(".json"))
+        with os.scandir(pfad) as eintraege:
+            for nummer, gefunden in enumerate(eintraege):
+                if nummer >= MAX_EINTRAEGE:
+                    zum_ordner("aufwand", f"Der Ordner hat mehr als {MAX_EINTRAEGE} Einträge und wird nicht gelesen.")
+                    namen = []
+                    break
+                if gefunden.name.endswith(".json"):
+                    namen.append(gefunden.name)
     except OSError as grund:
-        fehler.append(Ladefehler(_zeigbar(str(pfad)), "datei", (_zeigbar(f"Der Ordner lässt sich nicht lesen: {grund}"[:MAX_ZEICHEN]),)))
+        zum_ordner("datei", f"Der Ordner lässt sich nicht lesen: {grund}")
         namen = []
+    namen.sort()
+    if len(namen) > MAX_DATEIEN:
+        zum_ordner("aufwand", f"Nur die ersten {MAX_DATEIEN} Lektionsdateien werden gelesen, {len(namen) - MAX_DATEIEN} weitere nicht.")
+        del namen[MAX_DATEIEN:]
     vergeben: Dict[str, str] = {}
     rest = ORDNERBUDGET
+    rest_bytes = ORDNER_BYTES
     for name in namen:
         zeige = _zeigbar(name)  # the name of a file need not be text
         try:
@@ -659,9 +712,17 @@ def lade_ordner(pfad: Union[str, Path] = ORDNER) -> Tuple[List[Lektion], List[La
                 raise LektionsFehler("datei", [f"Die Datei lässt sich nicht lesen: {grund}"]) from grund
             if not DATEINAME.match(name):
                 raise LektionsFehler("datei", ["Der Dateiname darf nur a-z, 0-9 und Bindestriche enthalten."])
-            if rest <= 0:
+            if rest <= 0 or time.monotonic() >= ende:
                 raise LektionsFehler("aufwand", ["Die Dateien davor waren zu aufwendig zu prüfen, diese wurde nicht mehr gelesen."])
-            budget = regeln.Rechenbudget(RECHENBUDGET)
+            try:
+                groesse = (pfad / name).stat().st_size
+            except OSError as grund:
+                raise LektionsFehler("datei", [f"Die Datei lässt sich nicht lesen: {grund}"]) from grund
+            if groesse <= MAX_BYTES:  # a larger file is refused without being read
+                if groesse > rest_bytes:
+                    raise LektionsFehler("aufwand", ["Die Dateien des Ordners sind zusammen zu groß, diese wurde nicht mehr gelesen."])
+                rest_bytes -= groesse
+            budget = _BudgetMitFrist(RECHENBUDGET, ende)
             try:
                 lektion = lade_datei(pfad / name, budget)
             finally:
