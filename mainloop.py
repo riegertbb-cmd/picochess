@@ -6108,7 +6108,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                 or (self.state.game.chess960_pos() != event.pos960)
                 or self.state.best_move_posted
                 or self.state.done_computer_fen
-                or mame_search_discarded
+                or mame_search_discarded or game_already_ended  # fork: also after a result without a move
             )
             if newgame:
                 logger.debug("starting a new game with code: %s", event.pos960)

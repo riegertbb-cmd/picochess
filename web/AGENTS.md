@@ -30,6 +30,14 @@ explicitly requires it.
 - `dgt/display.py`
   - only for DGT board FEN-to-event mapping and clock display behavior
 
+## Text From Outside (Fork)
+
+PGN headers, comments, the games database and player names are written by other people.
+Put them into the page with `textContent`, `.text()` or through `escapeHtml()` in `app.js`,
+never as part of an HTML string. DataTables reads a cell without `render` as HTML. The
+web clock text is HTML (the times are markup): `server.py` escapes texts before they are
+sent (`display_text_on_clock`). `tests/test_web_escape.py` checks these places.
+
 ## Menu Model
 
 - The new overlay menu replaces the old web clock menu.
