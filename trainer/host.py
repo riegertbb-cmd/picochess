@@ -309,7 +309,7 @@ class TrainerHost:
         if self.stufe == RUECKBAU:
             ziel = chess.BaseBoard(self.ziel or self._vorher)
             status["rueckbau"] = {
-                "text": texte.sage("partie"),
+                "text": texte.sage("partie" if ziel.board_fen() == self._vorher else "neue_partie"),
                 "ziel": ziel.board_fen(),
                 "steine": self.steine,
                 "handgriffe": None if steine is None else self._handgriffe(steine, ziel),
@@ -320,11 +320,11 @@ class TrainerHost:
         assert sitzung is not None
         status.update(sitzung.status())
         status["spieler"] = {"kennung": self.spieler, "name": self.spielername}
-        status["nicht_gespeichert"] = self.nicht_gespeichert
+        status["nicht_gespeichert"] = texte.sage("nicht_gespeichert") if self.nicht_gespeichert else None
         sicht, soll = sitzung.sicht(), sitzung.soll()
         status["aufbau"] = None
         if sicht is not None and soll is not None and sitzung.lauf.zustand == AUFSTELLEN:
-            status["aufbau"] = {"handgriffe": self._handgriffe(sicht, soll), "text": texte.sage("aufstellen")}
+            status["aufbau"] = {"handgriffe": self._handgriffe(sicht, soll)}
         status["kann"] = list(status["kann"]) + ["start", "beenden"]
         return status
 

@@ -200,3 +200,17 @@ lichess_variant = Am Brett geht nur Standardschach mit Uhr
 lichess_refused = Das geht gerade nicht
 lichess_error = Lietschess meldet einen Fehler
 lichess_is_off = Lietschess ist ausgeschaltet
+
+# --- chess trainer of this fork (short answers during a lesson, see GESPROCHEN in trainer/texte.py)
+trainer_aufbauen = Bau die Stellung auf.
+trainer_steht = Du bist dran.
+trainer_weiter = Gut, weiter.
+trainer_richtig = Ja, richtig!
+trainer_geloest = Super, gelöst!
+trainer_umweg = Geschafft! Es geht aber noch kürzer.
+trainer_verboten = Das geht leider nicht.
+trainer_nicht_gefragt = Das ist erlaubt, aber nicht gesucht.
+trainer_zurueck = Stell die Figuren bitte zurück.
+trainer_falsch = Das stimmt leider nicht.
+trainer_display = Diese Aufgabe löst du am Display.
+trainer_fertig = Die Lektion ist geschafft.

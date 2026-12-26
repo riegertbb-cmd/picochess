@@ -114,6 +114,8 @@ SAETZE = {
     "brett_weg": "Das Brett ist nicht verbunden.",
     "fertig": "Die Lektion ist geschafft!",
     "nicht_gespeichert": "Dein Lernstand wird gerade nicht gespeichert.",
+    "partie": "Stell die Figuren wieder so auf, wie sie in der Partie standen.",
+    "neue_partie": "Stell die Figuren für eine neue Partie auf.",
 }
 
 #: An allowed move that is not the one asked for, by what the task asks (``regeln.BEDINGUNGEN``, and ``folge``).

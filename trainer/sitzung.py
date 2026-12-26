@@ -336,6 +336,24 @@ class Sitzung:
             kann.append("gedreht")
         return kann
 
+    def _anweisung(self) -> Optional[str]:
+        """Return what the player has to do before the task can go on, as a sentence, or None."""
+        lauf = self.lauf
+        if self.fertig:
+            return texte.sage("fertig")
+        if lauf.zu_ende:
+            return None
+        if lauf.ort == BRETT:
+            if not self.brett_verbunden:
+                return texte.sage("brett_weg")
+            if lauf.zustand == AUFSTELLEN:
+                return texte.sage("aufstellen")
+            if lauf.zustand == ZURUECK:
+                return texte.sage("zurueck")
+        elif self.mit_brett and not lauf.aufgabe.am_brett():
+            return texte.sage("display")
+        return None
+
     def status(self) -> Dict[str, Any]:
         """Return everything a page needs to draw the session, as data for JSON."""
         lauf = self.lauf
@@ -385,6 +403,7 @@ class Sitzung:
                 "gewaehlt": _namen(lauf.gewaehlt),
                 "fehler": lauf.fehler,
             },
+            "anweisung": self._anweisung(),
             "meldung": None,
             "zwischen": lauf.zwischen,
             "tipp": None,

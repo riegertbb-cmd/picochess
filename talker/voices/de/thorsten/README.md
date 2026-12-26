@@ -3,7 +3,8 @@
 A fifth German speaker for PicoChess, added in the fork
 [riegertbb-cmd/picochess](https://github.com/riegertbb-cmd/picochess). It has
 every announcement of the other German speakers, the Lichess notices of this
-fork (`lichess_*.ogg`) and whole moves in one clip.
+fork (`lichess_*.ogg`), the short answers of its chess trainer
+(`trainer_*.ogg`) and whole moves in one clip.
 
 The clips are computer speech. Nobody was recorded for this folder.
 
@@ -128,5 +129,8 @@ to ten times. Of the 820 joined clips it then wrote down 804 as intended. It
 does not confirm 11 of the 16 captures of the g-pawn, `g-8`, `knight-g-6`,
 `knight-g-8`, `king-d-7` and `rook-a-8`. It often writes the harder "G" as
 "K"; chess has no k-file, so that cannot be mistaken for another square.
+The twelve clips of the chess trainer were checked the same way, and all were
+written down as intended. "Richtig!" alone was heard as "Wichtig!" two times
+out of three, so that clip says "Ja, richtig!".
 Nobody has listened to all clips before they were published, so
 a clip may still sound odd. The recogniser is not part of PicoChess.
