@@ -868,7 +868,7 @@
         {% end %}
         <script type="text/javascript" src="/static/js/boardview.js?v=1"></script>
         <script type="text/javascript" src="/static/js/board-hints.js?v=1"></script>
-        <script type="text/javascript" src="/static/js/app.js?v=30-board-hints"></script>
+        <script type="text/javascript" src="/static/js/app.js?v=31-board-hints"></script>
         <script>
             document.addEventListener('DOMContentLoaded', function () {
                 // Script del input de movimientos
@@ -3216,7 +3216,8 @@
 
                 var nameBtn = document.createElement('button');
                 nameBtn.className = 'pico-picker-item';
-                nameBtn.innerHTML = '<strong>Name</strong><span class="picker-sub">' + (curName || '—') + '</span>';
+                nameBtn.innerHTML = '<strong>Name</strong><span class="picker-sub"></span>';
+                nameBtn.querySelector('.picker-sub').textContent = curName || '—';  // fork: a name is text
                 nameBtn.addEventListener('click', function() {
                     var val = prompt(menuKey('game.player_name_prompt'), curName);
                     if (val === null) return;
@@ -3232,7 +3233,8 @@
 
                 var eloBtn = document.createElement('button');
                 eloBtn.className = 'pico-picker-item';
-                eloBtn.innerHTML = '<strong>ELO</strong><span class="picker-sub">' + (curElo || '—') + '</span>';
+                eloBtn.innerHTML = '<strong>ELO</strong><span class="picker-sub"></span>';
+                eloBtn.querySelector('.picker-sub').textContent = curElo || '—';
                 eloBtn.addEventListener('click', function() {
                     var val = prompt(menuKey('game.elo_prompt'), curElo || '1500');
                     if (val === null) return;

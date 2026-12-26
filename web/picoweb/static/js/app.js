@@ -663,10 +663,11 @@ var gameDataTable = $('#GameTable').DataTable({
         }
     },
     'columns': [
-        { data: 'white' },
-        { data: 'black' },
-        { data: 'result', render: function (data, type, row) { return data.replace('1/2-1/2', '\u00BD'); } },
-        { data: 'event' }
+        // fork: the games database holds text from PGN files, DataTables would read it as HTML
+        { data: 'white', render: $.fn.dataTable.render.text() },
+        { data: 'black', render: $.fn.dataTable.render.text() },
+        { data: 'result', render: function (data, type, row) { return escapeHtml(data.replace('1/2-1/2', '\u00BD')); } },
+        { data: 'event', render: $.fn.dataTable.render.text() }
     ]
 });
 
@@ -935,6 +936,17 @@ String.prototype.trim = function () {
     return this.replace(/\s*$/g, '');
 };
 
+// fork: names, comments and results come from PGN files and other players. They are text,
+// whatever they look like, and must not turn into markup of the page.
+function escapeHtml(value) {
+    return String(value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 function WebExporter(columns) {
     this.lines = [];
     this.columns = columns;
@@ -983,7 +995,7 @@ function WebExporter(columns) {
     };
 
     this.put_comment = function (comment) {
-        this.write_token('<span class="gameComment"><a href="#" class="comment"> ' + comment + ' </a></span>');
+        this.write_token('<span class="gameComment"><a href="#" class="comment"> ' + escapeHtml(comment) + ' </a></span>');
     };
 
     this.put_nags = function (nags) {
@@ -1307,7 +1319,7 @@ function buildPgnPrefixForNode(node) {
 }
 
 function writeVariationTree(dom, gameMoves, gameHistoryEl) {
-    $(dom).html(gameHistoryEl.gameHeader + '<div class="gameMoves">' + gameMoves + ' <span class="gameResult">' + gameHistoryEl.result + '</span></div>');
+    $(dom).html(gameHistoryEl.gameHeader + '<div class="gameMoves">' + gameMoves + ' <span class="gameResult">' + escapeHtml(gameHistoryEl.result) + '</span></div>');
     bindPgnFenLinks();
     applyPgnVariationVisibility();
 }
@@ -1946,8 +1958,9 @@ function getPgnGameHeader(h) {
 
 function getWebGameHeader(h) {
     var gameHeaderText = '';
-    gameHeaderText += '<h4>' + h.White + ' (' + h.WhiteElo + ') vs ' + h.Black + ' (' + h.BlackElo + ')</h4>';
-    gameHeaderText += '<h5>' + h.Event + ', ' + h.Site + ' ' + h.Date + '</h5>';
+    gameHeaderText += '<h4>' + escapeHtml(h.White) + ' (' + escapeHtml(h.WhiteElo) + ') vs ' +
+        escapeHtml(h.Black) + ' (' + escapeHtml(h.BlackElo) + ')</h4>';  // fork: escaped
+    gameHeaderText += '<h5>' + escapeHtml(h.Event) + ', ' + escapeHtml(h.Site) + ' ' + escapeHtml(h.Date) + '</h5>';
     return gameHeaderText;
 }
 

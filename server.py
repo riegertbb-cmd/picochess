@@ -3442,6 +3442,9 @@ class WebVr(DgtIface):
             return True
         self.clock_show_time = False
         logger.debug("[%s]", text)
+        # fork: the page reads the clock as HTML (the times are markup). A text is not: it can
+        # hold a player or game name from a PGN file.
+        text = html_lib.escape(str(text), quote=False)
         EventHandler.write_to_clients(self._clock_event(text, game_result=bool(getattr(message, "game_result", False))))
         return True
 

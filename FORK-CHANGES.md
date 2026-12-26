@@ -61,6 +61,24 @@ New files (GPL-3.0-or-later):
 - `web/picoweb/static/js/boardview.js`, `web/picoweb/static/css/boardview.css`
 - `tests/test_boardview.py`, `tests/boardview_test.js`
 
+## 2026-12-26: Two older faults of the web page
+
+- Names, comments and results that come from a PGN file or another player could run a
+  script on the web page. The head of the move list, comments, the result, the list of the
+  games database, the player name in the menu and the texts on the web clock are now
+  written as text.
+- A result that was set before the first move stayed after New Game, and every move was
+  refused until PicoChess was restarted.
+- The result of a finished game also stayed when a game was loaded from a file, or a retro
+  or PGN engine started a new one. Moves were refused then too.
+
+Changed files: `web/picoweb/static/js/app.js`, `web/picoweb/templates/clock.html`,
+`server.py`, `mainloop.py`, `tests/test_web_history.py`,
+`tests/test_picochess_analysis_routing.py` (a line number it searches from),
+`tests/test_lichess.py`, `AGENTS.md`, `web/AGENTS.md`.
+New files (GPL-3.0-or-later): `tests/test_web_escape.py`, `tests/web_escape_test.js`,
+`tests/test_new_game_after_result.py`.
+
 ## 2026-12-26: A second look for the main web page
 
 The main page can be shown as "Ivory and Black": two big clocks, the last move in
