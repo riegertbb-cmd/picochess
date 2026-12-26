@@ -1771,7 +1771,28 @@ There is no page of its own yet. Its words are German (`regeln`, `lektion`,
 - At the end the pieces go back first (`RUECKBAU`), and only then PicoChess looks
   at them: once, as when the app board ends (`_gib_frei()`). Nothing is fired on
   the way. Pieces that show the game again fire nothing at all. The clock is not
-  started again; the player does that.
+  started again; the player does that. `_gib_frei()` switches the trainer off
+  before it waits for anything; what the board reports from then on goes to
+  PicoChess itself, so afterwards it fires its position only if that is still the
+  one the display knows.
+- The clock menu notes a choice before the main loop is asked (the tutor's settings
+  go to `picochess.ini`, "read position" turns the board round), and
+  `_lichess_forget_choice()` puts back what was noted when Lichess was last
+  switched on. So the menu is closed while the trainer is on: `takes_message()`
+  takes the buttons and the lever of the clock (`KNOEPFE`) as it takes the
+  positions, and a menu that is open when a lesson begins is left. Do not open it
+  again by refusing single entries.
+- The game that rests can still change in the first second: a move that PicoChess
+  was taking when the lesson began gets into the game, and its answer starts a
+  clock. `_zug_kommt()` refuses a start for `ZUG_KOMMT` seconds after the pieces
+  have changed, only that long, or it could keep the trainer out for ever. The way
+  back is read from the game every time (`_vorher`), and the watch stops a clock
+  that runs.
+- Two players at the chess clock keep every position while their pieces stand
+  (`Stage.OVER`), also from the trainer, which comes after them in the display. A
+  lesson that begins then takes the pieces over with `two_players_let_go()`. Since
+  PicoChess has never seen them, it looks at them at the end even if no piece was
+  touched.
 - The number of hand moves comes from `boardview.plan()`, never from the estimate
   in `umwandeln.py`. The picture for the board view is made by the host
   (`ansicht()`) and replaces that of `BoardHelp` while the trainer is on; it is a
@@ -1793,7 +1814,7 @@ There is no page of its own yet. Its words are German (`regeln`, `lektion`,
   `texte.UHRTEXTE` (four lengths, the short ones ASCII and at most 8 and 6
   characters), and to the voice as `trainer_<id>.ogg` if the speaker has it
   (`texte.GESPROCHEN`; only `thorsten` has them, made by `build/make_voice.py`).
-  An open clock menu is never covered. Every sentence for a page is in
+  A clock menu that is open all the same is never covered. Every sentence for a page is in
   `texte.py`, every refusal a key of `ABSAGEN`; tests compare them with the code.
 - A search for help can take most of a second on a Pi 4. `hat_tipp()` never
   searches, and the host lets `rechne_vor()` run in a thread before `gib_tipp()`.

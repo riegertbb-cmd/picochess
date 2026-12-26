@@ -41,6 +41,7 @@ from typing import Any, Awaitable, Coroutine, Dict, List, Mapping, Optional, Set
 
 import chess
 
+import pairing_ipc
 from appboard.host import appboard_on
 from boardview import hand_moves, picture, plan
 from boardview.picture import way_of_hints
@@ -52,7 +53,7 @@ from trainer.ablauf import AUFSTELLEN, ZIEHEN, ZURUECK, Abgelehnt
 from trainer.lernstand import ALTERSSTUFEN
 from trainer.sitzung import Sitzung
 from trainer.spieler import GAST, SpielerFehler, Spielerverzeichnis
-from twoplayers.host import two_players_hold
+from twoplayers.host import two_players_hold, two_players_let_go
 from uci.engine import FairPlayLock
 from utilities import DispatchDgt, DisplayMsg, Observable
 
@@ -108,6 +109,10 @@ TEXT_DAUER = 2.0
 #: Milliseconds before the display says that pieces stand wrong in the middle of a task.
 #: The way to set up a task and the way back are shown at once.
 FALSCH_NACH = 3000
+#: Seconds after a change on the board in which PicoChess may still be taking a move and starting its answer.
+ZUG_KOMMT = 3.0
+#: The buttons of the clock that open and work its menu, and both ends of its lever. They mean nothing in a lesson.
+KNOEPFE = (0, 1, 2, 3, 4, 0x40, -0x40)
 #: Seconds without anything from the player after which a lesson no longer holds back an update.
 VERLASSEN_NACH = 600.0
 #: A page waits at most so long for news, in seconds, and so many pages wait at a time.
@@ -146,16 +151,19 @@ class TrainerHost:
         #: the same as the board itself has reported them last, None if it has said nothing since the trainer began
         self._roh: Optional[str] = None
         self.verbunden = True
-        #: where the pieces go at the end, and what stood there before the trainer
-        self.ziel: Optional[str] = None
-        self._vorher = chess.STARTING_BOARD_FEN
+        #: how the trainer is being left (one of ``ZIELE``), None while nobody has asked for that
+        self._weg: Optional[str] = None
+        #: the last position that the board or PicoChess has told the display, and when it changed
+        self._gesehen: Optional[str] = None
+        self._bewegt = float("-inf")
+        self._haelt_uhr = False
         #: goes up with every change of what a page shows
         self.nr = 0
         self._wartende: Set["asyncio.Future[None]"] = set()
         self._ansicht: Optional[Dict[str, Any]] = None
         self._ansicht_aus: Optional[Tuple[Any, ...]] = None
         self._seite: Optional[Tuple[Dict[str, Any], bool, Dict[str, Any]]] = None
-        self._wege: Tuple[Optional[str], Dict[str, Optional[int]]] = (None, {})
+        self._wege: Tuple[Any, Dict[str, Optional[int]]] = (None, {})
         self._weg_zurueck: Tuple[Any, ...] = (None, None, None)
         self._zuletzt = 0.0
         self._turn = asyncio.Lock()
@@ -176,6 +184,22 @@ class TrainerHost:
     def in_use(self) -> bool:
         """Somebody is practising, so that nothing may interrupt. A lesson left behind does not count."""
         return self.on and time.monotonic() - self._zuletzt < VERLASSEN_NACH
+
+    @property
+    def _vorher(self) -> str:
+        """The game that rests, which is where the pieces go back to.
+
+        Read anew every time: a move that PicoChess was just taking when the lesson
+        began still gets into the game a moment later.
+        """
+        return str(self.main.state.game.board_fen())
+
+    @property
+    def ziel(self) -> Optional[str]:
+        """Where the pieces go at the end, None while the trainer is not being left."""
+        if self._weg is None:
+            return None
+        return chess.STARTING_BOARD_FEN if self._weg == "neu" else self._vorher
 
     def _do(self, job: Coroutine[Any, Any, Any]) -> None:
         task: "asyncio.Task[Any]" = asyncio.get_running_loop().create_task(job)
@@ -282,7 +306,25 @@ class TrainerHost:
             return "engine_rechnet"
         if state.done_computer_fen is not None:
             return "zug_offen"
+        if self._zug_kommt():
+            return "engine_rechnet"
         return None
+
+    def _zug_kommt(self) -> bool:
+        """Return whether PicoChess is still taking a move that was just made, or is about to answer it.
+
+        It needs most of a second to take a move, and its answer from the opening book
+        comes half a second later still. A lesson that began in between found a clock
+        running and an answer that nobody announced. Only for some seconds after the
+        pieces have changed: nothing that stays as it is may keep the trainer out.
+        """
+        main, state = self.main, self.main.state
+        if time.monotonic() - self._bewegt >= ZUG_KOMMT or not main.eng_plays():
+            return False
+        steine, partie = state.dgtmenu.get_dgt_fen(), state.game.board_fen()
+        if steine != partie:
+            return steine in state.legal_fens  # a move stands on the board that the game does not have yet
+        return not state.is_user_turn()  # the game has it, and the answer is due
 
     def uebersicht(self, altersstufe: Optional[str] = None) -> List[Dict[str, Any]]:
         """Return the lessons for a page that offers them. All texts are plain text."""
@@ -342,14 +384,15 @@ class TrainerHost:
 
     def _rueckwege(self) -> Dict[str, Optional[int]]:
         """Return how many pieces have to be taken into the hand for each way to leave, None if nobody knows."""
-        if self._wege[0] != self.steine or not self._wege[1]:
+        vorher = self._vorher
+        if self._wege[0] != (self.steine, vorher) or not self._wege[1]:
             wege: Dict[str, Optional[int]] = {"partie": None, "neu": None}
             if self.steine is not None and self.mit_brett and self.verbunden:
                 steine = chess.BaseBoard(self.steine)
-                wege["partie"] = self._handgriffe(steine, chess.BaseBoard(self._vorher))
+                wege["partie"] = self._handgriffe(steine, chess.BaseBoard(vorher))
                 start = chess.BaseBoard()
                 wege["neu"] = min(self._handgriffe(steine, start), self._handgriffe(brett.gedreht(steine), start))
-            self._wege = (self.steine, wege)
+            self._wege = ((self.steine, vorher), wege)
         return dict(self._wege[1])
 
     # ------------------------------------------------------------ the board view
@@ -588,12 +631,24 @@ class TrainerHost:
             raise Abgelehnt(grund)
         war_an, bisher = self.on, self.spieler
         jetzt = time.monotonic()
+        menue_offen = False
         if not war_an:
+            menue = self.main.state.dgtmenu
             self.mit_brett = self._hat_figuren()
             self.verbunden = self._ist_verbunden()
-            self._vorher = self.main.state.game.board_fen()
-            self.steine = self.main.state.dgtmenu.get_dgt_fen() or None
+            self.steine = menue.get_dgt_fen() or None
             self._roh = None
+            # The pieces of a game of two players that is over: its table lets them go, or it
+            # would keep every position to itself. PicoChess has never seen them.
+            roh = two_players_let_go(self.main)
+            if roh is not None:
+                self._roh = roh
+                self.steine = flip_board_fen(roh) if menue.get_flip_board() else roh
+                menue.set_dgt_fen(self.steine)
+            # The clock menu is closed in a lesson: an entry chosen there would be noted
+            # before the main loop refuses it, and take effect all the same.
+            menue_offen = bool(menue.inside_main_menu())
+            menue.exit_menu()
         sitzung = Sitzung(
             lektion,
             mit_brett=self.mit_brett,
@@ -605,7 +660,7 @@ class TrainerHost:
         )
         self.stufe = LEKTION
         self.sitzung, self.spieler, self.spielername = sitzung, spieler, name
-        self.ziel = None
+        self._weg = None
         self.nicht_gespeichert = False
         self._zuletzt = jetzt
         if war_an:
@@ -619,6 +674,8 @@ class TrainerHost:
                 logger.exception("trainer: the game could not be put to rest")
                 await self._gib_frei()
                 raise Abgelehnt("fehler") from None
+            if menue_offen:
+                await DisplayMsg.show(Message.EXIT_MENU())  # the clock still shows the entry
         if self.mit_brett and self.steine is not None:
             sitzung.stellung(chess.BaseBoard(self.steine), time.monotonic())
         if self._brettwache is None:
@@ -654,7 +711,7 @@ class TrainerHost:
         self.sitzung = None
         self._stelle_wecker(None)
         self._zuletzt = time.monotonic()
-        self.ziel = chess.STARTING_BOARD_FEN if ziel == "neu" else self._vorher
+        self._weg = ziel
         if ziel == "sofort" or not self.mit_brett or self.steine is None or not self.verbunden or self._steht_am_ziel():
             await self._gib_frei()
             return
@@ -677,7 +734,7 @@ class TrainerHost:
         steine, roh = self.steine, self._roh
         self.stufe = AUS
         self.sitzung = None
-        self.ziel = None
+        self._weg = None
         self._stelle_wecker(None)
         if self._brettwache is not None:
             self._brettwache.cancel()
@@ -692,6 +749,8 @@ class TrainerHost:
         await main._start_or_stop_analysis_as_needed()
         if roh is None or steine is None or steine == main.state.game.board_fen():
             return  # no piece was touched, or the pieces show the game: it goes on where it was
+        if self.on or main.state.dgtmenu.get_dgt_fen() != steine:
+            return  # the board has told PicoChess something newer meanwhile, or a new lesson has begun
         start = chess.STARTING_BOARD_FEN
         if steine == start:
             await Observable.fire(Event.NEW_GAME(pos960=518))
@@ -705,18 +764,42 @@ class TrainerHost:
     # ------------------------------------------------ what PicoChess would get
 
     def takes_message(self, message: Any, display: Any) -> bool:
-        """The board shows a position. True: it is not for PicoChess."""
-        if not self.on or not isinstance(message, Message.DGT_FEN) or display.dgtmenu.inside_updt_menu():
+        """The board shows a position, or a button of the clock was pressed. True: it is not for PicoChess."""
+        if isinstance(message, Message.DGT_BUTTON):
+            return self.on and self._nimm_knopf(message, display)
+        if not isinstance(message, Message.DGT_FEN) or display.dgtmenu.inside_updt_menu():
+            return False
+        steine = str(message.fen).split(" ")[0]
+        if steine != self._gesehen:
+            self._gesehen, self._bewegt = steine, time.monotonic()
+        if not self.on:
             return False
         if not message.raw:
             return True  # a move on the page of PicoChess; the game rests
-        steine = str(message.fen).split(" ")[0]
         self._roh = steine
         if display.dgtmenu.get_flip_board():
             steine = flip_board_fen(steine)
         display.dgtmenu.set_dgt_fen(steine)
         display.have_seen_a_fen = True
         self._stellung(steine)
+        return True
+
+    def _nimm_knopf(self, message: Any, display: Any) -> bool:
+        """A button or the lever of the clock in a lesson. True: it does nothing but say so.
+
+        The clock menu notes a choice before it asks the main loop: the tutor's settings
+        are written to picochess.ini, "read position" turns the board round. Refusing the
+        event afterwards would leave all that behind, so the menu does not open at all.
+        """
+        try:
+            knopf = int(message.button)
+        except (TypeError, ValueError):
+            return False
+        if knopf not in KNOEPFE or pairing_ipc.is_active():
+            return False  # switching off and restarting stay what they are, and so does pairing a board
+        if display.dgtmenu.inside_updt_menu() or display.dgtmenu.get_engine_restart():
+            return False
+        self._do(self._zeige("gesperrt"))
         return True
 
     def _stellung(self, steine: str) -> None:
@@ -749,7 +832,7 @@ class TrainerHost:
         self._nach()
 
     def _beobachte_brett(self) -> None:
-        """Ask the driver now and then whether its board is still there.
+        """Ask the driver now and then whether its board is still there, and see that no clock of the game runs.
 
         Only the driver of the DGT board tells with an event that the board is
         gone. The others just know it, so their value is read: no call, nothing
@@ -764,7 +847,22 @@ class TrainerHost:
                 self._verbindung(ist)
         except Exception:  # the watch must go on
             logger.exception("trainer: could not look after the board")
+        try:
+            # A move that PicoChess was still taking when the lesson began starts the clock for the answer.
+            uhr = getattr(self.main.state, "time_control", None)
+            if uhr is not None and uhr.internal_running() is True and not self._haelt_uhr:
+                self._do(self._halte_uhr())
+        except Exception:
+            logger.exception("trainer: could not look after the clock")
         self._brettwache = asyncio.get_running_loop().call_later(BRETT_TAKT, self._beobachte_brett)
+
+    async def _halte_uhr(self) -> None:
+        self._haelt_uhr = True
+        try:
+            logger.info("trainer: a clock runs in a lesson, stopping it")
+            await self.main.stop_search_and_clock()
+        finally:
+            self._haelt_uhr = False
 
     async def takes_event(self, event: Any) -> bool:
         """An event for the main loop. True: it must not see it."""
@@ -778,7 +876,9 @@ class TrainerHost:
         if isinstance(event, DROPPED):
             return True
         logger.info("refusing %s while the trainer has the board", type(event).__name__)
-        await self.main._lichess_forget_choice(event)
+        if isinstance(event, (Event.SET_INTERACTION_MODE, Event.NEW_ENGINE)):
+            # Only these two: what is put back for the others is what was noted when Lichess was last switched on.
+            await self.main._lichess_forget_choice(event)
         await self._zeige("gesperrt", im_menue=True)
         await DisplayMsg.show(Message.EXIT_MENU())
         return True

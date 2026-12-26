@@ -27,7 +27,11 @@ Beginnt eine Lektion, **ruht die Partie von PicoChess**. Sie bleibt genau so, wi
   Trainer das Brett hat. Umgekehrt beginnt keine Lektion, solange eines davon läuft.
 
 Eine Lektion beginnt auch nicht, solange PicoChess gerade rechnet, solange sein letzter Zug noch nicht auf dem Brett
-ausgeführt ist oder solange es auf eine Stellung wartet. Führe erst den Zug aus, dann geht es.
+ausgeführt ist oder solange es auf eine Stellung wartet. Führe erst den Zug aus, dann geht es. Das gilt auch für die
+ersten Sekunden nach deinem eigenen Zug: PicoChess übernimmt ihn gerade und antwortet gleich.
+
+Ist eine Partie zu zweit an der Schachuhr zu Ende und ihre Figuren stehen noch, übernimmt der Trainer die Figuren von
+dort. Während die beiden noch spielen, beginnt keine Lektion.
 
 ## Am Brett oder am Display
 
@@ -43,8 +47,10 @@ dort lösen.
    und die Brettansicht zeigt, wie die Figuren zurück gehören. Ein erlaubter Zug, der nicht gefragt war, kostet nichts.
 4. **Hilfe in Stufen.** Erst die Idee, dann die Figur, dann das Feld, zuletzt die Lösung.
 
-Sitzt du auf der anderen Seite des Bretts, merkt der Trainer das an der aufgebauten Stellung. Ist es nicht eindeutig,
-fragt er.
+Der Trainer weiß nicht, auf welcher Seite des Bretts du sitzt. Baust du eine Aufgabe von der anderen Seite auf, fragt
+er: „Sitzt du auf der anderen Seite des Bretts?" Mit „Ja" liest er das Brett von da an andersherum, auch in den
+nächsten Aufgaben. Mit „Nein" bleibt alles, und die Brettansicht zeigt, wohin die Figuren gehören. Hast du dich
+vertippt, bau die nächste Aufgabe einfach so auf, wie du wirklich sitzt. Dann fragt der Trainer noch einmal.
 
 Bei der Umwandlung eines Bauern nimmst du am Brett die neue Figur. Am Display fragt der Trainer, welche es sein soll.
 
@@ -66,8 +72,11 @@ Display fertig lösen.
 ## Uhr und Stimme
 
 Die Uhr am Brett zeigt kurze Texte, die auch auf die acht Stellen der DGT 3000 passen: „Aufbauen", „Dein Zug",
-„Weiter", „Richtig", „Geloest", „Umweg", „Verboten", „Anderer", „Zurueck", „Falsch", „Display", „Fertig", „Partie". Ist
-das Menü der Uhr offen, bleibt es stehen.
+„Weiter", „Richtig", „Geloest", „Umweg", „Verboten", „Anderer", „Zurueck", „Falsch", „Display", „Fertig", „Partie".
+
+Die Knöpfe und der Hebel der Uhr tun während einer Lektion nichts, die Uhr zeigt dann kurz „Trainer". Ein offenes Menü
+der Uhr schließt sich, wenn die Lektion beginnt. Was im Menü steht (Bedenkzeit, Tutor, Stellung einlesen), gehört zur
+Partie, und die ruht. Ausschalten und Neustart über die Uhr gehen weiter.
 
 Der Sprecher **Thorsten** sagt dazu einen kurzen Satz, zum Beispiel „Bau die Stellung auf", „Du bist dran", „Das geht
 leider nicht", „Stell die Figuren bitte zurück", „Super, gelöst!". Andere Sprecher bleiben dabei still. Ganze Lektionen

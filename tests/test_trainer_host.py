@@ -37,9 +37,11 @@ from appliance.web import game_running, trainer_in_use
 from boardview import hand_moves, plan
 from boardview.host import BoardHelp
 from dgt.api import Dgt, Event, Message
-from dgt.util import EBoard, Mode, flip_board_fen
+from dgt.util import EBoard, Mode, PlayMode, flip_board_fen
 from lichess.host import LichessHostMixin
+from board_position import compute_legal_fens
 from tests.test_trainer_ablauf import alle_aufgaben, lektionen
+from tests.test_twoplayers import SECOND, Players
 from tests.trainer_tisch import Tisch
 from trainer import ablauf, gate, texte, umwandeln
 from trainer.ablauf import AUFSTELLEN, GELOEST, ZIEHEN, ZURUECK, Abgelehnt
@@ -57,6 +59,8 @@ from trainer.host import (
 )
 from trainer.spieler import Spielerverzeichnis
 from trainer.web import handlers, holds
+from twoplayers.host import TwoPlayersHost, two_players_take_message
+from twoplayers.table import Stage
 from uci.engine import FairPlayLock
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -133,8 +137,11 @@ class Fall(unittest.IsolatedAsyncioTestCase):
             rescan=None,
             in_menu=False,
             flip=False,
+            engine_restart=False,
             inside_main_menu=lambda: menu.in_menu,
             inside_updt_menu=lambda: False,
+            exit_menu=lambda: setattr(menu, "in_menu", False),
+            get_engine_restart=lambda: menu.engine_restart,
             get_dgt_fen=lambda: menu.dgt_fen,
             get_flip_board=lambda: menu.flip,
             set_dgt_fen=lambda fen: setattr(menu, "dgt_fen", fen),
@@ -153,10 +160,15 @@ class Fall(unittest.IsolatedAsyncioTestCase):
             set_position_ack_pending=False,
             position_checkpoint_restore_pending=False,
             done_computer_fen=None,
+            play_mode=PlayMode.USER_WHITE,
+            legal_fens=[],
+            time_control=types.SimpleNamespace(running=False, internal_running=lambda: state.time_control.running),
+            is_user_turn=lambda: state.game.turn == (state.play_mode == PlayMode.USER_WHITE),
         )
         return types.SimpleNamespace(
             board_type=self.board_type,
             state=state,
+            eng_plays=lambda: state.interaction_mode in (Mode.NORMAL, Mode.BRAIN, Mode.TRAINING, Mode.ENGINE_MATCH),
             shared={},
             engine=types.SimpleNamespace(is_thinking=lambda: False),
             dgtboard=None,
@@ -584,9 +596,24 @@ class AnsageTest(Fall):
         await self.starte(aufgabe="P1-04")
         self.assertEqual(self.texte_der_uhr(), ["Chess trainer", "Set up the pieces"])
 
-    async def test_an_open_menu_is_not_covered(self):
+    async def test_an_open_menu_is_closed_for_the_lesson(self):
+        """What is chosen there is noted before the main loop is asked, so nothing may be chosen."""
         self.main.state.dgtmenu.in_menu = True
         await self.starte(aufgabe="P1-04")
+        self.assertFalse(self.main.state.dgtmenu.in_menu)
+        self.assertEqual([type(m) for m in self.shown].count(Message.EXIT_MENU), 1)  # the clock showed the entry
+        self.assertEqual(self.texte_der_uhr(), ["Schachtrainer", "Stellung aufbauen"])
+
+    async def test_a_menu_that_was_not_open_is_not_left(self):
+        await self.starte(aufgabe="P1-04")
+        self.assertNotIn(Message.EXIT_MENU, [type(m) for m in self.shown])
+
+    async def test_a_menu_that_is_open_all_the_same_is_not_covered(self):
+        await self.starte(aufgabe="P1-04")
+        self.dispatched.clear()
+        self.said.clear()
+        self.main.state.dgtmenu.in_menu = True
+        await self.host._sage("aufbauen")
         self.assertEqual(self.texte_der_uhr(), [])
         self.assertEqual(self.said, ["trainer_aufbauen.ogg"])  # the voice hides nothing
 
@@ -624,11 +651,45 @@ class TorTest(Fall):
                 self.assertEqual((self.called, self.shown), ([], []))
             else:
                 self.assertTrue(taken, klasse.__name__)
-                self.assertEqual(self.called, ["forget"])
+                # Only where the main loop itself knows what was there before. For the tutor and the time
+                # it would put back what it noted when Lichess was last switched on.
+                bekannt = issubclass(klasse, (Event.SET_INTERACTION_MODE, Event.NEW_ENGINE))
+                self.assertEqual(self.called, ["forget"] if bekannt else [], klasse.__name__)
                 self.assertEqual([type(m) for m in self.shown], [Message.EXIT_MENU])
                 abgelehnt += 1
         self.assertEqual(self.texte_der_uhr(), ["Der Trainer hat das Brett"] * abgelehnt)
         self.assertEqual(self.fired, [])
+
+    async def test_the_buttons_and_the_lever_of_the_clock_do_nothing_in_a_lesson(self):
+        """The clock menu writes a choice to picochess.ini before it asks; it stays closed."""
+        knoepfe = (0, 1, 2, 3, 4, 0x40, -0x40)
+
+        def nimmt(knopf):
+            return trainer_take_message(Message.DGT_BUTTON(button=knopf, dev="ser"), self.display)
+
+        self.assertEqual([nimmt(knopf) for knopf in knoepfe], [False] * 7)  # no lesson: they are what they were
+        await self.starte(aufgabe="P1-04")
+        self.dispatched.clear()
+        self.assertEqual([nimmt(knopf) for knopf in knoepfe], [True] * 7)
+        await self.ruhe()
+        self.assertEqual(self.texte_der_uhr(), ["Der Trainer hat das Brett"] * 7)
+        self.assertEqual((self.fired, self.main.state.dgtmenu.in_menu), ([], False))
+        self.dispatched.clear()
+        self.assertEqual([nimmt(knopf) for knopf in (0x11, 0x20)], [False, False])  # restart and switching off
+        self.assertFalse(nimmt("no button"))
+        self.main.state.dgtmenu.engine_restart = True  # PicoChess is on its way out
+        self.assertFalse(nimmt(4))
+        self.main.state.dgtmenu.engine_restart = False
+        self.main.state.dgtmenu.inside_updt_menu = lambda: True
+        self.assertFalse(nimmt(4))
+        self.main.state.dgtmenu.inside_updt_menu = lambda: False
+        with unittest.mock.patch("trainer.host.pairing_ipc.is_active", lambda: True):
+            self.assertFalse(nimmt(4))  # the buttons pair a board just now
+        self.assertTrue(nimmt(4))
+        await self.host.aktion({"aktion": "beenden", "ziel": "sofort"})
+        await self.ruhe()
+        self.assertFalse(nimmt(4))
+        self.assertEqual(self.texte_der_uhr().count("Der Trainer hat das Brett"), 1)
 
     async def test_what_starts_or_changes_a_game_is_refused(self):
         await self.starte()
@@ -715,6 +776,34 @@ class EndeTest(Fall):
         self.assertIsInstance(self.fired[0], Event.FEN)
         self.assertEqual(self.fired[0].fen, "8/8/8/8/8/8/8/R7")
         self.assertFalse(FairPlayLock.active())
+
+    async def test_what_the_board_tells_picochess_while_the_trainer_leaves(self):
+        """The trainer is off at once, and what it still has to do waits. A newer position is PicoChess' own."""
+        await self.spiele()
+        tutor = self.main.state.picotutor.set_analysis_enabled
+
+        async def spaeter(wert):
+            await tutor(wert)
+            if not self.host.on:  # the board reports, and the display hands it to PicoChess itself
+                self.assertFalse(trainer_take_message(Message.DGT_FEN(fen="8/8/8/8/8/8/8/1R6", raw=True), self.display))
+                self.main.state.dgtmenu.dgt_fen = "8/8/8/8/8/8/8/1R6"
+
+        self.main.state.picotutor.set_analysis_enabled = spaeter
+        await self.beende("sofort")
+        self.assertEqual((self.host.stufe, self.fired), (AUS, []))
+
+    async def test_a_new_lesson_that_begins_while_the_trainer_leaves(self):
+        await self.spiele()
+        tutor = self.main.state.picotutor.set_analysis_enabled
+
+        async def spaeter(wert):
+            await tutor(wert)
+            if not self.host.on:
+                self.host.stufe = LEKTION  # as a start would, which waits for nothing
+
+        self.main.state.picotutor.set_analysis_enabled = spaeter
+        await self.host._gib_frei()
+        self.assertEqual(self.fired, [])
 
     async def test_back_to_the_game_nothing_is_a_move_on_the_way(self):
         await self.spiele()
@@ -892,6 +981,245 @@ class EndeTest(Fall):
                 await self.host.aktion({"aktion": "tipp"})
             self.assertEqual(gefangen.exception.grund, "aus")
             await self.host.aktion({"aktion": "beenden", "ziel": "sofort"}) if self.host.on else None
+
+
+class ZugKommtTest(Fall):
+    """PicoChess needs most of a second to take a move, and its answer comes later still."""
+
+    NACH_E4 = "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR"
+
+    def setUp(self):
+        super().setUp()
+        self.main.state.legal_fens = compute_legal_fens(self.main.state.game)
+
+    def gemeldet(self, steine, raw=True):
+        """The board reports a position, the display notes it, and its event is on the way."""
+        self.assertFalse(trainer_take_message(Message.DGT_FEN(fen=steine, raw=raw), self.display))
+        self.main.state.dgtmenu.dgt_fen = steine
+
+    async def abgelehnt(self):
+        with self.assertRaises(Abgelehnt) as abgelehnt:
+            await self.starte(aufgabe="P1-04")
+        self.assertFalse(self.host.on)
+        return abgelehnt.exception.grund
+
+    async def test_no_lesson_begins_while_a_move_is_being_taken(self):
+        self.gemeldet(self.NACH_E4)
+        self.assertEqual(await self.abgelehnt(), "engine_rechnet")
+        self.assertEqual(self.host.status()["sperre"]["text"], "Warte den Zug von PicoChess ab.")
+        self.uhr.jetzt += 0.6  # the game has the move now, the answer is due
+        self.main.state.game.push_san("e4")
+        self.assertEqual(await self.abgelehnt(), "engine_rechnet")
+        self.uhr.jetzt += 2.3
+        self.assertEqual(await self.abgelehnt(), "engine_rechnet")
+        # The engine never answered (it is paused, or it has failed): that is no reason for ever.
+        self.uhr.jetzt += 0.2
+        await self.starte(aufgabe="P1-04")
+        self.assertTrue(self.host.on)
+
+    async def test_the_same_position_again_is_no_new_move(self):
+        self.gemeldet(self.NACH_E4)
+        self.main.state.game.push_san("e4")
+        self.uhr.jetzt += 2.9
+        self.gemeldet(self.NACH_E4)  # some boards tell it again and again
+        self.uhr.jetzt += 0.2
+        await self.starte(aufgabe="P1-04")
+        self.assertTrue(self.host.on)
+
+    async def test_a_move_on_the_page_counts_as_well(self):
+        self.main.state.game.push_san("e4")
+        self.gemeldet(self.NACH_E4, raw=False)
+        self.assertEqual(await self.abgelehnt(), "engine_rechnet")
+
+    async def test_pieces_that_show_no_move_keep_nobody_out(self):
+        self.gemeldet("8/8/8/8/8/8/8/R7")
+        await self.starte(aufgabe="P1-04")
+        self.assertTrue(self.host.on)
+
+    async def test_the_player_is_to_move_and_the_pieces_show_the_game(self):
+        self.main.state.game.push_san("e4")
+        self.main.state.game.push_san("e5")
+        self.gemeldet(self.main.state.game.board_fen())  # the move of PicoChess was just made on the board
+        await self.starte(aufgabe="P1-04")
+        self.assertTrue(self.host.on)
+
+    async def test_nobody_answers_where_no_engine_plays(self):
+        self.main.state.interaction_mode = Mode.ANALYSIS
+        self.gemeldet(self.NACH_E4)
+        await self.starte(aufgabe="P1-04")
+        self.assertTrue(self.host.on)
+
+    async def test_the_move_gets_into_the_game_after_the_lesson_has_begun(self):
+        """The way back leads to the game as it rests, not as it was when somebody asked for the lesson."""
+        await self.starte(aufgabe="P1-04")
+        self.assertEqual(self.host.status()["rueckweg"]["partie"], 0)
+        self.main.state.game.push_san("e4")  # the main loop was still at it
+        self.assertEqual(self.host.status()["rueckweg"]["partie"], 1)
+        self.tisch.baue(self.host.sitzung.lauf.aufgabe.brett())
+        await self.host.aktion({"aktion": "beenden"})
+        await self.ruhe()
+        self.assertEqual((self.host.stufe, self.host.ziel), (RUECKBAU, self.NACH_E4))
+        self.assertEqual(self.host.status()["rueckbau"]["ziel"], self.NACH_E4)
+        self.tisch.baue(chess.BaseBoard(START))  # where the game was before: not there yet
+        await self.ruhe()
+        self.assertEqual(self.host.stufe, RUECKBAU)
+        self.tisch.baue(chess.BaseBoard(self.NACH_E4))
+        await self.ruhe()
+        self.assertEqual((self.host.stufe, self.fired), (AUS, []))
+
+    async def test_a_clock_that_was_started_all_the_same_is_stopped(self):
+        """That move starts the search for the answer, and with it the clock of the engine."""
+        self.main.dgtboard = types.SimpleNamespace(is_connected=lambda: True, connected=True)
+        gestoppt = []
+
+        async def stop():
+            gestoppt.append(self.main.state.time_control.running)
+            await asyncio.sleep(0.03)  # the real one waits most of a second
+            self.main.state.time_control.running = False
+
+        self.main.stop_search_and_clock = stop
+        with unittest.mock.patch("trainer.host.BRETT_TAKT", 0.01), unittest.mock.patch("trainer.host.time", time):
+            await self.starte(aufgabe="P1-04")
+            self.assertEqual(gestoppt, [False])  # when the lesson began
+            await asyncio.sleep(0.05)
+            self.assertEqual(gestoppt, [False])  # nothing runs, nothing is stopped
+            self.main.state.time_control.running = True
+            with self.assertLogs("trainer.host", "INFO"):
+                await asyncio.sleep(0.08)
+            self.assertEqual(gestoppt, [False, True])  # once, not at every look while it is being stopped
+            laeuft = self.main.state.time_control.internal_running
+            self.main.state.time_control.internal_running = lambda: 1 / 0
+            with self.assertLogs("trainer.host", "ERROR"):
+                await asyncio.sleep(0.03)
+                self.main.state.time_control.internal_running = laeuft
+            self.main.dgtboard.connected = False
+            await asyncio.sleep(0.03)
+            self.assertFalse(self.host.verbunden)  # the watch goes on
+            await self.host.aktion({"aktion": "beenden", "ziel": "sofort"})
+
+
+class AmBrettZuZweit(Players):
+    """Two players whose board reports through the display, as the real one does."""
+
+    def __init__(self, melde, **mehr):
+        super().__init__(**mehr)
+        self.melde = melde
+
+    def show(self, placement):
+        self.shown = placement
+        self.feed.note(self.raw(placement))
+        if self.settling is not None:
+            self.settling.cancel()
+        self.settling = self.loop.call_later(self.delay / SECOND, lambda: self.melde(self.raw(placement)))
+
+
+class NachZweiSpielernTest(Fall):
+    """A lesson after a game of two players beside the chess clock, whose pieces still stand."""
+
+    gedreht = False
+
+    def setUp(self):
+        super().setUp()
+        self.wohin = []
+        self.zwei = AmBrettZuZweit(self.zeige, turned=self.gedreht)
+        zweier = TwoPlayersHost(self.main, self.zwei.feed)
+        zweier.table, self.zwei.table.host = self.zwei.table, zweier
+        patcher = unittest.mock.patch("twoplayers.host._host", zweier)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.zweier = zweier
+
+    def zeige(self, steine):
+        """The first lines of ``DgtDisplay._process_message``: the two players, then the trainer, then PicoChess."""
+        message = Message.DGT_FEN(fen=steine, raw=True)
+        if two_players_take_message(message, self.display):
+            self.wohin.append("zwei")
+        elif trainer_take_message(message, self.display):
+            self.wohin.append("trainer")
+        else:
+            self.wohin.append("picochess")
+            self.main.state.dgtmenu.dgt_fen = steine
+
+    def _melde(self, steine, jetzt):
+        self.uhr.jetzt = jetzt
+        self.zeige(self._wie_gemeldet(steine.board_fen()))
+
+    def _wie_gemeldet(self, fen):
+        return flip_board_fen(fen) if self.gedreht else fen
+
+    async def partie_zu_zweit(self):
+        self.zwei.begin()
+        self.assertEqual(self.wohin, ["picochess"])  # the pieces set up, before their clock runs
+        self.wohin.clear()
+        self.zwei.play("e4", "e5", "Nf3")
+        self.assertIs(self.zwei.table.stage, Stage.PLAYING)
+        with self.assertRaises(Abgelehnt) as abgelehnt:
+            await self.starte(aufgabe="P1-04")
+        self.assertEqual(abgelehnt.exception.grund, "zu_zweit")
+        self.zwei.table.set_result("1/2-1/2")
+        while self.zweier._tasks:
+            await asyncio.sleep(0)
+        self.assertIs(self.zwei.table.stage, Stage.OVER)
+        self.assertEqual(set(self.wohin), {"zwei"})  # PicoChess has seen none of it
+        self.assertEqual(self.main.state.game.board_fen(), START)
+        self.assertFalse(FairPlayLock.active())
+        self.wohin.clear()
+        self.uhr.jetzt += 60
+
+    async def test_the_lesson_gets_the_pieces(self):
+        await self.partie_zu_zweit()
+        await self.starte(aufgabe="P1-04")
+        self.assertIs(self.zwei.table.stage, Stage.OFF)
+        self.assertEqual(self.host.steine, self._wie_gemeldet(PARTIE))  # as the board reports them from now on
+        self.assertEqual(self.main.state.dgtmenu.dgt_fen, self.host.steine)
+        self.tisch.steine = chess.BaseBoard(PARTIE)
+        aufgabe = self.host.sitzung.lauf.aufgabe
+        self.tisch.baue(aufgabe.brett())
+        await self.ruhe()
+        self.assertEqual(set(self.wohin), {"trainer"})
+        if self.gedreht:  # the lesson does not know who sits where: it asks
+            self.assertTrue(self.host.sitzung.fragt_gedreht)
+            await self.host.aktion({"aktion": "gedreht", "wert": True})
+        self.assertEqual(self.host.sitzung.lauf.zustand, ZIEHEN)
+        self.assertEqual(self.fired, [])
+
+    async def test_the_pieces_are_taken_the_way_round_that_picochess_reads_the_board(self):
+        """What the trainer hears from now on is turned by the display's setting; what it takes over is too."""
+        await self.partie_zu_zweit()
+        self.main.state.dgtmenu.flip = True
+        await self.starte(aufgabe="P1-04")
+        self.assertEqual(self.host._roh, self._wie_gemeldet(PARTIE))
+        self.assertEqual(self.host.steine, flip_board_fen(self._wie_gemeldet(PARTIE)))
+        self.assertEqual(self.main.state.dgtmenu.dgt_fen, self.host.steine)
+
+    async def test_picochess_looks_at_them_afterwards_though_nobody_touched_one(self):
+        """The two players had kept them to themselves, and nobody else tells PicoChess now."""
+        await self.partie_zu_zweit()
+        await self.starte(aufgabe="P1-01")  # solved on the display
+        self.assertEqual(self.host.status()["rueckweg"]["partie"], hand_moves(plan(chess.BaseBoard(self.host.steine), chess.BaseBoard())))
+        await self.host.aktion({"aktion": "beenden", "ziel": "sofort"})
+        await self.ruhe()
+        self.assertEqual([(type(event), event.fen) for event in self.fired], [(Event.FEN, self._wie_gemeldet(PARTIE))])
+
+    async def test_their_game_can_still_go_on(self):
+        """They only paused; the lesson took nothing of their game away."""
+        await self.partie_zu_zweit()
+        gespielt = self.zwei.moves()
+        await self.starte(aufgabe="P1-01")
+        await self.host.aktion({"aktion": "beenden", "ziel": "sofort"})
+        await self.ruhe()
+        self.assertEqual((self.zwei.moves(), self.zwei.table.game.result), (gespielt, "1/2-1/2"))
+
+    async def test_no_game_of_two_players_changes_nothing(self):
+        await self.starte(aufgabe="P1-04")
+        self.assertIs(self.zwei.table.stage, Stage.OFF)
+        self.assertEqual((self.host.steine, self.host._roh), (START, None))
+
+
+class NachZweiSpielernGedrehtTest(NachZweiSpielernTest):
+    """The same with Black in front."""
+
+    gedreht = True
 
 
 class SeiteTest(Fall):
@@ -1378,7 +1706,7 @@ class TexteTest(unittest.TestCase):
         alles = "\n".join(self.quelltexte().values())
         for satz in texte.SAETZE:
             self.assertRegex(alles, rf'"{satz}"', satz)
-        gesagt = set(re.findall(r'sage\(\s*"(\w+)"', alles)) | {"partie", "neue_partie"}
+        gesagt = set(re.findall(r'sage\(\s*"(\w+)"', alles)) | {"partie", "neue_partie", "gedreht"}
         self.assertEqual(gesagt, set(texte.SAETZE))
         for hinweis in texte.BRETT_SAETZE:
             self.assertIn(f'"{hinweis}"', self.quelltexte()["brett.py"])
@@ -1418,6 +1746,8 @@ class HooksTest(unittest.TestCase):
         source = self._has("dgt/display.py", "if trainer_take_message(message, self):\n            return")
         tor = source.index("if trainer_take_message(message, self)")
         self.assertGreater(tor, source.index("async def _process_message(self, message)"))
+        # and the buttons of the clock, before its menu hears of them
+        self.assertLess(tor, source.index("isinstance(message, Message.DGT_BUTTON)", source.index("async def _process_message(self, message)")))
         self.assertLess(tor, source.index("isinstance(message, Message.DGT_FEN)", source.index("async def _process_message(self, message)")))
 
     def test_the_pages(self):

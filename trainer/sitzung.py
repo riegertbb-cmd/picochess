@@ -93,7 +93,8 @@ class Sitzung:
         self.gedreht = False
         #: whether the player is being asked if they sit on the other side
         self.fragt_gedreht = False
-        self._nicht_gedreht = False
+        #: the pieces for which the player has said that the side is right as it is
+        self._nein_bei: Optional[chess.BaseBoard] = None
         #: the pieces as the board has reported them last
         self.steine: Optional[chess.BaseBoard] = None
         self._seit = jetzt
@@ -194,7 +195,9 @@ class Sitzung:
             self.befund = brett.GLEICH if brett.gleich(sicht, ziel) else brett.UNKLAR
             if self.befund == brett.GLEICH:
                 lauf.steht()
-            elif not self.gedreht and not self._nicht_gedreht and brett.gleich(brett.gedreht(sicht), ziel):
+            elif self.steine != self._nein_bei and brett.gleich(brett.gedreht(sicht), ziel):
+                # Seen from the other side it is right. Asked again after every change of the
+                # pieces, also when the answer was yes: a wrong tap must not last for the lesson.
                 self.fragt_gedreht = True
             return
         if lauf.zustand == ZURUECK and self._beurteilt is not None and brett.gleich(sicht, self._beurteilt):
@@ -272,8 +275,11 @@ class Sitzung:
             wert = daten.get("wert")
             if not self.fragt_gedreht or not isinstance(wert, bool):
                 raise Abgelehnt("jetzt_nicht")
-            self.gedreht = wert
-            self._nicht_gedreht = not wert
+            if wert:
+                self.gedreht = not self.gedreht
+                self._nein_bei = None
+            else:
+                self._nein_bei = None if self.steine is None else self.steine.copy()
         else:
             raise Abgelehnt("unbekannt")
         self._schau(jetzt)
@@ -363,7 +369,7 @@ class Sitzung:
         sicht, soll = self.sicht(), self.soll()
         frage: Optional[Dict[str, Any]] = None
         if self.fragt_gedreht:
-            frage = {"art": "gedreht", "text": texte.sage("gedreht")}
+            frage = {"art": "gedreht", "text": texte.sage("gedreht_zurueck" if self.gedreht else "gedreht")}
         elif lauf.umwandlung is not None:
             frage = {"art": "umwandlung", "text": texte.sage("umwandlung"), "von": chess.square_name(lauf.umwandlung[0]), "nach": chess.square_name(lauf.umwandlung[1])}
         status: Dict[str, Any] = {

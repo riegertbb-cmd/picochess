@@ -319,6 +319,57 @@ class GedrehtTest(unittest.TestCase):
         with self.assertRaises(Abgelehnt):
             sitzung.aktion("gedreht", {"wert": True}, tisch.jetzt)
 
+    def test_a_wrong_yes_can_be_taken_back(self):
+        """A tap by mistake must not last for the lesson: set up the right way round, the question comes again."""
+        sitzung, tisch = am_tisch("P1-04", steine="8/8/8/8/8/8/8/8")
+        tisch.setze(chess.H8, chess.Piece(chess.ROOK, chess.WHITE))
+        sitzung.aktion("gedreht", {"wert": True}, tisch.jetzt)
+        self.assertEqual((sitzung.gedreht, sitzung.lauf.zustand), (True, ZIEHEN))
+        tisch.versetze(chess.H8, chess.A1)  # the player sits where White sits after all, and sets it up again
+        tisch.warte(1)
+        sitzung.aktion("nochmal", {}, tisch.jetzt)
+        self.assertEqual((sitzung.fragt_gedreht, sitzung.lauf.zustand), (True, AUFSTELLEN))
+        self.assertEqual(sitzung.status()["frage"], {"art": "gedreht", "text": "Sitzt du jetzt auf der Seite von Weiß?"})
+        sitzung.aktion("gedreht", {"wert": True}, tisch.jetzt)
+        self.assertEqual((sitzung.gedreht, sitzung.fragt_gedreht, sitzung.lauf.zustand), (False, False, ZIEHEN))
+        self.assertEqual(sitzung.sicht().board_fen(), "8/8/8/8/8/8/8/R7")
+
+    def test_no_is_for_the_pieces_as_they_stand(self):
+        sitzung, tisch = am_tisch("P1-04", steine="8/8/8/8/8/8/8/8")
+        tisch.setze(chess.H8, chess.Piece(chess.ROOK, chess.WHITE))
+        sitzung.aktion("gedreht", {"wert": True}, tisch.jetzt)
+        tisch.versetze(chess.H8, chess.A1)
+        tisch.warte(1)
+        sitzung.aktion("nochmal", {}, tisch.jetzt)
+        self.assertTrue(sitzung.fragt_gedreht)
+        sitzung.aktion("gedreht", {"wert": False}, tisch.jetzt)  # no: still on the other side
+        self.assertEqual((sitzung.gedreht, sitzung.fragt_gedreht, sitzung.lauf.zustand), (True, False, AUFSTELLEN))
+        tisch.versetze(chess.A1, chess.B1)
+        self.assertFalse(sitzung.fragt_gedreht)
+        tisch.versetze(chess.B1, chess.A1)
+        self.assertFalse(sitzung.fragt_gedreht)  # the same pieces, the same answer
+        tisch.versetze(chess.A1, chess.H8)
+        self.assertEqual((sitzung.fragt_gedreht, sitzung.lauf.zustand), (False, ZIEHEN))
+
+    def test_a_no_is_forgotten_when_the_side_changes(self):
+        """Two tasks that look like each other from the two sides: the answer to one is none to the other."""
+        unten = {"art": "weg", "fen": "8/8/8/8/8/8/8/R7 w - - 0 1", "figur": "a1", "ziel": "a7", "zuege_min": 1, "loesung": ["a1a7"]}
+        oben = {"art": "weg", "fen": "7R/8/8/8/8/8/8/8 w - - 0 1", "figur": "h8", "ziel": "h2", "zuege_min": 1, "loesung": ["h8h2"]}
+        daneben = {"art": "weg", "fen": "8/8/8/8/8/8/8/1R6 w - - 0 1", "figur": "b1", "ziel": "b7", "zuege_min": 1, "loesung": ["b1b7"]}
+        sitzung, tisch = am_tisch("T1-01", eigene(unten, oben, daneben), steine="8/8/8/8/8/8/8/8")
+        tisch.setze(chess.H8, chess.Piece(chess.ROOK, chess.WHITE))
+        sitzung.aktion("gedreht", {"wert": False}, tisch.jetzt)  # no, the rook just stands wrong
+        sitzung.aktion("aufgabe", {"id": "T1-03"}, tisch.jetzt)
+        tisch.versetze(chess.H8, chess.G8)
+        self.assertTrue(sitzung.fragt_gedreht)
+        sitzung.aktion("gedreht", {"wert": True}, tisch.jetzt)  # a tap by mistake
+        self.assertEqual((sitzung.gedreht, sitzung.lauf.zustand), (True, ZIEHEN))
+        sitzung.aktion("aufgabe", {"id": "T1-02"}, tisch.jetzt)
+        tisch.versetze(chess.G8, chess.H8)  # the pieces of the first answer, but another question
+        self.assertEqual((sitzung.fragt_gedreht, sitzung.lauf.zustand), (True, AUFSTELLEN))
+        sitzung.aktion("gedreht", {"wert": True}, tisch.jetzt)
+        self.assertEqual((sitzung.gedreht, sitzung.lauf.zustand), (False, ZIEHEN))
+
     def test_a_position_that_looks_the_same_from_both_sides_asks_nothing(self):
         gleich = {"art": "weg", "fen": "7R/8/8/8/8/8/8/R7 w - - 0 1", "figur": "a1", "ziel": "a7", "zuege_min": 1, "loesung": ["a1a7"]}
         sitzung, tisch = am_tisch("T1-01", eigene(gleich), steine="8/8/8/8/8/8/8/8")

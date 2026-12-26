@@ -110,6 +110,7 @@ SAETZE = {
     "tipp_feld": "Die Figur steht auf {feld}.",
     "tipp_naechster": "Zieh als Nächstes nach {feld}.",
     "gedreht": "Sitzt du auf der anderen Seite des Bretts?",
+    "gedreht_zurueck": "Sitzt du jetzt auf der Seite von Weiß?",
     "umwandlung": "In welche Figur soll sich der Bauer verwandeln?",
     "brett_weg": "Das Brett ist nicht verbunden.",
     "fertig": "Die Lektion ist geschafft!",

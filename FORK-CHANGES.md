@@ -46,13 +46,21 @@ folder (see its `README.md`); GPL-3.0-or-later.
 
 Modified files of this fork: `trainer/__init__.py`, `trainer/texte.py`,
 `lichess/host.py`, `lichess/texts.py`, `appboard/host.py`, `appboard/texts.py`,
-`appliance/web.py`, `boardview/host.py`, `tests/test_trainer_regeln.py`,
+`appliance/web.py`, `boardview/host.py`, `twoplayers/host.py`,
+`tests/test_trainer_regeln.py`, `tests/test_twoplayers.py`,
 `talker/voices/de/thorsten/texts.txt`, `talker/voices/de/thorsten/README.md`,
 `AGENTS.md`, `README.md`.
 
+After the final check: a lesson that begins after a game of two players takes
+their pieces over (`two_players_let_go()` in `twoplayers/host.py`); the buttons
+and the lever of the clock do nothing in a lesson, because its menu notes a
+choice before it asks; no lesson begins in the seconds in which PicoChess takes
+a move and answers it, and a clock that runs in a lesson is stopped.
+
 Modified files of the original program, each by a few marked lines:
 `mainloop.py` (no analysis while a lesson runs; events pass the trainer first),
-`dgt/display.py` (positions of the board go to the lesson), `server.py` (the
+`dgt/display.py` (positions of the board and buttons of the clock go to the
+lesson), `server.py` (the
 three addresses of the trainer; `/channel` refuses game actions meanwhile),
 `picochess.py` (the trainer is set up at the start).
 
