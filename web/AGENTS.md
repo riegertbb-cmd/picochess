@@ -409,6 +409,18 @@ The main page has a second look (`web-look = ivory`; user guide `docs/look.md`).
   when `app.js` draws it, and wraps functions of `app.js` later (`after()`). When a merge from upstream renames a
   function, an id or a word that it uses, `HooksTest` in `tests/test_ivory.py`
   names it: change `ivory.js` then, not the test.
+- The span of a time says whose it is (`ctime-white`, `ctime-black`, set in
+  `server.py`). Do not work it out from the setting `clockside`: it can change on
+  another device or in the clock menu while the page is open.
+- The page may show something else than the running game. Clocks, names, result and
+  announced move come from `liveNode()` and `runningGame()`, never from
+  `currentPosition` or `gameHistory`. Moves pass `complete()`, because those of
+  variants come without piece and colour.
+- A move counts as announced only while the server says `pending_engine_move`;
+  app.js lights squares and clears them for other reasons as well.
+- `#ivory` scrolls in place of the window, which chessground does not notice: hence
+  the `scroll` events for the window.
+- `tests/ivory_page_test.js` runs the script with a made-up page.
 - `ivory.css` overrides the original style sheets from outside. Take colours from
   its variables. No blur, shadows or gradients (Raspberry Pi 4). Keys on the
   7-inch display are at least 60 px high.

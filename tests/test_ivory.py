@@ -21,14 +21,19 @@ merge from upstream renames one of them, a test here names it.
 
 import json
 import re
+import shutil
+import subprocess
 import unittest
 from html.parser import HTMLParser
 from pathlib import Path
 from string import Formatter
+from unittest.mock import patch
 
 from tornado.template import Loader
 
-from server import WEB_LOOKS
+from dgt.util import ClockSide
+from pgn import ModeInfo
+from server import WEB_LOOKS, WebVr
 from tests.test_web_pieces import read, shown
 from web.ivory_texts import IVORY_TEXTS
 from web.menu_translate import ENGLISH, SUPPORTED_LANGUAGES, get_menu_catalog
@@ -135,7 +140,17 @@ class HooksTest(unittest.TestCase):
             self.assertTrue(mark in SCRIPT, mark)
             self.assertTrue(mark in PAGE + APP, mark)
         self.assertIn('"take_back"', read("server.py"))
-        self.assertTrue("ctime-l" in read("server.py") + APP + PAGE, "ctime-l")
+        for mark in ("ctime-white", "ctime-black"):
+            self.assertTrue(mark in SCRIPT, mark)
+            self.assertEqual(4, read("server.py").count(mark), mark)  # two places, two sides of the clock
+        self.assertTrue("dgtClockStatusEl.html('connecting…')" in APP, "how app.js says that the connection is lost")
+        self.assertTrue("=== 'connecting…'" in SCRIPT, "connecting…")
+        self.assertIn("pending_engine_move", read("server.py"))
+
+    def test_the_board_asks_the_window_whether_it_was_moved(self):
+        library = read("web/picoweb/static/js/chessground.min.js")
+        self.assertTrue(re.search(r'n\(window,"scroll",l', library), "chessground listens in another way now")
+        self.assertTrue("window.dispatchEvent(new Event('scroll'))" in SCRIPT, "scroll")
 
     def test_all_three_pages_of_the_fork_can_be_reached(self):
         for address in ("/chessclock", "/lichess", "/appboard"):
@@ -144,6 +159,33 @@ class HooksTest(unittest.TestCase):
 
 
 class PageTest(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_the_script(self):
+        scripts = ROOT / "web/picoweb/static/js"
+        run = subprocess.run(
+            ["node", str(ROOT / "tests/ivory_page_test.js"), str(scripts / "ivory.js"), str(scripts / "chess960.min.js")],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        self.assertEqual(run.returncode, 0, run.stderr)
+
+    def test_the_time_says_whose_it_is_whichever_side_the_clock_has(self):
+        class Board:
+            is_pi = False
+
+        clock = WebVr(shared={}, dgtboard=Board(), loop=None)
+        self.addCleanup(ModeInfo.set_clock_side, ModeInfo.get_clock_side())
+        for side in ("left", "right"):
+            ModeInfo.set_clock_side(side)
+            for clock.side_running in (ClockSide.NONE, ClockSide.LEFT, ClockSide.RIGHT):
+                with patch("server.EventHandler.write_to_clients") as send:
+                    clock._display_time(60, 540)  # White has one minute, Black nine
+                text = send.call_args.args[0]["msg"]
+                self.assertRegex(text, r'<span class="[^"]*\bctime-white">0:01\.00<')
+                self.assertRegex(text, r'<span class="[^"]*\bctime-black">0:09\.00<')
+                self.assertEqual(side == "left", text.index("ctime-white") < text.index("ctime-black"))
+
     def test_the_classic_page_loads_nothing_of_it(self):
         page = draw("classic")
         self.assertFalse("js/ivory.js?" in page or "css/ivory.css?" in page)
@@ -183,6 +225,9 @@ class StyleTest(unittest.TestCase):
         self.assertNotIn("http", re.sub(r"http://www\.w3\.org/2000/svg", "", STYLE + SCRIPT))
         self.assertNotRegex(STYLE, r"(?:blur|drop-shadow|gradient)\(")
         self.assertNotIn("@import", STYLE)
+
+    def test_the_strip_can_be_seen_in_both_views(self):
+        self.assertNotRegex(STYLE, r"\.iv-say \{[^}]*display: none")
 
     def test_the_braces_match(self):
         self.assertEqual(STYLE.count("{"), STYLE.count("}"))

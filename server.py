@@ -3370,11 +3370,13 @@ class WebVr(DgtIface):
                 text_r = "{}:{:02d}.{:02d}".format(r_hms[0], r_hms[1], r_hms[2])
                 icon_d = "fa-caret-right" if self.side_running == ClockSide.RIGHT else "fa-caret-left"
                 left_running = self.side_running == ClockSide.LEFT
+                l_colour, r_colour = "ctime-white", "ctime-black"  # fork: whose time it is, for web-look = ivory
             else:
                 text_r = "{}:{:02d}.{:02d}".format(l_hms[0], l_hms[1], l_hms[2])
                 text_l = "{}:{:02d}.{:02d}".format(r_hms[0], r_hms[1], r_hms[2])
                 icon_d = "fa-caret-right" if self.side_running == ClockSide.LEFT else "fa-caret-left"
                 left_running = self.side_running == ClockSide.RIGHT
+                l_colour, r_colour = "ctime-black", "ctime-white"
             if self.side_running == ClockSide.NONE:
                 icon_d = "fa-sort"
                 l_cls, r_cls = "ctime-l", "ctime-r"
@@ -3382,9 +3384,9 @@ class WebVr(DgtIface):
                 l_cls = "ctime-l ctime-active" if left_running else "ctime-l ctime-inactive"
                 r_cls = "ctime-r ctime-active" if not left_running else "ctime-r ctime-inactive"
             text = (
-                f'<span class="{l_cls}">{text_l}</span>'
+                f'<span class="{l_cls} {l_colour}">{text_l}</span>'
                 f'<i class="fa {icon_d}"></i>'
-                f'<span class="{r_cls}">{text_r}</span>'
+                f'<span class="{r_cls} {r_colour}">{text_r}</span>'
             )
             EventHandler.write_to_clients(self._clock_event(text))
             return True
@@ -4281,13 +4283,15 @@ class WebDisplay(DisplayMsg):
                     if ModeInfo.get_clock_side() == "left":
                         _tl_str = "{}:{:02d}.{:02d}".format(_l[0], _l[1], _l[2])
                         _tr_str = "{}:{:02d}.{:02d}".format(_r[0], _r[1], _r[2])
+                        _l_colour, _r_colour = "ctime-white", "ctime-black"  # fork
                     else:
                         _tr_str = "{}:{:02d}.{:02d}".format(_l[0], _l[1], _l[2])
                         _tl_str = "{}:{:02d}.{:02d}".format(_r[0], _r[1], _r[2])
+                        _l_colour, _r_colour = "ctime-black", "ctime-white"
                     _text = (
-                        f'<span class="ctime-l">{_tl_str}</span>'
+                        f'<span class="ctime-l {_l_colour}">{_tl_str}</span>'
                         f'<i class="fa fa-sort"></i>'
-                        f'<span class="ctime-r">{_tr_str}</span>'
+                        f'<span class="ctime-r {_r_colour}">{_tr_str}</span>'
                     )
                     EventHandler.write_to_clients(_clock_event(self.shared, _text, running=False))
             except Exception:

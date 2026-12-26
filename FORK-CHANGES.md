@@ -37,7 +37,7 @@ New files (GPL-3.0-or-later, except the font and its licence text):
 - `web/picoweb/static/css/chessground/theme_ivory.css`,
   `web/picoweb/static/css/chessground/images/board/ivory.svg`: a board in its colours
 - `web/picoweb/static/fonts/atkinson/`: the font, `licenses/texts/OFL-Atkinson.txt`
-- `tests/test_ivory.py`, `docs/look.md`
+- `tests/test_ivory.py`, `tests/ivory_page_test.js`, `docs/look.md`
 
 Changed files:
 
@@ -47,7 +47,7 @@ Changed files:
   and the setting
 - `web/menu_translate.py`: takes in the words; the menu entry "Licenses" is translated
 - `server.py`, `picochess.py`, `configuration.py`, `picochess.ini.example*`: setting
-  `web-look`
+  `web-look`; `server.py` marks each time of the web clock with its colour
 - `build/make_boards.py`: draws the new board
 - `licenses/components.json`, `THIRD-PARTY.md`, `README.md`, `AGENTS.md`,
   `web/AGENTS.md`

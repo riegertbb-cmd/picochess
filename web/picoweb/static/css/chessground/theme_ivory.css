@@ -1,5 +1,8 @@
 /*
- * Board: Ivory
+ * Board: Ivory, for the look "Ivory and Black"
+ * Copyright (C) 2026 riegertbb-cmd and PicoChess contributors.
+ * This file is part of PicoChess and is licensed under the GNU General Public
+ * License, version 3 or (at your option) any later version. See LICENSE.
  */
 .ivory .cg-board-wrap {
   background-image: url(images/board/ivory.svg);

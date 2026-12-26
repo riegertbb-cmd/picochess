@@ -22,13 +22,14 @@ andere Brettfarbe kannst du danach trotzdem wählen.
 
 - **Uhren:** Oben die Seite, die auf dem Brett oben steht, unten die andere. Wer am Zug ist, trägt das blaue Schild.
 - **Blauer Streifen:** der letzte Zug in Worten und groß in Kurzschrift, dazu alles, was die Uhr sonst meldet.
-  Schaust du dir eine frühere Stellung an, steht dort der Knopf zurück zur aktuellen.
+  Schaust du dir eine frühere Stellung oder eine Partie aus der Liste an, steht dort der Knopf zurück zur
+  aktuellen. Ein angesagter Zug der Engine bleibt stehen, bis er auf dem Brett ausgeführt ist.
 - **Bewertung** und **Seiten** stehen bei den Uhren.
 - **Tasten:** Tipp, Pause (oder Start, Weiter, „Zieh jetzt“, „Anderer Zug“, je nachdem, was gerade geht), Zug zurück,
   Verlauf, Menü.
 
 **Verlauf** zeigt neben dem Brett die Züge zum Blättern, die Analyse, den Beobachter, das Buch und die Partien; die
-Uhren bleiben klein darüber stehen. Dieselbe Taste heißt dann **Uhren** und führt zurück.
+Uhren und der blaue Streifen bleiben klein darüber stehen. Dieselbe Taste heißt dann **Uhren** und führt zurück.
 
 ## Menü
 

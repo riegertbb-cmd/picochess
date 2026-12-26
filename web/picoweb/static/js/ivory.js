@@ -70,8 +70,13 @@
     var times = { white: null, black: null };
     var announced = null;    // a move of the engine that is not on the board yet
     var playing = {};        // the headers of the running game, the page forgets them at move 0
+    var aside = null;        // the running game, while the page shows a game of the database
+    var connected = true;    // to the server, as long as the page says nothing else
+    var retry = null;        // the timer that asks for the settings again
     var part = {};           // the elements that change
+    var ready = false;       // everything is built and listened to
     var refreshing = false;
+    var waits = false;       // the engine has announced a move, somebody has to make it on the board
 
     function byId(id) { return document.getElementById(id); }
 
@@ -169,6 +174,10 @@
         root.id = 'ivory';
         root.dataset.view = 'game';
         part.root = root;
+        // chessground remembers where the board is until the window scrolls, but here this element does
+        ['scroll', 'mousedown', 'touchstart'].forEach(function (name) {
+            root.addEventListener(name, function () { window.dispatchEvent(new Event('scroll')); }, { capture: true, passive: true });
+        });
 
         // The view that shows where pieces have to go belongs into iv-board (marks) and iv-say (words).
         var board = make('div', 'iv-board', root);
@@ -228,6 +237,7 @@
         changeKey(part.history, view === 'game' ? 'history' : 'clock', view === 'game' ? 'history' : 'clocks');
         if (window.chessground1) { window.chessground1.redrawAll(); }
         window.dispatchEvent(new Event('resize'));
+        part.moves.scrollTop = part.moves.scrollHeight;  // moves may have come while it was hidden
         refresh();
     }
 
@@ -286,7 +296,7 @@
                 record.addedNodes.forEach(takeEmojiAway);
             });
         }).observe(content, { childList: true, subtree: true, characterData: true });
-        // The side of the clock and the language may have changed in the menu
+        // The language may have changed in the menu
         new MutationObserver(function () {
             if (!overlay.classList.contains('open')) { loadSettings(); }
         }).observe(overlay, { attributes: true, attributeFilter: ['class'] });
@@ -324,6 +334,7 @@
     }
 
     function loadSettings() {
+        clearTimeout(retry);
         fetch('/info?action=get_current_settings').then(function (answer) {
             return answer.json();
         }).then(function (settings) {
@@ -332,10 +343,10 @@
             words['ivory.lichess'] = 'Lichess';
             document.documentElement.lang = settings.language || 'en';
             applyWords();
-            readClock();
             refresh();
         }).catch(function () {
-            setTimeout(loadSettings, 3000);
+            clearTimeout(retry);
+            retry = setTimeout(loadSettings, 3000);
         });
     }
 
@@ -352,20 +363,40 @@
     /** The clock of the original page shows two times, or a message instead of them. */
     function readClock() {
         var clockText = byId('DGTClockText');
-        var left = clockText.querySelector('.ctime-l');
-        var right = clockText.querySelector('.ctime-r');
-        if (left && right) {
-            var whiteIsLeft = (window._picoCurrentSettings || {}).clockside !== 'right';
-            times.white = shortTime((whiteIsLeft ? left : right).textContent);
-            times.black = shortTime((whiteIsLeft ? right : left).textContent);
+        var white = clockText.querySelector('.ctime-white');  // left or right, as the setting says
+        var black = clockText.querySelector('.ctime-black');
+        if (white && black) {
+            times.white = shortTime(white.textContent);
+            times.black = shortTime(black.textContent);
         }
-        return left && right ? '' : clockText.textContent.trim();
+        return white && black ? '' : clockText.textContent.trim();
     }
 
     /* -- what is going on ------------------------------------------------- */
 
     function letters(san) {
         return window.localizeSanPieceLetters(san, window.analysisClockLanguage());
+    }
+
+    /** Adds what is missing: moves of variants that chess960.js does not know come without piece and colour. */
+    function complete(move, fen) {
+        if (move.piece && move.color) { return move; }
+        var fields = String(fen || '').split(' ');
+        var rows = fields[0].replace(/\d/g, function (empty) { return ' '.repeat(Number(empty)); }).split('/');
+        function at(square) { return ((rows[8 - Number(square[1])] || '')['abcdefgh'.indexOf(square[0])] || '').trim(); }
+        var piece = at(move.from);
+        var target = at(move.to);
+        var white = fields[1] !== 'b';
+        return Object.assign({}, move, {
+            color: white ? 'w' : 'b',
+            piece: piece.toLowerCase(),
+            captured: /x/.test(move.san) || (target !== '' && (target === target.toUpperCase()) !== white) ||
+                (piece.toLowerCase() === 'p' && move.from[0] !== move.to[0])
+        });
+    }
+
+    function shortForm(move) {
+        return move.san ? letters(move.san) : move.from + '–' + move.to;
     }
 
     function describe(move) {
@@ -385,10 +416,16 @@
 
     /** The last position of the game, also while the program has not answered to a move on the page yet. */
     function liveNode() {
+        if (aside && !window.livePgnTreeActive) { return aside.node; }
         var last = (window.fenHash && window.fenHash.last) || window.gameHistory;
         var shown = window.currentPosition;
         if (!last) { return shown || {}; }
         return shown && shown.previous === last && !window.webExploreMovesActive ? shown : last;
+    }
+
+    /** The tree of the running game. A game of the database that is looked at takes its place in the page. */
+    function runningGame() {
+        return (aside && !window.livePgnTreeActive ? aside.game : window.gameHistory) || {};
     }
 
     function turnOf(fen) {
@@ -396,7 +433,7 @@
     }
 
     function names() {
-        var headers = (window.gameHistory || {}).originalHeader || {};
+        var headers = runningGame().originalHeader || {};
         function name(colour) {
             return [headers[colour], playing[colour]].map(function (given) {
                 return String(given || '').trim();
@@ -411,33 +448,46 @@
             return text.replace(/^\s*\d+\s*\.+/, '').replace(/[\s+#x=:-]/g, '').toLowerCase();
         }
         var said = bare(message);
-        return [move.san, letters(move.san), move.from + move.to].some(function (text) { return bare(text) === said; });
+        return [move.san, shortForm(move), move.from + move.to].some(function (text) { return bare(text) === said; });
     }
 
     /** What the blue strip says: words, a move in large letters, and whether a way back is offered. */
     function whatToSay(message) {
         var live = liveNode();
         var shown = window.currentPosition || live;
-        var pending = announced && announced.fen === shown.fen ? announced.move : null;
-        var move = pending || live.move;
-        if (byId('DGTClockStatus').textContent) { return { text: t('no_server') }; }
+        var pending = waits && announced && announced.fen === live.fen ? announced.move : null;
+        var move = pending || (live.move ? complete(live.move, (live.previous || {}).fen) : null);
+        var elsewhere = !window.livePgnTreeActive || (shown !== live && !window.isCurrentPicoLivePosition());
+        if (!connected) { return { text: t('no_server') }; }
         if (document.querySelector('.dgt-clock-menu-active')) { return { text: message, large: true }; }
         if (byId('picoFooterDgt').classList.contains('footer-disconnected')) { return { text: t('no_board') }; }
         if (window.webExploreMovesActive) { return { text: t('trying'), back: true }; }
-        if (shown !== live && !window.isCurrentPicoLivePosition()) {
-            return { text: t('earlier'), move: shown.move ? letters(shown.move.san) : '', back: true };
-        }
-        if (message && !(move && isTheMove(message, move))) {
+        // An answer to a key counts more than the note that this is not the current position. Without a clock the
+        // message stands there all the time.
+        if (message && !(elsewhere && window.isAnalysisClockMode()) && !(move && isTheMove(message, move))) {
             // The name of an opening or a comment must not hide the move that has to be made on the board
-            var withMove = move && !window.isAnalysisClockMode() && (message.length > 15 || message.indexOf(': ') > 0);
-            return { text: message, move: withMove ? letters(move.san) : '', large: !withMove && message.length < 16 };
+            var withMove = move && !window.isAnalysisClockMode() &&
+                (pending || (!elsewhere && (message.length > 15 || message.indexOf(': ') > 0)));
+            return {
+                text: message, move: withMove ? shortForm(move) : '',
+                large: !withMove && !elsewhere && message.length < 16, back: elsewhere
+            };
+        }
+        if (elsewhere && !pending) {
+            // For a game from the list the page keeps no position until the first step through it
+            var seen = (window.currentPosition || {}).move;
+            return {
+                text: t(window.livePgnTreeActive ? 'earlier' : 'other_game'),
+                move: seen ? letters(seen.san) : '', back: true
+            };
         }
         if (!move) { return { text: t('starts', { name: names()[turnOf(live.fen)] }) }; }
         return {
             text: t(pending ? 'plays' : 'played', {
                 name: names()[move.color === 'b' ? 'black' : 'white'], move: describe(move)
             }),
-            move: letters(move.san)
+            move: shortForm(move),
+            back: elsewhere
         };
     }
 
@@ -466,11 +516,11 @@
         part.moves.dataset.shows = signature;
         part.moves.textContent = '';
         var number = 0;
-        for (var node = (window.gameHistory || {}).variations; node && node[0]; node = node[0].variations) {
-            var move = node[0].move;
-            var before = String((node[0].previous || {}).fen || '').split(' ');
+        for (var node = runningGame().variations; node && node[0]; node = node[0].variations) {
+            var before = (node[0].previous || {}).fen;
+            var move = complete(node[0].move, before);
             if (move.color === 'w' || !number) {
-                number = Number(before[5]) || number + 1;
+                number = Number(move.variant_fullmove || String(before).split(' ')[5]) || number + 1;
                 var pair = make('span', '', part.moves);
                 make('i', '', pair).textContent = number + (move.color === 'w' ? '.' : '…');
             }
@@ -519,13 +569,17 @@
 
     function draw() {
         refreshing = false;
+        // Squares are lit for other reasons, too. Only this tells that a move waits to be made on the board.
+        var before = waits;
+        waits = (window._picoSystemInfo || {}).pending_engine_move === true;
+        if (before && !waits) { announced = null; }
         var live = liveNode();
         var said = whatToSay(readClock());
         setText(part.sayText, said.text);
         setText(part.sayMove, said.move || '');
         part.say.classList.toggle('iv-large', !!said.large);
         part.toNow.hidden = !said.back;
-        showClocks(live, (window.gameHistory || {}).result);
+        showClocks(live, runningGame().result);
         showMoves(live);
         showKeys(live);
         showOrientation();
@@ -533,7 +587,7 @@
 
     /** Many things change together; they are drawn once. */
     function refresh() {
-        if (refreshing) { return; }
+        if (refreshing || !ready) { return; }
         refreshing = true;
         setTimeout(draw, 0);
     }
@@ -550,29 +604,56 @@
     }
 
     function listen() {
+        var headersAreOurs = true;
+        var loadGame = window.loadGame;
+        window.loadGame = function (lines, options) {
+            var ofDatabase = !!options && options.livePgnTree === false;
+            if (ofDatabase && window.livePgnTreeActive) { aside = { node: liveNode(), game: window.gameHistory }; }
+            headersAreOurs = !ofDatabase;
+            try {
+                return loadGame.apply(this, arguments);
+            } finally {
+                headersAreOurs = true;
+                refresh();
+            }
+        };
         after('highlightBoard', function (uci, play) {
-            var position = window.currentPosition || {};
+            var position = liveNode();  // the page may show an earlier one
             if (play === 'computer' && position.fen && !(position.move && position.move.from + position.move.to === uci.slice(0, 4))) {
-                var move = new window.Chess(position.fen, window.chessGameType).move(uci, { sloppy: true });
-                announced = move ? { fen: position.fen, move: move } : null;
+                var move = new window.Chess(position.fen, window.chessGameType).move(uci, { sloppy: true }) ||
+                    { from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci.slice(4), san: '' };
+                announced = { fen: position.fen, move: complete(move, position.fen) };
             }
             refresh();
         });
-        after('removeHighlights', function () { announced = null; refresh(); });
-        after('setHeaders', function (headers) { playing = headers || {}; refresh(); });
+        after('setHeaders', function (headers) {
+            if (!headersAreOurs) { return; }
+            playing = headers || {};
+            if (aside && !window.livePgnTreeActive) { aside.game.result = playing.Result; }
+            refresh();
+        });
         after('updateStatus', refresh);
         after('updateWebExploreButton', refresh);
         after('syncClockControls', refresh);
-        after('setClockMenuActive', refresh);
+        var menuWasOpen = false;
+        after('setClockMenuActive', function (open) {
+            if (menuWasOpen && !open) { loadSettings(); }  // the language may have changed there
+            menuWasOpen = !!open;
+            refresh();
+        });
         after('getAllInfo', function () {  // called when the connection is there again
-            byId('DGTClockStatus').textContent = '';
+            connected = true;
             refresh();
         });
         // the original function was bound to the button before this runs
         byId('flipOrientationBtn').addEventListener('click', refresh);
         var observer = new MutationObserver(refresh);
         observer.observe(byId('DGTClockText'), { childList: true, subtree: true, characterData: true });
-        observer.observe(byId('DGTClockStatus'), { childList: true });
+        // The page writes there that the connection is lost, but also every single question that got no answer
+        new MutationObserver(function () {
+            if (byId('DGTClockStatus').textContent === 'connecting…') { connected = false; }
+            refresh();
+        }).observe(byId('DGTClockStatus'), { childList: true });
         observer.observe(byId('picoFooterDgt'), { attributes: true });
         observer.observe(byId('btn-mute'), { attributes: true });
         observer.observe(byId('clockPgnActions'), { attributes: true });
@@ -600,6 +681,6 @@
     document.addEventListener('DOMContentLoaded', function () {
         buildMenu();
         // the scripts further down in the page set up what is listened to
-        setTimeout(function () { listen(); applyWords(); refresh(); }, 0);
+        setTimeout(function () { listen(); applyWords(); ready = true; refresh(); }, 0);
     });
 }());

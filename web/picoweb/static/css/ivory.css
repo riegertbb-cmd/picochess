@@ -81,8 +81,8 @@ body > .scroll-portrait { display: none; }
     grid-template-areas: "board top top" "board say say" "board below below" "board moves moves" "board keys keys";
 }
 #ivory[data-view="more"] {
-    grid-template-rows: auto minmax(0, 1fr) var(--iv-keys);
-    grid-template-areas: "board top below" "board more more" "board keys keys";
+    grid-template-rows: auto auto minmax(0, 1fr) var(--iv-keys);
+    grid-template-areas: "board top below" "board say say" "board more more" "board keys keys";
 }
 #ivory [hidden] { display: none !important; }
 #ivory button, #pico-menu-overlay button {
@@ -252,7 +252,6 @@ body > .scroll-portrait { display: none; }
     color: #fff;
     overflow: hidden;
 }
-#ivory[data-view="more"] .iv-say { display: none; }
 .iv-say-text {
     min-width: 0;
     font-size: clamp(16px, 3.2dvh, 24px);
@@ -272,6 +271,10 @@ body > .scroll-portrait { display: none; }
     line-height: 1;
     white-space: nowrap;
 }
+#ivory[data-view="more"] .iv-say { height: clamp(38px, 6.4dvh, 52px); }
+#ivory[data-view="more"] .iv-say-text { font-size: clamp(14px, 2.2dvh, 18px); line-height: 1.2; -webkit-line-clamp: 2; }
+#ivory[data-view="more"] .iv-say-move { font-size: clamp(20px, 3.6dvh, 28px); }
+#ivory[data-view="more"] .iv-to-now { display: none; }  /* the key "now" stands below */
 .iv-to-now {
     flex-shrink: 0;
     max-width: 11em;
@@ -473,8 +476,8 @@ body > .scroll-portrait { display: none; }
         grid-template-areas: "top top" "board board" "say say" "below below" "keys keys";
     }
     #ivory[data-view="more"] {
-        grid-template-rows: auto clamp(64px, 9dvh, 110px) minmax(470px, 1fr) var(--iv-keys);
-        grid-template-areas: "board board" "top below" "more more" "keys keys";
+        grid-template-rows: auto clamp(64px, 9dvh, 110px) auto minmax(470px, 1fr) var(--iv-keys);
+        grid-template-areas: "board board" "top below" "say say" "more more" "keys keys";
     }
     .iv-board { justify-self: center; }
     .iv-keys { position: sticky; bottom: 0; z-index: 4; }
