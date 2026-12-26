@@ -1792,6 +1792,10 @@ the trainer will, too.
   it a reader: no event, no lock, no hook in the game logic. The picture is made anew
   only when something in `_is_new()` differs; whatever else it comes to depend on has to
   be added there.
+- While a game is being read (`no_hints()`, `@without_hints` in `mainloop.py`) the game of
+  PicoChess is not the one on the board, and nothing is said. Whatever else replaces the
+  game over several `await` needs the same.
+- Nothing may get out of `BoardHelp.run()`: its task ends PicoChess when it fails.
 - `boardview/follow.py` decides what counts as wrong. A lifted piece and every step of a
   legal move, of the announced move or of a takeback is no mistake (`HAND_WAIT`).
   `Follower` tells whether PicoChess has left the pieces (takeback on the page, a loaded

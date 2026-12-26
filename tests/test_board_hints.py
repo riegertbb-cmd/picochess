@@ -22,17 +22,18 @@ import subprocess
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import chess
+from tornado.websocket import WebSocketClosedError
 
 from boardview import host as board_help
 from boardview.follow import HAND_WAIT, Follower, Known, in_hand, on_the_way, what_is_wrong, wrong_for_app
-from boardview.host import BoardHelp
+from boardview.host import BoardHelp, no_hints, without_hints
 from boardview.picture import WAYS, way_of_hints
 from boardview.texts import MENU_TEXTS
-from dgt.util import EBoard, Mode
-from server import WEB_PIECE_SETS
+from dgt.util import EBoard, Mode, PicoCoach
+from server import WEB_PIECE_SETS, EventHandler
 from tests.appboard_table import ALL_BOARDS, AheadTestCase, Table
 from twoplayers.table import Stage
 
@@ -127,6 +128,46 @@ class WrongTest(unittest.TestCase):
         board = after("e2e4 d7d5 e4d5")
         pieces = with_changes(board, d5="", e4="P")
         self.assert_wrong(pieces, known(board), board, busy=True)
+
+    def test_two_moves_are_taken_back_in_any_order(self):
+        for moves in ("e2e4 e7e5", "e2e4 d7d5 e4d5 d8d5", "e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 e1g1 f8c5"):
+            board = after(moves)
+            earlier = after(" ".join(moves.split()[:-2]))
+            changed = [square for square in chess.SQUARES if board.piece_at(square) != earlier.piece_at(square)]
+            for back in range(1 << len(changed)):
+                pieces = chess.BaseBoard(board.board_fen())
+                for number, square in enumerate(changed):
+                    if back >> number & 1:
+                        pieces.set_piece_at(square, earlier.piece_at(square))
+                target, busy = what_is_wrong(pieces, known(board))
+                self.assertTrue(target is None or busy, pieces)
+
+    def test_the_own_move_is_taken_back_while_an_answer_is_announced(self):
+        board = after("e2e4")
+        self.assert_wrong(after(""), known(board, "e7e5"), after("e2e4 e7e5"), busy=True)
+
+    def test_a_move_that_was_made_by_half_is_completed(self):
+        """Nobody needs to hear that the king has to go back when only the rook is missing."""
+        fen = "r3k2r/ppp1pppp/8/3pP3/8/8/PPP2PPP/R3K2R w KQkq d6 0 9"
+        board = chess.Board(fen)
+        for move, changes in (
+            ("e1g1", {"e1": "", "g1": "K"}),
+            ("e1g1", {"e1": "", "g1": "K", "h1": ""}),
+            ("e1c1", {"e1": "", "c1": "K"}),
+            ("e5d6", {"e5": "", "d6": "P"}),
+        ):
+            with self.subTest(move=move, changes=changes):
+                self.assert_wrong(with_changes(board, **changes), known(board), after(move, fen), busy=True)
+        # the same as the answer to a move that was announced
+        before = chess.Board("4k2r/pppppppp/8/8/8/8/PPPPPPPP/4K2R b Kk - 0 9")
+        pieces = with_changes(after("a7a6", before.fen()), e1="", g1="K")
+        self.assert_wrong(pieces, known(before, "a7a6"), after("a7a6 e1g1", before.fen()), busy=True)
+
+    def test_a_king_that_may_only_have_moved_is_not_told_to_castle(self):
+        board = chess.Board("4k3/8/8/8/8/8/8/5K1R w H - 0 1", chess960=True)
+        self.assertIn(chess.Move.from_uci("f1h1"), board.legal_moves)
+        target, _ = what_is_wrong(with_changes(board, f1="", g1="K"), known(board))
+        self.assertEqual(board.board_fen(), target.board_fen())
 
     def test_a_pawn_on_the_last_rank_waits_for_its_queen(self):
         board = chess.Board("4k3/P7/8/8/8/8/8/4K3 w - - 0 1")
@@ -324,9 +365,14 @@ class HostTest(unittest.TestCase):
             done_computer_fen=None,
             done_move=chess.Move.null(),
         )
-        self.main = SimpleNamespace(state=self.state, shared={}, appboard=None, board_type=EBoard.DGT)
+        self.coach, self.tutor = PicoCoach.COACH_OFF, True
+        self.state.dgtmenu.get_picocoach = lambda: self.coach
+        self.main = SimpleNamespace(
+            state=self.state, shared={}, appboard=None, board_type=EBoard.DGT, picotutor_mode=lambda: self.tutor
+        )
         self.help = BoardHelp(self.main)
         self.sent = []
+        self.write_to_clients = EventHandler.write_to_clients
         listening = patch.object(board_help.EventHandler, "write_to_clients", self.sent.append)
         listening.start()
         self.addCleanup(listening.stop)
@@ -359,11 +405,17 @@ class HostTest(unittest.TestCase):
 
     def test_the_setting(self):
         self.look(self.wrong())
-        for way, blinks in (("steady", False), ("blink", True), ("nonsense", True)):
+        for way, blinks in (("steady", False), ("Blink", True)):
             self.main.shared["board-hints"] = way
             self.assertEqual(blinks, self.look()["blink"], way)
-        self.main.shared["board-hints"] = "off"
-        self.assertIsNone(self.look())
+        for way in ("off", "Off", " OFF "):
+            self.main.shared["board-hints"] = way
+            self.assertIsNone(self.look(), way)
+        self.main.shared["board-hints"] = "nonsense"
+        with self.assertLogs(board_help.logger) as log:
+            self.assertTrue(self.look()["blink"])
+        self.assertEqual(1, len(log.records), "said once, not at every look")
+        self.assertIn("nonsense", log.output[0])
 
     def test_the_language_follows(self):
         self.state.dgttranslate.language = "fr"
@@ -421,8 +473,78 @@ class HostTest(unittest.TestCase):
 
     def test_a_lifted_piece_that_asks_the_coach(self):
         self.state.coach_triggered = True
-        self.assertIsNone(self.look(with_changes(self.board, e1="")))
+        for coach in (PicoCoach.COACH_LIFT, PicoCoach.COACH_HAND):
+            self.coach = coach
+            self.assertIsNone(self.look(with_changes(self.board, e1="")))
+            self.assertIsNotNone(self.look(self.wrong()))
+
+    def test_a_king_that_nobody_is_asked_about(self):
+        """The main loop notes a lifted king also when there is no coach."""
+        self.state.coach_triggered = True
+        without_king = with_changes(self.board, e1="")
+        self.assertEqual("König (weiß): auf e1 stellen", self.look(without_king)["say"])
+        self.coach = PicoCoach.COACH_LIFT
+        self.assertIsNone(self.look())
+        self.tutor = False
+        self.assertIsNotNone(self.look())
+
+    def test_a_game_is_being_read(self):
+        """Until its moves are there, the game of PicoChess is not the one on the board."""
+        self.standing, self.board = after("e2e4 e7e5 g1f3").board_fen(), after("")
+        self.assertIsNotNone(self.look())
+        with no_hints(self.main), no_hints(self.main):
+            self.assertIsNone(self.look())
+        self.assertIsNotNone(self.look())
+        with self.assertRaises(OSError), no_hints(self.main):
+            raise OSError
+        self.assertIsNotNone(self.look())
+
+    def test_a_game_that_was_read_has_to_be_set_up(self):
+        """PicoChess has left the pieces, so many of them may be named."""
+        self.assertIsNone(self.look())
+        with no_hints(self.main):
+            self.board = after("")
+            self.assertIsNone(self.look())
+            self.board = after("d2d4 d7d5 c2c4 e7e6 b1c3 g8f6 c1g5 f8e7")
+            self.assertIsNone(self.look())
+        self.assertGreater(self.look()["count"], 6)
+
+    def test_reading_a_game_is_covered(self):
+        async def read(main, name, *, headers):
+            self.assertIsNone(self.look())
+            return main, name, headers
+
         self.assertIsNotNone(self.look(self.wrong()))
+        done = asyncio.run(without_hints(read)(self.main, "last_game.pgn", headers=True))
+        self.assertEqual((self.main, "last_game.pgn", True), done)
+        self.assertIsNotNone(self.look())
+
+    def test_a_page_that_goes_does_not_end_the_program(self):
+        gone, there = Mock(shared={}), Mock(shared={})
+        gone.write_message.side_effect = WebSocketClosedError
+        with patch.object(EventHandler, "clients", {gone, there}):
+            with patch.object(board_help.EventHandler, "write_to_clients", self.write_to_clients):
+                self.look(self.wrong())
+        self.assertEqual(1, gone.write_message.call_count)
+        self.assertEqual("BoardView", there.write_message.call_args.args[0]["event"])
+
+    def test_nor_does_any_other_error(self):
+        async def run():
+            self.main.non_main_tasks = set()
+            with patch.object(board_help, "LOOK_EVERY", 0.001):
+                with patch.object(board_help.EventHandler, "write_to_clients", side_effect=RuntimeError) as send:
+                    board_help.install(self.main)
+                    (task,) = self.main.non_main_tasks
+                    await asyncio.sleep(0.02)
+                    self.standing = self.wrong().board_fen()
+                    await asyncio.sleep(0.02)
+                    self.assertFalse(task.done())
+                    self.assertGreater(send.call_count, 1)
+                    task.cancel()
+
+        with self.assertLogs(board_help.logger) as log:
+            asyncio.run(run())
+        self.assertEqual(1, len(log.records))
 
     def test_an_error_does_not_end_it(self):
         self.look(self.wrong())
@@ -495,6 +617,8 @@ class HooksTest(unittest.TestCase):
             'self.shared["board-hints"] = hints_entry["value"]',
             "board_hints=way_of_hints(self.shared or {}),",
         )
+        main = self._has("mainloop.py", "                with no_hints(self):", "    @without_hints")
+        self.assertLess(main.index("with no_hints(self):"), main.index("Message.RESTORE_GAME()"))
         self._has("configuration.py", '"--board-hints"')
 
     def test_the_page(self):

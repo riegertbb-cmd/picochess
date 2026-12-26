@@ -44,6 +44,8 @@ Changed files:
   `web/menu_translate.py`: setting `board-hints`
 - `web/picoweb/templates/clock.html`, `web/picoweb/static/js/app.js`,
   `web/picoweb/static/js/ivory.js`: scripts, menu entry, the words in the blue strip
+- `mainloop.py`: no hints while a game is being read; `server.py`: a page whose line is cut
+  no longer keeps the other pages from getting a message
 - `twoplayers/host.py`: tells whether two players have the pieces
 - `tests/appboard_table.py` and other tests; `README.md`, `docs/look.md`,
   `docs/appboard.md`, `AGENTS.md`, `web/AGENTS.md`

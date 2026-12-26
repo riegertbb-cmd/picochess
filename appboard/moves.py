@@ -647,9 +647,9 @@ class LampReader:
                 return None  # lamps do not say what the pawn has become
             if any(len(way) > 1 for way in line.ways):
                 return None  # the app is further ahead, and may have come there on another way
-            return before.copy(stack=1), move
+            return before.copy(stack=2), move
         if lights and shows_difference(lights, self.board, self.pieces):
-            return self.board.copy(stack=1), None  # the app points at what is wrong
+            return self.board.copy(stack=2), None  # the app points at what is wrong
         return None
 
     # --------------------------------------------------------------- pieces

@@ -42,7 +42,7 @@ import chess.variant  # type: ignore
 
 import tornado.web  # type: ignore
 import tornado.wsgi  # type: ignore
-from tornado.websocket import WebSocketHandler  # type: ignore
+from tornado.websocket import WebSocketClosedError, WebSocketHandler  # type: ignore
 
 from utilities import (
     Observable,
@@ -2048,7 +2048,10 @@ class EventHandler(WebSocketHandler):
     def write_to_clients(cls, msg):
         """This is the main event loop message producer for WebDisplay and WebVR"""
         for client in cls.clients:
-            client.write_message(project_message(client.shared or {}, msg))
+            try:
+                client.write_message(project_message(client.shared or {}, msg))
+            except WebSocketClosedError:  # fork: on_close() comes a moment later; the others still get the message
+                logger.debug("a web client has gone")
 
 
 class DGTHandler(ServerRequestHandler):

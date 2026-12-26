@@ -24,14 +24,17 @@ waits before it says anything, in ``boardview.js`` and ``board-hints.js``.
 """
 
 import asyncio
+import functools
 import logging
+from collections.abc import Awaitable, Callable, Iterator
+from contextlib import contextmanager
 from typing import Any
 
 import chess
 
 from boardview.follow import Follower, Known, in_hand, wrong_for_app
-from boardview.picture import picture, way_of_hints
-from dgt.util import EBoard, Mode
+from boardview.picture import WAYS, picture, way_of_hints
+from dgt.util import EBoard, Mode, PicoCoach
 from server import EventHandler
 from twoplayers.host import two_players_have_pieces
 
@@ -43,6 +46,27 @@ WITHOUT_PIECES = (EBoard.CITRINE, EBoard.OSA)
 logger = logging.getLogger(__name__)
 
 
+@contextmanager
+def no_hints(main: Any) -> Iterator[None]:
+    """Say nothing about the pieces meanwhile, because the game of PicoChess is not the one on the board yet."""
+    main.shared["board_view_rests"] = main.shared.get("board_view_rests", 0) + 1
+    try:
+        yield
+    finally:
+        main.shared["board_view_rests"] -= 1
+
+
+def without_hints(method: Callable[..., Awaitable[Any]]) -> Callable[..., Awaitable[Any]]:
+    """The same for a whole method of the main loop."""
+
+    @functools.wraps(method)
+    async def quiet(main: Any, *args: Any, **kwargs: Any) -> Any:
+        with no_hints(main):
+            return await method(main, *args, **kwargs)
+
+    return quiet
+
+
 class BoardHelp:
     """Finds out what the board view has to show."""
 
@@ -52,11 +76,20 @@ class BoardHelp:
         self._follower = Follower()
         self._seen: tuple[Any, ...] | None = None  # what the last picture was made from
         self._failed = False
+        self._unheard = False
+        self._unknown_way = ""
 
     async def run(self) -> None:
-        """Look for changes until PicoChess ends."""
+        """Look for changes until PicoChess ends. An error that got out of here would end PicoChess."""
         while True:
-            self.look()
+            try:
+                self.look()
+            except Exception:
+                if not self._unheard:
+                    logger.exception("board view: the pages were not told")
+                self._unheard = True
+            else:
+                self._unheard = False
             await asyncio.sleep(LOOK_EVERY)
 
     def look(self) -> None:
@@ -80,12 +113,21 @@ class BoardHelp:
     def _picture(self) -> dict[str, Any] | None:
         """Return the picture to show, the same object as before if nothing has changed."""
         way = way_of_hints(self.shared)
+        self._check_setting()
         if way == "off":
             self._forget()
             return None
         if self.main.appboard is not None:
             return self._app_picture(self.main.appboard, way)
         return self._game_picture(way)
+
+    def _check_setting(self) -> None:
+        """Tell the log once about a setting that nobody understands."""
+        given = str(self.shared.get("board-hints", WAYS[0]))
+        unknown = "" if given.strip().lower() in WAYS else given
+        if unknown and unknown != self._unknown_way:
+            logger.warning("board-hints = %s is none of %s, using %s", unknown, ", ".join(WAYS), WAYS[0])
+        self._unknown_way = unknown
 
     def _forget(self) -> None:
         """Begin anew with the next picture."""
@@ -126,6 +168,9 @@ class BoardHelp:
     def _game_picture(self, way: str) -> dict[str, Any] | None:
         """What has to be put right on the board in a game of PicoChess."""
         state = self.main.state
+        if self.shared.get("board_view_rests"):
+            self._seen = None  # how the pieces stood is still wanted afterwards
+            return None
         if (
             state.dgtmenu is None
             or self.main.board_type is EBoard.NOEBOARD
@@ -143,7 +188,7 @@ class BoardHelp:
         asked = bool(state.set_position_ack_pending or state.position_checkpoint_restore_pending)
         target_fen = state.set_position_ack_target_fen
         language, over = self._language(), bool(state.game_declared)
-        coach = bool(state.coach_triggered)
+        coach = bool(state.coach_triggered) and self._coach_is_asked()
         if not self._is_new(
             "game", way, language, standing, state.get_fen(), state.done_computer_fen, asked, target_fen, over, coach
         ):
@@ -153,6 +198,11 @@ class BoardHelp:
         if target is None or coach and in_hand(pieces, target):  # a lifted piece asks for the coach
             return None
         return self._finish(picture(pieces, target, language=language, wait=wait), way)
+
+    def _coach_is_asked(self) -> bool:
+        """Return whether a lifted piece is a question. The main loop also notes it when there is no coach."""
+        coach = self.main.state.dgtmenu.get_picocoach()
+        return coach in (PicoCoach.COACH_LIFT, PicoCoach.COACH_HAND) and self.main.picotutor_mode()
 
     def _known(self, asked: bool) -> Known:
         """Return where the pieces should stand, with the move that was announced."""

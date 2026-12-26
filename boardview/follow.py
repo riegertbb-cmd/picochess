@@ -99,6 +99,36 @@ def _pawn_waits(pieces: chess.BaseBoard, board: chess.Board) -> bool:
     return False
 
 
+def _made_by_half(pieces: chess.BaseBoard, board: chess.Board) -> chess.Board | None:
+    """Return the position after castling or en passant, if only the rook or the captured pawn is left to do.
+
+    Only the king, or the pawn that captures, tells that such a move is meant. No other piece can have got there.
+    """
+    for move in board.legal_moves:
+        castling = board.is_castling(move)
+        if not castling and not board.is_en_passant(move):
+            continue
+        after = _after(board, move)
+        moved = after.king(board.turn) if castling else move.to_square
+        if moved is None or moved == move.from_square:
+            continue  # in Chess960 the king may stay where it is
+        if pieces.piece_at(moved) == after.piece_at(moved) and on_the_way(pieces, board, after):
+            # In Chess960 the king may also have taken one step, and that is a move of its own
+            whole = any(not differ(pieces, _after(board, other)) for other in board.legal_moves)
+            return None if whole else after
+    return None
+
+
+def _taken_back(pieces: chess.BaseBoard, board: chess.Board, position: chess.BaseBoard) -> bool:
+    """Return whether the last move is being taken back, or the last two, in whatever order."""
+    earlier = board.copy(stack=2)
+    while earlier.move_stack:
+        earlier.pop()
+        if on_the_way(pieces, position, earlier):
+            return True
+    return False
+
+
 def what_is_wrong(pieces: chess.BaseBoard, known: Known) -> tuple[chess.BaseBoard | None, bool]:
     """Return the position to set up, or None if nothing is wrong, and whether the hand may still be busy."""
     goal = known.goal
@@ -112,24 +142,20 @@ def what_is_wrong(pieces: chess.BaseBoard, known: Known) -> tuple[chess.BaseBoar
         if on_the_way(pieces, known.pieces, goal):
             return goal, True
         changed = differ(known.pieces, goal)
-        for answer in _after(known.board, known.announced).legal_moves:
-            answered = _after(_after(known.board, known.announced), answer)
+        announced = _after(known.board, known.announced)
+        for answer in announced.legal_moves:
+            answered = _after(announced, answer)
             if on_the_way(pieces, goal, answered):
-                return goal, True
+                return _made_by_half(pieces, announced) or goal, True
             left = differ(pieces, answered)
             if not left & ~changed and not left & differ(pieces, known.pieces):
                 return answered, False  # the player has answered, but the announced move was forgotten
-        return goal, False
+        return goal, _taken_back(pieces, known.board, known.pieces)
     if any(on_the_way(pieces, known.pieces, _after(known.board, move)) for move in known.board.legal_moves):
-        return goal, True
+        return _made_by_half(pieces, known.board) or goal, True
     if _pawn_waits(pieces, known.board):
         return None, False  # the move is right, and only the player knows which piece it will be
-    if known.board.move_stack:  # the last move is being taken back
-        earlier = known.board.copy(stack=1)
-        earlier.pop()
-        if on_the_way(pieces, known.pieces, earlier):
-            return goal, True
-    return goal, False
+    return goal, _taken_back(pieces, known.board, known.pieces)
 
 
 class Follower:

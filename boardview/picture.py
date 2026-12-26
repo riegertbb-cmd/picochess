@@ -36,7 +36,7 @@ WAYS = ("blink", "steady", "off")
 
 def way_of_hints(settings: Mapping[str, Any]) -> str:
     """Return the setting ``board-hints``, or the usual one if there is none or a wrong one."""
-    way = settings.get("board-hints")
+    way = str(settings.get("board-hints", "")).strip().lower()
     return way if way in WAYS else WAYS[0]
 
 
