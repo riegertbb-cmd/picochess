@@ -100,7 +100,7 @@ class PegasusBoard(EmulatedBoard):
     def receive(self, channel: str, data: bytes) -> None:
         now = self.clock()
         if self._rest and now - self._rest_since > REST_TIMEOUT:
-            self.on_command(f"dropped an unfinished command: {hex_text(self._rest)}")
+            self.on_command(f"dropped an unfinished command: {hex_text(self._without_key(self._rest))}")
             self._rest = b""
         data = self._rest + data
         self._rest = b""
@@ -152,8 +152,16 @@ class PegasusBoard(EmulatedBoard):
         if command == LAMPS:
             self._lamps(content)
             return
-        self._has_key = self._has_key or command == DEVELOPER_KEY
+        if command == DEVELOPER_KEY:
+            self._has_key = True
+            self.on_command(f"developer key, {len(content)} bytes")
+            return
         self.on_command(f"{DATA_COMMANDS[command]}: {hex_text(content)}")
+
+    @staticmethod
+    def _without_key(data: bytes) -> bytes:
+        """Return what may be written down of a command. The key is the app's own, and logs are passed on."""
+        return data[:2] if data[0] == DEVELOPER_KEY else data
 
     def _lamps(self, content: bytes) -> None:
         """Read a lamp command: 5, speed, repeat, brightness, fields, 0; anything short is "off"."""

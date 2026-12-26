@@ -251,6 +251,16 @@ class TestPegasus(unittest.TestCase):
         bench.board.connected()
         self.assertEqual(self.ask(bench, "5a"), ["a5 00 04 00"])
 
+    def test_the_key_of_the_app_is_not_written_down(self):
+        """It belongs to the maker of the app, and people pass their logs on."""
+        bench = Bench("pegasus")
+        self.ask(bench, DEVELOPER_KEY)
+        self.assertEqual(bench.commands, ["developer key, 7 bytes"])
+        self.ask(bench, DEVELOPER_KEY[:14])
+        bench.tick(60)
+        self.ask(bench, "5a")
+        self.assertEqual(bench.commands[1:], ["dropped an unfinished command: 63 07", "developer key state"])
+
     def test_a_command_in_two_parts(self):
         bench = Bench("pegasus")
         self.ask(bench, "60 07 05 02 00")
