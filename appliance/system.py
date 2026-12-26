@@ -228,8 +228,9 @@ def install_app_board(source: Path, config: Config) -> None:
 
 def allow_devices(user: str) -> None:
     """Let PicoChess read the lever of the chess clock at the GPIO pins (docs/chessclock.md), and boards with a
-    cable. The first user of Raspberry Pi OS may do so from the start."""
-    for group in ("gpio", "dialout"):
+    cable, and ask the firmware whether there is enough voltage (health.py). The first user of Raspberry Pi OS may do
+    so from the start."""
+    for group in ("gpio", "dialout", "video"):
         try:
             members = grp.getgrnam(group).gr_mem
         except KeyError:

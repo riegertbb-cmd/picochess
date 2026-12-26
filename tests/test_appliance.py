@@ -621,7 +621,7 @@ class SystemTest(ApplianceTestCase):
         self.assertIn(start, self.calls)  # but other packages may be needed
 
     def test_the_user_may_read_the_lever_of_the_clock_and_boards_with_a_cable(self):
-        commands = [["usermod", "-aG", group, "tester"] for group in ("gpio", "dialout")]
+        commands = [["usermod", "-aG", group, "tester"] for group in ("gpio", "dialout", "video")]
         for members, wanted in ((["pi"], True), (["pi", "tester"], False), (None, False)):
             found = Mock(side_effect=KeyError) if members is None else Mock(return_value=Mock(gr_mem=members))
             system.subprocess.run.reset_mock()

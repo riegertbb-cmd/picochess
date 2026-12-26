@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  The network of the PicoChess appliance, see appliance/network.py.
+  The network and the system of the PicoChess appliance, see appliance/network.py and appliance/health.py.
   Copyright (C) 2026 riegertbb-cmd and PicoChess contributors.
   This file is part of PicoChess and is licensed under the GNU General Public
   License, version 3 or (at your option) any later version. See LICENSE.
@@ -54,25 +54,37 @@
         .bars i.on { opacity: 1; }
         .bars i:nth-child(1) { height: 25%; } .bars i:nth-child(2) { height: 50%; }
         .bars i:nth-child(3) { height: 75%; } .bars i:nth-child(4) { height: 100%; }
+        .facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .25rem 1.2rem; margin: .7rem 0 0; }
+        .facts dt { color: var(--muted); }
+        .facts dd { margin: 0; overflow-wrap: anywhere; }
+        #computer { margin-top: 1.2rem; }
+        .warning { margin: 0 0 .8rem; padding: .6rem .8rem; border-left: .4rem solid var(--danger); }
+        .warning b { display: block; }
         .joining > .iv-black-side { display: none; }  /* room for the keyboard */
         progress { width: 100%; height: .7rem; margin-top: .8rem; accent-color: var(--accent); }
         .hidden { display: none !important; }
     </style>
     {% if look == 'ivory' %}
-    <link rel="stylesheet" href="/static/css/ivory-pages.css?v=2">
+    <link rel="stylesheet" href="/static/css/ivory-pages.css?v=3">
     {% end %}
 </head>
 <body>
 <main class="network-page">
     <h1><span id="title"></span> <a href="/" id="board"></a></h1>
     <section class="iv-black-side">
+        <div id="warnings" role="status"></div>
         <div class="state" id="state">…</div>
         <div class="muted" id="about"></div>
         <div class="muted" id="cable"></div>
+        <dl class="facts" id="net-facts"></dl>
         <progress id="work" class="hidden"></progress>
         <div class="error hidden" id="problem" role="alert"></div>
         <div class="row"><button id="leave" class="hidden"></button></div>
         <p class="muted hidden" id="remote"></p>
+        <div id="computer" class="hidden">
+            <h2 id="computer-title"></h2>
+            <dl class="facts" id="facts"></dl>
+        </div>
     </section>
 
     <section id="join" class="hidden">
@@ -325,17 +337,25 @@
             ? (state.work === 'forget' ? t('Einen Moment bitte', 'One moment please')
                 : state.work === 'on' ? t('WLAN wird eingeschaltet', 'Switching the Wi-Fi on')
                 : t('Verbindung wird aufgebaut', 'Connecting') + (state.work_name ? ': ' + state.work_name : ''))
-            : !state.manager ? PROBLEMS.missing
+            : !state.manager ? state.host
             : active ? active.name
             : state.connected ? t('Verbunden', 'Connected')
             : state.cable ? t('Verbunden über Kabel', 'Connected by cable')
             : t('Nicht verbunden', 'Not connected');
+        element('net-facts').replaceChildren.apply(element('net-facts'), working ? [] : facts([
+            [t('Internet', 'Internet'), internet(state.internet)],
+            [t('Adresse', 'Address'), state.connected || !state.manager ? state.address : ''],
+            [t('Adresse (Kabel)', 'Address (cable)'), state.cable_address],
+            [t('Router', 'Router'), state.gateway],
+            [t('Namensauflösung', 'Name server'), state.dns.join(', ')],
+            [t('Gerätename', 'Device name'), state.manager ? state.host : '']
+        ]));
         element('about').textContent = working ? (state.work === 'saved' || state.work === 'connect'
                 ? t('Das kann eine Minute dauern. Klappt es nicht, kommt das bisherige Netz zurück.', 'This may take a minute. If it does not work, the present network comes back.') : '')
-            : state.connected ? (active ? t('WLAN, Signal ', 'Wi-Fi, signal ') + active.signal + ' %' : t('WLAN', 'Wi-Fi')) +
-                (state.address ? t(', Adresse ', ', address ') + state.address : '')
-            : state.device ? '' : state.manager ? PROBLEMS.no_device : '';
-        element('cable').textContent = state.cable ? t('Netzwerkkabel', 'Network cable') + (state.cable_address ? t(', Adresse ', ', address ') + state.cable_address : '') : '';
+            : state.connected ? (active ? t('WLAN, Signal ', 'Wi-Fi, signal ') + active.signal + ' %' : t('WLAN', 'Wi-Fi'))
+            : state.device ? '' : state.manager ? PROBLEMS.no_device
+            : t('Ohne den NetworkManager lässt sich das WLAN hier weder anzeigen noch einstellen.', 'Without NetworkManager the Wi-Fi can neither be shown nor set up here.');
+        element('cable').textContent = state.cable ? t('Das Netzwerkkabel ist eingesteckt.', 'The network cable is plugged in.') : '';
         show('work', working);
 
         var result = state.result;
@@ -357,7 +377,7 @@
         element('remote').textContent = !state.may_change
             ? t('Ändern lässt sich das WLAN hier nur auf einem Schachcomputer, der mit install-appliance.sh eingerichtet ist.', 'The Wi-Fi can be changed here only on a chess computer that was set up with install-appliance.sh.')
             : t('Wechselt der Schachcomputer das Netz, ist er nur noch dort erreichbar. Ein Passwort, das du hier eingibst, geht unverschlüsselt durch das Heimnetz; am Display des Schachcomputers nicht.', 'When the chess computer changes the network, it can only be reached there. A password that you enter here goes through the home network without encryption; on the display of the chess computer it does not.');
-        show('remote', !state.here || !state.may_change);
+        show('remote', Boolean(state.device) && (!state.here || !state.may_change));
 
         var usable = state.may_change && !working;
         show('join', Boolean(chosen) && !working);
@@ -377,6 +397,88 @@
         }));
     }
 
+    function internet(reached) {
+        if (reached.updates === undefined) { return t('wird geprüft …', 'checking …'); }
+        if (reached.updates && reached.lichess) { return t('erreichbar', 'can be reached'); }
+        if (!reached.updates && !reached.lichess) { return t('nicht erreichbar', 'cannot be reached'); }
+        return reached.updates ? t('erreichbar, Lichess antwortet nicht', 'can be reached, Lichess does not answer')
+            : t('erreichbar, GitHub (Updates) antwortet nicht', 'can be reached, GitHub (updates) does not answer');
+    }
+
+    /* -- the computer itself ------------------------------------------------- */
+
+    var WARNINGS = {
+        power: [t('Zu wenig Spannung', 'Not enough voltage'),
+            t('Das Netzteil oder das Kabel ist zu schwach. Der Computer wird langsamer und kann abstürzen. Am sichersten ist das originale Netzteil von Raspberry Pi.', 'The power supply or its cable is too weak. The computer slows down and may crash. The original power supply of Raspberry Pi is the safest choice.')],
+        heat: [t('Zu heiß', 'Too hot'),
+            t('Der Computer rechnet langsamer, um sich zu schützen. Prüfe den Lüfter und die Lüftungsschlitze.', 'The computer works more slowly to protect itself. Check the fan and the air vents.')],
+        disk: [t('Speicherkarte fast voll', 'Card almost full'),
+            t('Updates und das Speichern von Partien können fehlschlagen.', 'Updates and saving games may fail.')]
+    };
+
+    function size(bytes) {
+        var big = bytes >= 1e9;
+        return (bytes / (big ? 1e9 : 1e6)).toLocaleString(german ? 'de' : 'en', { maximumFractionDigits: big ? 1 : 0 }) + (big ? ' GB' : ' MB');
+    }
+
+    function space(value) { return value.total ? size(value.free) + t(' frei von ', ' free of ') + size(value.total) : ''; }
+
+    function duration(seconds) {
+        var minutes = Math.floor(seconds / 60), hours = Math.floor(minutes / 60), days = Math.floor(hours / 24);
+        if (days) { return days + (days === 1 ? t(' Tag', ' day') : t(' Tagen', ' days')); }
+        return hours ? hours + t(' Std. ', ' h ') + minutes % 60 + ' min' : Math.max(minutes, 1) + ' min';
+    }
+
+    function fan(value) {
+        var words = [];
+        if (value.steps) { words.push(!value.step ? t('aus', 'off') : value.steps === 1 ? t('an', 'on') : t('Stufe ', 'step ') + value.step + t(' von ', ' of ') + value.steps); }
+        if (value.speed !== undefined) { words.push(value.speed + t(' U/min', ' rpm')); }
+        return words.join(', ');
+    }
+
+    function facts(rows) {  // a value that this computer does not tell is left out
+        return rows.filter(function (entry) { return entry[1]; }).reduce(function (nodes, entry) {
+            return nodes.concat(make('dt', '', entry[0]), make('dd', '', entry[1]));
+        }, []);
+    }
+
+    function warnings(system) {
+        var past = Object.keys(system.ago).map(function (problem) { return [problem, t('zuletzt vor ', 'last seen ') + duration(system.ago[problem]) + t('', ' ago')]; });
+        var known = system.now.concat(Object.keys(system.ago));
+        system.before.forEach(function (problem) {
+            if (known.indexOf(problem) < 0) { past.push([problem, t('seit dem Einschalten schon einmal', 'once since the computer was switched on')]); }
+        });
+        return system.now.map(function (problem) { return [problem, '']; }).concat(past).map(function (entry) {
+            var node = make('div', 'warning');
+            node.append(make('b', '', WARNINGS[entry[0]][0] + (entry[1] ? ' (' + entry[1] + ')' : '')), WARNINGS[entry[0]][1]);
+            return node;
+        });
+    }
+
+    function askComputer() {
+        if (document.hidden) { return; }
+        fetch('/network/system').then(function (answer) {
+            if (!answer.ok) { throw new Error(String(answer.status)); }
+            return answer.json();
+        }).then(function (system) {
+            element('warnings').replaceChildren.apply(element('warnings'), warnings(system));
+            element('facts').replaceChildren.apply(element('facts'), facts([
+                [t('Temperatur', 'Temperature'), system.temperature === null ? '' : Math.round(system.temperature) + ' °C'],
+                [t('Lüfter', 'Fan'), fan(system.fan)],
+                [t('Auslastung', 'Load'), system.load === null ? '…' : system.load + ' %'],
+                [t('Takt', 'Clock rate'), system.clock.now ? system.clock.now + t(' von ', ' of ') + system.clock.most + ' MHz' : ''],
+                [t('Arbeitsspeicher', 'Memory'), space(system.memory)],
+                [t('Speicherkarte', 'Card'), space(system.disk)],
+                [t('Eingeschaltet seit', 'Switched on for'), system.uptime === null ? '' : duration(system.uptime)],
+                ['PicoChess', system.versions.program],
+                [t('Betriebssystem', 'Operating system'), system.versions.system],
+                [t('Kern', 'Kernel'), system.versions.kernel],
+                [t('Computer', 'Computer'), system.versions.model]
+            ]));
+            show('computer', true);
+        }).catch(function () { show('computer', false); });
+    }
+
     function listCountries(codes) {
         var names = window.Intl && Intl.DisplayNames ? new Intl.DisplayNames([german ? 'de' : 'en'], { type: 'region' }) : null;
         var list = codes.map(function (code) { return { code: code, name: names ? names.of(code) : code }; });
@@ -389,7 +491,8 @@
         element('country').value = german ? 'DE' : 'GB';
     }
 
-    element('title').textContent = document.title = t('Netzwerk', 'Network');
+    element('title').textContent = document.title = t('Netzwerk und System', 'Network and system');
+    element('computer-title').textContent = t('Schachcomputer', 'Chess computer');
     element('board').textContent = t('Brett', 'Board');
     element('name-label').textContent = t('Name des Netzes', 'Name of the network');
     element('password-label').textContent = t('Passwort', 'Password');
@@ -418,6 +521,9 @@
         searched = false;
     });
     ask();
+    askComputer();
+    setTimeout(askComputer, 1500);  // the load needs two looks
+    setInterval(askComputer, 5000);
 })();
 </script>
 </body>
