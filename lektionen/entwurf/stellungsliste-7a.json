@@ -544,9 +544,9 @@
   {
    "id": "P3-05",
    "lektion": "P.3",
-   "titel": "Alle drei Rettungen",
+   "titel": "Drei Arten der Rettung",
    "fen": "k7/8/8/8/1b5R/8/2P5/4K3 w - - 0 1",
-   "aufgabe": "Der Läufer gibt Schach. Finde alle Züge, die das Schach abwehren.",
+   "aufgabe": "Der Läufer gibt Schach. Finde alle Züge, die das Schach abwehren. Es sind sechs Züge.",
    "erklaerung": "Du kannst den Läufer schlagen, den Bauern dazwischenstellen oder mit dem König wegziehen.",
    "art": "zug",
    "bedingung": "schach_abwehren",

@@ -48,6 +48,10 @@ Eine Lektion ist eine JSON-Datei in UTF-8 ohne BOM. Ihr Name besteht aus `a-z`,
 `0-9` und Bindestrichen. Welche Felder es gibt, legt
 [`trainer/lektion-v1.schema.json`](../trainer/lektion-v1.schema.json) fest.
 
+Eine Datei ist höchstens 1 MiB groß und hat höchstens 200 Aufgaben. Die Texte
+sind reiner Text: Zeilenumbrüche sind erlaubt, andere Steuerzeichen nicht, und
+HTML wird nicht ausgeführt, sondern so angezeigt, wie es dasteht.
+
 Es gibt sechs Arten von Aufgaben:
 
 | `art` | Aufgabe | `loesung` |
@@ -74,3 +78,10 @@ jede Aufgabe nach: die Felder, die Züge, die kleinste Zugzahl und den Grund
 eines verbotenen Zugs. Eine Datei mit einem Fehler wird ganz ausgelassen. Was
 das Programm nicht prüfen kann, ist, ob Aufgabentext und Erklärung zur Stellung
 passen.
+
+Das Nachrechnen hat eine Grenze, damit eine fehlerhafte oder böswillige Datei
+das Gerät nicht aufhält. Für eine Datei probiert das Programm höchstens 250 000
+Züge aus, für den ganzen Ordner etwa zehnmal so viele. Die fünf Lektionen hier
+brauchen zusammen keine 2 000. Eine Datei, die mehr braucht, wird ausgelassen;
+dann hilft es, eine sehr lange Aufgabe der Arten `weg` oder `sammeln` zu kürzen
+oder die Lektion zu teilen.

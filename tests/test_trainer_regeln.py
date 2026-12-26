@@ -213,7 +213,13 @@ FAELLE = (
     ("8/8/8/8/4R3/8/4p3/8 w - - 0 1", "e2e1q", "falsche_farbe", "e2", ()),
     # castling: each reason, and their order
     ("4k3/8/8/8/8/8/8/4K2R w - - 0 1", "e1g1", "rochade_recht_weg", None, ()),
-    ("4k3/8/8/8/8/8/8/4K3 w - - 0 1", "e1c1", "rochade_recht_weg", None, ()),
+    # two squares to the side without an own rook in that corner are no castling at all
+    ("4k3/8/8/8/8/8/8/4K3 w - - 0 1", "e1c1", "gangart", None, ()),
+    ("4k3/8/8/8/8/8/8/4K3 w - - 0 1", "e1g1", "gangart", None, ()),
+    ("4k3/8/8/8/8/8/8/R3K2r w Q - 0 1", "e1g1", "gangart", None, ()),
+    ("4k3/8/8/8/8/8/8/4K1R1 w - - 0 1", "e1g1", "gangart", None, ()),
+    ("4k3/8/8/8/8/8/8/R3K3 b - - 0 1", "e8c8", "gangart", None, ()),
+    ("r3k3/8/8/8/8/8/8/4K3 b - - 0 1", "e8c8", "rochade_recht_weg", None, ()),
     ("4k3/8/8/8/8/8/8/R3K2R w K - 0 1", "e1c1", "rochade_recht_weg", None, ()),
     ("r1n1k2r/1p3ppp/p1p5/8/8/B3n2P/P5P1/R3K2R b KQkq - 0 1", "e8c8", "rochade_versperrt", "c8", ("c8",)),
     ("4k3/8/8/8/8/8/8/RN1qK3 w Q - 0 1", "e1c1", "rochade_versperrt", "d1", ("b1", "d1")),
@@ -330,7 +336,6 @@ class GruendeTest(unittest.TestCase):
     def test_what_is_no_move_at_all(self):
         board = brett("3n4/4P3/8/8/8/8/R7/8 w - - 0 1")
         keine_zuege = (
-            chess.Move.null(),
             chess.Move(chess.A2, chess.A8, chess.QUEEN),
             chess.Move(chess.A2, chess.A3, chess.QUEEN),
             chess.Move(chess.E7, chess.E6, chess.QUEEN),
@@ -346,6 +351,19 @@ class GruendeTest(unittest.TestCase):
                     pruefe_zug(board, kein_zug)
         self.assertEqual("gangart", pruefe_zug(board, chess.Move(chess.A2, chess.A2)).grund)
         self.assertEqual("kein_stein", pruefe_zug(board, chess.Move(chess.H1, chess.H1)).grund)
+
+    def test_a_square_tapped_twice_is_a_move_like_any_other(self):
+        # python-chess writes its null move as a1 to a1; for the trainer a1 is a square like the others
+        self.assertEqual(chess.Move.null(), chess.Move(chess.A1, chess.A1))
+        ecke = brett("r6k/8/8/8/8/8/8/R3K3 w Q - 0 1")
+        self.assertEqual(Urteil(False, "gangart"), pruefe_zug(ecke, chess.Move(chess.A1, chess.A1)))
+        self.assertEqual(Urteil(False, "gangart"), pruefe_zug(ecke, chess.Move(chess.E1, chess.E1)))
+        self.assertEqual(Urteil(False, "falsche_farbe", feld=chess.A8), pruefe_zug(ecke, chess.Move(chess.A8, chess.A8)))
+        self.assertEqual(Urteil(False, "kein_stein", feld=chess.A1), pruefe_zug(brett("8/8/8/8/8/8/8/1R6 w - - 0 1"), chess.Move.null()))
+        lage = Alleingang(brett("8/8/8/8/8/8/8/RN6 w - - 0 1"), chess.B1)
+        self.assertEqual(Urteil(False, hinweis="falsche_figur", feld=chess.A1), lage.pruefe(chess.Move.null()))
+        with self.assertRaises(ValueError):
+            pruefe_zug(ecke, chess.Move(chess.A1, chess.A1, chess.QUEEN))
 
 
 class PythonChessTest(unittest.TestCase):
@@ -570,6 +588,37 @@ class AlleingangTest(unittest.TestCase):
         with self.assertRaises(regeln.SucheZuGross):
             regeln.kuerzeste_zugzahl(ecke, regeln.am_feld(chess.H8), grenze=10)
 
+    def test_a_search_that_tries_only_so_many_moves_in_a_row(self):
+        ecke = Alleingang(brett("8/8/8/8/8/8/8/N7 w - - 0 1"), chess.A1)
+        self.assertEqual(4, regeln.kuerzeste_zugzahl(ecke, regeln.am_feld(chess.B2), hoechstens=4))
+        self.assertIsNone(regeln.kuerzeste_zugzahl(ecke, regeln.am_feld(chess.B2), hoechstens=3))
+        self.assertIsNone(regeln.kuerzeste_zugzahl(ecke, regeln.am_feld(chess.B2), hoechstens=0))
+        self.assertEqual(0, regeln.kuerzeste_zugzahl(ecke, regeln.am_feld(chess.A1), hoechstens=0))
+        # what would be too large as a whole is small when only two moves are tried
+        with self.assertRaises(regeln.SucheZuGross):
+            regeln.kuerzeste_zugzahl(ecke, regeln.am_feld(chess.H8), grenze=15)
+        self.assertIsNone(regeln.kuerzeste_zugzahl(ecke, regeln.am_feld(chess.H8), grenze=15, hoechstens=2))
+
+    def test_searches_share_a_budget_of_moves(self):
+        ecke = Alleingang(brett("8/8/8/8/8/8/8/N7 w - - 0 1"), chess.A1)
+        budget = regeln.Rechenbudget(1000)
+        self.assertEqual(1, regeln.kuerzeste_zugzahl(ecke, regeln.am_feld(chess.B3), budget=budget))
+        self.assertEqual(998, budget.rest)  # the two moves of the knight in the corner
+        self.assertEqual(2, regeln.kuerzeste_zugzahl(ecke, regeln.am_feld(chess.D2), budget=budget))
+        self.assertEqual(998 - 2 - 6, budget.rest)  # and the six from b3
+        self.assertIsNone(regeln.kuerzeste_zugzahl(ecke, regeln.am_feld(chess.H8), hoechstens=0, budget=budget))
+        self.assertEqual(990, budget.rest)
+        klein = regeln.Rechenbudget(30)
+        with self.assertRaises(regeln.BudgetAufgebraucht):
+            regeln.kuerzeste_zugzahl(ecke, regeln.am_feld(chess.H8), budget=klein)
+        self.assertEqual(0, klein.rest)
+        with self.assertRaises(regeln.BudgetAufgebraucht):
+            regeln.kuerzeste_zugzahl(ecke, regeln.am_feld(chess.B3), budget=klein)
+        self.assertTrue(issubclass(regeln.BudgetAufgebraucht, regeln.SucheZuGross))
+        genau = regeln.Rechenbudget(2)
+        self.assertEqual(1, regeln.kuerzeste_zugzahl(ecke, regeln.am_feld(chess.B3), budget=genau))
+        self.assertEqual(0, genau.rest)
+
     def test_smallest_numbers_agree_with_the_second_implementation(self):
         rng = random.Random(23)
         gezaehlt = 0
@@ -597,6 +646,91 @@ class AlleingangTest(unittest.TestCase):
                 regeln.kuerzeste_zugzahl(start, regeln.alles_geschlagen),
                 board.fen(),
             )
+
+
+class LetzterZugTest(unittest.TestCase):
+    def geht(self, fen, wort):
+        return regeln.kann_letzter_zug_sein(brett(fen), zug(wort))
+
+    def test_the_double_step_before_an_en_passant_capture(self):
+        fen = "8/8/8/3pP3/8/8/8/8 w - d6 0 1"
+        self.assertTrue(self.geht(fen, "d7d5"))
+        for wort in ("h8d5", "d6d5", "c6d5", "e7e5", "d8d5"):
+            self.assertFalse(self.geht(fen, wort), wort)
+        self.assertTrue(self.geht("8/8/8/8/2Pp4/8/8/8 b - c3 0 1", "c2c4"))
+        self.assertFalse(self.geht("8/8/8/8/2Pp4/8/8/8 b - c3 0 1", "c3c4"))
+        self.assertFalse(self.geht("8/8/8/3pP3/8/8/8/3n4 w - d6 0 1", "b2d1"), "the knight did not make the double step")
+        self.assertFalse(self.geht("8/8/8/2ppP3/8/8/8/8 w - d6 0 1", "d7c5"), "from the right square, but to another")
+        self.assertFalse(self.geht("8/8/8/3nP3/8/8/8/8 w - d6 0 1", "d7d5"), "a knight makes no double step")
+
+    def test_pawns(self):
+        fen = "8/8/8/3p4/8/8/8/8 w - - 0 1"
+        for wort in ("d6d5", "d7d5", "c6d5", "e6d5"):
+            self.assertTrue(self.geht(fen, wort), wort)
+        for wort in ("d4d5", "d8d5", "b7d5", "c7d5", "h8d5", "c5d5"):
+            self.assertFalse(self.geht(fen, wort), wort)
+        self.assertFalse(regeln.kann_letzter_zug_sein(brett(fen), chess.Move(chess.D5, chess.D5)))
+        self.assertFalse(self.geht("8/8/3n4/3p4/8/8/8/8 w - - 0 1", "d7d5"), "over a piece")
+        self.assertFalse(self.geht("8/8/8/8/3p4/8/8/8 w - - 0 1", "d6d4"), "two steps from the wrong row")
+        self.assertFalse(self.geht("8/3p4/8/8/8/8/8/8 w - - 0 1", "d8d7"), "a pawn was never on the last row")
+        self.assertFalse(self.geht("8/3p4/8/8/8/8/8/8 w - - 0 1", "c8d7"))
+        self.assertTrue(self.geht("8/8/8/8/8/3P4/8/8 b - - 0 1", "d2d3"))
+        self.assertTrue(self.geht("8/8/8/8/3P4/8/8/8 b - - 0 1", "d2d4"))
+        self.assertFalse(self.geht("8/8/8/8/8/3P4/8/8 b - - 0 1", "d4d3"))
+        self.assertFalse(self.geht("8/8/8/8/8/8/3P4/8 b - - 0 1", "d1d2"))
+        self.assertFalse(self.geht("8/8/8/8/8/7P/8/8 b - - 0 1", "a2h3"), "one row on, but across the board")
+        self.assertFalse(self.geht("8/8/8/8/8/7P/8/8 b - - 0 1", "f2h3"))
+
+    def test_a_pawn_that_became_a_piece(self):
+        fen = "3Q4/8/8/8/8/8/8/8 b - - 0 1"
+        for wort in ("d7d8q", "c7d8q", "e7d8q"):
+            self.assertTrue(self.geht(fen, wort), wort)
+        for wort in ("d7d8r", "d6d8q", "b7d8q", "d7d8k", "d7d8p"):
+            self.assertFalse(self.geht(fen, wort), wort)
+        self.assertTrue(self.geht("8/8/8/8/8/8/8/3n4 w - - 0 1", "e2d1n"))
+        self.assertFalse(self.geht("8/8/8/8/8/8/8/3n4 w - - 0 1", "e7d1n"))
+        self.assertFalse(self.geht("8/8/8/8/8/8/3q4/8 w - - 0 1", "d3d2q"), "not on the last row")
+        self.assertFalse(self.geht("8/8/8/Q7/8/8/8/8 b - - 0 1", "a7a5q"), "from the row before the last, but not to the last")
+        self.assertFalse(self.geht("8/8/8/8/3q4/8/8/8 w - - 0 1", "d2d4q"))
+
+    def test_pieces(self):
+        fen = "4k3/8/8/8/8/2n5/8/R3K2R w KQ - 0 1"
+        self.assertTrue(self.geht(fen, "b1c3"))
+        self.assertFalse(self.geht("4k3/8/8/8/8/2n5/8/RN2K2R w KQ - 0 1", "b1c3"), "the square it came from is taken")
+        self.assertTrue(self.geht(fen, "e4c3"))
+        self.assertTrue(self.geht(fen, "d8e8"))
+        for wort in ("c4c3", "b3c3", "e3c3", "e6e8", "c8e8", "g8e8"):
+            self.assertFalse(self.geht(fen, wort), wort)
+        self.assertFalse(self.geht(fen, "a1b1"), "a piece of the side to move")
+        self.assertFalse(self.geht(fen, "h3h1"))
+        self.assertTrue(self.geht("8/8/8/8/8/8/8/r6R w - - 0 1", "a8a1"))
+        self.assertTrue(self.geht("8/8/8/8/8/8/8/r6R w - - 0 1", "g1a1"))
+        self.assertFalse(self.geht("8/8/8/r7/8/N7/8/r6R w - - 0 1", "a4a1"), "over the knight")
+        self.assertFalse(self.geht("8/8/8/8/8/8/8/r6R w - - 0 1", "h1a1"), "the square it came from is taken")
+        self.assertFalse(self.geht("8/8/8/8/8/8/8/r6R w - - 0 1", "b2a1"))
+        self.assertTrue(self.geht("8/8/8/8/8/8/8/b6R w - - 0 1", "h8a1"))
+
+    def test_castling(self):
+        self.assertTrue(self.geht("5rk1/8/8/8/8/8/8/4K3 w - - 0 1", "e8g8"))
+        self.assertTrue(self.geht("2kr4/8/8/8/8/8/8/4K3 w - - 0 1", "e8c8"))
+        self.assertTrue(self.geht("4k3/8/8/8/8/8/8/5RK1 b - - 0 1", "e1g1"))
+        self.assertFalse(self.geht("6k1/8/8/8/8/8/8/4K3 w - - 0 1", "e8g8"), "no rook beside the king")
+        self.assertFalse(self.geht("5rkr/8/8/8/8/8/8/4K3 w - - 0 1", "e8g8"), "the corner is not empty")
+        self.assertFalse(self.geht("r1k5/8/8/8/8/8/8/4K3 w - - 0 1", "e8c8"))
+        self.assertFalse(self.geht("5rk1/8/8/8/8/8/8/4K3 w - - 0 1", "d8g8"))
+
+    def test_the_last_moves_of_the_lessons_would_pass(self):
+        # every allowed move of random games is a possible last move of the position it leads to
+        rng = random.Random(3)
+        for _ in range(15):
+            board = chess.Board()
+            for _ in range(70):
+                zuege = regeln.erlaubte_zuege(board)
+                if not zuege:
+                    break
+                gezogen = rng.choice(zuege)
+                board.push(gezogen)
+                self.assertTrue(regeln.kann_letzter_zug_sein(board, gezogen), f"{gezogen.uci()} vor {board.fen(en_passant='fen')}")
 
 
 class BauteilTest(unittest.TestCase):

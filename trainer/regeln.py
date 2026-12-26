@@ -39,7 +39,7 @@ that marks them:
 reason                      ``feld``                    ``ursachen``
 ==========================  ==========================  ======================
 kein_stein, falsche_farbe   the start square            -
-rochade_recht_weg           -                           -
+rochade_recht_weg           -                           -  (a rook stands in the corner)
 rochade_versperrt           blocker next to the king    all blockers
 rochade_im_schach           the king                    pieces giving check
 rochade_durch_schach        square the king passes      its attackers
@@ -131,6 +131,28 @@ _STELLUNGSFEHLER = (
 
 class SucheZuGross(Exception):
     """A search looked at more positions than it may."""
+
+
+class BudgetAufgebraucht(SucheZuGross):
+    """Searches together tried more moves than their budget allows."""
+
+
+class Rechenbudget:
+    """Moves that may still be tried, shared by everything that is calculated for one piece of work.
+
+    The time a search takes goes with the moves it tries, not with the
+    positions it finds: a queen tries twenty moves where a pawn tries one.
+    """
+
+    def __init__(self, zuege: int) -> None:
+        self.rest = zuege
+
+    def nimm(self, zuege: int = 1) -> None:
+        """Take moves off the budget. Raises BudgetAufgebraucht when it does not have them."""
+        if zuege > self.rest:
+            self.rest = 0
+            raise BudgetAufgebraucht("Das Rechenbudget ist aufgebraucht.")
+        self.rest -= zuege
 
 
 @dataclass(frozen=True)
@@ -271,14 +293,16 @@ def pruefe_zug(board: chess.Board, zug: chess.Move) -> Urteil:
     it named one: it gets its reason if it is forbidden, and the hint
     ``umwandlung_fehlt`` if only the piece is missing.
 
-    Raises ValueError for something that is no move of a piece at all: a null
-    move, a drop, a promotion of a piece that is not a pawn on its way to the
-    last row, or a promotion to a pawn or a king.
+    A move to the square it starts from is judged like any other (it is not
+    how a piece moves): a square tapped twice must not be an error. That holds
+    for a1 too, although python-chess writes the null move as a1 to a1.
+
+    Raises ValueError for something that is no move of a piece at all: a drop,
+    a promotion of a piece that is not a pawn on its way to the last row, or a
+    promotion to a pawn or a king.
     """
     if zug.drop is not None or not 0 <= zug.from_square < 64 or not 0 <= zug.to_square < 64:
         raise ValueError(f"Von Feld {zug.from_square} nach Feld {zug.to_square} ist kein Zug einer Figur.")
-    if zug == chess.Move.null():
-        raise ValueError("Der Nullzug ist kein Zug.")
     erlaubt = erlaubte_zuege(board)
     if zug in erlaubt:
         return Urteil(True)
@@ -331,10 +355,16 @@ def _grund(board: chess.Board, zug: chess.Move, erlaubt: List[chess.Move]) -> Ur
 
 
 def _rochade_grund(board: chess.Board, farbe: chess.Color, von: chess.Square, nach: chess.Square) -> Urteil:
-    """Say why the king may not go two squares towards a rook."""
+    """Say why the king may not go two squares to the side.
+
+    Without an own rook in that corner nobody would call it castling: then it
+    is simply not how a king moves.
+    """
     kurz = nach > von
     turm = von + 3 if kurz else von - 4
     ueber = (von + nach) // 2
+    if board.piece_at(turm) != chess.Piece(chess.ROOK, farbe):
+        return _nein("gangart")
     if not board.clean_castling_rights() & chess.BB_SQUARES[turm]:
         return _nein("rochade_recht_weg")
     dazwischen = chess.between(von, turm) & board.occupied
@@ -431,6 +461,46 @@ def _koenig_grund(board: chess.Board, farbe: chess.Color, stein: chess.Piece, zu
     return _nein("gefesselt", koenig, angreifer)
 
 
+def kann_letzter_zug_sein(board: chess.Board, zug: chess.Move) -> bool:
+    """Tell whether ``zug`` of the side that is not to move can have led to this position.
+
+    It looks at what the position shows: the piece stands on the target
+    square, the start square is empty, the piece moves like that and nothing
+    stands in its way, and a pawn that can be captured en passant has just
+    made its double step. What the move may have captured is not known.
+    """
+    von, nach = zug.from_square, zug.to_square
+    farbe = not board.turn
+    stein = board.piece_at(nach)
+    if zug.drop is not None or stein is None or stein.color != farbe or board.piece_at(von) is not None:
+        return False
+    vor = 1 if farbe == chess.WHITE else -1
+    reihen = (chess.square_rank(nach) - chess.square_rank(von)) * vor
+    linien = abs(chess.square_file(nach) - chess.square_file(von))
+    start = 1 if farbe == chess.WHITE else 6
+    if board.ep_square is not None:
+        return stein.piece_type == chess.PAWN and nach == board.ep_square + 8 * vor and von == board.ep_square - 8 * vor
+    if zug.promotion is not None:
+        return (
+            zug.promotion in UMWANDLUNGEN
+            and stein.piece_type == zug.promotion
+            and chess.square_rank(von) == start + 5 * vor
+            and reihen == 1
+            and linien <= 1
+        )
+    if stein.piece_type == chess.PAWN:
+        if reihen == 2:
+            return linien == 0 and chess.square_rank(von) == start and board.piece_at(von + 8 * vor) is None
+        # a pawn has never stood on the row behind its own
+        return reihen == 1 and linien <= 1 and (chess.square_rank(von) - start) * vor >= 0
+    heimat = chess.E1 if farbe == chess.WHITE else chess.E8
+    if stein.piece_type == chess.KING and von == heimat and nach in (heimat + 2, heimat - 2):
+        # castling: the rook stands beside the king, and its corner is empty
+        ecke = heimat + 3 if nach > von else heimat - 4
+        return board.piece_at((von + nach) // 2) == chess.Piece(chess.ROOK, farbe) and board.piece_at(ecke) is None
+    return _gangart_passt(stein.piece_type, von, nach) and not chess.between(von, nach) & board.occupied
+
+
 class Alleingang:
     """One piece moves again and again; the other side never moves.
 
@@ -497,11 +567,21 @@ class Alleingang:
         )
 
 
-def kuerzeste_zugzahl(start: Alleingang, am_ziel: Callable[[Alleingang], bool], grenze: Optional[int] = None) -> Optional[int]:
+def kuerzeste_zugzahl(
+    start: Alleingang,
+    am_ziel: Callable[[Alleingang], bool],
+    grenze: Optional[int] = None,
+    hoechstens: Optional[int] = None,
+    budget: Optional[Rechenbudget] = None,
+) -> Optional[int]:
     """Return the smallest number of moves after which ``am_ziel`` holds, or None if it never does.
 
+    With ``hoechstens`` only that many moves are tried in a row: None then
+    means that it cannot be done in so few.
+
     Raises SucheZuGross when more than ``grenze`` positions (``SUCHGRENZE``
-    if none is given) would have to be looked at.
+    if none is given) would have to be looked at, and BudgetAufgebraucht when
+    ``budget`` does not have the moves to be tried.
     """
     if grenze is None:
         grenze = SUCHGRENZE
@@ -510,11 +590,14 @@ def kuerzeste_zugzahl(start: Alleingang, am_ziel: Callable[[Alleingang], bool], 
     gesehen = {start.schluessel()}
     rand = [start]
     zugzahl = 0
-    while rand:
+    while rand and (hoechstens is None or zugzahl < hoechstens):
         zugzahl += 1
         weiter = []
         for lage in rand:
-            for zug in lage.zuege():
+            zuege = lage.zuege()
+            if budget is not None:
+                budget.nimm(len(zuege))
+            for zug in zuege:
                 neu = lage.kopie()
                 neu._ziehe(zug)
                 schluessel = neu.schluessel()

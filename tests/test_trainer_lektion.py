@@ -21,8 +21,10 @@ import copy
 import io
 import json
 import logging
+import os
 import random
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from typing import Any, Tuple
@@ -242,6 +244,50 @@ class FormTest(unittest.TestCase):
         self.assertTrue(schema.pruefe([1, 1.0], {"uniqueItems": True}))
         self.assertEqual([], schema.pruefe([1, True, "1", [1], {"a": 1}], {"uniqueItems": True}))
         self.assertEqual([], schema.pruefe(None, {"type": ["null", "string"], "enum": [None]}))
+
+    def test_a_check_that_stops_when_enough_is_said(self):
+        zahlen = {"type": "array", "items": {"type": "object", "properties": {"a": {"type": "string"}}, "additionalProperties": False}}
+        falsch = [{"a": 1, "b": 2, "c": 3}] * 1000
+        self.assertEqual(3000, len(schema.pruefe(falsch, zahlen)))
+        for genug in (1, 2, 5, 20):
+            gekuerzt = schema.pruefe(falsch, zahlen, genug=genug)
+            self.assertTrue(genug <= len(gekuerzt) <= genug + 2, (genug, len(gekuerzt)))
+            self.assertEqual(schema.pruefe(falsch, zahlen)[: len(gekuerzt)], gekuerzt)
+        self.assertEqual([], schema.pruefe([{"a": "x"}] * 1000, zahlen, genug=1))
+        viele = {f"feld{nummer}": 1 for nummer in range(1000)}
+        zu = {"type": "object", "additionalProperties": False}
+        self.assertEqual(1000, len(schema.pruefe(viele, zu)))
+        self.assertEqual(["feld0: dieses Feld gibt es nicht", "feld1: dieses Feld gibt es nicht"], schema.pruefe(viele, zu, genug=2))
+        # the reader of the lessons asks for no more than it will tell
+        with mock.patch.object(schema, "pruefe", wraps=schema.pruefe) as gefragt, self.assertRaises(lektion.LektionsFehler):
+            lektion.pruefe_form({"format": 1})
+        self.assertEqual(lektion.MAX_MELDUNGEN + 1, gefragt.call_args_list[0].kwargs["genug"])
+        for nichts in (0, -1):
+            with self.assertRaises(ValueError):
+                schema.pruefe(falsch, zahlen, genug=nichts)
+        self.assertEqual(1, len(schema.pruefe([{"a": "x"}] * 999 + [{"a": 1}], zahlen, genug=1)))
+        # whether one of several forms fits does not depend on it
+        formen = {"oneOf": [zahlen, {"type": "array", "maxItems": 3}]}
+        self.assertEqual(["(Datei): passt zu keiner der erlaubten Formen"], schema.pruefe(falsch, formen, genug=1))
+        self.assertEqual([], schema.pruefe([{"a": "x"}] * 4, formen, genug=1))
+
+    def test_a_list_that_is_too_long_is_not_looked_into(self):
+        gesehen = []
+
+        class Zaehlt(dict):
+            def items(self):
+                gesehen.append(1)
+                return super().items()
+
+        kurz = {"type": "array", "maxItems": 2, "uniqueItems": True, "items": {"type": "object", "required": ["a"]}}
+        self.assertEqual(["(Datei): zu viele Einträge, höchstens 2"], schema.pruefe([Zaehlt(), Zaehlt(), Zaehlt()], kurz))
+        self.assertEqual([], gesehen)
+        self.assertEqual(["0: 'a' fehlt", "1: 'a' fehlt"], schema.pruefe([Zaehlt(), Zaehlt(b=1)], kurz))
+        lektionsdaten = reich()
+        lektionsdaten["aufgaben"] = [dict(lektionsdaten["aufgaben"][0], id=f"P9-{nummer}") for nummer in range(201)]
+        self.assertEqual(["aufgaben: zu viele Einträge, höchstens 200"], schema.pruefe(lektionsdaten, lektion.lies_schema()))
+        lektionsdaten["aufgaben"].pop()
+        self.assertEqual([], schema.pruefe(lektionsdaten, lektion.lies_schema()))
 
     def test_exactly_one_of_several_forms(self):
         formen = {"oneOf": [{"type": "integer"}, {"minimum": 0}]}
@@ -519,20 +565,100 @@ class InhaltTest(unittest.TestCase):
     def test_ways(self):
         turm, springer = "p1-turm.json", "p2-springer.json"
         self.assertIn("es geht aber in 2 Zügen", self.fehler(turm, "P1-04", zuege_min=3, loesung=["a1a2", "a2a8", "a8h8"]))
-        self.assertIn("es geht aber in 2 Zügen", self.fehler(turm, "P1-04", zuege_min=1))
-        self.assertIn("Die Lösung hat 2 Züge, zuege_min nennt 1", self.fehler(turm, "P1-04", zuege_min=1))
+        self.assertEqual("P1-04: Die Lösung hat 2 Züge, zuege_min nennt 1.", self.fehler(turm, "P1-04", zuege_min=1))
+        self.assertEqual("P1-04: Die Lösung hat 2 Züge, zuege_min nennt 3.", self.fehler(turm, "P1-04", zuege_min=3))
         self.assertIn("erreicht das Feld h8 nicht", self.fehler(turm, "P1-04", loesung=["a1a8", "a8g8"]))
         self.assertIn("schon nach 1 Zügen am Ziel", self.fehler(turm, "P1-04", ziel="a8"))
         self.assertIn("schon am Anfang gelöst", self.fehler(turm, "P1-04", ziel="a1"))
         self.assertIn("a1a8, ist nicht erlaubt (weg_versperrt)", self.fehler(turm, "P1-07", loesung=["a1a8"], zuege_min=1))
         self.assertIn("a4a5, ist nicht erlaubt (falsche_figur)", self.fehler(turm, "P1-07", loesung=["a4a5", "a1a4", "a4a8"]))
         self.assertIn("Zug 1 der Lösung, a1a8r, ist kein Zug", self.fehler(turm, "P1-04", loesung=["a1a8r", "a8h8"]))
-        self.assertIn("ist nicht zu erreichen", self.fehler(turm, "P1-07", fen="8/8/8/8/8/8/PP6/RN6 w - - 0 1"))
+        self.assertEqual("P1-07: Zug 1 der Lösung, a1b1, ist nicht erlaubt (zielfeld_eigen).", self.fehler(turm, "P1-07", fen="8/8/8/8/8/8/PP6/RN6 w - - 0 1"))
         self.assertIn("es geht aber in 3 Zügen", self.fehler(springer, "P2-09", zuege_min=5, loesung=["e4c5", "c5e4", "e4c5", "c5d7", "d7e5"]))
-        self.assertIn("es geht aber in 4 Zügen", self.fehler(springer, "P2-10", zuege_min=3))
-        with mock.patch.object(regeln, "SUCHGRENZE", 40), self.assertRaises(lektion.LektionsFehler) as gefangen:
+        self.assertEqual("P2-10: Die Lösung hat 4 Züge, zuege_min nennt 3.", self.fehler(springer, "P2-10", zuege_min=3))
+        with mock.patch.object(regeln, "SUCHGRENZE", 15), self.assertRaises(lektion.LektionsFehler) as gefangen:
             lektion.lies_lektion(daten(springer))
         self.assertIn("P2-10: zuege_min lässt sich nicht nachrechnen: Die Suche wird zu groß.", gefangen.exception.meldungen)
+
+    def test_a_wrong_solution_costs_no_search(self):
+        turm = "p1-turm.json"
+        gesucht = []
+        echt = regeln.kuerzeste_zugzahl
+
+        def suche(*args, **mehr):
+            gesucht.append(mehr)
+            return echt(*args, **mehr)
+
+        with mock.patch.object(regeln, "kuerzeste_zugzahl", suche):
+            lektion.lies_lektion(daten(turm))
+            richtig = len(gesucht)
+            self.fehler(turm, "P1-04", loesung=["a1a8", "a8g8"])
+            self.fehler(turm, "P1-04", zuege_min=1)
+            self.fehler(turm, "P1-04", loesung=["a1a8", "a8a8"])
+        # one search for each of the six tasks of the lesson in which a piece moves alone, and one less with a mistake
+        self.assertEqual((6, 6 + 3 * 5), (richtig, len(gesucht)))
+        # and never further than one move less than the solution has
+        self.assertEqual([1, 1, 2, 2, 2, 3], [mehr["hoechstens"] for mehr in gesucht[:6]])
+        self.assertTrue(all(isinstance(mehr["budget"], regeln.Rechenbudget) for mehr in gesucht))
+
+    # A queen that cannot get out and a goal it never reaches: found in the review of this package,
+    # where five such tasks held the reading up for 48 seconds on a Raspberry Pi 4.
+    FALLE = "6N1/6PP/1p3p2/3p4/p5p1/2p1p3/7p/Q7 w - - 0 1"
+
+    def teure_lektion(self, anzahl, **felder):
+        lektionsdaten = daten("p1-turm.json")
+        muster = aufgabe(lektionsdaten, "P1-04")
+        muster.update(felder)
+        for feld in [feld for feld, wert in muster.items() if wert is None]:
+            del muster[feld]
+        lektionsdaten["aufgaben"] = [dict(copy.deepcopy(muster), id=f"P1-T{nummer}") for nummer in range(anzahl)]
+        return lektionsdaten
+
+    def test_a_task_that_cannot_be_solved_costs_no_search(self):
+        lektionsdaten = self.teure_lektion(200, fen=self.FALLE, ziel="h8", loesung=["a1a3", "a3h8"])
+        beginn = time.perf_counter()
+        with self.assertRaises(lektion.LektionsFehler) as gefangen:
+            lektion.lies_lektion(lektionsdaten)
+        self.assertLess(time.perf_counter() - beginn, 5)
+        self.assertEqual("inhalt", gefangen.exception.art)
+        self.assertEqual("P1-T0: Zug 2 der Lösung, a3h8, ist nicht erlaubt (gangart).", gefangen.exception.meldungen[0])
+        self.assertEqual(lektion.MAX_MELDUNGEN + 1, len(gefangen.exception.meldungen))
+
+    def test_a_file_has_a_budget_for_all_its_searches(self):
+        # every task is right, and to see that five moves are not enough for six pawns takes a long search
+        sechs = dict(art="sammeln", fen="8/p5p1/1p3p2/8/8/8/1p4p1/Q7 w - - 0 1", loesung=["a1a7", "a7g7", "g7g2", "g2b2", "b2b6", "b6f6"], zuege_min=6, ziel=None)
+        self.assertEqual(1, len(lektion.lies_lektion(self.teure_lektion(1, **sechs)).aufgaben))
+        beginn = time.perf_counter()
+        with self.assertRaises(lektion.LektionsFehler) as gefangen:
+            lektion.lies_lektion(self.teure_lektion(200, **sechs))
+        self.assertLess(time.perf_counter() - beginn, 30)
+        self.assertEqual("inhalt", gefangen.exception.art)
+        self.assertEqual(1, len(gefangen.exception.meldungen), "the reading ends with the budget")
+        self.assertRegex(gefangen.exception.meldungen[0], r"^P1-T\d+: Die Lektion ist zu aufwendig zu prüfen: mehr als 250000 Züge wären auszuprobieren\.$")
+
+    def test_the_budget_counts_every_move_that_is_judged(self):
+        lektionsdaten = daten("p5-en-passant.json")
+        with mock.patch.object(lektion, "RECHENBUDGET", 10):
+            self.assertEqual(5, len(lektion.lies_lektion(lektionsdaten).aufgaben[:5]))
+        with mock.patch.object(lektion, "RECHENBUDGET", 9), self.assertRaises(lektion.LektionsFehler) as gefangen:
+            lektion.lies_lektion(lektionsdaten)
+        self.assertEqual(("P5-09: Die Lektion ist zu aufwendig zu prüfen: mehr als 9 Züge wären auszuprobieren.",), gefangen.exception.meldungen)
+        budget = regeln.Rechenbudget(0)
+        with self.assertRaises(regeln.BudgetAufgebraucht):
+            lektion.pruefe_aufgabe(lektion.lies_lektion(lektionsdaten).aufgabe("P5-09"), budget)
+        self.assertEqual([], lektion.pruefe_aufgabe(lektion.lies_lektion(lektionsdaten).aufgabe("P5-09")))
+        # a rook on a1 that goes to h8 in two moves: the two moves of the solution, and the fourteen
+        # moves that show that one is not enough
+        turm = lektion.lies_lektion(daten("p1-turm.json")).aufgabe("P1-04")
+        budget = regeln.Rechenbudget(16)
+        self.assertEqual(([], 0), (lektion.pruefe_aufgabe(turm, budget), budget.rest))
+        with self.assertRaises(regeln.BudgetAufgebraucht):
+            lektion.pruefe_aufgabe(turm, regeln.Rechenbudget(15))
+        for name in DATEIEN:
+            budget = regeln.Rechenbudget(lektion.RECHENBUDGET)
+            for eintrag in lektion.lade_datei(ORDNER / name).aufgaben:
+                lektion.pruefe_aufgabe(eintrag, budget)
+            self.assertGreater(budget.rest, lektion.RECHENBUDGET * 0.95, f"{name} uses much of the budget")
 
     def test_collecting(self):
         turm = "p1-turm.json"
@@ -540,7 +666,7 @@ class InhaltTest(unittest.TestCase):
         self.assertIn("es geht aber in 2 Zügen", self.fehler(turm, "P1-06", zuege_min=3, loesung=["d1d2", "d2d6", "d6g6"]))
         self.assertIn("darf die Gegenseite keinen König haben", self.fehler(turm, "P1-06", fen="7k/8/3p2p1/8/8/8/8/3R4 w - - 0 1"))
         self.assertIn("schon am Anfang gelöst", self.fehler(turm, "P1-06", fen="8/8/8/8/8/8/8/3R4 w - - 0 1"))
-        self.assertIn("ist nicht zu erreichen", self.fehler(turm, "P1-06", fen="8/8/3p2p1/8/8/8/2PPP3/2NRN3 w - - 0 1"))
+        self.assertEqual("P1-06: Zug 1 der Lösung, d1d6, ist nicht erlaubt (weg_versperrt).", self.fehler(turm, "P1-06", fen="8/8/3p2p1/8/8/8/2PPP3/2NRN3 w - - 0 1"))
 
     def test_moves(self):
         schach, rochade, vorbei = "p3-schach-abwehren.json", "p4-rochade.json", "p5-en-passant.json"
@@ -590,6 +716,14 @@ class InhaltTest(unittest.TestCase):
         self.assertIn("nur die Tippstufen idee und loesung", self.fehler(turm, "P1-01", hinweise=[{"stufe": "feld", "text": "x"}]))
         for letzter in ("e1e2", "e8e7", "h1h2", "a3a4", "e1e8", "h1e8"):
             self.assertIn("kann nicht zu dieser Stellung geführt haben", self.fehler(rochade, "P4-01", letzter_zug=letzter))
+        # found in the review of this package: the pawn that can be taken in passing has come two squares, from d7
+        vorbei = "p5-en-passant.json"
+        self.assertEqual("d5", chess.square_name(lektion.lies_lektion(daten(vorbei)).aufgabe("P5-03").brett().ep_square - 8))
+        for letzter in ("h8d5", "d6d5", "c6d5", "d5d7", "e5d5"):
+            self.assertEqual(f"P5-03: letzter_zug {letzter} kann nicht zu dieser Stellung geführt haben.", self.fehler(vorbei, "P5-03", letzter_zug=letzter))
+        doppelschritt = daten(vorbei)
+        aufgabe(doppelschritt, "P5-03")["letzter_zug"] = "d7d5"
+        self.assertEqual(chess.Move.from_uci("d7d5"), lektion.lies_lektion(doppelschritt).aufgabe("P5-03").letzter_zug)
         lektionsdaten = daten(rochade)
         aufgabe(lektionsdaten, "P4-01")["letzter_zug"] = "e7e8"
         aufgabe(lektionsdaten, "P4-07")["hinweise"] = [tipp, {"stufe": "loesung", "text": "x"}]
@@ -674,6 +808,202 @@ class OrdnerTest(unittest.TestCase):
         for kein_objekt in (b"[]", b"1", b'"x"', b"null"):
             self.assertEqual("form", self.einziger("a.json", kein_objekt)[0])
 
+    def test_one_entry_that_cannot_be_read_leaves_the_others(self):
+        self.schreibe("gut.json", daten("p2-springer.json"))
+        self.schreibe("zwei.json", daten("p1-turm.json"))
+        # found in the review of this package: a link whose target has too long a name made the whole folder fail
+        os.symlink("x" * 300, self.ordner / "lang.json")
+        os.symlink("gibt-es-nicht", self.ordner / "weg.json")
+        os.symlink(self.ordner / "kreis.json", self.ordner / "kreis.json")
+        with self.assertLogs("trainer.lektion", logging.WARNING):
+            lektionen, fehler = lektion.lade_ordner(self.ordner)
+        self.assertEqual(["zwei.json", "gut.json"], [gelesen.datei for gelesen in lektionen])
+        self.assertEqual([("lang.json", "datei")], [(eintrag.datei, eintrag.art) for eintrag in fehler])
+        self.assertIn("Die Datei lässt sich nicht lesen", fehler[0].meldungen[0])
+
+    def test_a_card_that_fails_for_one_file_leaves_the_others(self):
+        for name in ("a.json", "b.json", "c.json"):
+            self.schreibe(name, daten("p1-turm.json" if name == "c.json" else "p2-springer.json"))
+        echt = Path.is_file
+
+        def defekt(pfad, **mehr):
+            if pfad.name == "a.json":
+                raise PermissionError(13, "Permission denied")
+            if pfad.name == "b.json":
+                raise OSError(5, "Input/output error")
+            return echt(pfad, **mehr)
+
+        with mock.patch.object(Path, "is_file", defekt):
+            lektionen, fehler = self.lade()
+        self.assertEqual(["c.json"], [gelesen.datei for gelesen in lektionen])
+        self.assertEqual([("a.json", "datei"), ("b.json", "datei")], [(eintrag.datei, eintrag.art) for eintrag in fehler])
+        self.assertIn("Input/output error", fehler[1].meldungen[0])
+
+    def test_a_broken_file_does_not_fill_the_log(self):
+        # found in the review of this package: 300000 wrong entries gave 300000 lines in the log
+        riesig = daten("p1-turm.json")
+        riesig["aufgaben"] = [0] * 300000
+        beginn = time.perf_counter()
+        self.assertEqual(("form", "aufgaben: zu viele Einträge, höchstens 200"), self.einziger("a.json", riesig))
+        self.assertLess(time.perf_counter() - beginn, 5)
+        (self.ordner / "gut.json").unlink()
+        viele = daten("p1-turm.json")
+        viele["aufgaben"] = [0] * 200
+        self.schreibe("a.json", viele)
+        with self.assertLogs("trainer.lektion", logging.WARNING) as protokoll:
+            lektionen, fehler = lektion.lade_ordner(self.ordner)
+        self.assertEqual(([], 1), (lektionen, len(fehler)))
+        self.assertEqual(lektion.MAX_MELDUNGEN + 1, len(fehler[0].meldungen))
+        self.assertEqual(lektion.MAX_MELDUNGEN + 1, len(protokoll.output))
+        self.assertEqual("aufgaben/0: falscher Typ integer, erwartet object", fehler[0].meldungen[0])
+        self.assertEqual("Weitere Meldungen zu dieser Datei sind weggelassen.", fehler[0].meldungen[-1])
+        # the same for mistakes that only calculating finds
+        falsch = daten("p1-turm.json")
+        muster = aufgabe(falsch, "P1-04")
+        muster["zuege_min"] = 5
+        falsch["aufgaben"] = [dict(muster, id=f"P1-F{nummer}") for nummer in range(200)]
+        self.schreibe("a.json", falsch)
+        gerechnet = []
+        echt = lektion.pruefe_aufgabe
+
+        def zaehle(eintrag, budget=None):
+            gerechnet.append(eintrag.id)
+            return echt(eintrag, budget)
+
+        with mock.patch.object(lektion, "pruefe_aufgabe", zaehle), self.assertLogs("trainer.lektion", logging.WARNING) as protokoll:
+            lektionen, fehler = lektion.lade_ordner(self.ordner)
+        self.assertEqual(("inhalt", lektion.MAX_MELDUNGEN + 1), (fehler[0].art, len(fehler[0].meldungen)))
+        self.assertEqual(lektion.MAX_MELDUNGEN + 1, len(protokoll.output))
+        self.assertEqual(lektion.MAX_MELDUNGEN + 1, len(gerechnet), "the reading stops when enough is said")
+        # twenty messages are all given
+        zwanzig = lektion.LektionsFehler("form", [str(nummer) for nummer in range(lektion.MAX_MELDUNGEN)])
+        self.assertEqual(lektion.MAX_MELDUNGEN, len(zwanzig.meldungen))
+
+    def test_a_folder_has_a_budget_for_all_its_files(self):
+        for name in ("p1-turm.json", "p2-springer.json", "p3-schach-abwehren.json", "p4-rochade.json", "p5-en-passant.json"):
+            self.schreibe(name, daten(name))
+        gebraucht = {}
+        echt = lektion.lade_datei
+
+        def miss(pfad, budget=None):
+            vorher = budget.rest
+            try:
+                return echt(pfad, budget)
+            finally:
+                gebraucht[pfad.name] = vorher - budget.rest
+
+        with mock.patch.object(lektion, "lade_datei", miss):
+            lektionen, fehler = self.lade(erwartet_fehler=False)
+        self.assertEqual((5, []), (len(lektionen), fehler))
+        self.assertLess(max(gebraucht.values()), lektion.RECHENBUDGET // 100, "the lessons of the program are far from the limit")
+        self.assertLess(sum(gebraucht.values()), lektion.ORDNERBUDGET // 500)
+        # a folder that may cost only what the first two lessons need: the third is not begun
+        with mock.patch.object(lektion, "ORDNERBUDGET", gebraucht["p1-turm.json"] + 1):
+            lektionen, fehler = self.lade()
+        self.assertEqual(["p1-turm.json", "p2-springer.json"], [gelesen.datei for gelesen in lektionen])
+        self.assertEqual([("p3-schach-abwehren.json", "aufwand"), ("p4-rochade.json", "aufwand"), ("p5-en-passant.json", "aufwand")], [(eintrag.datei, eintrag.art) for eintrag in fehler])
+        self.assertEqual(("Die Dateien davor waren zu aufwendig zu prüfen, diese wurde nicht mehr gelesen.",), fehler[0].meldungen)
+        with mock.patch.object(lektion, "ORDNERBUDGET", gebraucht["p1-turm.json"]):
+            self.assertEqual(["p1-turm.json"], [gelesen.datei for gelesen in self.lade()[0]])
+        # files that use up their own budget: after as many as the folder allows, nothing is calculated any more
+        teuer = daten("p1-turm.json")
+        muster = aufgabe(teuer, "P1-04")
+        muster.update(art="sammeln", fen="8/p5p1/1p3p2/8/8/8/1p4p1/Q7 w - - 0 1", loesung=["a1a7", "a7g7", "g7g2", "g2b2", "b2b6", "b6f6"], zuege_min=6)
+        del muster["ziel"]
+        teuer["aufgaben"] = [muster]
+        for nummer in range(6):
+            self.schreibe(f"a{nummer}.json", teuer)
+        gebraucht.clear()
+        with mock.patch.object(lektion, "RECHENBUDGET", 3000), mock.patch.object(lektion, "ORDNERBUDGET", 9000), mock.patch.object(lektion, "lade_datei", miss):
+            lektionen, fehler = self.lade()
+        self.assertEqual([], lektionen)
+        self.assertEqual(["inhalt"] * 3 + ["aufwand"] * 8, [eintrag.art for eintrag in fehler])
+        self.assertEqual(("P1-04: Die Lektion ist zu aufwendig zu prüfen: mehr als 3000 Züge wären auszuprobieren.",), fehler[0].meldungen)
+        self.assertEqual(["a0.json", "a1.json", "a2.json"], sorted(gebraucht))
+        self.assertTrue(all(2900 < zuege <= 3000 for zuege in gebraucht.values()), gebraucht)
+
+    def test_a_file_name_that_is_no_text(self):
+        self.schreibe("gut.json", daten("p2-springer.json"))
+        for name in (b"\xff.json", b"a\x07b.json", b"zeile\n2026 ERROR falsch.json", "ü.json".encode("utf-8")):
+            (self.ordner / os.fsdecode(name)).write_bytes(b"{}")
+        with self.assertLogs("trainer.lektion", logging.WARNING) as protokoll:
+            lektionen, fehler = lektion.lade_ordner(self.ordner)
+        self.assertEqual(["gut.json"], [gelesen.datei for gelesen in lektionen])
+        self.assertEqual(["?.json", "a?b.json", "zeile 2026 ERROR falsch.json", "ü.json"], sorted(eintrag.datei for eintrag in fehler))
+        self.assertEqual({"datei"}, {eintrag.art for eintrag in fehler})
+        for zeile in protokoll.output:
+            self.assertNotIn("\n", zeile)
+            zeile.encode("utf-8")
+        ausgabe = io.StringIO()
+        with contextlib.redirect_stdout(ausgabe), self.assertLogs("trainer.lektion", logging.WARNING):
+            self.assertEqual(1, lektion.main([str(self.ordner)]))
+        self.assertEqual(6, len(ausgabe.getvalue().encode("utf-8").splitlines()))
+
+    def test_a_message_is_one_line_of_limited_length(self):
+        # the messages quote the file, and a megabyte fits into one name
+        lang = daten("p1-turm.json")
+        aufgabe(lang, "P1-04")["quelle"] = {"herkunft": "buch", "werk": "w" * 100000, "seite": 1}
+        art, meldung = self.einziger("a.json", lang)
+        self.assertEqual("inhalt", art)
+        self.assertTrue(meldung.startswith("P1-04: Das Werk 'wwww"), meldung[:40])
+        self.assertEqual(len(meldung), lektion.MAX_ZEICHEN)
+        self.assertTrue(meldung.endswith(" …"), meldung[-20:])
+        zeilen = daten("p1-turm.json")
+        zeilen["neues\nFeld"] = 1
+        self.assertEqual(("form", "neues Feld: dieses Feld gibt es nicht"), self.einziger("a.json", zeilen))
+        fehler = lektion.LektionsFehler("inhalt", ["a\nb", "c" * lektion.MAX_ZEICHEN, "d" * (lektion.MAX_ZEICHEN + 1), "e\x07\ud800"])
+        self.assertEqual(("a b", "c" * lektion.MAX_ZEICHEN, "d" * (lektion.MAX_ZEICHEN - 2) + " …", "e??"), fehler.meldungen)
+        self.assertNotIn("\n", str(fehler))
+        # a folder that cannot be read
+        with self.assertLogs("trainer.lektion", logging.WARNING):
+            lektionen, fehler = lektion.lade_ordner(self.ordner / "gibt\nes\x07nicht" / ("x" * 1000))
+        self.assertEqual([], lektionen)
+        self.assertLessEqual(len(fehler[0].meldungen[0]), lektion.MAX_ZEICHEN)
+        self.assertNotRegex(fehler[0].datei + fehler[0].meldungen[0], "[\n\x07]")
+
+    def test_data_nested_deep(self):
+        # found in the review of this package: 500 levels passed the reading of JSON and broke the check of the form
+        tief = json.dumps(daten("p1-turm.json")).replace('"picochess-lektion"', "[" * 500 + "]" * 500).encode("utf-8")
+        self.assertEqual(("datei", "Die Datei ist zu tief verschachtelt."), self.einziger("a.json", tief))
+        self.schreibe("a.json", tief)
+        with self.assertRaises(lektion.LektionsFehler) as gefangen:
+            lektion.lade_datei(self.ordner / "a.json")
+        self.assertEqual("datei", gefangen.exception.art)
+        verschachtelt = daten("p1-turm.json")
+        for _ in range(3000):
+            verschachtelt = {"format": verschachtelt}
+        with self.assertRaises(lektion.LektionsFehler) as gefangen:
+            lektion.lies_lektion(verschachtelt)
+        self.assertEqual(("datei", ("Die Datei ist zu tief verschachtelt.",)), (gefangen.exception.art, gefangen.exception.meldungen))
+        genau = [[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]
+        self.assertEqual(genau, lektion.lies_json(json.dumps(genau).encode()))
+        with self.assertRaises(lektion.LektionsFehler):
+            lektion.lies_json(json.dumps([genau]).encode())
+        self.assertLessEqual(5, lektion.MAX_TIEFE)
+
+    def test_texts_that_are_none(self):
+        # found in the review of this package: half a character in a title was read, and printing it broke off
+        gut = json.dumps(daten("p1-turm.json"), ensure_ascii=False)
+        satz = "Steuerzeichen oder ein unvollständiges Zeichen"
+        self.assertEqual("datei", self.einziger("a.json", gut.replace("Der Turm", "Der \\ud800Turm").encode("utf-8"))[0])
+        for boese in ("\\ud800", "\\udfff", "\\u0000", "\\u0007", "\\u001b[2J", "\\t", "\\r", "\\u007f", "\\u0085"):
+            self.assertIn(satz, self.einziger("a.json", gut.replace("Der Turm", "Der " + boese + "Turm").encode("utf-8"))[1], boese)
+        self.assertIn(satz, self.einziger("a.json", gut.replace('"quellen": {', '"quellen": {"a\\u0001": {"werk": "x"}, ').encode("utf-8"))[1])
+        # a whole character written as two halves, a line break and other scripts are text
+        (self.ordner / "gut.json").unlink()
+        for harmlos in ("\\ud83d\\ude00", "\\n", "é", "象棋", "<b>"):
+            self.schreibe("a.json", gut.replace("Der Turm", "Der " + harmlos + "Turm").encode("utf-8"))
+            lektionen, fehler = self.lade(erwartet_fehler=False)
+            self.assertEqual((1, []), (len(lektionen), fehler), harmlos)
+        with self.assertRaises(lektion.LektionsFehler) as gefangen:
+            lektion.lies_lektion(dict(daten("p1-turm.json"), titel="Der \ud800Turm"))
+        self.assertEqual("datei", gefangen.exception.art)
+        ausgabe = io.StringIO()
+        self.schreibe("a.json", gut.replace("Der Turm", "Der \\ud800Turm").encode("utf-8"))
+        with contextlib.redirect_stdout(ausgabe), self.assertLogs("trainer.lektion", logging.WARNING):
+            self.assertEqual(1, lektion.main([str(self.ordner)]))
+        ausgabe.getvalue().encode("utf-8")
+
     def test_a_lesson_for_a_later_program(self):
         spaeter = daten("p1-turm.json")
         spaeter["version"] = 2
@@ -728,10 +1058,10 @@ class OrdnerTest(unittest.TestCase):
         self.schreibe("b.json", daten("p2-springer.json"))
         echt = lektion.pruefe_aufgabe
 
-        def kaputt(eintrag):
+        def kaputt(eintrag, budget=None):
             if eintrag.id == "P1-05":
                 raise RuntimeError("Kein Grund gegen ...")
-            return echt(eintrag)
+            return echt(eintrag, budget)
 
         with mock.patch.object(lektion, "pruefe_aufgabe", kaputt):
             lektionen, fehler = self.lade()
@@ -750,7 +1080,7 @@ class OrdnerTest(unittest.TestCase):
         ausgabe = io.StringIO()
         with contextlib.redirect_stdout(ausgabe), self.assertLogs("trainer.lektion", logging.WARNING):
             self.assertEqual(1, lektion.main([str(self.ordner)]))
-        self.assertIn("FEHLER a.json (inhalt): P1-04: zuege_min ist 3, es geht aber in 2 Zügen.", ausgabe.getvalue())
+        self.assertIn("FEHLER a.json (inhalt): P1-04: Die Lösung hat 2 Züge, zuege_min nennt 3.", ausgabe.getvalue())
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(2, lektion.main(["--help"]))
             self.assertEqual(2, lektion.main(["a", "b"]))

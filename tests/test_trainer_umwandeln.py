@@ -21,6 +21,7 @@ import io
 import json
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 import chess
@@ -109,8 +110,14 @@ class UmwandelnTest(unittest.TestCase):
         with self.assertRaises(umwandeln.UmwandelFehler):
             umwandeln.umwandle([])
 
+    def test_an_id_twice_in_the_list(self):
+        # found in the review of this package: in two lessons nobody noticed, and the folder lost one of them
+        self.assertEqual("P1-04: Die Kennung steht zweimal in der Liste.", self.falsch(lambda d: eintrag(d, "P2-03").update(id="P1-04")))
+        self.assertEqual("P1-04: Die Kennung steht zweimal in der Liste.", self.falsch(lambda d: eintrag(d, "P1-05").update(id="P1-04")))
+        self.assertEqual("P1-04: Die Kennung steht zweimal in der Liste.", self.falsch(lambda d: d["stellungen"].append(dict(eintrag(d, "P1-04")))))
+
     def test_a_list_with_a_mistake_makes_no_lesson(self):
-        self.assertIn("p1-turm.json: P1-04: zuege_min ist 3, es geht aber in 2 Zügen.", self.falsch(lambda d: eintrag(d, "P1-04").update(zuege_min=3)))
+        self.assertIn("p1-turm.json: P1-04: Die Lösung hat 2 Züge, zuege_min nennt 3.", self.falsch(lambda d: eintrag(d, "P1-04").update(zuege_min=3)))
         self.assertIn("p1-turm.json: aufgaben/3/zuege_min", self.falsch(lambda d: eintrag(d, "P1-04").update(zuege_min="zwei")))
         self.assertIn("P4-14: Die Antwort ist Nein, aber der Zug e1g1 ist nicht verboten.", self.falsch(lambda d: eintrag(d, "P4-14").update(loesung=False)))
         self.assertIn("P4-07: Die Antwort stimmt nicht", self.falsch(lambda d: eintrag(d, "P4-07").update(loesung=True)))
@@ -135,6 +142,49 @@ class UmwandelnTest(unittest.TestCase):
             (ordner / "p4-rochade.json").unlink()
             lektionen, fehler = lektion.lade_ordner(ordner)
             self.assertEqual((4, []), (len(lektionen), fehler))
+
+    def test_half_a_file_does_not_stay(self):
+        dateien = umwandeln.umwandle(liste())
+        echt = open
+
+        class Voll:
+            """A file on a card that is full after the first hundred characters."""
+
+            def __init__(self, datei):
+                self.datei = datei
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *grund):
+                self.datei.close()
+
+            def write(self, text):
+                self.datei.write(text[:100])
+                self.datei.flush()
+                raise OSError(28, "No space left on device")
+
+        def oeffne(pfad, *mehr, **noch_mehr):
+            datei = echt(pfad, *mehr, **noch_mehr)
+            return Voll(datei) if Path(pfad).name == "p3-schach-abwehren.json" else datei
+
+        with tempfile.TemporaryDirectory() as temp:
+            ordner = Path(temp)
+            (ordner / "p2-springer.json").write_text("von Hand", encoding="utf-8")
+            with mock.patch("builtins.open", oeffne), self.assertRaises(OSError):
+                umwandeln.schreibe(dateien, ordner)
+            self.assertEqual(["p1-turm.json", "p2-springer.json"], sorted(pfad.name for pfad in ordner.iterdir()))
+            self.assertEqual("von Hand", (ordner / "p2-springer.json").read_text(encoding="utf-8"), "what was there stays")
+            self.assertEqual("P.1", lektion.lade_datei(ordner / "p1-turm.json").id, "what was written before is whole")
+            # the next run writes what is missing
+            geschrieben, gelassen = umwandeln.schreibe(dateien, ordner)
+            self.assertEqual((3, ["p1-turm.json", "p2-springer.json"]), (len(geschrieben), gelassen))
+            ausgabe = io.StringIO()
+            (ordner / "p3-schach-abwehren.json").unlink()
+            with mock.patch("builtins.open", oeffne), contextlib.redirect_stdout(ausgabe), contextlib.redirect_stderr(ausgabe):
+                self.assertEqual(1, umwandeln.main([str(ROOT / "lektionen" / "entwurf" / "stellungsliste-7a.json"), str(ordner)]))
+            self.assertIn("No space left on device", ausgabe.getvalue())
+            self.assertFalse((ordner / "p3-schach-abwehren.json").exists())
 
     def test_the_lessons_of_the_program_are_written_the_same_way(self):
         for name in umwandeln.umwandle(liste()):

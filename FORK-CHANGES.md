@@ -576,4 +576,12 @@ Modified files of this fork: `licenses/components.json` and `THIRD-PARTY.md`
 (the lessons are listed), `test-requirements.txt` (`jsonschema`, MIT, for one
 test only; PicoChess itself does not use it), `AGENTS.md`.
 
+Later correction after the review of this package, in the same files: reading
+a folder of lessons has limits now (tasks per file, moves to try per file and
+per folder, messages per file, depth of nesting), so that a wrong or hostile
+file cannot hold the program up or fill the log; one entry of the folder that
+cannot be read leaves out that entry only; a king that goes two squares without
+a rook in the corner is told "not how this piece moves"; `letzter_zug` has to be
+a move that can have led to the position; title and text of task P3-05.
+
 No file of the original program was changed.

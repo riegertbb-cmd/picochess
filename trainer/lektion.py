@@ -52,6 +52,22 @@ SCHEMADATEI = Path(__file__).resolve().with_name("lektion-v1.schema.json")
 BRETT_GRENZE = 8
 #: A lesson file is small; anything larger is not read at all.
 MAX_BYTES = 1024 * 1024
+#: Objects and lists inside one another in a file; a lesson needs five.
+MAX_TIEFE = 16
+#: What is said about one file; a broken file must not fill the log.
+MAX_MELDUNGEN = 20
+#: Moves that may be tried to check one file (see ``regeln.Rechenbudget``).
+#: The lessons of the program need less than two thousand each; a queen that
+#: collects six pawns needs some tens of thousands.
+RECHENBUDGET = 250000
+#: What all files of a folder together may cost. A file is begun as long as
+#: something is left, so the most is this and one file more.
+ORDNERBUDGET = 10 * RECHENBUDGET
+#: The longest message about a file; what a message quotes from the file can be long.
+MAX_ZEICHEN = 300
+#: Characters no text of a lesson has: control characters other than the line
+#: break, and halves of a character that cannot be written to a file or a page.
+_KEIN_TEXT = re.compile("[\x00-\x09\x0b-\x1f\x7f-\x9f\ud800-\udfff]")
 DATEINAME = re.compile(r"[a-z0-9-]+\.json\Z")
 
 ARTEN = ("felder", "weg", "sammeln", "zug", "frage", "folge")
@@ -64,16 +80,29 @@ ALTERSSTUFEN = ("kinder", "jugendliche", "erwachsene")
 SATZ_VERSION = "Diese Lektion braucht eine neuere Programmversion."
 
 
+def _zeigbar(text: str) -> str:
+    """Return a text as one line that can be written anywhere: the name of a file need not be text."""
+    return _KEIN_TEXT.sub("?", text).replace("\n", " ")
+
+
 class LektionsFehler(Exception):
     """A lesson cannot be used.
 
     ``art`` says what kind of trouble it is: ``datei`` (cannot be read),
     ``version`` (made for a later program), ``form`` (does not fit the
-    schema), ``inhalt`` (a task is wrong), ``doppelt`` (an id is taken) or
+    schema), ``inhalt`` (a task is wrong), ``doppelt`` (an id is taken),
+    ``aufwand`` (the files before it used up what a folder may cost) or
     ``programm`` (the program's own schema is missing or broken).
+
+    The messages go into the log and on a page, and they quote the file. So
+    there are at most ``MAX_MELDUNGEN`` of them, each one line of at most
+    ``MAX_ZEICHEN`` characters.
     """
 
     def __init__(self, art: str, meldungen: Sequence[str]) -> None:
+        if len(meldungen) > MAX_MELDUNGEN:
+            meldungen = list(meldungen[:MAX_MELDUNGEN]) + ["Weitere Meldungen zu dieser Datei sind weggelassen."]
+        meldungen = [_zeigbar(meldung if len(meldung) <= MAX_ZEICHEN else meldung[: MAX_ZEICHEN - 2] + " …") for meldung in meldungen]
         super().__init__("; ".join(meldungen))
         self.art = art
         self.meldungen = tuple(meldungen)
@@ -259,6 +288,22 @@ def _endliche_zahl(wort: str) -> float:
     return zahl
 
 
+def _pruefe_baum(daten: Any) -> None:
+    """Refuse data that are nested too deep or have a text that is none. Raises LektionsFehler(``datei``)."""
+    offen = [(daten, 1)]
+    while offen:
+        wert, tiefe = offen.pop()
+        if isinstance(wert, str):
+            if _KEIN_TEXT.search(wert):
+                raise LektionsFehler("datei", ["Ein Text der Datei enthält Steuerzeichen oder ein unvollständiges Zeichen."])
+        elif isinstance(wert, (dict, list)):
+            if tiefe > MAX_TIEFE:
+                raise LektionsFehler("datei", ["Die Datei ist zu tief verschachtelt."])
+            if isinstance(wert, dict):
+                offen += [(name, tiefe) for name in wert]
+            offen += [(teil, tiefe + 1) for teil in (wert.values() if isinstance(wert, dict) else wert)]
+
+
 def lies_json(roh: bytes) -> Any:
     """Turn the bytes of a file into data. Raises LektionsFehler(``datei``)."""
     if len(roh) > MAX_BYTES:
@@ -270,11 +315,13 @@ def lies_json(roh: bytes) -> Any:
     except UnicodeDecodeError as fehler:
         raise LektionsFehler("datei", [f"Die Datei ist kein UTF-8: {fehler}"]) from fehler
     try:
-        return json.loads(text, object_pairs_hook=_keine_doppelten, parse_constant=_keine_konstante, parse_float=_endliche_zahl)
+        daten = json.loads(text, object_pairs_hook=_keine_doppelten, parse_constant=_keine_konstante, parse_float=_endliche_zahl)
     except RecursionError as fehler:
         raise LektionsFehler("datei", ["Die Datei ist zu tief verschachtelt."]) from fehler
     except ValueError as fehler:
         raise LektionsFehler("datei", [f"Die Datei ist kein JSON: {fehler}"]) from fehler
+    _pruefe_baum(daten)
+    return daten
 
 
 def pruefe_form(daten: Any) -> None:
@@ -283,7 +330,8 @@ def pruefe_form(daten: Any) -> None:
         version = daten.get("version")
         if isinstance(version, (int, float)) and not isinstance(version, bool) and version > VERSION:
             raise LektionsFehler("version", [SATZ_VERSION])
-    fehler = schema.pruefe(daten, lies_schema())
+    _pruefe_baum(daten)
+    fehler = schema.pruefe(daten, lies_schema(), genug=MAX_MELDUNGEN + 1)
     if fehler:
         raise LektionsFehler("form", fehler)
 
@@ -378,8 +426,14 @@ def _zaehlt(pruefe: Callable[[chess.Move], regeln.Urteil], zug: chess.Move, was:
     return urteil.erlaubt
 
 
-def pruefe_aufgabe(aufgabe: Aufgabe) -> List[str]:
-    """Calculate a task and return what in it is not true; nothing if all is."""
+def pruefe_aufgabe(aufgabe: Aufgabe, budget: Optional[regeln.Rechenbudget] = None) -> List[str]:
+    """Calculate a task and return what in it is not true; nothing if all is.
+
+    Raises regeln.BudgetAufgebraucht when that takes more moves than
+    ``budget`` has (``RECHENBUDGET`` if none is given).
+    """
+    if budget is None:
+        budget = regeln.Rechenbudget(RECHENBUDGET)
     fehler: List[str] = []
     brett = aufgabe.brett()
     fehler += regeln.pruefe_stellung(brett)
@@ -396,22 +450,22 @@ def pruefe_aufgabe(aufgabe: Aufgabe) -> List[str]:
         if berechnet != genannt:
             fehler.append(f"Die Felder stimmen nicht: es fehlen {_namen(berechnet - genannt)}, zu viel sind {_namen(genannt - berechnet)}.")
     elif aufgabe.art in ("weg", "sammeln"):
-        fehler += _pruefe_alleingang(aufgabe, brett)
+        fehler += _pruefe_alleingang(aufgabe, brett, budget)
     elif aufgabe.art == "zug":
-        fehler += _pruefe_zug(aufgabe, brett)
+        fehler += _pruefe_zug(aufgabe, brett, budget)
     elif aufgabe.art == "frage":
         fehler += _pruefe_frage(aufgabe, brett)
     else:
         for nummer, zug in enumerate(aufgabe.zuege, 1):
+            budget.nimm()
             if not _zaehlt(lambda zug: regeln.pruefe_zug(brett, zug), zug, f"Zug {nummer} der Folge, {{}},", fehler):
                 break
             brett.push(zug)
 
     brett = aufgabe.brett()
     letzter = aufgabe.letzter_zug
-    if letzter is not None:
-        if brett.color_at(letzter.to_square) != (not brett.turn) or brett.piece_at(letzter.from_square) is not None:
-            fehler.append(f"letzter_zug {letzter.uci()} kann nicht zu dieser Stellung geführt haben.")
+    if letzter is not None and not regeln.kann_letzter_zug_sein(brett, letzter):
+        fehler.append(f"letzter_zug {letzter.uci()} kann nicht zu dieser Stellung geführt haben.")
     stufen = [hinweis.stufe for hinweis in aufgabe.hinweise]
     if len(set(stufen)) != len(stufen):
         fehler.append("Eine Tippstufe steht doppelt in hinweise.")
@@ -420,7 +474,13 @@ def pruefe_aufgabe(aufgabe: Aufgabe) -> List[str]:
     return fehler
 
 
-def _pruefe_alleingang(aufgabe: Aufgabe, brett: chess.Board) -> List[str]:
+def _pruefe_alleingang(aufgabe: Aufgabe, brett: chess.Board, budget: regeln.Rechenbudget) -> List[str]:
+    """Check a task in which one piece moves alone.
+
+    The solution of the file shows that its number of moves is enough. Only
+    then a search looks whether fewer are enough too, and never further than
+    that: a wrong or hostile task costs no search.
+    """
     assert aufgabe.figur is not None and aufgabe.zuege_min is not None
     start = regeln.Alleingang(brett, aufgabe.figur)
     if aufgabe.art == "weg":
@@ -438,6 +498,7 @@ def _pruefe_alleingang(aufgabe: Aufgabe, brett: chess.Board) -> List[str]:
     fehler: List[str] = []
     lage = start.kopie()
     for nummer, zug in enumerate(aufgabe.zuege, 1):
+        budget.nimm()
         if not _zaehlt(lage.pruefe, zug, f"Zug {nummer} der Lösung, {{}},", fehler):
             break
         lage._ziehe(zug)
@@ -449,20 +510,23 @@ def _pruefe_alleingang(aufgabe: Aufgabe, brett: chess.Board) -> List[str]:
             fehler.append(f"Die Lösung erreicht {ziel} nicht.")
     if len(aufgabe.zuege) != aufgabe.zuege_min:
         fehler.append(f"Die Lösung hat {len(aufgabe.zuege)} Züge, zuege_min nennt {aufgabe.zuege_min}.")
+    if fehler:
+        return fehler
     try:
-        kuerzeste = regeln.kuerzeste_zugzahl(start, am_ziel)
+        kuerzer = regeln.kuerzeste_zugzahl(start, am_ziel, hoechstens=aufgabe.zuege_min - 1, budget=budget)
+    except regeln.BudgetAufgebraucht:
+        raise
     except regeln.SucheZuGross:
-        return fehler + ["zuege_min lässt sich nicht nachrechnen: Die Suche wird zu groß."]
-    if kuerzeste is None:
-        fehler.append(f"Die Aufgabe ist nicht lösbar: {ziel} ist nicht zu erreichen.")
-    elif kuerzeste != aufgabe.zuege_min:
-        fehler.append(f"zuege_min ist {aufgabe.zuege_min}, es geht aber in {kuerzeste} Zügen.")
+        return ["zuege_min lässt sich nicht nachrechnen: Die Suche wird zu groß."]
+    if kuerzer is not None:
+        fehler.append(f"zuege_min ist {aufgabe.zuege_min}, es geht aber in {kuerzer} Zügen.")
     return fehler
 
 
-def _pruefe_zug(aufgabe: Aufgabe, brett: chess.Board) -> List[str]:
+def _pruefe_zug(aufgabe: Aufgabe, brett: chess.Board, budget: regeln.Rechenbudget) -> List[str]:
     assert aufgabe.bedingung is not None
     fehler: List[str] = []
+    budget.nimm(len(aufgabe.zuege))
     for zug in aufgabe.zuege:
         _zaehlt(lambda zug: regeln.pruefe_zug(brett, zug), zug, "Der Lösungszug {}", fehler)
     if aufgabe.alle and len(aufgabe.zuege) < 2:
@@ -499,9 +563,16 @@ def _pruefe_frage(aufgabe: Aufgabe, brett: chess.Board) -> List[str]:
     return fehler
 
 
-def lies_lektion(daten: Any, datei: str = "") -> Lektion:
-    """Make a lesson from the data of a file. Raises LektionsFehler if form or content are wrong."""
+def lies_lektion(daten: Any, datei: str = "", budget: Optional[regeln.Rechenbudget] = None) -> Lektion:
+    """Make a lesson from the data of a file. Raises LektionsFehler if form or content are wrong.
+
+    Checking the tasks tries at most as many moves as ``budget`` has
+    (``RECHENBUDGET`` if none is given); a file that needs more is no lesson.
+    """
     pruefe_form(daten)
+    if budget is None:
+        budget = regeln.Rechenbudget(RECHENBUDGET)
+    erlaubt = budget.rest
     fehler: List[str] = []
     quellen = tuple(
         Werk(schluessel, werk["werk"], werk.get("auflage"), _zahl(werk.get("jahr")), werk.get("lizenz"), werk.get("adresse"))
@@ -510,6 +581,8 @@ def lies_lektion(daten: Any, datei: str = "") -> Lektion:
     aufgaben: List[Aufgabe] = []
     kennungen = set()
     for roh in daten["aufgaben"]:
+        if len(fehler) > MAX_MELDUNGEN:
+            break
         kennung = roh["id"]
         if kennung in kennungen:
             fehler.append(f"{kennung}: Diese Kennung steht doppelt in der Datei.")
@@ -518,7 +591,11 @@ def lies_lektion(daten: Any, datei: str = "") -> Lektion:
         aufgabe = _baue_aufgabe(roh, fehler)
         if aufgabe is None:
             continue
-        meldungen = pruefe_aufgabe(aufgabe)
+        try:
+            meldungen = pruefe_aufgabe(aufgabe, budget)
+        except regeln.BudgetAufgebraucht:
+            fehler.append(f"{kennung}: Die Lektion ist zu aufwendig zu prüfen: mehr als {erlaubt} Züge wären auszuprobieren.")
+            break
         if aufgabe.quelle.werk is not None and aufgabe.quelle.werk not in daten["quellen"]:
             meldungen.append(f"Das Werk {aufgabe.quelle.werk!r} steht nicht in quellen.")
         fehler += [f"{kennung}: {meldung}" for meldung in meldungen]
@@ -541,7 +618,7 @@ def lies_lektion(daten: Any, datei: str = "") -> Lektion:
     )
 
 
-def lade_datei(pfad: Union[str, Path]) -> Lektion:
+def lade_datei(pfad: Union[str, Path], budget: Optional[regeln.Rechenbudget] = None) -> Lektion:
     """Read one lesson file. Raises LektionsFehler."""
     pfad = Path(pfad)
     try:
@@ -549,7 +626,7 @@ def lade_datei(pfad: Union[str, Path]) -> Lektion:
             roh = datei.read(MAX_BYTES + 1)
     except OSError as fehler:
         raise LektionsFehler("datei", [f"Die Datei lässt sich nicht lesen: {fehler}"]) from fehler
-    return lies_lektion(lies_json(roh), pfad.name)
+    return lies_lektion(lies_json(roh), pfad.name, budget)
 
 
 def lade_ordner(pfad: Union[str, Path] = ORDNER) -> Tuple[List[Lektion], List[Ladefehler]]:
@@ -558,32 +635,47 @@ def lade_ordner(pfad: Union[str, Path] = ORDNER) -> Tuple[List[Lektion], List[La
     Returns the lessons in the order they are offered, and the files that were
     left out. It never raises: a lesson that cannot be read must not stop
     anything else. An id that an earlier file has already used leaves the
-    later file out.
+    later file out. So does a folder that costs too much to check
+    (``ORDNERBUDGET``): the reading ends in a time that does not depend on
+    what the files hold.
     """
     pfad = Path(pfad)
     lektionen: List[Lektion] = []
     fehler: List[Ladefehler] = []
     try:
-        namen = sorted(eintrag.name for eintrag in pfad.iterdir() if eintrag.name.endswith(".json") and eintrag.is_file())
+        namen = sorted(eintrag.name for eintrag in pfad.iterdir() if eintrag.name.endswith(".json"))
     except OSError as grund:
-        fehler.append(Ladefehler(str(pfad), "datei", (f"Der Ordner lässt sich nicht lesen: {grund}",)))
+        fehler.append(Ladefehler(_zeigbar(str(pfad)), "datei", (_zeigbar(f"Der Ordner lässt sich nicht lesen: {grund}"[:MAX_ZEICHEN]),)))
         namen = []
     vergeben: Dict[str, str] = {}
+    rest = ORDNERBUDGET
     for name in namen:
+        zeige = _zeigbar(name)  # the name of a file need not be text
         try:
+            try:
+                if not (pfad / name).is_file():  # a folder, or a link that leads nowhere
+                    continue
+            except OSError as grund:
+                raise LektionsFehler("datei", [f"Die Datei lässt sich nicht lesen: {grund}"]) from grund
             if not DATEINAME.match(name):
                 raise LektionsFehler("datei", ["Der Dateiname darf nur a-z, 0-9 und Bindestriche enthalten."])
-            lektion = lade_datei(pfad / name)
+            if rest <= 0:
+                raise LektionsFehler("aufwand", ["Die Dateien davor waren zu aufwendig zu prüfen, diese wurde nicht mehr gelesen."])
+            budget = regeln.Rechenbudget(RECHENBUDGET)
+            try:
+                lektion = lade_datei(pfad / name, budget)
+            finally:
+                rest -= RECHENBUDGET - budget.rest
             kennungen = [lektion.id] + [aufgabe.id for aufgabe in lektion.aufgaben]
             doppelt = [f"Die Kennung {kennung} gibt es schon in {vergeben[kennung]}." for kennung in kennungen if kennung in vergeben]
             if doppelt:
                 raise LektionsFehler("doppelt", doppelt)
         except LektionsFehler as grund:
-            fehler.append(Ladefehler(name, grund.art, grund.meldungen))
+            fehler.append(Ladefehler(zeige, grund.art, grund.meldungen))
             continue
         except Exception as grund:  # a defect of the program must not take the other lessons along
-            logger.exception("Lektion %s: unerwarteter Fehler", name)
-            fehler.append(Ladefehler(name, "programm", (f"Unerwarteter Fehler: {grund!r}",)))
+            logger.exception("Lektion %s: unerwarteter Fehler", zeige)
+            fehler.append(Ladefehler(zeige, "programm", (_zeigbar(f"Unerwarteter Fehler: {grund!r}"[:MAX_ZEICHEN]),)))
             continue
         vergeben.update((kennung, name) for kennung in kennungen)
         lektionen.append(lektion)

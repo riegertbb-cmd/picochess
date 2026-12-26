@@ -18,7 +18,7 @@
       "propertyNames": {"pattern": "^[a-z0-9-]+$"},
       "additionalProperties": {"$ref": "#/$defs/werk"}
     },
-    "aufgaben": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/aufgabe"}}
+    "aufgaben": {"type": "array", "minItems": 1, "maxItems": 200, "items": {"$ref": "#/$defs/aufgabe"}}
   },
   "$defs": {
     "kurztext": {"type": "string", "minLength": 1, "maxLength": 60},

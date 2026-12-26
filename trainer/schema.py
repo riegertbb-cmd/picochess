@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import functools
 import re
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 #: Words that say something about the schema, not about the data.
 _OHNE_WIRKUNG = frozenset(("$schema", "$id", "$comment", "$defs", "title", "description"))
@@ -141,8 +141,16 @@ def _ziel(wurzel: Any, verweis: str) -> Any:
     return wurzel["$defs"][verweis[8:]]
 
 
-def pruefe(daten: Any, schema: Any, wurzel: Any = None, ort: str = "") -> List[str]:
-    """Return what in ``daten`` does not fit the schema, each with the place it was found; nothing if all fits."""
+def pruefe(daten: Any, schema: Any, wurzel: Any = None, ort: str = "", genug: Optional[int] = None) -> List[str]:
+    """Return what in ``daten`` does not fit the schema, each with the place it was found; nothing if all fits.
+
+    With ``genug`` the check of a list or an object stops as soon as it has
+    that many messages; the result may then be a little longer than that, and
+    it is never empty for data that do not fit. A list that is longer than the
+    schema allows is refused without a look at its entries.
+    """
+    if genug is not None and genug < 1:
+        raise ValueError("genug ist mindestens 1.")  # nothing would be found in data that do not fit
     wurzel = schema if wurzel is None else wurzel
     if schema is True:
         return []
@@ -153,7 +161,7 @@ def pruefe(daten: Any, schema: Any, wurzel: Any = None, ort: str = "") -> List[s
     art = _art(daten)
 
     if "$ref" in schema:
-        fehler += pruefe(daten, _ziel(wurzel, schema["$ref"]), wurzel, ort)
+        fehler += pruefe(daten, _ziel(wurzel, schema["$ref"]), wurzel, ort, genug)
     if "type" in schema:
         erlaubt = schema["type"] if isinstance(schema["type"], list) else [schema["type"]]
         if art not in erlaubt and not (art == "integer" and "number" in erlaubt):
@@ -178,30 +186,33 @@ def pruefe(daten: Any, schema: Any, wurzel: Any = None, ort: str = "") -> List[s
     elif art == "array":
         if "minItems" in schema and len(daten) < schema["minItems"]:
             fehler.append(f"{wo}: zu wenige Einträge, mindestens {schema['minItems']}")
-        if "maxItems" in schema and len(daten) > schema["maxItems"]:
+        zu_viele = "maxItems" in schema and len(daten) > schema["maxItems"]
+        if zu_viele:
             fehler.append(f"{wo}: zu viele Einträge, höchstens {schema['maxItems']}")
-        if schema.get("uniqueItems") and len({_kennung(teil) for teil in daten}) != len(daten):
+        elif schema.get("uniqueItems") and len({_kennung(teil) for teil in daten}) != len(daten):
             fehler.append(f"{wo}: ein Eintrag steht doppelt")
-        if "items" in schema:
+        if "items" in schema and not zu_viele:
             for nummer, teil in enumerate(daten):
-                fehler += pruefe(teil, schema["items"], wurzel, f"{ort}/{nummer}" if ort else str(nummer))
+                if genug is not None and len(fehler) >= genug:
+                    break
+                fehler += pruefe(teil, schema["items"], wurzel, f"{ort}/{nummer}" if ort else str(nummer), genug)
     elif art == "object":
-        fehler += _pruefe_objekt(daten, schema, wurzel, ort)
+        fehler += _pruefe_objekt(daten, schema, wurzel, ort, genug)
 
     for teil in schema.get("allOf", ()):
-        fehler += pruefe(daten, teil, wurzel, ort)
+        fehler += pruefe(daten, teil, wurzel, ort, genug)
     if "oneOf" in schema:
-        passend = sum(1 for teil in schema["oneOf"] if not pruefe(daten, teil, wurzel, ort))
+        passend = sum(1 for teil in schema["oneOf"] if not pruefe(daten, teil, wurzel, ort, genug))
         if passend != 1:
             fehler.append(f"{wo}: passt zu {'keiner' if passend == 0 else 'mehr als einer'} der erlaubten Formen")
     if "if" in schema:
-        zweig = "then" if not pruefe(daten, schema["if"], wurzel, ort) else "else"
+        zweig = "then" if not pruefe(daten, schema["if"], wurzel, ort, genug) else "else"
         if zweig in schema:
-            fehler += pruefe(daten, schema[zweig], wurzel, ort)
+            fehler += pruefe(daten, schema[zweig], wurzel, ort, genug)
     return fehler
 
 
-def _pruefe_objekt(daten: Dict[str, Any], schema: Dict[str, Any], wurzel: Any, ort: str) -> List[str]:
+def _pruefe_objekt(daten: Dict[str, Any], schema: Dict[str, Any], wurzel: Any, ort: str, genug: Optional[int]) -> List[str]:
     wo = ort or "(Datei)"
     fehler: List[str] = []
     felder = schema.get("properties", {})
@@ -209,14 +220,16 @@ def _pruefe_objekt(daten: Dict[str, Any], schema: Dict[str, Any], wurzel: Any, o
         if name not in daten:
             fehler.append(f"{wo}: {name!r} fehlt")
     for name, wert in daten.items():
+        if genug is not None and len(fehler) >= genug:
+            break
         hier = f"{ort}/{name}" if ort else name
         if "propertyNames" in schema:
-            fehler += pruefe(name, schema["propertyNames"], wurzel, f"{hier} (Name)")
+            fehler += pruefe(name, schema["propertyNames"], wurzel, f"{hier} (Name)", genug)
         if name in felder:
-            fehler += pruefe(wert, felder[name], wurzel, hier)
+            fehler += pruefe(wert, felder[name], wurzel, hier, genug)
         elif "additionalProperties" in schema:
             if schema["additionalProperties"] is False:
                 fehler.append(f"{hier}: dieses Feld gibt es nicht")
             else:
-                fehler += pruefe(wert, schema["additionalProperties"], wurzel, hier)
+                fehler += pruefe(wert, schema["additionalProperties"], wurzel, hier, genug)
     return fehler

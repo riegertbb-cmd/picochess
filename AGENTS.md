@@ -1469,6 +1469,23 @@ because the lesson files are; comments and docstrings are English.
   (`zuege_min`) and the reason of a forbidden move. A file with one mistake is
   left out as a whole. `lade_ordner()` never raises; whatever goes wrong ends in
   its second result. Keep it so: a broken lesson must not stop PicoChess.
+- A lesson file may come from anybody, so reading the folder ends in a time that
+  does not depend on what the files hold. A file has at most 1 MiB, 200 tasks
+  (the schema says so) and `RECHENBUDGET` moves to try, a folder `ORDNERBUDGET`.
+  Whatever calculates for a file takes its moves from the `Rechenbudget` it is
+  given. A search for a shorter way runs only when the solution of the file was
+  played through and found right, and only up to one move less; never search in
+  a task that is already known to be wrong.
+- One entry of the folder that cannot be read (a broken link, a failing card)
+  leaves out that entry only: ask the file system inside the `try` of that file.
+- What is said about a file quotes the file, and it goes to the log: at most
+  `MAX_MELDUNGEN` messages, each one line of at most `MAX_ZEICHEN` characters
+  (`LektionsFehler` sees to it). The name of a file need not be text; show it
+  through `_zeigbar()`.
+- The texts of a lesson are plain text. The reader refuses control characters
+  and halves of characters, but `<b>` and `&` are text like any other: a page
+  that shows a title, a task, a hint or an error message has to escape it, every
+  time. Never put a text of a lesson into a page as HTML.
 - The id of a task stays for ever (the progress of the players will be saved
   under it). A test holds the ids of the first five lessons.
 - `lektionen/` is teaching content under CC BY-SA 4.0, the program is GPL. Do not
@@ -1477,7 +1494,7 @@ because the lesson files are; comments and docstrings are English.
   source in `quelle`. `python -m trainer.lektion` checks the folder.
 - `trainer/umwandeln.py` made the first lessons from
   `lektionen/entwurf/stellungsliste-7a.json`. Authors now work in the lesson
-  files; the tool never overwrites one.
+  files; the tool never overwrites one, and it leaves no half-written file.
 - The package imports the standard library, `chess` and itself only (a test
   checks it). What connects it to PicoChess, the board and the players comes in
   later packages and needs its hooks checked by a `HooksTest`, as for Lichess.

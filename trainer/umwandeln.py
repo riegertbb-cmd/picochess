@@ -33,7 +33,7 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
 import chess
 
@@ -117,10 +117,16 @@ def umwandle(liste: Any) -> Dict[str, Dict[str, Any]]:
     if not isinstance(liste, dict) or not isinstance(liste.get("stellungen"), list):
         raise UmwandelFehler('Die Liste braucht das Feld "stellungen" mit einer Liste.')
     dateien: Dict[str, Dict[str, Any]] = {}
+    kennungen: Set[str] = set()
     for eintrag in liste["stellungen"]:
         if not isinstance(eintrag, dict):
             raise UmwandelFehler("Ein Eintrag der Liste ist kein Objekt.")
         aufgabe = _aufgabe(eintrag)
+        # inside one lesson the reader would notice; in two lessons each file is right by itself,
+        # and the folder then loses one of them
+        if aufgabe["id"] in kennungen:
+            raise UmwandelFehler(f"{aufgabe['id']}: Die Kennung steht zweimal in der Liste.")
+        kennungen.add(aufgabe["id"])
         kennung = eintrag["lektion"]
         if kennung not in LEKTIONEN:
             raise UmwandelFehler(f"{aufgabe['id']}: unbekannte Lektion {kennung!r}")
@@ -162,15 +168,26 @@ def als_text(daten: Dict[str, Any]) -> str:
 
 
 def schreibe(dateien: Dict[str, Dict[str, Any]], ordner: Path) -> Tuple[List[str], List[str]]:
-    """Write the lessons that are not there yet. Returns the names written and the names left alone."""
+    """Write the lessons that are not there yet. Returns the names written and the names left alone.
+
+    A file that could not be written to its end (the card is full) is taken
+    away again: half a lesson would be found there the next time and left alone.
+    """
     geschrieben, gelassen = [], []
     for name, daten in dateien.items():
+        text = als_text(daten)
         try:
-            with open(ordner / name, "x", encoding="utf-8", newline="\n") as datei:
-                datei.write(als_text(daten))
-            geschrieben.append(name)
+            datei = open(ordner / name, "x", encoding="utf-8", newline="\n")
         except FileExistsError:
             gelassen.append(name)
+            continue
+        try:
+            with datei:
+                datei.write(text)
+        except BaseException:
+            (ordner / name).unlink()
+            raise
+        geschrieben.append(name)
     return geschrieben, gelassen
 
 

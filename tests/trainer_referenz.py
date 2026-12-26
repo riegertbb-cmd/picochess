@@ -283,6 +283,8 @@ class Stellung:
                 return False
             recht = rechte[0]
             _k_von, _k_nach, t_von, t_nach, leer = ROCHADEN[recht]
+            if self.steine.get(t_von) != ("R" if ich == "w" else "r"):
+                return False  # without a rook in the corner it is no castling
             if grund == "rochade_recht_weg":
                 return recht not in self.rochade
             if grund == "rochade_versperrt":
@@ -310,6 +312,9 @@ class Stellung:
         if grund == "bauer_blockiert":
             return gerade_vor and abs(y2 - y1) == 2 and name(x1, y1 + vor) in self.steine
         if grund == "gangart":
+            for recht, daten in ROCHADEN.items():
+                if art == "K" and daten[:2] == (von, nach) and farbe(recht) == ich and self.steine.get(daten[2]) == ("R" if ich == "w" else "r"):
+                    return False  # that is castling, and it has a reason of its own
             return not self.kann_gehen(stein, von, nach)
         if grund == "weg_versperrt":
             return art in "RBQ" and self.kann_gehen(stein, von, nach) and any(f in self.steine for f in self.zwischen(von, nach))
