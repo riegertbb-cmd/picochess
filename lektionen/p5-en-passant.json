@@ -1,0 +1,174 @@
+{
+  "format": "picochess-lektion",
+  "version": 1,
+  "id": "P.5",
+  "titel": "En passant",
+  "reihenfolge": 5,
+  "lizenz": "CC-BY-SA-4.0",
+  "urheber": "Andreas Rieger und Claude (KI von Anthropic)",
+  "quellen": {
+    "dufresne-1887": {
+      "werk": "Jean Dufresne, Kleines Lehrbuch des Schachspiels",
+      "auflage": "5. vermehrte Auflage",
+      "jahr": 1887
+    }
+  },
+  "aufgaben": [
+    {
+      "id": "P5-01",
+      "art": "folge",
+      "titel": "Schwarz schlägt im Vorbeigehen",
+      "fen": "8/5p2/8/6P1/3p4/8/4P3/8 w - - 0 1",
+      "aufgabe": "Ziehe den weißen Bauern von e2 nach e4. Schlage ihn dann en passant mit dem Bauern d4.",
+      "erklaerung": "Der schwarze Bauer geht nach e3, als wäre der weiße nur einen Schritt gezogen. Der Bauer auf e4 kommt vom Brett.",
+      "loesung": [
+        "e2e4",
+        "d4e3"
+      ],
+      "quelle": {
+        "herkunft": "buch",
+        "werk": "dufresne-1887",
+        "seite": 14
+      },
+      "notiz": "Die Zugfolge wird auf S. 13 beschrieben."
+    },
+    {
+      "id": "P5-02",
+      "art": "folge",
+      "titel": "Weiß schlägt im Vorbeigehen",
+      "fen": "8/5p2/8/6P1/3p4/8/4P3/8 b - - 0 1",
+      "aufgabe": "Ziehe den schwarzen Bauern von f7 nach f5. Schlage ihn dann en passant mit dem Bauern g5.",
+      "erklaerung": "Der weiße Bauer geht nach f6, und der Bauer auf f5 kommt vom Brett.",
+      "loesung": [
+        "f7f5",
+        "g5f6"
+      ],
+      "quelle": {
+        "herkunft": "buch",
+        "werk": "dufresne-1887",
+        "seite": 14
+      },
+      "notiz": "Die Zugfolge wird auf S. 13 beschrieben."
+    },
+    {
+      "id": "P5-03",
+      "art": "zug",
+      "titel": "Jetzt zuschlagen",
+      "fen": "8/8/8/3pP3/8/8/8/8 w - d6 0 1",
+      "aufgabe": "Schwarz hat gerade d7-d5 gezogen. Schlage en passant.",
+      "erklaerung": "Dein Bauer zieht auf das übersprungene Feld d6 und nimmt den Bauern d5 vom Brett.",
+      "bedingung": "enpassant",
+      "loesung": [
+        "e5d6"
+      ],
+      "quelle": {
+        "herkunft": "eigen"
+      }
+    },
+    {
+      "id": "P5-04",
+      "art": "zug",
+      "titel": "Jetzt mit Schwarz",
+      "fen": "8/8/8/8/2Pp4/8/8/8 b - c3 0 1",
+      "aufgabe": "Du spielst Schwarz. Weiß hat gerade c2-c4 gezogen. Schlage en passant.",
+      "erklaerung": "Dein Bauer zieht nach c3, der weiße Bauer auf c4 kommt vom Brett.",
+      "bedingung": "enpassant",
+      "loesung": [
+        "d4c3"
+      ],
+      "quelle": {
+        "herkunft": "eigen"
+      }
+    },
+    {
+      "id": "P5-05",
+      "art": "frage",
+      "titel": "Zwei kleine Schritte",
+      "fen": "8/8/8/3pP3/8/8/8/8 w - - 0 1",
+      "aufgabe": "Der schwarze Bauer ist zuerst von d7 nach d6 und gerade eben von d6 nach d5 gezogen. Darfst du en passant schlagen?",
+      "erklaerung": "Nein. En passant geht nur direkt nach einem Doppelschritt.",
+      "zug": "e5d6",
+      "loesung": false,
+      "grund": "enpassant_nicht_sofort",
+      "quelle": {
+        "herkunft": "eigen"
+      }
+    },
+    {
+      "id": "P5-06",
+      "art": "frage",
+      "titel": "Zu spät",
+      "fen": "8/8/7p/3pP3/7P/8/8/8 w - - 0 2",
+      "aufgabe": "Schwarz zog d7-d5. Du hast mit h2-h4 geantwortet, Schwarz mit h7-h6. Darfst du jetzt noch en passant auf d6 schlagen?",
+      "erklaerung": "Nein. Das Recht gilt nur im Zug direkt nach dem Doppelschritt.",
+      "zug": "e5d6",
+      "loesung": false,
+      "grund": "enpassant_nicht_sofort",
+      "quelle": {
+        "herkunft": "eigen"
+      }
+    },
+    {
+      "id": "P5-07",
+      "art": "zug",
+      "titel": "Zwei dürfen schlagen",
+      "fen": "8/8/8/1PpP4/8/8/8/8 w - c6 0 1",
+      "aufgabe": "Schwarz hat gerade c7-c5 gezogen. Zeige alle en-passant-Schläge.",
+      "erklaerung": "Beide Bauern neben c5 dürfen nach c6 schlagen. Du wählst einen aus.",
+      "bedingung": "enpassant",
+      "alle": true,
+      "loesung": [
+        "b5c6",
+        "d5c6"
+      ],
+      "quelle": {
+        "herkunft": "eigen"
+      }
+    },
+    {
+      "id": "P5-08",
+      "art": "zug",
+      "titel": "Welcher Bauer?",
+      "fen": "8/8/8/3pPp2/8/8/8/8 w - f6 0 1",
+      "aufgabe": "Schwarz hat gerade f7-f5 gezogen. Schlage en passant.",
+      "erklaerung": "Du darfst nur den Bauern schlagen, der eben den Doppelschritt gemacht hat. Das ist f5, nicht d5.",
+      "bedingung": "enpassant",
+      "loesung": [
+        "e5f6"
+      ],
+      "quelle": {
+        "herkunft": "eigen"
+      }
+    },
+    {
+      "id": "P5-09",
+      "art": "zug",
+      "titel": "Welcher Bauer? Mit Schwarz",
+      "fen": "8/8/8/8/PpP5/8/8/8 b - c3 0 1",
+      "aufgabe": "Du spielst Schwarz. Weiß hat gerade c2-c4 gezogen. Schlage en passant.",
+      "erklaerung": "Nur der Bauer c4 ist gerade zwei Felder gezogen. Den Bauern a4 darfst du so nicht schlagen.",
+      "bedingung": "enpassant",
+      "loesung": [
+        "b4c3"
+      ],
+      "quelle": {
+        "herkunft": "eigen"
+      }
+    },
+    {
+      "id": "P5-10",
+      "art": "frage",
+      "titel": "Der König geht vor",
+      "fen": "4k3/8/8/K2pP2r/8/8/8/8 w - d6 0 1",
+      "aufgabe": "Schwarz hat gerade d7-d5 gezogen. Darfst du en passant schlagen?",
+      "erklaerung": "Nein. Beide Bauern wären dann von der 5. Reihe verschwunden, und der Turm gäbe deinem König Schach.",
+      "zug": "e5d6",
+      "loesung": false,
+      "grund": "enpassant_deckt_koenig_auf",
+      "quelle": {
+        "herkunft": "eigen"
+      },
+      "notiz": "Schwierige Ausnahme, als letzte Aufgabe gedacht."
+    }
+  ]
+}

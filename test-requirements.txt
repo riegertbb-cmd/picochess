@@ -7,3 +7,5 @@ pytest
 flake8-async
 # Pylama 8.4.1 imports pkg_resources, which newer isolated tox environments omit.
 setuptools<81
+# Second opinion on the lesson schema in tests/test_trainer_lektion.py (fork).
+jsonschema

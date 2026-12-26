@@ -1,0 +1,232 @@
+{
+  "format": "picochess-lektion",
+  "version": 1,
+  "id": "P.1",
+  "titel": "Der Turm",
+  "reihenfolge": 1,
+  "lizenz": "CC-BY-SA-4.0",
+  "urheber": "Andreas Rieger und Claude (KI von Anthropic)",
+  "quellen": {
+    "dufresne-1887": {
+      "werk": "Jean Dufresne, Kleines Lehrbuch des Schachspiels",
+      "auflage": "5. vermehrte Auflage",
+      "jahr": 1887
+    }
+  },
+  "aufgaben": [
+    {
+      "id": "P1-01",
+      "art": "felder",
+      "titel": "Wohin kann der Turm?",
+      "fen": "8/8/8/8/4R3/8/8/8 w - - 0 1",
+      "aufgabe": "Nenne alle Felder, auf die dein Turm von e4 ziehen kann.",
+      "erklaerung": "Der Turm zieht gerade: auf der Reihe und auf der Linie, beliebig weit.",
+      "figur": "e4",
+      "loesung": [
+        "e5",
+        "e6",
+        "e7",
+        "e8",
+        "e3",
+        "e2",
+        "e1",
+        "a4",
+        "b4",
+        "c4",
+        "d4",
+        "f4",
+        "g4",
+        "h4"
+      ],
+      "quelle": {
+        "herkunft": "buch",
+        "werk": "dufresne-1887",
+        "seite": 8
+      }
+    },
+    {
+      "id": "P1-02",
+      "art": "felder",
+      "titel": "Der eigene Bauer im Weg",
+      "fen": "8/8/8/8/4R3/8/4P3/8 w - - 0 1",
+      "aufgabe": "Auf e2 steht dein eigener Bauer. Nenne alle Felder, auf die der Turm jetzt ziehen kann.",
+      "erklaerung": "Auf das Feld des eigenen Steins darf der Turm nicht, und er springt auch nicht darüber. Nach unten bleibt nur e3.",
+      "figur": "e4",
+      "loesung": [
+        "e5",
+        "e6",
+        "e7",
+        "e8",
+        "e3",
+        "a4",
+        "b4",
+        "c4",
+        "d4",
+        "f4",
+        "g4",
+        "h4"
+      ],
+      "quelle": {
+        "herkunft": "buch",
+        "werk": "dufresne-1887",
+        "seite": 8
+      }
+    },
+    {
+      "id": "P1-03",
+      "art": "felder",
+      "titel": "Ein Gegner im Weg",
+      "fen": "8/8/8/8/4R3/8/4p3/8 w - - 0 1",
+      "aufgabe": "Auf e2 steht jetzt ein schwarzer Bauer. Nenne alle Felder, auf die der Turm ziehen kann.",
+      "erklaerung": "Den gegnerischen Bauern darf der Turm schlagen. Weiter als bis e2 kommt er aber nicht.",
+      "figur": "e4",
+      "loesung": [
+        "e5",
+        "e6",
+        "e7",
+        "e8",
+        "e3",
+        "e2",
+        "a4",
+        "b4",
+        "c4",
+        "d4",
+        "f4",
+        "g4",
+        "h4"
+      ],
+      "quelle": {
+        "herkunft": "buch",
+        "werk": "dufresne-1887",
+        "seite": 9
+      }
+    },
+    {
+      "id": "P1-04",
+      "art": "weg",
+      "titel": "Von Ecke zu Ecke",
+      "fen": "8/8/8/8/8/8/8/R7 w - - 0 1",
+      "aufgabe": "Bringe den Turm mit möglichst wenigen Zügen von a1 nach h8.",
+      "erklaerung": "Schräg kann der Turm nicht ziehen. Er braucht einen Zug nach oben und einen zur Seite.",
+      "figur": "a1",
+      "ziel": "h8",
+      "zuege_min": 2,
+      "loesung": [
+        "a1a8",
+        "a8h8"
+      ],
+      "quelle": {
+        "herkunft": "eigen"
+      },
+      "notiz": "Auch a1h1, h1h8 ist richtig."
+    },
+    {
+      "id": "P1-05",
+      "art": "zug",
+      "titel": "Die richtige Figur schlagen",
+      "fen": "8/3n4/8/8/3R1P1b/8/8/8 w - - 0 1",
+      "aufgabe": "Schlage mit dem Turm eine schwarze Figur.",
+      "erklaerung": "Zum Springer auf d7 ist der Weg frei. Vor dem Läufer auf h4 steht dein eigener Bauer.",
+      "bedingung": "frei",
+      "loesung": [
+        "d4d7"
+      ],
+      "quelle": {
+        "herkunft": "eigen"
+      },
+      "notiz": "Gesucht sind nur Schlagzüge des Turms. Der einzige ist d4d7, weil der Bauer f4 den Weg nach h4 versperrt."
+    },
+    {
+      "id": "P1-06",
+      "art": "sammeln",
+      "titel": "Zwei Bauern einsammeln",
+      "fen": "8/8/3p2p1/8/8/8/8/3R4 w - - 0 1",
+      "aufgabe": "Schlage beide schwarzen Bauern mit möglichst wenigen Zügen. Schwarz zieht nicht.",
+      "erklaerung": "Erst hinauf zum ersten Bauern, dann zur Seite zum zweiten.",
+      "figur": "d1",
+      "zuege_min": 2,
+      "loesung": [
+        "d1d6",
+        "d6g6"
+      ],
+      "quelle": {
+        "herkunft": "eigen"
+      }
+    },
+    {
+      "id": "P1-07",
+      "art": "weg",
+      "titel": "Um das Hindernis herum",
+      "fen": "8/8/8/8/P7/8/8/R7 w - - 0 1",
+      "aufgabe": "Bringe den Turm mit möglichst wenigen Zügen nach a8. Dein Bauer bleibt stehen.",
+      "erklaerung": "Der Turm springt nicht. Er weicht auf eine Nachbarlinie aus und kommt oben zurück.",
+      "figur": "a1",
+      "ziel": "a8",
+      "zuege_min": 3,
+      "loesung": [
+        "a1b1",
+        "b1b8",
+        "b8a8"
+      ],
+      "quelle": {
+        "herkunft": "eigen"
+      },
+      "notiz": "Es gibt mehrere Wege mit 3 Zügen."
+    },
+    {
+      "id": "P1-08",
+      "art": "sammeln",
+      "titel": "Drei in einer Kette",
+      "fen": "8/8/8/p3p3/8/8/4p3/R7 w - - 0 1",
+      "aufgabe": "Schlage alle drei Bauern mit drei Zügen.",
+      "erklaerung": "Jeder Schlag bringt den Turm in die Linie oder Reihe des nächsten Bauern.",
+      "figur": "a1",
+      "zuege_min": 3,
+      "loesung": [
+        "a1a5",
+        "a5e5",
+        "e5e2"
+      ],
+      "quelle": {
+        "herkunft": "eigen"
+      }
+    },
+    {
+      "id": "P1-09",
+      "art": "sammeln",
+      "titel": "Die Reihe ist versperrt",
+      "fen": "8/8/7n/8/8/8/8/R2N3b w - - 0 1",
+      "aufgabe": "Schlage Läufer und Springer mit möglichst wenigen Zügen. Dein Springer bleibt stehen.",
+      "erklaerung": "Unten steht dein Springer im Weg. Der Turm geht außen herum und kommt von oben.",
+      "figur": "a1",
+      "zuege_min": 3,
+      "loesung": [
+        "a1a6",
+        "a6h6",
+        "h6h1"
+      ],
+      "quelle": {
+        "herkunft": "eigen"
+      }
+    },
+    {
+      "id": "P1-10",
+      "art": "sammeln",
+      "titel": "Die große Runde",
+      "fen": "8/1p3n2/8/8/8/3b1p2/1R6/8 w - - 0 1",
+      "aufgabe": "Schlage alle vier schwarzen Steine mit vier Zügen. Jeder Zug soll schlagen.",
+      "erklaerung": "Plane die Reihenfolge: Nach jedem Schlag muss der nächste Stein in gerader Linie stehen.",
+      "figur": "b2",
+      "zuege_min": 4,
+      "loesung": [
+        "b2b7",
+        "b7f7",
+        "f7f3",
+        "f3d3"
+      ],
+      "quelle": {
+        "herkunft": "eigen"
+      }
+    }
+  ]
+}

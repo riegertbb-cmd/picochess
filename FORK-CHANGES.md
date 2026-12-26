@@ -548,3 +548,40 @@ for the end of such a game), `docs/chessclock.md` and the tests.
 Later correction (`twoplayers/record.py`, `twoplayers/table.py`): when players go on
 without a press that was forgotten, the reminder does not come for it again and
 again, and the times in the PGN stay with their moves.
+
+## 2026-12-25: Schachtrainer, Lektionen und Zugprüfung / chess trainer, lessons and move check
+
+First part of the chess trainer (package 7C-1): the rules for positions that no
+game can reach (a single rook, no kings), with the reason why a move is not
+allowed; the format of the lesson files; the program that reads and
+recalculates them; and the first five lessons with 56 tasks. Nothing of it is
+connected to PicoChess yet: no page, no board, no hook in a file of the
+original program.
+
+New files with a GPL-3.0-or-later header: `trainer/__init__.py`,
+`trainer/regeln.py`, `trainer/schema.py`, `trainer/lektion.py`,
+`trainer/umwandeln.py`, `trainer/texte.py`, `tests/trainer_referenz.py`,
+`tests/test_trainer_regeln.py`, `tests/test_trainer_lektion.py`,
+`tests/test_trainer_umwandeln.py`. `trainer/lektion-v1.schema.json` belongs to
+the program and is GPL-3.0-or-later too (JSON has no place for a header).
+
+New files under another licence: the folder `lektionen/` is teaching content
+under CC BY-SA 4.0 (`lektionen/LICENSE`, `lektionen/README.md`), by Andreas
+Rieger and Claude (AI by Anthropic). Some positions follow Jean Dufresne,
+*Kleines Lehrbuch des Schachspiels*, 5th edition 1887 (public domain); no text
+and no picture of the book was taken. `licenses/texts/CC-BY-SA-4.0.txt` is the
+same licence text for the page "Licences and sources".
+
+Modified files of this fork: `licenses/components.json` and `THIRD-PARTY.md`
+(the lessons are listed), `test-requirements.txt` (`jsonschema`, MIT, for one
+test only; PicoChess itself does not use it), `AGENTS.md`.
+
+Later correction after the review of this package, in the same files: reading
+a folder of lessons has limits now (tasks per file, moves to try per file and
+per folder, messages per file, depth of nesting), so that a wrong or hostile
+file cannot hold the program up or fill the log; one entry of the folder that
+cannot be read leaves out that entry only; a king that goes two squares without
+a rook in the corner is told "not how this piece moves"; `letzter_zug` has to be
+a move that can have led to the position; title and text of task P3-05.
+
+No file of the original program was changed.

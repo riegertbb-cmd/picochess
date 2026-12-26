@@ -1433,6 +1433,72 @@ display and writes the game down; see [`docs/chessclock.md`](docs/chessclock.md)
 - `HooksTest` in `tests/test_twoplayers.py` checks the hooks in the upstream files.
   When one fails after a merge from upstream, put the hook back.
 
+## Chess Trainer (Fork Feature)
+
+The package `trainer/` is the part of the chess trainer that knows chess and the
+lessons; the lessons are the JSON files in `lektionen/`. Nothing of it is
+connected to PicoChess yet: there is no page, no board and no hook in a file of
+the original program. Its words are German (`regeln`, `lektion`, `pruefe_zug`)
+because the lesson files are; comments and docstrings are English.
+
+- Lessons use positions that no game can reach: one rook, no kings. Whoever needs
+  to know in the trainer whether a move is allowed asks `trainer/regeln.py`
+  (`pruefe_zug`, `erlaubte_zuege`, `Alleingang`), never `board.legal_moves`,
+  `is_legal()`, `is_valid()`, `is_game_over()` or `is_checkmate()`: python-chess
+  takes the capture of a king for a legal move and "king takes own rook" for
+  castling, and calls every position without kings invalid. A test looks for
+  these words in the package.
+- A move that the generator of python-chess (without king captures) gives is
+  allowed. `_grund()` only explains a move that is not among them; it must never
+  decide that a move is allowed. Every explained move has exactly one reason of
+  `GRUENDE`, in the order of that list, or one hint of `HINWEISE`.
+- `tests/trainer_referenz.py` is a second implementation of the rules without
+  python-chess. Change a rule only together with it; the tests compare both on
+  random positions, with and without kings.
+- Go on from `Aufgabe.brett()` and copies of it, not from a FEN that python-chess
+  wrote: `board.fen()` leaves out an en passant square that cannot be used, and
+  a task may be about that square.
+- `Alleingang` is "the other side never moves" (`weg`, `sammeln`): the turn goes
+  back to the same side, only the piece of the task moves, the own king is still
+  never left in check.
+- `trainer/lektion-v1.schema.json` is the only description of the form of a
+  lesson. `trainer/schema.py` reads it and refuses a schema word it does not
+  know; do not copy a rule of the schema into Python. A test compares the reader
+  with the library `jsonschema`, which is a test dependency only.
+- Reading a lesson recalculates it: squares, moves, the smallest number of moves
+  (`zuege_min`) and the reason of a forbidden move. A file with one mistake is
+  left out as a whole. `lade_ordner()` never raises; whatever goes wrong ends in
+  its second result. Keep it so: a broken lesson must not stop PicoChess.
+- A lesson file may come from anybody, so reading the folder ends in a time that
+  does not depend on what the files hold. A file has at most 1 MiB, 200 tasks
+  (the schema says so) and `RECHENBUDGET` moves to try, a folder `ORDNERBUDGET`.
+  Whatever calculates for a file takes its moves from the `Rechenbudget` it is
+  given. A search for a shorter way runs only when the solution of the file was
+  played through and found right, and only up to one move less; never search in
+  a task that is already known to be wrong.
+- One entry of the folder that cannot be read (a broken link, a failing card)
+  leaves out that entry only: ask the file system inside the `try` of that file.
+- What is said about a file quotes the file, and it goes to the log: at most
+  `MAX_MELDUNGEN` messages, each one line of at most `MAX_ZEICHEN` characters
+  (`LektionsFehler` sees to it). The name of a file need not be text; show it
+  through `_zeigbar()`.
+- The texts of a lesson are plain text. The reader refuses control characters
+  and halves of characters, but `<b>` and `&` are text like any other: a page
+  that shows a title, a task, a hint or an error message has to escape it, every
+  time. Never put a text of a lesson into a page as HTML.
+- The id of a task stays for ever (the progress of the players will be saved
+  under it). A test holds the ids of the first five lessons.
+- `lektionen/` is teaching content under CC BY-SA 4.0, the program is GPL. Do not
+  copy GPL text (the PicoChess manual, opening names) into a lesson, and take
+  nothing from a book before its rights were checked; every task names its
+  source in `quelle`. `python -m trainer.lektion` checks the folder.
+- `trainer/umwandeln.py` made the first lessons from
+  `lektionen/entwurf/stellungsliste-7a.json`. Authors now work in the lesson
+  files; the tool never overwrites one, and it leaves no half-written file.
+- The package imports the standard library, `chess` and itself only (a test
+  checks it). What connects it to PicoChess, the board and the players comes in
+  later packages and needs its hooks checked by a `HooksTest`, as for Lichess.
+
 ## Third-Party Components (Fork Feature)
 
 `licenses/components.json` is the only list of third-party components. Whoever adds, updates
@@ -1467,6 +1533,8 @@ rights as `unclear`; do not guess a licence.
   - chess clock for the display: core, presets, saved state, service (fork feature)
 - `twoplayers/`
   - the electronic board works that clock and writes the game down (fork feature)
+- `trainer/`, `lektionen/`
+  - chess trainer: rules with reasons, lesson format, the lessons (fork feature)
 
 - `mainloop.py`
   - tutor/engine routing policy

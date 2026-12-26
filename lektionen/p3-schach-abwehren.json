@@ -1,0 +1,217 @@
+{
+  "format": "picochess-lektion",
+  "version": 1,
+  "id": "P.3",
+  "titel": "Schach abwehren",
+  "reihenfolge": 3,
+  "lizenz": "CC-BY-SA-4.0",
+  "urheber": "Andreas Rieger und Claude (KI von Anthropic)",
+  "quellen": {
+    "dufresne-1887": {
+      "werk": "Jean Dufresne, Kleines Lehrbuch des Schachspiels",
+      "auflage": "5. vermehrte Auflage",
+      "jahr": 1887
+    }
+  },
+  "aufgaben": [
+    {
+      "id": "P3-01",
+      "art": "zug",
+      "titel": "Weg aus dem Schach",
+      "fen": "k3r3/8/8/8/8/8/8/4K3 w - - 0 1",
+      "aufgabe": "Dein König steht im Schach. Zeige alle Züge, mit denen er ausweicht.",
+      "erklaerung": "Der Turm beherrscht die ganze e-Linie. Der König muss sie verlassen.",
+      "bedingung": "schach_wegziehen",
+      "alle": true,
+      "loesung": [
+        "e1d1",
+        "e1f1",
+        "e1d2",
+        "e1f2"
+      ],
+      "quelle": {
+        "herkunft": "eigen"
+      }
+    },
+    {
+      "id": "P3-02",
+      "art": "zug",
+      "titel": "Schlag den Angreifer",
+      "fen": "7k/8/8/8/8/5n2/6B1/6K1 w - - 0 1",
+      "aufgabe": "Der Springer gibt Schach. Schlage ihn.",
+      "erklaerung": "Ist der Angreifer weg, ist auch das Schach weg.",
+      "bedingung": "schach_schlagen",
+      "loesung": [
+        "g2f3"
+      ],
+      "quelle": {
+        "herkunft": "eigen"
+      }
+    },
+    {
+      "id": "P3-03",
+      "art": "zug",
+      "titel": "Stell etwas dazwischen",
+      "fen": "4r2k/8/8/8/8/8/R7/4K3 w - - 0 1",
+      "aufgabe": "Dein König steht im Schach. Stelle eine Figur dazwischen.",
+      "erklaerung": "Auf e2 unterbricht dein Turm die Linie des schwarzen Turms.",
+      "bedingung": "schach_dazwischen",
+      "loesung": [
+        "a2e2"
+      ],
+      "quelle": {
+        "herkunft": "eigen"
+      }
+    },
+    {
+      "id": "P3-04",
+      "art": "frage",
+      "titel": "Darf der König zugreifen?",
+      "fen": "k7/8/8/8/2b5/8/4r3/4K3 w - - 0 1",
+      "aufgabe": "Der Turm auf e2 gibt Schach. Darf dein König ihn schlagen?",
+      "erklaerung": "Nein. Der Läufer auf c4 deckt den Turm. Der König darf sich nie ins Schach stellen.",
+      "zug": "e1e2",
+      "loesung": false,
+      "grund": "koenig_ins_schach",
+      "quelle": {
+        "herkunft": "eigen"
+      }
+    },
+    {
+      "id": "P3-05",
+      "art": "zug",
+      "titel": "Drei Arten der Rettung",
+      "fen": "k7/8/8/8/1b5R/8/2P5/4K3 w - - 0 1",
+      "aufgabe": "Der Läufer gibt Schach. Finde alle Züge, die das Schach abwehren. Es sind sechs Züge.",
+      "erklaerung": "Du kannst den Läufer schlagen, den Bauern dazwischenstellen oder mit dem König wegziehen.",
+      "bedingung": "schach_abwehren",
+      "alle": true,
+      "loesung": [
+        "h4b4",
+        "c2c3",
+        "e1d1",
+        "e1e2",
+        "e1f1",
+        "e1f2"
+      ],
+      "quelle": {
+        "herkunft": "eigen"
+      }
+    },
+    {
+      "id": "P3-06",
+      "art": "zug",
+      "titel": "Die Dame gibt Schach",
+      "fen": "8/6K1/1p1B1RB1/2Q5/8/2n1kP1N/3b4/4n3 b - - 1 1",
+      "aufgabe": "Du spielst Schwarz. Die weiße Dame ist eben nach c5 gezogen und gibt Schach. Finde alle Züge, die dich retten.",
+      "erklaerung": "Der Bauer b6 kann die Dame schlagen. Der König hat nur das Feld e2.",
+      "bedingung": "schach_abwehren",
+      "alle": true,
+      "loesung": [
+        "b6c5",
+        "e3e2"
+      ],
+      "quelle": {
+        "herkunft": "buch",
+        "werk": "dufresne-1887",
+        "seite": 16
+      },
+      "notiz": "Diagramm S. 16 nach dem auf S. 15 beschriebenen Zug Dc4-c5. Das Buch verlangt, Schach laut anzusagen. Nach heutigen FIDE-Regeln ist das nicht vorgeschrieben."
+    },
+    {
+      "id": "P3-07",
+      "art": "zug",
+      "titel": "Der Springer als Schutzschild",
+      "fen": "8/6K1/1p1BQRB1/8/8/2n1kP1N/3b4/4n3 b - - 1 1",
+      "aufgabe": "Du spielst Schwarz. Die weiße Dame ist eben nach e6 gezogen und gibt Schach. Stelle eine Figur dazwischen.",
+      "erklaerung": "Der Springer zieht nach e4 und versperrt der Dame den Weg.",
+      "bedingung": "schach_dazwischen",
+      "loesung": [
+        "c3e4"
+      ],
+      "quelle": {
+        "herkunft": "buch",
+        "werk": "dufresne-1887",
+        "seite": 16
+      },
+      "notiz": "Diagramm S. 16 nach dem Zug Dc4-e6. Außer dem Dazwischenstellen ist auch der Königszug e3d4 erlaubt."
+    },
+    {
+      "id": "P3-08",
+      "art": "zug",
+      "titel": "Schach durch Abzug",
+      "fen": "8/8/5K2/2B5/4kp2/n7/7R/1Q6 b - - 1 1",
+      "aufgabe": "Du spielst Schwarz. Der weiße Turm ist von c2 nach h2 gezogen, nun gibt die Dame Schach. Finde alle Rettungen.",
+      "erklaerung": "Nur die Dame gibt Schach. Du kannst sie schlagen, den Springer dazwischenstellen oder mit dem König weggehen.",
+      "bedingung": "schach_abwehren",
+      "alle": true,
+      "loesung": [
+        "a3b1",
+        "a3c2",
+        "e4d5",
+        "e4f3"
+      ],
+      "quelle": {
+        "herkunft": "buch",
+        "werk": "dufresne-1887",
+        "seite": 17
+      },
+      "notiz": "Das Buch nennt mehrere Zielfelder des Turms. Gewählt wurde h2."
+    },
+    {
+      "id": "P3-09",
+      "art": "zug",
+      "titel": "Doppelschach",
+      "fen": "8/8/5K2/2B5/4kp2/n7/4R3/1Q6 b - - 1 1",
+      "aufgabe": "Du spielst Schwarz. Nach dem Turmzug c2-e2 geben Turm und Dame zugleich Schach. Zeige alle Königszüge, die dich retten.",
+      "erklaerung": "Gegen zwei Angreifer auf einmal hilft nur ein Königszug.",
+      "bedingung": "schach_wegziehen",
+      "alle": true,
+      "loesung": [
+        "e4d5",
+        "e4f3"
+      ],
+      "quelle": {
+        "herkunft": "buch",
+        "werk": "dufresne-1887",
+        "seite": 17
+      },
+      "notiz": "Diagramm S. 17 nach dem beschriebenen Turmzug. Die Lösung wird auf S. 18 erklärt."
+    },
+    {
+      "id": "P3-10",
+      "art": "frage",
+      "titel": "Die Falle im Doppelschach",
+      "fen": "8/8/5K2/2B5/2R1kp2/n7/8/1Q6 b - - 1 1",
+      "aufgabe": "Du spielst Schwarz. Der Turm ist von c2 nach c4 gezogen: Turm und Dame geben Schach. Darf dein Springer die Dame schlagen?",
+      "erklaerung": "Nein. Auch ohne Dame stünde dein König noch im Schach des Turms.",
+      "zug": "a3b1",
+      "loesung": false,
+      "grund": "doppelschach",
+      "quelle": {
+        "herkunft": "buch",
+        "werk": "dufresne-1887",
+        "seite": 17
+      },
+      "notiz": "Diagramm S. 17 nach dem beschriebenen Turmzug nach c4."
+    },
+    {
+      "id": "P3-11",
+      "art": "frage",
+      "titel": "Keine Rettung",
+      "fen": "8/6R1/1qk5/3Q4/4K3/1r6/8/8 b - - 1 1",
+      "aufgabe": "Du spielst Schwarz. Die weiße Dame ist eben nach d5 gezogen und gibt Schach. Darf dein König sie schlagen?",
+      "erklaerung": "Nein, der weiße König deckt die Dame. Es gibt auch keine andere Rettung: Das ist Schachmatt.",
+      "zug": "c6d5",
+      "loesung": false,
+      "grund": "koenig_ins_schach",
+      "quelle": {
+        "herkunft": "buch",
+        "werk": "dufresne-1887",
+        "seite": 18
+      },
+      "notiz": "Diagramm S. 18 nach dem auf S. 19 beschriebenen Zug Df5-d5. Zusatz, weil es schon um Matt geht.",
+      "reserve": true
+    }
+  ]
+}

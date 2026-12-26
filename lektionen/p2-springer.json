@@ -1,0 +1,223 @@
+{
+  "format": "picochess-lektion",
+  "version": 1,
+  "id": "P.2",
+  "titel": "Der Springer",
+  "reihenfolge": 2,
+  "lizenz": "CC-BY-SA-4.0",
+  "urheber": "Andreas Rieger und Claude (KI von Anthropic)",
+  "quellen": {
+    "dufresne-1887": {
+      "werk": "Jean Dufresne, Kleines Lehrbuch des Schachspiels",
+      "auflage": "5. vermehrte Auflage",
+      "jahr": 1887
+    }
+  },
+  "aufgaben": [
+    {
+      "id": "P2-01",
+      "art": "felder",
+      "titel": "Die Sprünge des Springers",
+      "fen": "8/8/8/8/4N3/8/8/8 w - - 0 1",
+      "aufgabe": "Nenne alle Felder, auf die dein Springer von e4 springen kann.",
+      "erklaerung": "Zwei Felder geradeaus und eins zur Seite. In der Brettmitte sind das acht Ziele.",
+      "figur": "e4",
+      "loesung": [
+        "d6",
+        "f6",
+        "c5",
+        "g5",
+        "c3",
+        "g3",
+        "d2",
+        "f2"
+      ],
+      "quelle": {
+        "herkunft": "buch",
+        "werk": "dufresne-1887",
+        "seite": 11
+      }
+    },
+    {
+      "id": "P2-02",
+      "art": "felder",
+      "titel": "Ein Zielfeld ist besetzt",
+      "fen": "8/8/5P2/8/4N3/8/8/8 w - - 0 1",
+      "aufgabe": "Auf f6 steht dein eigener Bauer. Nenne alle Felder, auf die der Springer noch springen kann.",
+      "erklaerung": "Auf einem Feld kann nur ein Stein stehen. Eigene Steine schlägst du nicht.",
+      "figur": "e4",
+      "loesung": [
+        "d6",
+        "c5",
+        "g5",
+        "c3",
+        "g3",
+        "d2",
+        "f2"
+      ],
+      "quelle": {
+        "herkunft": "abgewandelt",
+        "werk": "dufresne-1887",
+        "seite": 11
+      },
+      "notiz": "Das Buch nennt nur einen weißen Stein auf f6. Als Steinart wurde ein Bauer gewählt."
+    },
+    {
+      "id": "P2-03",
+      "art": "zug",
+      "titel": "Der Springer schlägt",
+      "fen": "8/8/5p2/8/4N3/8/8/8 w - - 0 1",
+      "aufgabe": "Schlage mit dem Springer den schwarzen Bauern.",
+      "erklaerung": "Der Springer schlägt auf dem Feld, auf dem er landet.",
+      "bedingung": "frei",
+      "loesung": [
+        "e4f6"
+      ],
+      "quelle": {
+        "herkunft": "abgewandelt",
+        "werk": "dufresne-1887",
+        "seite": 11
+      },
+      "notiz": "Das Buch nennt nur einen feindlichen Stein auf f6. Als Steinart wurde ein Bauer gewählt. Nur e4f6 schlägt etwas."
+    },
+    {
+      "id": "P2-04",
+      "art": "felder",
+      "titel": "Über den Zaun",
+      "fen": "8/8/8/3PPP2/3PNp2/3ppp2/8/8 w - - 0 1",
+      "aufgabe": "Dein Springer ist ringsum eingebaut. Nenne alle Felder, auf die er springen kann.",
+      "erklaerung": "Der Springer springt über eigene und fremde Steine. Es zählt nur das Zielfeld.",
+      "figur": "e4",
+      "loesung": [
+        "d6",
+        "f6",
+        "c5",
+        "g5",
+        "c3",
+        "g3",
+        "d2",
+        "f2"
+      ],
+      "quelle": {
+        "herkunft": "abgewandelt",
+        "werk": "dufresne-1887",
+        "seite": 11
+      },
+      "notiz": "Das Buch nennt die acht besetzten Felder, aber weder Steinart noch Farbe. Gewählt: weiße Bauern d5, e5, f5, d4 und schwarze Bauern f4, d3, e3, f3."
+    },
+    {
+      "id": "P2-05",
+      "art": "weg",
+      "titel": "In zwei Sprüngen",
+      "fen": "8/8/8/8/8/8/8/6N1 w - - 0 1",
+      "aufgabe": "Bringe den Springer mit möglichst wenigen Zügen von g1 nach e5.",
+      "erklaerung": "Über f3 erreichst du e5 im zweiten Sprung.",
+      "figur": "g1",
+      "ziel": "e5",
+      "zuege_min": 2,
+      "loesung": [
+        "g1f3",
+        "f3e5"
+      ],
+      "quelle": {
+        "herkunft": "eigen"
+      }
+    },
+    {
+      "id": "P2-06",
+      "art": "weg",
+      "titel": "Raus hinter den Bauern",
+      "fen": "8/8/8/8/8/8/4PPPP/6N1 w - - 0 1",
+      "aufgabe": "Bringe den Springer mit möglichst wenigen Zügen nach d4. Die Bauern bleiben stehen.",
+      "erklaerung": "Der Springer springt über die Bauernreihe nach f3 und von dort nach d4.",
+      "figur": "g1",
+      "ziel": "d4",
+      "zuege_min": 2,
+      "loesung": [
+        "g1f3",
+        "f3d4"
+      ],
+      "quelle": {
+        "herkunft": "eigen"
+      }
+    },
+    {
+      "id": "P2-07",
+      "art": "sammeln",
+      "titel": "Drei Bauern pflücken",
+      "fen": "8/4p3/8/3p4/8/2p5/8/1N6 w - - 0 1",
+      "aufgabe": "Schlage alle drei Bauern mit drei Sprüngen.",
+      "erklaerung": "Von jedem geschlagenen Bauern aus liegt der nächste einen Sprung entfernt.",
+      "figur": "b1",
+      "zuege_min": 3,
+      "loesung": [
+        "b1c3",
+        "c3d5",
+        "d5e7"
+      ],
+      "quelle": {
+        "herkunft": "eigen"
+      }
+    },
+    {
+      "id": "P2-08",
+      "art": "sammeln",
+      "titel": "Vier auf dem Weg",
+      "fen": "8/8/5p2/7p/4p3/2p5/8/1N6 w - - 0 1",
+      "aufgabe": "Schlage alle vier Bauern mit vier Sprüngen.",
+      "erklaerung": "Die richtige Reihenfolge spart Züge: erst c3, dann e4, f6 und h5.",
+      "figur": "b1",
+      "zuege_min": 4,
+      "loesung": [
+        "b1c3",
+        "c3e4",
+        "e4f6",
+        "f6h5"
+      ],
+      "quelle": {
+        "herkunft": "eigen"
+      }
+    },
+    {
+      "id": "P2-09",
+      "art": "weg",
+      "titel": "Nur ein Feld weiter",
+      "fen": "8/8/8/8/4N3/8/8/8 w - - 0 1",
+      "aufgabe": "Bringe den Springer mit möglichst wenigen Zügen von e4 auf das Nachbarfeld e5.",
+      "erklaerung": "Der Springer wechselt bei jedem Sprung die Feldfarbe. Für das Nachbarfeld braucht er hier drei Sprünge.",
+      "figur": "e4",
+      "ziel": "e5",
+      "zuege_min": 3,
+      "loesung": [
+        "e4c5",
+        "c5d7",
+        "d7e5"
+      ],
+      "quelle": {
+        "herkunft": "eigen"
+      },
+      "notiz": "Es gibt mehrere Wege mit 3 Zügen."
+    },
+    {
+      "id": "P2-10",
+      "art": "weg",
+      "titel": "Aus der Ecke schräg nebenan",
+      "fen": "8/8/8/8/8/8/8/N7 w - - 0 1",
+      "aufgabe": "Bringe den Springer mit möglichst wenigen Zügen von a1 nach b2.",
+      "erklaerung": "Aus der Ecke ist das schräge Nachbarfeld besonders schwer zu erreichen: Du brauchst vier Sprünge.",
+      "figur": "a1",
+      "ziel": "b2",
+      "zuege_min": 4,
+      "loesung": [
+        "a1b3",
+        "b3c5",
+        "c5a4",
+        "a4b2"
+      ],
+      "quelle": {
+        "herkunft": "eigen"
+      },
+      "notiz": "Es gibt mehrere Wege mit 4 Zügen."
+    }
+  ]
+}

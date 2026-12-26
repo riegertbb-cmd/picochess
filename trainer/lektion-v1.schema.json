@@ -1,0 +1,198 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PicoChess-Lektion, Version 1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "version", "id", "titel", "reihenfolge", "lizenz", "urheber", "quellen", "aufgaben"],
+  "properties": {
+    "format": {"const": "picochess-lektion"},
+    "version": {"const": 1},
+    "id": {"type": "string", "pattern": "^[A-Z]\\.[0-9]{1,2}$"},
+    "titel": {"$ref": "#/$defs/kurztext"},
+    "reihenfolge": {"type": "integer", "minimum": 1},
+    "lizenz": {"const": "CC-BY-SA-4.0"},
+    "urheber": {"type": "string", "minLength": 1},
+    "einleitung": {"$ref": "#/$defs/text"},
+    "quellen": {
+      "type": "object",
+      "propertyNames": {"pattern": "^[a-z0-9-]+$"},
+      "additionalProperties": {"$ref": "#/$defs/werk"}
+    },
+    "aufgaben": {"type": "array", "minItems": 1, "maxItems": 200, "items": {"$ref": "#/$defs/aufgabe"}}
+  },
+  "$defs": {
+    "kurztext": {"type": "string", "minLength": 1, "maxLength": 60},
+    "feld": {"type": "string", "pattern": "^[a-h][1-8]$"},
+    "uci": {"type": "string", "pattern": "^[a-h][1-8][a-h][1-8][qrbn]?$"},
+    "zugliste": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/uci"}},
+    "text": {
+      "oneOf": [
+        {"type": "string", "minLength": 1},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["standard"],
+          "properties": {
+            "standard": {"type": "string", "minLength": 1},
+            "kinder": {"type": "string", "minLength": 1},
+            "jugendliche": {"type": "string", "minLength": 1},
+            "erwachsene": {"type": "string", "minLength": 1}
+          }
+        }
+      ]
+    },
+    "werk": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["werk"],
+      "properties": {
+        "werk": {"type": "string", "minLength": 1},
+        "auflage": {"type": "string", "minLength": 1},
+        "jahr": {"type": "integer", "minimum": 1400},
+        "lizenz": {"type": "string", "minLength": 1},
+        "adresse": {"type": "string", "minLength": 1}
+      }
+    },
+    "hinweis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["stufe", "text"],
+      "properties": {
+        "stufe": {"enum": ["idee", "figur", "feld", "loesung"]},
+        "text": {"$ref": "#/$defs/text"}
+      }
+    },
+    "quelle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["herkunft"],
+      "properties": {
+        "herkunft": {"enum": ["buch", "abgewandelt", "eigen", "lichess"]},
+        "werk": {"type": "string", "pattern": "^[a-z0-9-]+$"},
+        "seite": {"type": "integer", "minimum": 1},
+        "lichess_id": {"type": "string", "pattern": "^[A-Za-z0-9]+$"},
+        "wertung": {"type": "integer", "minimum": 0}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"herkunft": {"enum": ["buch", "abgewandelt"]}}},
+          "then": {"required": ["werk", "seite"], "properties": {"lichess_id": false, "wertung": false}}
+        },
+        {
+          "if": {"properties": {"herkunft": {"const": "eigen"}}},
+          "then": {"properties": {"werk": false, "seite": false, "lichess_id": false, "wertung": false}}
+        },
+        {
+          "if": {"properties": {"herkunft": {"const": "lichess"}}},
+          "then": {"required": ["werk", "lichess_id"], "properties": {"seite": false}}
+        }
+      ]
+    },
+    "aufgabe": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "art", "titel", "fen", "aufgabe", "erklaerung", "loesung", "quelle"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[A-Z][0-9]{1,2}-[A-Za-z0-9]{1,12}$"},
+        "art": {"enum": ["felder", "weg", "sammeln", "zug", "frage", "folge"]},
+        "titel": {"$ref": "#/$defs/kurztext"},
+        "fen": {
+          "type": "string",
+          "pattern": "^[1-8pnbrqkPNBRQK]+(/[1-8pnbrqkPNBRQK]+){7} [wb] (-|[KQkq]{1,4}) (-|[a-h][36]) [0-9]+ [1-9][0-9]*$"
+        },
+        "aufgabe": {"$ref": "#/$defs/text"},
+        "erklaerung": {"$ref": "#/$defs/text"},
+        "loesung": {"type": ["array", "boolean"]},
+        "figur": {"$ref": "#/$defs/feld"},
+        "ziel": {"$ref": "#/$defs/feld"},
+        "zuege_min": {"type": "integer", "minimum": 1},
+        "bedingung": {
+          "enum": ["frei", "schach_wegziehen", "schach_schlagen", "schach_dazwischen", "schach_abwehren", "rochade", "enpassant", "matt"]
+        },
+        "alle": {"type": "boolean"},
+        "zug": {"$ref": "#/$defs/uci"},
+        "grund": {
+          "enum": [
+            "kein_stein", "falsche_farbe", "zielfeld_eigen", "rochade_recht_weg", "rochade_versperrt",
+            "rochade_im_schach", "rochade_durch_schach", "rochade_ins_schach", "enpassant_nicht_sofort",
+            "enpassant_deckt_koenig_auf", "bauer_schlaegt_schraeg", "bauer_nichts_zu_schlagen",
+            "bauer_blockiert", "gangart", "weg_versperrt", "koenig_schlagen", "koenig_ins_schach",
+            "doppelschach", "koenig_im_schach", "gefesselt"
+          ]
+        },
+        "letzter_zug": {"$ref": "#/$defs/uci"},
+        "hinweise": {"type": "array", "minItems": 1, "maxItems": 4, "items": {"$ref": "#/$defs/hinweis"}},
+        "ort": {"enum": ["auto", "display"]},
+        "quelle": {"$ref": "#/$defs/quelle"},
+        "themen": {"type": "array", "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+        "schwierigkeit": {"type": "integer", "minimum": 1, "maximum": 5},
+        "notiz": {"type": "string", "minLength": 1},
+        "reserve": {"type": "boolean"}
+      },
+      "allOf": [
+        {
+          "if": {"properties": {"art": {"const": "felder"}}},
+          "then": {
+            "required": ["figur"],
+            "properties": {
+              "loesung": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/feld"}},
+              "ziel": false, "zuege_min": false, "bedingung": false, "alle": false, "zug": false, "grund": false
+            }
+          }
+        },
+        {
+          "if": {"properties": {"art": {"const": "weg"}}},
+          "then": {
+            "required": ["figur", "ziel", "zuege_min"],
+            "properties": {
+              "loesung": {"$ref": "#/$defs/zugliste"},
+              "bedingung": false, "alle": false, "zug": false, "grund": false
+            }
+          }
+        },
+        {
+          "if": {"properties": {"art": {"const": "sammeln"}}},
+          "then": {
+            "required": ["figur", "zuege_min"],
+            "properties": {
+              "loesung": {"$ref": "#/$defs/zugliste"},
+              "ziel": false, "bedingung": false, "alle": false, "zug": false, "grund": false
+            }
+          }
+        },
+        {
+          "if": {"properties": {"art": {"const": "zug"}}},
+          "then": {
+            "required": ["bedingung"],
+            "properties": {
+              "loesung": {"$ref": "#/$defs/zugliste", "uniqueItems": true},
+              "figur": false, "ziel": false, "zuege_min": false, "zug": false, "grund": false
+            }
+          }
+        },
+        {
+          "if": {"properties": {"art": {"const": "frage"}}},
+          "then": {
+            "required": ["zug"],
+            "properties": {
+              "loesung": {"type": "boolean"},
+              "figur": false, "ziel": false, "zuege_min": false, "bedingung": false, "alle": false
+            },
+            "if": {"properties": {"loesung": {"const": true}}},
+            "then": {"properties": {"grund": false}}
+          }
+        },
+        {
+          "if": {"properties": {"art": {"const": "folge"}}},
+          "then": {
+            "properties": {
+              "loesung": {"$ref": "#/$defs/zugliste", "minItems": 2},
+              "figur": false, "ziel": false, "zuege_min": false, "bedingung": false,
+              "alle": false, "zug": false, "grund": false
+            }
+          }
+        }
+      ]
+    }
+  }
+}

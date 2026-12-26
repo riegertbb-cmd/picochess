@@ -64,6 +64,7 @@ Status: on record = belegt, likely = wahrscheinlich, unclear = ungeklärt, restr
 
 | Component / Bestandteil | Version / Version | Author / Urheber | Licence / Lizenz | Source / Quelle | Status / Stand |
 |---|---|---|---|---|---|
+| Lessons of the chess trainer | – | Andreas Rieger and Claude (AI by Anthropic); some positions after Jean Dufresne, Kleines Lehrbuch des Schachspiels, 5th edition, Leipzig 1887 | CC-BY-SA-4.0 | lektionen/ | on record |
 | DGT Electronic Board protocol (PDF) | – | probably DGT | unknown | manual/ | unclear |
 | ShortManual.pdf | – | unknown | unknown | web/picoweb/static/manual | unclear |
 | 24 PGN files of the PGN engine | – | various | unknown | engines/pgn_engine/pgn_games | unclear |
@@ -81,6 +82,7 @@ Status: on record = belegt, likely = wahrscheinlich, unclear = ungeklärt, restr
 | docs: picochess_move_cycle.pdf, picotutor_constants.xlsx | – | unknown | unknown | docs/ | unclear |
 | Python packages of mcp-server (mcp, websockets), installed by hand | – | unknown | unknown | mcp-server/requirements.txt | unclear |
 
+- **Lessons of the chess trainer:** Teaching content of this fork. From the public domain book by Dufresne (died 1893) only positions and rules were taken, no texts and no pictures; every task names its source. The program for them (trainer/) is under the GPL. / Lehrinhalte dieses Forks. Aus dem gemeinfreien Buch von Dufresne (gestorben 1893) sind nur Stellungen und Regeln übernommen, keine Texte und keine Bilder; bei jeder Aufgabe steht ihre Quelle. Das Programm dazu (trainer/) steht unter der GPL.
 - **24 PGN files of the PGN engine:** Comments by third parties were not checked. / Kommentare Dritter wurden nicht geprüft.
 - **Opening books h-varied, j-performance, w-elo2400, x-gm2600:** Identical to the books of Scid. h-varied is the default. / Bytegleich mit den Büchern von Scid. h-varied ist voreingestellt.
 - **Games database:** Source of the games unknown. / Quelle der Partien unbekannt.

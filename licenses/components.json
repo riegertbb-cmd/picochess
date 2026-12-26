@@ -353,6 +353,23 @@
   },
   {
    "section": "data",
+   "id": "trainer-lessons",
+   "name": "Lessons of the chess trainer",
+   "version": "",
+   "author": "Andreas Rieger and Claude (AI by Anthropic); some positions after Jean Dufresne, Kleines Lehrbuch des Schachspiels, 5th edition, Leipzig 1887",
+   "license": "CC-BY-SA-4.0",
+   "source": "lektionen/",
+   "status": "clear",
+   "note": {
+    "de": "Lehrinhalte dieses Forks. Aus dem gemeinfreien Buch von Dufresne (gestorben 1893) sind nur Stellungen und Regeln übernommen, keine Texte und keine Bilder; bei jeder Aufgabe steht ihre Quelle. Das Programm dazu (trainer/) steht unter der GPL.",
+    "en": "Teaching content of this fork. From the public domain book by Dufresne (died 1893) only positions and rules were taken, no texts and no pictures; every task names its source. The program for them (trainer/) is under the GPL."
+   },
+   "texts": [
+    "CC-BY-SA-4.0"
+   ]
+  },
+  {
+   "section": "data",
    "id": "dgt-protocol",
    "name": "DGT Electronic Board protocol (PDF)",
    "version": "",
