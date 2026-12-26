@@ -12,7 +12,10 @@ const source = fs.readFileSync(process.argv[2], 'utf8');
 class Element {
     constructor(page, tag) {
         Object.assign(this, { page, tag, childNodes: [], className: '', textContent: '', attributes: {}, dataset: {}, listeners: {} });
+        this.marks = new Set();
+        this.classList = { toggle: (name, on) => { this.marks[on ? 'add' : 'delete'](name); } };
     }
+    closest(tag) { for (let at = this; at; at = at.parent) { if (at.tag === tag) { return at; } } return null; }
     appendChild(child) { child.parent = this; this.childNodes.push(child); return child; }
     remove() { this.parent.childNodes.splice(this.parent.childNodes.indexOf(this), 1); this.parent = null; }
     setAttribute(name, value) { this.attributes[name] = value; }
@@ -23,7 +26,10 @@ class Element {
     querySelectorAll() { return this.all().filter((one) => one.tag === 'button' && !one.disabled); }
     /** An event goes up through the page as in a browser. */
     fire(name, more) {
-        const event = Object.assign({ target: this, preventDefault() {}, stopPropagation() { this.stopped = true; } }, more);
+        const event = Object.assign({
+            target: this, preventDefault() { this.prevented = true; }, stopPropagation() { this.stopped = true; }
+        }, more);
+        if (this.page.keys && name === 'keydown') { this.page.keys(event); }  // before every element of the page
         for (let at = this; at && !event.stopped; at = at.parent) { (at.listeners[name] || []).forEach((then) => then(event)); }
         return event;
     }
@@ -37,9 +43,11 @@ function open(info) {
     page.document = {
         body, activeElement: body, contains: () => true, createElement: (tag) => new Element(page, tag),
         getElementById: (id) => ids[id] || body.all().find((one) => one.id === id) || null,
-        querySelectorAll: () => []
+        querySelectorAll: () => [],
+        addEventListener: (name, then, capture) => { assert(name === 'keydown' && capture); page.keys = then; },
+        removeEventListener: (name, then) => { assert.strictEqual(page.keys, then); page.keys = null; }
     };
-    ['newGameBtn', 'drawBtn', 'resignBtn', 'flipOrientationBtn'].forEach((id) => { ids[id] = new Element(page, 'button'); });
+    ['newGameBtn', 'drawBtn', 'resignBtn', 'flipOrientationBtn', 'clockPauseResumeBtn'].forEach((id) => { ids[id] = new Element(page, 'button'); });
     ids.flipOrientationBtn.addEventListener('click', () => {
         const state = page.window.chessground1.state;
         state.orientation = state.orientation === 'white' ? 'black' : 'white';
@@ -51,8 +59,16 @@ function open(info) {
     new Function('window', 'document', 'performance', 'fetch', 'setTimeout', 'clearTimeout', source)(
         page.window, page.document, { now: () => page.now },
         (address, options) => { page.sent.push(address + ' ' + options.body); return Promise.resolve(); },
-        (then) => page.timers.push(then), () => {}
+        (then, after) => page.timers.push({ then, at: page.now + after }), (number) => { delete page.timers[number - 1]; }
     );
+    /** Time goes by. */
+    page.wait = (span) => {
+        page.now += span;
+        page.timers.forEach((timer, i) => { if (timer.at <= page.now) { delete page.timers[i]; timer.then(); } });
+    };
+    /** The server tells how things stand. */
+    page.tell = (more) => { Object.assign(page.window._picoSystemInfo, more); page.window.PicoGame.refresh(); };
+    page.below = () => page.window.chessground1.state.orientation;
     page.ids = ids;
     page.window.PicoGame.refresh();
     page.dialog = () => body.childNodes.find((one) => one.className === 'gk-ask');
@@ -117,6 +133,106 @@ const tests = {
         page.ids.resignBtn.click();
         const seen = [0, 1, 2].map(() => { page.dialog().fire('keydown', { key: 'Tab' }); return page.document.activeElement.textContent; });
         assert.deepStrictEqual(seen, ['game.resign', 'play.go_on', 'game.resign']);
+    },
+
+    'the focus stays in the question whatever is pressed'() {
+        const page = open(playing());
+        page.ids.resignBtn.click();
+        assert(page.dialog().fire('mousedown').prevented, 'a press beside the box takes the focus away otherwise');
+        assert(page.dialog().childNodes[0].childNodes[0].fire('mousedown').prevented);
+        assert(!page.key('game.resign').fire('mousedown').prevented);
+        for (const [key, back] of [['Tab', true], ['Enter', true], ['Escape', false]]) {
+            const body = page.document.activeElement = page.document.body;  // something took it away all the same
+            const event = body.fire('keydown', { key });
+            assert(event.stopped, key);
+            assert.strictEqual(page.dialog() ? page.document.activeElement : null, back ? page.key('play.go_on') : null, key);
+        }
+        assert.strictEqual(page.keys, null, 'the page gets its keys back');
+    },
+
+    'the board follows the side of the player on every page'() {
+        const page = open({});
+        assert.strictEqual(page.below(), 'white');
+        page.tell(playing({ play_mode: 'user_black' }));
+        assert.strictEqual(page.below(), 'black', 'at once when the page was opened');
+        page.ids.flipOrientationBtn.click();
+        page.tell({ engine_name: 'Stockfish' });
+        page.wait(9000);
+        assert.strictEqual(page.below(), 'white', 'turned by hand');
+        page.tell({ play_mode: 'user_white' });
+        page.wait(1000);
+        page.tell({ play_mode: 'user_black' });
+        assert.strictEqual(page.below(), 'white');
+        page.wait(500);
+        assert.strictEqual(page.below(), 'black');
+        page.tell({ interaction_mode: 'analysis', play_mode: 'user_white' });
+        page.wait(9000);
+        assert.strictEqual(page.below(), 'black', 'nobody has a side in an analysis');
+        page.tell({ interaction_mode: 'normal' });
+        page.wait(500);
+        assert.strictEqual(page.below(), 'white');
+    },
+
+    'the board does not turn to and fro'() {
+        const page = open(playing({ play_mode: 'user_black' }));
+        page.tell({ black_comes: true });
+        page.tell({ play_mode: 'user_white' });  // every new game begins with White
+        page.wait(9000);
+        assert.strictEqual(page.below(), 'black', 'the pieces are being set up');
+        page.tell({ play_mode: 'user_black', black_comes: false });
+        page.wait(9000);
+        assert.strictEqual(page.below(), 'black');
+        // two moves taken back by hand: the side changes with each of them
+        page.window.fenHash = { last: { fen: 'x w - - 0 5' } };
+        page.tell({});
+        page.tell({ play_mode: 'user_white' });
+        page.window.fenHash.last = { fen: 'x b - - 0 4' };  // the moves come a moment later
+        page.wait(3000);
+        page.window.fenHash.last = { fen: 'x w - - 0 4' };
+        page.tell({ play_mode: 'user_black' });
+        page.wait(9000);
+        assert.strictEqual(page.below(), 'black');
+        page.window.fenHash.last = { fen: 'x b - - 0 3' };
+        page.tell({ play_mode: 'user_white' });
+        page.wait(3900);
+        assert.strictEqual(page.below(), 'black');
+        page.wait(200);
+        assert.strictEqual(page.below(), 'white', 'only one was taken back');
+    },
+
+    async 'after the result nothing can be ended or paused'() {
+        const page = open(playing());
+        page.ids.resignBtn.click();
+        page.tell({ game_over: true });
+        assert.strictEqual(page.dialog(), undefined);
+        const locked = () => ['drawBtn', 'resignBtn', 'clockPauseResumeBtn'].map((id) => page.ids[id].disabled);
+        assert.deepStrictEqual(locked(), [true, true, true]);
+        page.tell({ interaction_mode: 'pgnreplay' });
+        assert.strictEqual(page.ids.clockPauseResumeBtn.disabled, false, 'it starts the replay');
+        page.tell({ interaction_mode: 'normal', game_over: false });  // a move was taken back
+        assert.deepStrictEqual(locked(), [false, false, false]);
+    },
+
+    async 'an offer of the opponent on Lichess is accepted, not answered with another one'() {
+        const page = open(lichess({ moves: 8 }));
+        page.ids.drawBtn.click();
+        assert(page.words().includes('play.draw_player'));
+        page.tell({ lichess: { enabled: true, game: { moves: 8, opponent_offers_draw: true } } });
+        assert.strictEqual(page.dialog(), undefined, 'the answer would end the game now');
+        assert(page.ids.drawBtn.marks.has('gk-attention'));
+        page.ids.drawBtn.click();
+        assert(page.words().includes('play.accept_question') && !page.words().includes('play.draw_player'));
+        page.tell({ lichess: { enabled: true, game: { moves: 9 } } });
+        assert.strictEqual(page.dialog(), undefined, 'the offer is over');
+        assert(!page.ids.drawBtn.marks.has('gk-attention'));
+        page.tell({ lichess: { enabled: true, game: { moves: 10, opponent_offers_draw: true } } });
+        page.ids.drawBtn.click();
+        await page.press('play.accept_draw');
+        assert.deepStrictEqual(page.sent, ['/channel action=offer_draw']);
+        page.tell({ lichess: { enabled: true, game: { moves: 1 } } });
+        page.ids.resignBtn.click();
+        page.tell({ lichess: { enabled: true, game: { moves: 2 } } });
+        assert.strictEqual(page.dialog(), undefined, 'it would be a resignation now');
     },
 
     async 'the colour of a new game'() {
@@ -231,7 +347,7 @@ const tests = {
         page.window.PicoGame.setWords({ 'play.draw_refused': 'No <b>draw</b>' });
         page.window.PicoGame.drawRefused();
         assert.strictEqual(page.document.getElementById('gk-toast').textContent, 'No <b>draw</b>');
-        page.timers.forEach((then) => then());
+        page.wait(5000);
         assert.strictEqual(page.document.getElementById('gk-toast'), null);
     }
 };

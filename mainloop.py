@@ -6422,6 +6422,10 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
         elif isinstance(event, Event.PAUSE_RESUME):
             if self.pgn_mode():
                 self.engine.pause_pgn_audio()
+            elif should_reject_user_move_after_game_end(
+                self.state.interaction_mode, self.state.game_declared, ModeInfo.get_game_ending()
+            ):
+                logger.debug("the game is over, no clock and no search")  # fork
             else:
                 if self.engine.is_thinking():
                     self.engine.force_move()
@@ -7200,6 +7204,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                             ):
                                 await self.state.start_clock()
                             return
+                        move_generation = self.state.game_generation  # fork
                         # Claim the accepted move before yielding to display or Tutor work.
                         # SET_INTERACTION_MODE relies on done_computer_fen to reject a
                         # conflicting mode change, so there must be no await between the
@@ -7271,6 +7276,9 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                             )
 
                             await asyncio.sleep(0.5)
+                            if move_generation != self.state.game_generation:  # fork
+                                logger.info("engine move [%s] dropped: a new game has started", event.move)
+                                return
                             # Push the move and sync variant boards (e.g. 3check counter)
                             # BEFORE firing COMPUTER_MOVE_DONE so that the server-side
                             # _attach_variant_info re-stamp in COMPUTER_MOVE_DONE reads
@@ -7332,6 +7340,8 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                                     await DisplayMsg.show(opening_message)
                                     await asyncio.sleep(0.7)
 
+                                if move_generation != self.state.game_generation:  # fork: a new game has started
+                                    return
                                 if not self.online_mode() or self.state.game.fullmove_number > 1:
                                     await self.state.start_clock()
                                 else:

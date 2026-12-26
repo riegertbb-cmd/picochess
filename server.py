@@ -2513,6 +2513,7 @@ class ChessBoardHandler(ServerRequestHandler):
             pieces=pieces,
             board=board,
             look=look,
+            saved_look=_web_look(self.shared),
             board_hints=way_of_hints(self.shared or {}),
             web_speech=web_speech,
             web_speech_fallback=web_speech_fallback,
@@ -3668,6 +3669,20 @@ class WebDisplay(DisplayMsg):
         self.shared["system_info"]["pending_engine_move"] = pending
         EventHandler.write_to_clients({"event": "SystemInfo", "msg": {"pending_engine_move": pending}})
 
+    def _forget_black(self):
+        """Fork: the pages need not wait for the player to get Black any more, see gamekeys.py."""
+        if self.shared.get("system_info", {}).get("black_comes"):
+            self.shared["system_info"]["black_comes"] = False
+            EventHandler.write_to_clients({"event": "SystemInfo", "msg": {"black_comes": False}})
+
+    def _publish_game_over(self):
+        """Fork: tell the pages whether the game has a result, so that they offer nothing that needs a running game."""
+        over = ModeInfo.get_game_ending() != "*"
+        if bool(self.shared.get("system_info", {}).get("game_over")) != over:
+            self._create_system_info()
+            self.shared["system_info"]["game_over"] = over
+            EventHandler.write_to_clients({"event": "SystemInfo", "msg": {"game_over": over}})
+
     def _set_game_started(self, started: bool, force: bool = False):
         """Publish the active-game lifecycle state used by the web client."""
         self._create_system_info()
@@ -4016,6 +4031,8 @@ class WebDisplay(DisplayMsg):
 
         # switch-case
         if isinstance(message, Message.START_NEW_GAME):
+            if message.game.ply():
+                self._forget_black()  # fork: a game was loaded instead of beginning one with Black
             # Clear stale analysis so clients don't keep showing the previous
             # position's engine lines while waiting for fresh analysis output.
             self.analysis_state = {"depth": None, "score": None, "mate": None, "pv": None, "fen": None}
@@ -4299,6 +4316,8 @@ class WebDisplay(DisplayMsg):
             _pm_str = "user_white" if message.play_mode == PlayMode.USER_WHITE else "user_black"
             self.shared["system_info"]["play_mode"] = _pm_str
             EventHandler.write_to_clients({"event": "SystemInfo", "msg": {"play_mode": _pm_str}})
+            if _pm_str == "user_black":
+                self._forget_black()  # fork: it has come
 
         elif isinstance(message, Message.TIME_CONTROL):
             self._create_game_info()
@@ -4708,6 +4727,7 @@ class WebDisplay(DisplayMsg):
                     raise
                 except Exception:
                     logger.exception("WebDisplay: unhandled exception processing %s", message)
+                self._publish_game_over()  # fork
                 self.msg_queue.task_done()
                 await asyncio.sleep(0.05)  # balancing message queues
         except asyncio.CancelledError:

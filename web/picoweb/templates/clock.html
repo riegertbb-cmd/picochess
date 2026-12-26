@@ -544,7 +544,7 @@
     <script type="text/javascript" src="/static/js/chess960.min.js"></script>
     <script type="text/javascript" src="/static/js/chessground.min.js"></script>
     <link rel="stylesheet" href="/static/css/boardview.css?v=1" />
-    <link rel="stylesheet" href="/static/css/game-keys.css?v=1" />
+    <link rel="stylesheet" href="/static/css/game-keys.css?v=2" />
     {% if look == 'ivory' %}
     <script>
         // an old browser could not draw this look
@@ -552,7 +552,7 @@
             window.location.replace('/?look=classic');
         }
     </script>
-    <link rel="stylesheet" href="/static/css/ivory.css?v=3" />
+    <link rel="stylesheet" href="/static/css/ivory.css?v=4" />
     {% end %}
 </head>
 
@@ -876,11 +876,11 @@
             window.picoWebConfig.lichessLock = {{ "true" if lichess_lock else "false" }};
         </script>
         {% if look == 'ivory' %}
-        <script type="text/javascript" src="/static/js/ivory.js?v=3"></script>
+        <script type="text/javascript" src="/static/js/ivory.js?v=4"></script>
         {% end %}
         <script type="text/javascript" src="/static/js/boardview.js?v=1"></script>
         <script type="text/javascript" src="/static/js/board-hints.js?v=1"></script>
-        <script type="text/javascript" src="/static/js/game-keys.js?v=1"></script>
+        <script type="text/javascript" src="/static/js/game-keys.js?v=2"></script>
         <script type="text/javascript" src="/static/js/app.js?v=32-game-keys"></script>
         <script>
             document.addEventListener('DOMContentLoaded', function () {
@@ -2133,7 +2133,7 @@
                     ],
                     getCurrent: function() { return '{{ look }}'; },
                     apply: function(val) {
-                        if (val === '{{ look }}') return;
+                        if (val === '{{ look }}' && val === '{{ saved_look }}') return;
                         // the board that belongs to the look comes and goes with it
                         var entries = [{key:'web-look',value:val,enabled:true}];
                         var board = DISPLAY_CATS.board.getCurrent();
@@ -2143,7 +2143,7 @@
                         fetch('/settings/save', {method:'POST', headers:{'Content-Type':'application/json'},
                             body: JSON.stringify({entries:entries})})
                             .then(function(response) {
-                                if (response.ok) window.location.reload();
+                                if (response.ok) window.location.assign('/');  // without ?look=
                             }).catch(function(){});
                     }
                 },
@@ -2216,7 +2216,7 @@
                         var stored = val.replace(/-/g,'_');
                         fetch('/settings/save', {method:'POST', headers:{'Content-Type':'application/json'},
                             body: JSON.stringify({entries:[{key:'web-board-theme',value:stored,enabled:true},
-                                {key:'web-look',value:'{{ look }}',enabled:true}]})  // fork: now both are chosen, see picochess.py
+                                {key:'web-look',value:'{{ saved_look }}',enabled:true}]})  // fork: now both are chosen, see picochess.py
                             }).catch(function(){});
                         var sub = document.getElementById('ovl-display-sub');
                         if (sub) sub.textContent = val.replace('-',' ').replace(/\b\w/g,function(c){return c.toUpperCase();});
@@ -3367,7 +3367,9 @@
                     'audio-backend': 'Audio Backend',
                     display: 'Preferences'
                 };
-                setOverlayPath('System > ' + (sysPathLabels[cat] || (SYS_OPT[cat] && SYS_OPT[cat].label) || cat));
+                var ownTile = cat === 'power' && document.querySelector('#ovl-power .pico-tile-label');  // fork
+                if (ownTile) { setOverlayPath(ownTile.textContent); }
+                else setOverlayPath('System > ' + (sysPathLabels[cat] || (SYS_OPT[cat] && SYS_OPT[cat].label) || cat));
                 // Hide cat grid, show sub-panel
                 var catGrid = document.getElementById('ovl-sys-cat-grid');
                 if (catGrid) catGrid.style.display = 'none';

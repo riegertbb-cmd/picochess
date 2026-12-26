@@ -37,8 +37,9 @@ New files (GPL-3.0-or-later):
 Changed files:
 
 - `dgt/api.py`: `Event.OFFER_DRAW`, and the colour in `Event.NEW_GAME`; `dgt/translate.py`:
-  "no draw" on the clock; `picostate.py`, `mainloop.py`: calls of `gamekeys.py`
-- `server.py`: `new_game` with `side`, `offer_draw`, the default look, `/?look=classic`
+  "no draw" on the clock; `picostate.py`, `mainloop.py`: calls of `gamekeys.py`;
+  `mainloop.py` also: no clock after a result, and no move of the old game in a new one
+- `server.py`: `game_over` and `black_comes` for the pages, `new_game` with `side`, `offer_draw`, the default look, `/?look=classic`
 - `configuration.py`, `picochess.py`, `picochess.ini.example*`, `appliance/common.py`,
   `appliance/kiosk.py`, `appliance/network.py`, `appliance/web.py`, `clockview/web.py`,
   `web/picoweb/templates/settings.html`: "Ivory and Black" is the default

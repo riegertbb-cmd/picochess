@@ -15,6 +15,8 @@
 
 """The keys of the main page that begin and end a game: the page, the answer of the engine, the player's colour."""
 
+import asyncio
+import contextlib
 import re
 import shutil
 import subprocess
@@ -32,7 +34,8 @@ from dgt.translate import DgtTranslate
 from dgt.util import EBoard, GameResult, Mode, PlayMode
 from gamekeys import BlackWish, Opinion, give_black, handle_draw_offer, note_new_game, note_opinion, takes_draw
 from picostate import PicochessState
-from server import ChannelHandler
+from pgn import ModeInfo
+from server import ChannelHandler, WebDisplay
 from web.game_texts import CLOCK_TEXTS, DRAW_REFUSED_TEXT_ID, GAME_TEXTS
 from web.menu_translate import ENGLISH, SUPPORTED_LANGUAGES, get_menu_catalog
 
@@ -57,7 +60,7 @@ def make_main(**more) -> SimpleNamespace:
     state.dgtmenu.get_dgt_fen.return_value = chess.STARTING_BOARD_FEN
     main = SimpleNamespace(
         state=state, board_type=EBoard.DGT, online_mode=lambda: False, pgn_mode=lambda: False,
-        lichess_handle_drawresign=AsyncMock(), lichess=None,
+        lichess_handle_drawresign=AsyncMock(), lichess=None, shared={},
     )
     for name, value in more.items():
         setattr(state if hasattr(state, name) else main, name, value)
@@ -120,6 +123,9 @@ class HooksTest(unittest.TestCase):
             "note_opinion(self, info, analysed_fen or search_fen)",
             "or replaces_black",
             "elif isinstance(event, Event.OFFER_DRAW):\n            await handle_draw_offer(self)",
+            "elif should_reject_user_move_after_game_end(\n                self.state.interaction_mode, "
+            "self.state.game_declared, ModeInfo.get_game_ending()\n            ):\n"
+            '                logger.debug("the game is over, no clock and no search")',
         )
         order = [
             main.index(text)
@@ -241,6 +247,41 @@ class DrawOfferTest(unittest.IsolatedAsyncioTestCase):
         main.lichess_handle_drawresign.assert_awaited_once_with(GameResult.DRAW)
 
 
+class ServerTest(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.addCleanup(ModeInfo.set_game_ending, ModeInfo.get_game_ending())
+        self.display = WebDisplay.__new__(WebDisplay)
+        self.display.shared = {}
+
+    def test_the_pages_know_when_the_game_is_over(self):
+        with patch("server.EventHandler.write_to_clients") as send:
+            for ending in ("*", "1-0", "1-0", "*"):
+                ModeInfo.set_game_ending(ending)
+                self.display._publish_game_over()
+        self.assertEqual([True, False], [call.args[0]["msg"]["game_over"] for call in send.call_args_list])
+
+    async def test_the_wait_for_black_ends(self):
+        loaded = Message.START_NEW_GAME(game=board_after(4), newgame=True)
+        untouched = Message.START_NEW_GAME(game=chess.Board(), newgame=True)
+        white = Message.PLAY_MODE(play_mode=PlayMode.USER_WHITE, play_mode_text="")
+        black = Message.PLAY_MODE(play_mode=PlayMode.USER_BLACK, play_mode_text="")
+        for message, waits in ((untouched, True), (white, True), (black, False), (loaded, False)):
+            self.display.shared = {"system_info": {"black_comes": True}, "headers": {}, "game_info": {}}
+            with patch("server.EventHandler.write_to_clients"), contextlib.suppress(KeyError, AttributeError):
+                await self.display.task(message)  # the rest of the page is missing here
+            self.assertEqual(waits, self.display.shared["system_info"]["black_comes"], repr(message))
+
+    async def test_the_consumer_tells_it_after_every_message(self):
+        self.display.msg_queue = asyncio.Queue()
+        self.display.task = AsyncMock(side_effect=[RuntimeError, asyncio.CancelledError])
+        self.display._publish_game_over = Mock()
+        await self.display.msg_queue.put(Mock())
+        await self.display.msg_queue.put(Mock())
+        with self.assertLogs("server", "ERROR"), contextlib.suppress(asyncio.CancelledError):
+            await self.display.message_consumer()
+        self.display._publish_game_over.assert_called_once_with()
+
+
 class ColourTest(unittest.IsolatedAsyncioTestCase):
     """The main loop is played through by hand; tests with the real one need a board."""
 
@@ -298,6 +339,16 @@ class ColourTest(unittest.IsolatedAsyncioTestCase):
             main = make_main(**more)
             self.assertEqual((False, False), await self._new_game(main, "black"), more)
             self.assertIsNone(main.state.black_wish)
+
+    async def test_the_pages_know_that_black_comes(self):
+        main = make_main()
+        with patch.object(gamekeys.EventHandler, "write_to_clients") as send:
+            await self._new_game(main, "black", ready=False)
+            self.assertEqual({"black_comes": True}, main.shared["system_info"])
+            await self._new_game(main)  # the pieces are set up; the message about the colour ends it, see server.py
+            self.assertTrue(main.shared["system_info"]["black_comes"])
+            await self._new_game(main, "white")
+        self.assertEqual([True, False], [call.args[0]["msg"]["black_comes"] for call in send.call_args_list])
 
     async def test_an_older_new_game_does_nothing(self):
         main = make_main(game_generation=5, black_wish=BlackWish(5))

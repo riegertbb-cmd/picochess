@@ -674,9 +674,11 @@ body > .scroll-portrait { display: none; }
     grid-template-areas: "rail board top below" "rail board say say" "rail board more more" "rail board keys keys";
 }
 .iv-desk #ivory .iv-help { display: flex; }
+.iv-desk .iv-keys { container-type: inline-size; }
 .iv-desk .iv-key { flex-direction: row; gap: .5em; font-size: clamp(13px, 1vw, 17px); }
-@media (max-width: 1360px) {
-    .iv-desk .iv-help .iv-key { flex-direction: column; gap: 2px; font-size: 12px; }
+.iv-desk .iv-help .iv-key { flex-direction: column; gap: 2px; font-size: 12px; line-height: 1.1; }
+@container (min-width: 680px) {
+    .iv-desk .iv-help .iv-key { flex-direction: row; gap: .5em; font-size: clamp(13px, 1vw, 17px); }
 }
 .iv-desk .iv-key-row .iv-key[data-key="history"], .iv-desk .iv-key-row .iv-key[data-key="menu"] { display: none; }
 .iv-desk .iv-steps { height: 46px; }

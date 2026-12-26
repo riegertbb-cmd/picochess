@@ -153,6 +153,15 @@
         var label = button.querySelector('span');
         label.dataset.iv = word;
         label.textContent = t(word);
+        nameKey(button);
+    }
+
+    /** The keys above the moves show no word on a computer. It is said to who points at them or cannot see them. */
+    function nameKey(button) {
+        if (!button.parentNode.classList.contains('iv-steps')) { return; }
+        var word = t(button.querySelector('span').dataset.iv);
+        button.title = word;
+        button.setAttribute('aria-label', word);
     }
 
     /** Presses a button of the original page. */
@@ -405,6 +414,7 @@
         document.querySelectorAll('[data-iv]').forEach(function (element) {
             setText(element, t(element.dataset.iv));
         });
+        part.root.querySelectorAll('.iv-steps .iv-key').forEach(nameKey);
         translateLists(byId('row-tabs'));
         translateLists(byId('pico-footer'));
     }
@@ -538,6 +548,7 @@
         if (document.querySelector('.dgt-clock-menu-active')) { return { text: message, large: true }; }
         if (byId('picoFooterDgt').classList.contains('footer-disconnected')) { return { text: t('no_board') }; }
         if (window.webExploreMovesActive) { return { text: t('trying'), back: true }; }
+        if (window.PicoGame.drawIsOffered()) { return { text: t('draw_offered'), move: pending ? shortForm(pending) : '' }; }
         if (window.PicoBoardHints.words) { return { text: window.PicoBoardHints.words }; }  // pieces stand wrong
         // An answer to a key counts more than the note that this is not the current position. Without a clock the
         // message stands there all the time.
@@ -609,7 +620,11 @@
     function showKeys(live) {
         var system = window._picoSystemInfo || {};
         var symbol = byId('clockPauseResumeBtn').querySelector('.fa').classList;
-        if (symbol.contains('fa-random')) {
+        var over = window.PicoGame.isOver();
+        var locked = window.lichessFairPlayLock();
+        if (over || locked) {
+            changeKey(part.pause, 'pause', 'pause');
+        } else if (symbol.contains('fa-random')) {
             changeKey(part.pause, 'other', 'other_move');
         } else if (symbol.contains('fa-stop')) {
             changeKey(part.pause, 'now', 'move_now');
@@ -618,12 +633,13 @@
         } else {
             changeKey(part.pause, 'play', live.move || system.game_started ? 'resume' : 'start');
         }
-        // Neither help nor a takeback while Lichess or a chess app has the board
-        var locked = window.lichessFairPlayLock();
+        // Neither help nor a takeback nor another clock while Lichess or a chess app has the board
         part.hint.disabled = part.evaluation.disabled = locked;
         part.takeback.disabled = locked || !live.move;
-        part.sides.disabled = locked;
+        part.pause.disabled = over || locked;
+        part.sides.disabled = locked || over;
         part.draw.disabled = byId('drawBtn').disabled;
+        part.draw.classList.toggle('iv-attention', byId('drawBtn').classList.contains('gk-attention'));  // an offer waits
         part.resign.disabled = byId('resignBtn').disabled;
         part.fresh.classList.toggle('iv-attention', /^[01]/.test(runningGame().result || ''));  // the game is over
         part.sync.classList.toggle('iv-attention', byId('DgtSyncBtn').classList.contains('sync-attention'));

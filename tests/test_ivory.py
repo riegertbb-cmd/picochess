@@ -243,7 +243,7 @@ class PageTest(unittest.TestCase):
         self.assertLess(chosen, start.index('shared["web-board-theme"] = args.web_board_theme'))
         # and whoever chooses a board has chosen the look as well, or natural wood would be gone after the next start
         save = PAGE[PAGE.index("{key:'web-board-theme',value:stored,enabled:true}"):]
-        self.assertIn("{key:'web-look',value:'{{ look }}',enabled:true}", save[:200])
+        self.assertIn("{key:'web-look',value:'{{ saved_look }}',enabled:true}", save[:200])
 
     def test_an_old_browser_goes_to_the_classic_look(self):
         self.assertIn("'/?look=classic'", draw("ivory"))

@@ -15,6 +15,10 @@
     // A tap that opened a dialog must not answer it, and a double tap does not count as an answer either.
     var GUARD_MS = 500;
     var TOAST_MS = 5000;
+    // The board turns to the player's side a moment after it changed, because some changes take themselves back at
+    // once. On the way back through moves taken back by hand the side changes with every move.
+    var TURN_MS = 500;
+    var TURN_AFTER_TAKEBACK_MS = 4000;
     var WITH_ENGINE = ['normal', 'brain', 'training'];
     var WITHOUT_RESULT = ['ponder', 'pgnreplay'];  // analysis and replay, nobody plays there
     var BOTH_HERE = ['analysis', 'kibitz', 'observe', 'remote'];  // both sides are moved at this board
@@ -22,6 +26,10 @@
     var catalog = {};
     var open = null;       // the dialog on the screen
     var toastTimer = null;
+    var turnTimer = null;
+    var below = '';        // the player's side the board was last turned to; turning it by hand does not count
+    var plies = 0;         // of the running game
+    var takenBack = -Infinity;
 
     function byId(id) { return document.getElementById(id); }
 
@@ -64,12 +72,14 @@
             if (options.text) { make('p', '', box, options.text); }
             if (options.body) { box.appendChild(options.body); }
             var keys = make('div', 'gk-choices', box);
-            var mine = { purpose: options.purpose || '', end: end };
+            var mine = { still: options.still, end: end };
+            var safe = null;
             open = mine;
 
             function end(value) {
                 if (open !== mine) { return; }
                 open = null;
+                document.removeEventListener('keydown', pressed, true);
                 root.remove();
                 if (before && before.focus && document.contains(before)) { before.focus({ preventScroll: true }); }
                 answer(value);
@@ -80,18 +90,29 @@
             options.choices.forEach(function (choice) {
                 var key = button(keys, 'gk-choice' + (choice.kind ? ' gk-' + choice.kind : ''), choice.word,
                     function () { choose(choice.kind ? choice.value : ''); });
-                if (!choice.kind) { key.focus({ preventScroll: true }); }
+                if (!choice.kind) { safe = key; }
             });
-            // The page behind it takes keys for a move that is typed, and every click for a reason to go on with that
-            root.addEventListener('keydown', function (event) {
+            safe.focus({ preventScroll: true });
+            // The page behind it takes keys for a move that is typed, and every click for a reason to go on with that.
+            // All keys belong to the question, even if something took the focus away.
+            function pressed(event) {
                 event.stopPropagation();
-                if (event.key === 'Escape') { end(''); }
-                if (event.key === 'Tab') {
-                    var all = Array.from(root.querySelectorAll('button:not(:disabled)'));
-                    var next = all.indexOf(document.activeElement) + (event.shiftKey ? -1 : 1);
-                    all[(next + all.length) % all.length].focus();
+                var all = Array.from(root.querySelectorAll('button:not(:disabled)'));
+                var at = all.indexOf(document.activeElement);
+                if (event.key === 'Escape') {
+                    end('');
+                } else if (event.key === 'Tab') {
                     event.preventDefault();
+                    if (at < 0) { safe.focus(); } else { all[(at + (event.shiftKey ? -1 : 1) + all.length) % all.length].focus(); }
+                } else if (at < 0) {
+                    event.preventDefault();
+                    safe.focus();
                 }
+            }
+            document.addEventListener('keydown', pressed, true);
+            // The second press of a double click lands beside the keys and would take the focus out of the question
+            root.addEventListener('mousedown', function (event) {
+                if (!event.target.closest('button')) { event.preventDefault(); }
             });
             root.addEventListener('click', function (event) {
                 event.stopPropagation();
@@ -118,11 +139,17 @@
     function lichessGame() { return lichess().game && !lichess().game.finished ? lichess().game : null; }
     function appHasBoard() { return Boolean((info().appboard || {}).enabled); }
 
+    /** The result is known. The game goes on only when a move is taken back. */
+    function isOver() { return Boolean(info().game_over) && WITHOUT_RESULT.indexOf(mode()) < 0; }
+
     function canEnd() {
         if (appHasBoard()) { return false; }
         if (lichess().enabled) { return Boolean(lichessGame()); }
-        return Boolean(info().game_started) && WITHOUT_RESULT.indexOf(mode()) < 0;
+        return Boolean(info().game_started) && !isOver() && WITHOUT_RESULT.indexOf(mode()) < 0;
     }
+
+    /** The opponent on Lichess wants a draw. */
+    function drawIsOffered() { return Boolean(lichess().enabled && lichessGame() && lichessGame().opponent_offers_draw); }
 
     function canOfferDraw() {
         return canEnd() && !(lichess().enabled && lichessGame().own_draw_offer);
@@ -143,12 +170,16 @@
         if (window.picoOverlay) { window.picoOverlay.close(); }
     }
 
-    /** Asks before something ends the game. The question goes away when there is nothing to end any more. */
-    function askToEnd(options, then) {
-        options.purpose = 'end';
+    /**
+     * Asks before something ends the game. The question goes away when there is nothing to end any more, or when
+     * the same answer would do something else now: condition() is what it was asked for.
+     */
+    function askToEnd(options, then, condition) {
+        var asked = condition && condition();
+        options.still = function () { return canEnd() && (!condition || condition() === asked); };
         options.choices.unshift({ word: t('play.go_on') });
         return ask(options).then(function (value) {
-            if (value && canEnd()) {
+            if (value && options.still()) {
                 closeMenu();
                 then(value);
             }
@@ -202,9 +233,7 @@
             if (!value) { return; }
             if (side === 'random') { side = Math.random() < 0.5 ? 'white' : 'black'; }
             closeMenu();
-            if (side && window.chessground1 && window.chessground1.state.orientation !== side) {
-                byId('flipOrientationBtn').click();  // the own pieces stand below
-            }
+            if (side) { turnBoard(side); }  // at once, also if it was turned by hand
             return send('/channel', 'action=new_game' + (side ? '&side=' + side : ''));
         });
     }
@@ -215,7 +244,7 @@
             return askToEnd({
                 title: t('play.abort_question'), text: t('play.abort_text'),
                 choices: [{ word: t('play.abort'), value: 'abort', kind: 'danger' }]
-            }, function () { send('/lichess/action', 'action=abort'); });
+            }, function () { send('/lichess/action', 'action=abort'); }, onlyAborts);
         }
         if (!lichess().enabled && BOTH_HERE.indexOf(mode()) >= 0) {
             return askToEnd({
@@ -240,12 +269,18 @@
 
     function offerDraw() {
         if (!canOfferDraw()) { return; }
+        if (drawIsOffered()) {
+            return askToEnd({
+                title: t('play.accept_question'), text: t('play.accept_text'),
+                choices: [{ word: t('play.accept_draw'), value: 'draw', kind: 'main' }]
+            }, function () { send('/channel', 'action=offer_draw'); }, drawIsOffered);
+        }
         var together = !lichess().enabled && BOTH_HERE.indexOf(mode()) >= 0;
         return askToEnd({
             title: together ? t('game.draw') + '?' : t('play.draw_question'),
             text: t(together ? 'play.draw_agreed' : lichess().enabled ? 'play.draw_player' : 'play.draw_engine'),
             choices: [{ word: together ? t('game.draw') : t('play.offer_draw'), value: 'draw', kind: 'main' }]
-        }, function () { send('/channel', 'action=offer_draw'); });
+        }, function () { send('/channel', 'action=offer_draw'); }, drawIsOffered);
     }
 
     /** Sets a result by hand, without anybody deciding on it. */
@@ -263,12 +298,50 @@
     /** What the engine says to the offer. The clock says so, too, unless a move waits there to be made. */
     function drawRefused() { toast(t('play.draw_refused')); }
 
+    /* -- the own pieces stand below ---------------------------------------- */
+
+    function turnBoard(side) {
+        if (window.chessground1 && window.chessground1.state.orientation !== side) { byId('flipOrientationBtn').click(); }
+    }
+
+    /** The player's side in a game against an engine or on Lichess, or '' when there is none. */
+    function ownSide() {
+        if (WITH_ENGINE.indexOf(mode()) < 0 || !info().play_mode) { return ''; }
+        return info().black_comes || info().play_mode === 'user_black' ? 'black' : 'white';
+    }
+
+    /** Notes when moves are taken back. */
+    function countPlies() {
+        var fields = String((window.fenHash && window.fenHash.last && window.fenHash.last.fen) || '').split(' ');
+        var now = fields.length > 5 ? 2 * Number(fields[5]) - (fields[1] === 'b' ? 1 : 2) : 0;
+        if (now && now < plies) { takenBack = performance.now(); }
+        plies = now;
+    }
+
+    /** Turns the board on every page when the player's side changes, and once when the page was opened. */
+    function followSide(waited) {
+        countPlies();
+        clearTimeout(turnTimer);
+        if (!window.chessground1 || !ownSide() || ownSide() === below) { return; }
+        var wait = Math.max(waited ? 0 : TURN_MS, takenBack + TURN_AFTER_TAKEBACK_MS - performance.now());
+        if (below && wait > 0) {
+            // the moves may tell only a moment later that something was taken back
+            turnTimer = setTimeout(function () { followSide(true); }, wait);
+            return;
+        }
+        below = ownSide();
+        turnBoard(below);
+    }
+
     /* -- the page ---------------------------------------------------------- */
 
     function refresh() {
         byId('drawBtn').disabled = !canOfferDraw();
+        byId('drawBtn').classList.toggle('gk-attention', drawIsOffered());
         byId('resignBtn').disabled = !canEnd();
-        if (open && open.purpose === 'end' && !canEnd()) { open.end(''); }
+        byId('clockPauseResumeBtn').disabled = isOver();
+        if (open && open.still && !open.still()) { open.end(''); }
+        followSide();
     }
 
     function setWords(words) {
@@ -282,7 +355,8 @@
     window.PicoAsk = ask;
     window.PicoGame = {
         newGame: newGame, resign: resign, offerDraw: offerDraw, setResult: setResult, drawRefused: drawRefused,
-        canEnd: canEnd, canOfferDraw: canOfferDraw, refresh: refresh, setWords: setWords
+        canEnd: canEnd, isOver: isOver, drawIsOffered: drawIsOffered,
+        canOfferDraw: canOfferDraw, refresh: refresh, setWords: setWords
     };
     refresh();
 }());

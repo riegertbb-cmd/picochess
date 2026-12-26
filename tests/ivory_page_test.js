@@ -28,7 +28,7 @@ function open(fetch) {
     let menu = false;
     const element = function () {
         return {
-            textContent: '', parts: {}, dataset: {}, hidden: false, style: {}, offsetWidth: 0, scrollTop: 0, scrollHeight: 0,
+            textContent: '', parts: {}, dataset: {}, parentNode: { classList: { contains: () => false } }, hidden: false, style: {}, offsetWidth: 0, scrollTop: 0, scrollHeight: 0,
             classes: new Set(),
             classList: { contains: () => false, toggle: () => {} },
             querySelector(name) { return this.parts[name] || null; },
@@ -41,7 +41,7 @@ function open(fetch) {
         _picoSystemInfo: {}, analysis: false,
         localizeSanPieceLetters: (san) => san, analysisClockLanguage: () => 'en', isAnalysisClockMode: () => analysing,
         isCurrentPicoLivePosition: () => window.currentPosition === window.fenHash.last,
-        dispatchEvent: () => {}, matchMedia: () => ({ matches: false, addEventListener: () => {} }), PicoBoardHints: { words: '' },
+        dispatchEvent: () => {}, matchMedia: () => ({ matches: false, addEventListener: () => {} }), PicoBoardHints: { words: '' }, PicoGame: { drawIsOffered: () => offered, isOver: () => false },
         loadGame(lines, options) {
             window.livePgnTreeActive = (options || {}).livePgnTree !== false;
             window.gameHistory = tree(lines.moves, lines.headers.Result);
@@ -50,6 +50,7 @@ function open(fetch) {
         setHeaders(headers) { window.gameHistory.originalHeader = headers; window.gameHistory.result = headers.Result; }
     };
     let analysing = false;
+    let offered = false;
     ['highlightBoard', 'removeHighlights', 'updateStatus', 'updateWebExploreButton', 'syncClockControls',
         'setClockMenuActive', 'getAllInfo'].forEach((name) => { window[name] = () => {}; });
     /** Moves as [from, to, san] or complete ones, one after the other. */
@@ -75,12 +76,13 @@ function open(fetch) {
         (id) => timers.delete(id)
     );
     const words = {};
-    ['no_server', 'no_board', 'trying', 'earlier', 'other_game', 'starts', 'plays', 'played', 'move'].forEach((word) => { words[word] = word; });
+    ['no_server', 'no_board', 'trying', 'earlier', 'other_game', 'starts', 'plays', 'played', 'move', 'draw_offered'].forEach((word) => { words[word] = word; });
     look.setWords(words);
     look.listen();
     return {
         look, window, byId, timers, tree,
         analyse(on) { analysing = on; },
+        offerDraw(on) { offered = on; },
         openMenu(on) { menu = on; },
         write(id, text) {
             byId(id).textContent = text;
@@ -185,6 +187,18 @@ const tests = {
         assert.strictEqual(say(page).move, 'Nf6');
     },
 
+    'a draw offer is told together with the move that came with it'() {
+        const page = open();
+        page.play(['e4', 'e5']);
+        page.offerDraw(true);
+        assert.deepStrictEqual([say(page).text, say(page).move], ['draw_offered', '']);
+        page.window._picoSystemInfo.pending_engine_move = true;
+        page.window.highlightBoard('g1f3', 'computer');
+        assert.deepStrictEqual([say(page).text, say(page).move], ['draw_offered', 'Nf3']);
+        page.offerDraw(false);
+        assert.strictEqual(say(page).text, 'plays');
+    },
+
     'squares that are lit without an announced move say nothing'() {
         const page = open();
         page.play(['e4']);
@@ -221,7 +235,7 @@ const tests = {
 
     'the list of moves shows its end when it can be seen again'() {
         const page = open();
-        const button = { dataset: {}, querySelector: () => ({ dataset: {}, setAttribute: () => {} }) };
+        const button = { dataset: {}, parentNode: { classList: { contains: () => false } }, querySelector: () => ({ dataset: {}, setAttribute: () => {} }) };
         Object.assign(page.look.part, { root: { dataset: {} }, history: button, moves: { scrollTop: 0, scrollHeight: 243 } });
         page.look.show('game');
         assert.strictEqual(page.look.part.moves.scrollTop, 243);

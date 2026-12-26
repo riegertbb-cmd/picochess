@@ -86,6 +86,7 @@ def note_new_game(main: Any, event: Any) -> bool:
     generation = state.game_generation  # already that of the new game
     if side:
         state.black_wish = BlackWish(generation) if side == "black" else None
+        _tell_pages(main, side == "black")
         return state.play_mode != PlayMode.USER_WHITE
     if wish is None:
         return False
@@ -95,7 +96,16 @@ def note_new_game(main: Any, event: Any) -> bool:
         and (not wish.sides_changed or state.play_mode == PlayMode.USER_BLACK)
     )
     state.black_wish = BlackWish(generation) if still_wanted else None
+    _tell_pages(main, still_wanted)
     return False
+
+
+def _tell_pages(main: Any, comes: bool) -> None:
+    """Let the pages turn the board to Black at once. The message about the colour ends it, see server.py."""
+    system_info = main.shared.setdefault("system_info", {})
+    if bool(system_info.get("black_comes")) != comes:
+        system_info["black_comes"] = comes
+        EventHandler.write_to_clients({"event": "SystemInfo", "msg": {"black_comes": comes}})
 
 
 async def give_black(main: Any, event_generation: int) -> None:
@@ -111,6 +121,7 @@ async def give_black(main: Any, event_generation: int) -> None:
         or main.pgn_mode()
     ):
         state.black_wish = None
+        _tell_pages(main, False)
         return
     if main.board_type != EBoard.NOEBOARD and state.dgtmenu.get_dgt_fen() != state.game.board_fen():
         logger.info("the player gets Black when the pieces are set up")
@@ -118,6 +129,8 @@ async def give_black(main: Any, event_generation: int) -> None:
     state.black_wish = BlackWish(wish.generation, sides_changed=True)
     if state.play_mode == PlayMode.USER_WHITE:
         await Observable.fire(Event.SWITCH_SIDES())
+    else:
+        _tell_pages(main, False)
 
 
 # ----------------------------------------------------------------- draw offer

@@ -26,6 +26,7 @@
     touch-action: manipulation;
 }
 .gk-key:active { background: #2f62e0; color: #fff; }
+.gk-key.gk-attention { border-color: #2f62e0; background: #2f62e0; color: #fff; }
 .gk-key:disabled { opacity: .45; }
 
 .gk-ask {

@@ -1859,7 +1859,18 @@ The main page has keys for a new game, a draw offer and resigning in both looks;
   `state.black_wish` carries the wish from one game to the next and ends with the first move.
 - `Event.OFFER_DRAW` is an offer, `Event.DRAWRESIGN` a result. The engine is not asked anew:
   `takes_draw()` uses the evaluation of the search that chose its last move, and declines
-  without one. On Lichess the opponent decides.
+  without one. On Lichess the opponent decides; if that player has offered, the same event
+  accepts and ends the game, so the page has a question of its own for it. A question goes away
+  when its answer would mean something else now (`askToEnd()`, `condition`).
+- `game_over` in the system info (from `ModeInfo`, `_publish_game_over()`) locks what needs a
+  running game, and `Event.PAUSE_RESUME` does nothing after a result. Without both the clock
+  would start again and the ended game count as running.
+- Every page turns its board to the player's side when that changes (`followSide()`).
+  `black_comes` tells that Black was wanted while the game still begins with White. Taking
+  moves back by hand changes `play_mode` with every move, so the page waits then.
+- Without an electronic board PicoChess makes the engine's move itself half a second after
+  announcing it. `move_generation` in the `BEST_MOVE` handler keeps it out of a new game that
+  began meanwhile.
 - `OFFER_DRAW` is refused by default while an app or two players have the board. Keep it so.
 
 ## Third-Party Components (Fork Feature)

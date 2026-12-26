@@ -42,10 +42,15 @@ Drei Tasten stehen in beiden Aussehen auf der Partieseite, dieselben Befehle auc
 
 Alles, was eine Partie beendet, fragt vorher nach. Vorausgewählt ist „Weiterspielen“, und die erste halbe Sekunde nimmt
 die Frage keine Antwort an, damit ein doppeltes Tippen nichts auslöst. Endet die Partie inzwischen von selbst,
-verschwindet die Frage.
+verschwindet die Frage. Steht das Ergebnis fest, sind Remis, Aufgeben und die Uhr gesperrt, bis eine neue Partie beginnt
+oder du einen Zug zurücknimmst.
 
-**In einer Lichess-Partie** gehen Remis und Aufgeben an Lichess (vor dem zweiten Zug heißt es „Partie abbrechen“),
-neue Partien beginnst du auf der [Lichess-Seite](lichess.md). Solange eine Schach-App das Brett benutzt, gehört die
+**Deine Figuren stehen unten:** In Partien gegen eine Engine und auf Lichess drehen alle geöffneten Seiten das Brett,
+sobald deine Farbe wechselt, und beim Öffnen gleich richtig. Von Hand gedreht bleibt es, bis sie das nächste Mal
+wechselt.
+
+**In einer Lichess-Partie** gehen Remis und Aufgeben an Lichess (vor dem zweiten Zug heißt es „Partie abbrechen“).
+Bietet dein Gegner Remis an, steht das im blauen Streifen, die Taste „Remis“ ist blau und fragt, ob du annimmst. Neue Partien beginnst du auf der [Lichess-Seite](lichess.md). Solange eine Schach-App das Brett benutzt, gehört die
 Partie der [App](appboard.md).
 
 ## Partieseite
@@ -56,7 +61,7 @@ Partie der [App](appboard.md).
   aktuellen. Ein angesagter Zug der Engine bleibt stehen, bis er auf dem Brett ausgeführt ist.
 - **Falsche Figur:** Steht auf dem elektronischen Brett etwas falsch, zeigen Brett und Streifen, wohin es gehört, siehe
   [Aufstellhilfe](board-hints.md).
-- **Obere Tasten, zum Spielen:** Zug zurück, Tipp, Bewertung, Seiten, Pause (oder Start, Weiter, „Zieh jetzt“, „Anderer
+- **Obere Tasten, zum Spielen:** Zug zurück, Tipp, Bewertung, Seite wechseln, Pause (oder Start, Weiter, „Zieh jetzt“, „Anderer
   Zug“, je nachdem, was gerade geht).
 - **Untere Tasten:** Neue Partie, Remis, Aufgeben, Verlauf, Menü. Ist die Partie zu Ende, wird „Neue Partie“ blau.
 
