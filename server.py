@@ -3085,8 +3085,8 @@ class SettingsSaveHandler(ServerRequestHandler):
                 self.shared["web-board-theme"] = web_board_theme_entry["value"]
 
             look_entry = entries_by_key.get("web-look")  # fork
-            if look_entry and look_entry["enabled"]:
-                self.shared["web-look"] = look_entry["value"]
+            if look_entry:
+                self.shared["web-look"] = look_entry["value"] if look_entry["enabled"] else "classic"
 
             theme_entry = entries_by_key.get("theme")
             if theme_entry and theme_entry["enabled"]:

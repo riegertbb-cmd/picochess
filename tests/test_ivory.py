@@ -23,6 +23,7 @@ import json
 import re
 import shutil
 import subprocess
+import tempfile
 import unittest
 from html.parser import HTMLParser
 from pathlib import Path
@@ -35,7 +36,15 @@ from tornado.web import Application
 
 from dgt.util import ClockSide
 from pgn import ModeInfo
-from server import WEB_LOOKS, AppBoardPageHandler, LicensesPageHandler, LicenseTextHandler, LichessPageHandler, WebVr
+from server import (
+    WEB_LOOKS,
+    AppBoardPageHandler,
+    LicensesPageHandler,
+    LicenseTextHandler,
+    LichessPageHandler,
+    SettingsSaveHandler,
+    WebVr,
+)
 from tests.test_web_pieces import read, shown
 from web.ivory_texts import IVORY_TEXTS
 from web.menu_translate import ENGLISH, SUPPORTED_LANGUAGES, get_menu_catalog
@@ -227,6 +236,7 @@ class OtherPagesTest(AsyncHTTPTestCase):
                 ("/appboard", AppBoardPageHandler, values),
                 ("/licenses", LicensesPageHandler, values),
                 ("/licenses/text/(.*)", LicenseTextHandler, values),
+                ("/settings/save", SettingsSaveHandler, {"shared": self.shared}),
             ]
         )
 
@@ -241,6 +251,21 @@ class OtherPagesTest(AsyncHTTPTestCase):
                 head = page[: page.index("</head>")]
                 # it has the last word
                 self.assertIn("/static/css/ivory-pages.css?v=", head[head.rindex("</style>"):])
+
+    def test_a_look_that_is_switched_off_in_the_settings_ends_at_once(self):
+        # The file is read by the kiosk and the keyboard, so the pages may not wait for the next start.
+        with tempfile.TemporaryDirectory() as folder, patch("server._require_auth_if_remote", return_value=True):
+            ini = Path(folder) / "picochess.ini"
+            ini.write_text("web-look = ivory\n", encoding="utf-8")
+            self.shared["web-look"] = "ivory"
+            with patch("server._load_ini_entries", side_effect=lambda: (ini, [ini.read_text(encoding="utf-8")], [], {})):
+                for entries, look in (
+                    ([], "ivory"),
+                    ([{"key": "web-look", "value": "ivory", "enabled": False}], "classic"),
+                    ([{"key": "web-look", "value": "ivory", "enabled": True}], "ivory"),
+                ):
+                    answer = self.fetch("/settings/save", method="POST", body=json.dumps({"entries": entries}))
+                    self.assertEqual((200, look), (answer.code, self.shared["web-look"]))
 
     def test_the_black_half_of_a_page_exists(self):
         self.assertIn(".iv-black-side", SHEETS["ivory-pages"])

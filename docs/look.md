@@ -43,8 +43,9 @@ Tasten stehen dort Zurück, Voriges, Nächstes und OK.
 
 - **Schachuhr:** Die Hälfte von Weiß ist elfenbein, die von Schwarz schwarz, auch wenn die Seiten getauscht sind.
   Wer am Zug ist, hat oben ein blaues Band und einen blauen Rahmen, bei der Uhr mit Zeigern einen blauen Ring und
-  ein blaues Schild. In den letzten zehn Sekunden und nach Ablauf wird die Seite rot. „Pause“ steht in der Mitte
-  unten; der Rest der Hälften ist zum Drücken da. Wie die Uhr rechnet, tickt und klingt, ändert das Aussehen nicht,
+  ein blaues Schild. Bei der digitalen Uhr wird die Seite in den letzten zehn Sekunden und nach Ablauf rot, bei der
+  Uhr mit Zeigern erst nach Ablauf der Ring und das Schild (abschaltbar). „Pause“ steht in der Mitte unten; die
+  Hälften selbst sind zum Drücken da. Wie die Uhr rechnet, tickt und klingt, ändert das Aussehen nicht,
   siehe [Schachuhr](chessclock.md).
 - **Lichess, App-Brett, Updates, Lizenzen:** Oben im blauen Streifen führt eine Taste zurück zum Brett. Darunter
   steht auf Schwarz, was gerade ist, und auf Elfenbein, was du tun kannst.

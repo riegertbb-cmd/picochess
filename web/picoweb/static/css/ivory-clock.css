@@ -146,6 +146,11 @@ nav > #btn-pause { width: 46vmin; border: 0; font-size: clamp(18px, 4.4vmin, 36p
 .sides > div { border-radius: 0; }
 #game input { min-height: 60px; border: 2px solid var(--iv-black); border-radius: 0; background: #fffaeb; }
 
+/* a phone held sideways: the dials need the height while the hands are set */
+@media (max-height: 450px) {
+    #setbar button, #app #wood .turns button { min-height: 44px; }
+}
+
 @media (orientation: portrait) {
     header { padding-block: 1vmin; }
     header .name { white-space: normal; }

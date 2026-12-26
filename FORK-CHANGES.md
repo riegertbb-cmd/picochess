@@ -26,11 +26,13 @@ Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 Lichess, chess apps, updates and licences and, on an appliance, the picture at the start,
 the on-screen keyboard and the notice of an update. Only the look changes; the original
 look stays the default and as it was.
+A look that is switched off in the settings now ends at once and not after the next start.
 
 Changed files: `server.py`, `clockview/web.py`, `clockview/chessclock.html`,
 `clockview/analog.html`, `appliance/web.py`, `appliance/kiosk.py`, `appliance/update.html`,
 `appliance/waiting.html`, `appliance/appliance.js`, `web/picoweb/static/css/ivory.css`,
-`web/picoweb/templates/lichess.html`, `appboard.html` and `licenses_style.html` there,
+`web/picoweb/templates/lichess.html`, `appboard.html`, `licenses_style.html` and
+`clock.html` there,
 `tests/test_ivory.py`, `tests/test_clockview.py`, `tests/test_appliance.py`,
 `tests/test_lichess.py`, `docs/look.md`, `AGENTS.md`, `web/AGENTS.md`.
 New files (GPL-3.0-or-later): `web/picoweb/static/css/ivory-base.css` (the font and the
