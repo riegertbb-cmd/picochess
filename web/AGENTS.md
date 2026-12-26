@@ -409,7 +409,7 @@ The main page has a second look (`web-look = ivory`; user guide `docs/look.md`).
   `web/ivory_texts.py`. `clock.html` loads the two files only when the look is
   chosen; everything else in the files of the original program is a small hook.
 - `ivory-base.css` has the font and the colours; the other sheets import it. The
-  pages for Lichess, chess apps, licences and updates get `ivory-pages.css`, the
+  pages for Lichess, chess apps, licences, updates and the network get `ivory-pages.css`, the
   chess clock `ivory-clock.css`, each by one `<link>` after the page's own rules
   and only when `look` is `ivory`. These sheets change nothing but the look: no
   other texts, no other scripts. A new page of the fork passes `look` and does the

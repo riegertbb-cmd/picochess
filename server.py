@@ -1069,6 +1069,8 @@ def _load_ini_entries():
 
 
 def _allow_onboard_without_auth() -> bool:
+    if appliance.installed():  # fork: it has the page /network, and no guest changes its Wi-Fi without a password
+        return False
     try:
         _, _, _, entries_map = _load_ini_entries()
     except OSError:
@@ -2970,7 +2972,7 @@ class SettingsPageHandler(tornado.web.RequestHandler):
     def get(self):
         if not _require_auth_if_remote(self, "Settings"):
             return
-        self.render("web/picoweb/templates/settings.html", theme=self.theme)
+        self.render("web/picoweb/templates/settings.html", theme=self.theme, appliance=appliance.installed())
 
 
 class SettingsDataHandler(ServerRequestHandler):
@@ -3117,6 +3119,9 @@ class SettingsSaveHandler(ServerRequestHandler):
 
 class WifiSetupPageHandler(tornado.web.RequestHandler):
     def get(self):
+        if appliance.installed():
+            self.redirect("/network")  # fork, see appliance/network.py
+            return
         allow_unauth = _allow_onboard_without_auth()
         if not allow_unauth or not _is_private_request(self.request):
             if not _require_auth_if_remote(self, "WiFi Setup"):

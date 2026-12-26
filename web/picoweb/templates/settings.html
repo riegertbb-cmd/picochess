@@ -213,6 +213,9 @@
 
     <div id="wifi-panel" class="tab-panel">
         <h2>Connect Pi to Wi-Fi</h2>
+        {% if appliance %}
+        <p><a href="/network">Networks in reach, join and forget: page "Network"</a></p>
+        {% end %}
         <p class="help-row">Enter the phone hotspot or Wi-Fi credentials. The Pi will connect and keep the network for future use.</p>
         <p class="help-row">If you see a permissions error, run <code>sudo ./enable-wifi-setup.sh</code> on the Pi once.</p>
         <p class="help-row">If your phone hotspot credentials are saved in picochess.ini, you can also use the Quick connect button.</p>
