@@ -49,10 +49,11 @@ class TestNewGameAfterResultWithoutMoves(unittest.IsolatedAsyncioTestCase):
             "get_rid_of_engine_move",
             "stop_search_and_clock",
             "update_elo_display",
-            "set_wait_state",
             "switch_online",
         ):
             setattr(controller, name, AsyncMock())
+        set_wait_state = AsyncMock()
+        setattr(controller, "set_wait_state", set_wait_state)
         for name in (
             "_clear_set_position_ack",
             "_clear_position_checkpoint",
@@ -64,17 +65,15 @@ class TestNewGameAfterResultWithoutMoves(unittest.IsolatedAsyncioTestCase):
             "game_end_event",
         ):
             setattr(controller, name, MagicMock())
-        controller.emulation_mode = lambda: False
-        controller.pgn_mode = lambda: False
-        controller.online_mode = lambda: False
-        controller.picotutor_mode = lambda: False
+        for name in ("emulation_mode", "pgn_mode", "online_mode", "picotutor_mode"):
+            setattr(controller, name, lambda: False)
         controller.opp_user = controller.own_user = ""
         ModeInfo.set_game_ending(result=ending)
 
         with patch.object(mainloop.DisplayMsg, "show", new_callable=AsyncMock) as show:
             await controller.process_main_events(Event.NEW_GAME(pos960=518))
         # START_NEW_GAME goes out directly or through set_wait_state()
-        shown = [call.args[0] for call in show.call_args_list + controller.set_wait_state.call_args_list]
+        shown = [call.args[0] for call in show.call_args_list + set_wait_state.call_args_list]
         return controller, shown
 
     async def test_the_result_is_gone_and_moves_are_taken_again(self):

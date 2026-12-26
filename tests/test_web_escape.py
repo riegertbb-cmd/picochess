@@ -12,6 +12,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from dgt.api import Dgt
+from dgt.util import ClockSide
 from server import EventHandler, WebVr
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,7 +42,7 @@ class TestClockText(unittest.TestCase):
     def _shown(self, text: str) -> str:
         web_clock = WebVr.__new__(WebVr)
         web_clock.shared = {}
-        web_clock.side_running = None
+        web_clock.side_running = ClockSide.NONE
         message = Dgt.DISPLAY_TEXT(web_text=text, large_text=text[:11], devs={"web"})
         with patch.object(EventHandler, "write_to_clients") as write, patch.object(WebVr, "get_name", lambda _: "web"):
             web_clock.display_text_on_clock(message)
@@ -56,7 +57,7 @@ class TestClockText(unittest.TestCase):
     def test_the_short_form_is_escaped_as_well(self):
         web_clock = WebVr.__new__(WebVr)
         web_clock.shared = {}
-        web_clock.side_running = None
+        web_clock.side_running = ClockSide.NONE
         message = Dgt.DISPLAY_TEXT(web_text="", large_text="<i>x</i>", devs={"web"})
         with patch.object(EventHandler, "write_to_clients"), patch.object(WebVr, "get_name", lambda _: "web"):
             web_clock.display_text_on_clock(message)
