@@ -46,12 +46,15 @@
         dt { color: var(--muted); }
         dd { margin: 0; overflow-wrap: anywhere; }
     </style>
+    {% if look == 'ivory' %}
+    <link rel="stylesheet" href="/static/css/ivory-pages.css?v=1">
+    {% end %}
 </head>
 <body>
 <main>
     <h1><span>Lichess</span> <a href="/" data-t="board">Board</a></h1>
 
-    <section>
+    <section class="iv-black-side">
         <div class="state" id="state">…</div>
         <div class="muted" id="account"></div>
         <div class="error hidden" id="message"></div>

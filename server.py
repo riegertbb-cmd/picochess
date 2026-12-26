@@ -2420,6 +2420,11 @@ WEB_BOARD_THEMES = ("blue", "green", "metal", "natural_wood", "newspaper", "soft
 WEB_LOOKS = ("classic", "ivory")
 
 
+def _web_look(shared) -> str:
+    look = (shared or {}).get("web-look")
+    return look if look in WEB_LOOKS else "classic"
+
+
 async def _resolve_web_theme(theme_setting, fallback_theme, theme_resolver):
     if theme_resolver is None:
         return fallback_theme
@@ -2461,9 +2466,7 @@ class ChessBoardHandler(ServerRequestHandler):
         board = self.shared.get("web-board-theme", self.board) if self.shared else self.board
         if board not in WEB_BOARD_THEMES:  # fork: without its style sheet the pieces stand on nothing
             board = "natural_wood"
-        look = self.shared.get("web-look") if self.shared else None  # fork
-        if look not in WEB_LOOKS:
-            look = "classic"
+        look = _web_look(self.shared)  # fork
         theme_setting = self.shared.get("theme", self.theme) if self.shared else self.theme
         theme = await _resolve_web_theme(theme_setting, self.theme, self.theme_resolver)
         theme_menu_setting = theme_setting if theme_setting in ("auto", "dark", "light", "time") else theme
@@ -2540,17 +2543,23 @@ class HelpHandler(ServerRequestHandler):
 
 
 class _LicensesHandler(ServerRequestHandler):
-    """What the pages about licences share: the theme and the language."""
+    """What the pages about licences share: the theme, the look and the language."""
 
-    def initialize(self, theme="dark"):
+    def initialize(self, theme="dark", shared=None):
         self.theme = theme
+        self.shared = shared
 
     def language(self) -> str:
         language = self.get_query_argument("lang", "") or appliance.ini_setting(Path(__file__).parent, "language", "en")
         return "de" if language == "de" else "en"
 
     def words(self, language: str) -> dict:
-        return dict(theme=self.theme, language=language, text=lambda key: licenses.pick(licenses.PAGE[key], language))
+        return dict(
+            theme=self.theme,
+            look=_web_look(self.shared),
+            language=language,
+            text=lambda key: licenses.pick(licenses.PAGE[key], language),
+        )
 
     def render_plain(self, language: str, heading: str, content: str) -> None:
         """One text with the ways back; the display of the appliance has no other."""
@@ -2807,6 +2816,7 @@ class LichessPageHandler(ServerRequestHandler):
         self.render(
             "web/picoweb/templates/lichess.html",
             theme=self.theme,
+            look=_web_look(self.shared),
             presets=[{"label": label, "minutes": minutes, "increment": increment} for label, minutes, increment in SEEK_PRESETS],
             # as a script value: nothing in it may end the script element
             messages_de=json.dumps(PAGE_MESSAGES_DE, ensure_ascii=False).replace("<", "\\u003c"),
@@ -2914,6 +2924,7 @@ class AppBoardPageHandler(ServerRequestHandler):
         self.render(
             "web/picoweb/templates/appboard.html",
             theme=self.theme,
+            look=_web_look(self.shared),
             boards=[{"key": key, "label": board.label} for key, board in BOARDS.items()],
             # as a script value: nothing in it may end the script element
             messages=json.dumps(messages, ensure_ascii=False).replace("<", "\\u003c"),
@@ -3074,8 +3085,8 @@ class SettingsSaveHandler(ServerRequestHandler):
                 self.shared["web-board-theme"] = web_board_theme_entry["value"]
 
             look_entry = entries_by_key.get("web-look")  # fork
-            if look_entry and look_entry["enabled"]:
-                self.shared["web-look"] = look_entry["value"]
+            if look_entry:
+                self.shared["web-look"] = look_entry["value"] if look_entry["enabled"] else "classic"
 
             theme_entry = entries_by_key.get("theme")
             if theme_entry and theme_entry["enabled"]:
@@ -3248,8 +3259,8 @@ class WebServer:
             (r"/info", InfoHandler, dict(shared=shared)),
             (r"/book", BookHandler, dict(shared=shared)),
             (r"/help", HelpHandler, dict(theme=theme)),
-            (r"/licenses", LicensesPageHandler, dict(theme=theme)),
-            (r"/licenses/text/([A-Za-z0-9._-]+)", LicenseTextHandler, dict(theme=theme)),
+            (r"/licenses", LicensesPageHandler, dict(theme=theme, shared=shared)),
+            (r"/licenses/text/([A-Za-z0-9._-]+)", LicenseTextHandler, dict(theme=theme, shared=shared)),
             (r"/manual/?", ManualHandler),
             (r"/manual/user-manual-en-GB.html", ManualHandler),
             (r"/channel", ChannelHandler, dict(shared=shared)),

@@ -120,6 +120,7 @@ def handlers(base: Any, shared: Optional[dict], allowed: Callable, foreign: Call
                 self.render(
                     str(FOLDER / "update.html"),
                     theme=(shared or {}).get("theme", "dark"),
+                    look=(shared or {}).get("web-look", "classic"),
                     language=common.ini_setting(repository(), "language", "en"),
                 )
 
@@ -180,7 +181,14 @@ class ApplianceTransform(tornado.web.OutputTransform):
             self.active and finishing and end >= 0 and status_code < 400
             and headers.get("Content-Type", "").startswith("text/html")
         ):
-            settings = json.dumps({"kiosk": self.kiosk, "language": common.ini_setting(repository(), "language", "en")})
+            folder = repository()
+            settings = json.dumps(
+                {
+                    "kiosk": self.kiosk,
+                    "language": common.ini_setting(folder, "language", "en"),
+                    "look": common.ini_setting(folder, "web-look", "classic"),
+                }
+            )
             tag = f'<script src="/update/appliance.js" data-settings="{html.escape(settings)}" defer></script>'
             chunk = chunk[:end] + tag.encode() + chunk[end:]
             if "Content-Length" in headers:

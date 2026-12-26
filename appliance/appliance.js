@@ -48,6 +48,23 @@
         'border:1px solid #7f8c99;background:#fff;color:#111}',
         '.pa-ask div{display:flex;gap:.6rem;justify-content:flex-end}'
     ].join('');
+    if (settings.look === 'ivory') {  // the colours of ivory-base.css
+        style.textContent += [
+            '.pa-bar,.pa-ask form{background:#151412;color:#ece5d3;border:2px solid #ece5d3;border-radius:0;box-shadow:none}',
+            '.pa-bar{top:0;flex-wrap:wrap;justify-content:flex-end;padding:.4rem .4rem .4rem 1rem;font-size:18px;width:max-content}',
+            '.pa-bar span{flex:1 1 14rem;max-width:26rem}@media(max-width:720px){.pa-bar span{flex:1 0 100%}}',
+            '.pa-bar,.pa-ask,.pa-home,.pa-row button{font-family:"Atkinson Hyperlegible Next",system-ui,sans-serif}',
+            '.pa-bar button,.pa-ask button{min-height:60px;border:0;border-radius:0;background:#4a463f;font-weight:600}',
+            '.pa-bar button.pa-main,.pa-ask button.pa-main{background:#1f4fc0;color:#fff}',
+            '.pa-ask{background:rgba(21,20,18,.8)}',
+            '.pa-ask input{min-height:52px;border:0;border-radius:0;background:#fffaeb}',
+            '.pa-home{right:0;bottom:0;min-height:60px;border-radius:0;background:#1f4fc0;box-shadow:none;font-weight:600}',
+            '.pa-keys{background:#151412}',
+            '.pa-row button{height:3.6rem;border-radius:0;background:#ece5d3;color:#151412;font-weight:600}',
+            '.pa-row button.pa-wide{background:#2b2926;color:#ece5d3}',
+            '.pa-row button:active,.pa-row button.pa-on{background:#1f4fc0;color:#fff}'
+        ].join('');
+    }
     document.head.appendChild(style);
 
     /* -- a word about updates, never while somebody plays -- */

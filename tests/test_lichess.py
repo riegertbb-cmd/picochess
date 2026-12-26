@@ -3276,7 +3276,7 @@ class LichessPageCommandTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(("seek", 15, 10, True), (event.action, event.minutes, event.increment, event.rated))
 
     def test_page_gets_its_texts_and_the_choice_of_clocks(self):
-        handler = types.SimpleNamespace(theme="dark", render=Mock())
+        handler = types.SimpleNamespace(theme="dark", shared={}, render=Mock())
         LichessPageHandler.get(handler)
         values = handler.render.call_args.kwargs
         self.assertEqual(PAGE_MESSAGES_DE, json.loads(values["messages_de"]))

@@ -408,6 +408,21 @@ The main page has a second look (`web-look = ivory`; user guide `docs/look.md`).
 - The code is `static/js/ivory.js`, `static/css/ivory.css` and the words in
   `web/ivory_texts.py`. `clock.html` loads the two files only when the look is
   chosen; everything else in the files of the original program is a small hook.
+- `ivory-base.css` has the font and the colours; the other sheets import it. The
+  pages for Lichess, chess apps, licences and updates get `ivory-pages.css`, the
+  chess clock `ivory-clock.css`, each by one `<link>` after the page's own rules
+  and only when `look` is `ivory`. These sheets change nothing but the look: no
+  other texts, no other scripts. A new page of the fork passes `look` and does the
+  same. `appliance.js` and `waiting.html` (shown while PicoChess is not running)
+  cannot load the sheets and hold the few colours themselves.
+- Raise the number behind `?v=` of a sheet with every change, that of
+  `ivory-base.css` in all three sheets.
+- `analog.html` has its rules inside the page, hence `#app #wood` in
+  `ivory-clock.css`. Nothing separates the halves of the clock from the keys below;
+  the `:active` rule for them keeps browsers from moving a touch at the edge to
+  "Pause".
+- On the clock, look at both faces: idle, running, paused, the last seconds, time
+  up, the sheets, and the hands being set.
 - `ivory.js` lies over the page. It moves the board and the lists into its own
   layout; the original clock, buttons and menu stay in the document. Its keys
   press the original buttons and its clocks read the original clock text. Keep it
