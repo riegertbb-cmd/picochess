@@ -1267,8 +1267,8 @@ Behaviour inside PicoChess (`appboard/host.py`, mixed into `MainLoop`):
   of special positions. New events of the original that start or change a game are
   refused by default; add an event to `PASSED_ON` only if it has nothing to do
   with a game.
-- Lichess, a game of two players beside the chess clock and the app board exclude each
-  other, and say why. All of them use the one `FairPlayLock`.
+- Lichess, a game of two players beside the chess clock, a lesson of the chess trainer and
+  the app board exclude each other, and say why. All of them use the one `FairPlayLock`.
 - A board that needs the Bluetooth adapter itself is refused
   (`_appboard_board_is_on_bluetooth()`). Boards with lamps get the move of the app
   through `Dgt.LIGHT_SQUARES` (`_appboard_light()`).
@@ -1674,11 +1674,11 @@ display and writes the game down; see [`docs/chessclock.md`](docs/chessclock.md)
 
 ## Chess Trainer (Fork Feature)
 
-The package `trainer/` is the part of the chess trainer that knows chess, the
-lessons and the players; the lessons are the JSON files in `lektionen/`. Nothing
-of it is connected to PicoChess yet: there is no page, no board and no hook in a file of
-the original program. Its words are German (`regeln`, `lektion`, `pruefe_zug`)
-because the lesson files are; comments and docstrings are English.
+The package `trainer/` is the chess trainer: it knows chess, the lessons and the
+players, and lets a lesson run on the board and the display; the lessons are the
+JSON files in `lektionen/`. The guide is [`docs/trainer.md`](docs/trainer.md).
+There is no page of its own yet. Its words are German (`regeln`, `lektion`,
+`pruefe_zug`) because the lesson files are; comments and docstrings are English.
 
 - Lessons use positions that no game can reach: one rook, no kings. Whoever needs
   to know in the trainer whether a move is allowed asks `trainer/regeln.py`
@@ -1743,8 +1743,55 @@ because the lesson files are; comments and docstrings are English.
   `lektionen/entwurf/stellungsliste-7a.json`. Authors now work in the lesson
   files; the tool never overwrites one, and it leaves no half-written file.
 - The package imports the standard library, `chess` and itself only (a test
-  checks it). What connects it to PicoChess, the board and a page comes in later
-  packages and needs its hooks checked by a `HooksTest`, as for Lichess.
+  checks it), apart from `host.py` and `web.py`, which connect it to PicoChess.
+  No other module of the package imports those two. `gate.py` imports nothing:
+  the original files, Lichess and the app board ask it (`trainer_on()`), so that
+  no import goes in a circle.
+- `brett.py` reads a move from two positions, `ablauf.py` leads through one task,
+  `sitzung.py` through a lesson. None of them reads a clock or knows PicoChess:
+  they are told what the pieces show and when (`stellung(steine, jetzt)`,
+  `tick(jetzt)`), so that tests play whole lessons without waiting. A position
+  counts when it has rested for `RUHE`; a piece in the hand, the captured piece
+  taken off first and a castling with only the king moved are no mistake.
+- While a lesson runs the game of PicoChess rests, as for the app board:
+  `TrainerHost._lasse_ruhen()` sets the `FairPlayLock` before its first `await`,
+  `trainer_take_message()` keeps every position of the board from `DgtDisplay`
+  (the starting position is no new game, two queens switch nothing off), and
+  `trainer_take_event()` refuses every event that is not in `PASSED_ON` or
+  `DROPPED`. A new event of the original that starts or changes a game is refused
+  by default. Lichess, the app board and two players at the clock refuse to start
+  meanwhile, and no lesson starts while one of them holds the lock, while the
+  engine thinks or while its move is not made on the board yet (`warum_nicht()`).
+- At the end the pieces go back first (`RUECKBAU`), and only then PicoChess looks
+  at them: once, as when the app board ends (`_gib_frei()`). Nothing is fired on
+  the way. Pieces that show the game again fire nothing at all. The clock is not
+  started again; the player does that.
+- The number of hand moves comes from `boardview.plan()`, never from the estimate
+  in `umwandeln.py`. The picture for the board view is made by the host
+  (`ansicht()`) and replaces that of `BoardHelp` while the trainer is on; it is a
+  new object only when it has changed, because `BoardHelp` compares by identity.
+- Tasks are solved on the board only when the board tells its pieces
+  (`_hat_figuren()`): not without a board, not on a Citrine or OSA, not on a
+  Sentio. Everything works on the display alone.
+- What the trainer says goes to the clock as `Dgt.DISPLAY_TEXT` built from
+  `texte.UHRTEXTE` (four lengths, the short ones ASCII and at most 8 and 6
+  characters), and to the voice as `trainer_<id>.ogg` if the speaker has it
+  (`texte.GESPROCHEN`; only `thorsten` has them, made by `build/make_voice.py`).
+  An open clock menu is never covered. Every sentence for a page is in
+  `texte.py`, every refusal a key of `ABSAGEN`; tests compare them with the code.
+- A search for help can take most of a second on a Pi 4. `hat_tipp()` never
+  searches, and the host lets `rechne_vor()` run in a thread before `gib_tipp()`.
+  Reading the lessons and every call of `Spielerverzeichnis` wait in a thread too.
+- Commands of pages run one after the other (`_turn`), what is said and saved in
+  the order it came up (`_spaeter()`). A command may name the `schritt` its page
+  showed; a tap that comes late is refused instead of counting for the next task.
+- `/trainer/status`, `/trainer/lektionen` and `/trainer/action` are the whole
+  interface for a page. The state never holds a solution before the task is
+  over. From another device they need the password, for reading as well: the
+  state names a player. A lesson in use holds back updates of the appliance
+  (`in_use()`), one that was left behind for `VERLASSEN_NACH` does not.
+- `HooksTest` in `tests/test_trainer_host.py` checks the hooks in the upstream
+  files. When one fails after a merge from upstream, put the hook back.
 - The players (`spieler.py`, `lernstand.py`) are often children. Store nothing
   the trainer does not need: no birthday, address, full name or time of day.
   Names and results never go into the log, and a page that lets players be
@@ -1777,8 +1824,8 @@ because the lesson files are; comments and docstrings are English.
 
 The package `boardview/` and `web/picoweb/static/js/boardview.js` with
 `css/boardview.css` show on the display where pieces have to go, and the lamps of
-an app. The main page uses them (guide: [`docs/board-hints.md`](docs/board-hints.md));
-the trainer will, too.
+an app. The main page uses them (guide: [`docs/board-hints.md`](docs/board-hints.md)),
+and so does the trainer.
 
 - `boardview.plan(current, target)` gives the hand moves between two positions, no
   plan being shorter, in an order that can be followed (pieces that swap squares:
@@ -1875,7 +1922,7 @@ rights as `unclear`; do not guess a licence.
   - the electronic board works that clock and writes the game down (fork feature)
 - `trainer/`, `lektionen/`
   - chess trainer: rules with reasons, lesson format, the lessons, players and
-    their progress (fork feature)
+    their progress, lessons on the board and the display (fork feature)
 - `boardview/`
   - shows on the display where pieces have to go, and the lamps of an app (fork
     feature)

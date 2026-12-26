@@ -359,7 +359,7 @@ class BrettTest(Fall):
             if not eine.am_brett() or eine.reserve:
                 continue
             with self.subTest(eine.id):
-                lektion = next(l for l in lektionen() if eine in l.aufgaben)
+                lektion = next(jede for jede in lektionen() if eine in jede.aufgaben)
                 await self.starte(lektion.id, eine.id)
                 self.tisch.baue(eine.brett())
                 lauf = self.host.sitzung.lauf
@@ -695,8 +695,14 @@ class EndeTest(Fall):
         halb = "8/8/8/8/8/8/pppppppp/rnbkqbnr"  # Black's pieces where White's belong: the player sits on the other side
         self.tisch.steine = chess.BaseBoard(halb)
         self.tisch.melde()
-        self.assertEqual(self.host.status()["ansicht"]["count"], 16)
-        self.assertEqual(self.host.status()["ansicht"]["board"], flip_board_fen(halb))
+        status = self.host.status()
+        self.assertEqual((status["ansicht"]["count"], status["rueckbau"]["handgriffe"]), (16, 16))
+        self.assertEqual((status["ansicht"]["board"], status["rueckbau"]["steine"]), (flip_board_fen(halb), flip_board_fen(halb)))
+        self.assertEqual(status["rueckweg"]["neu"], 16)
+        with unittest.mock.patch("trainer.host.plan", side_effect=AssertionError("calculated again")):
+            for _ in range(3):  # the pages ask often: nothing is calculated twice for the same pieces
+                self.assertIs(self.host.ansicht(), status["ansicht"])
+                self.host.status()
 
     async def test_the_way_out_can_be_changed(self):
         await self.spiele()

@@ -20,6 +20,8 @@ PicoChess
 > [docs/look.md](docs/look.md).
 > **Aufstellhilfe:** Steht eine Figur auf dem elektronischen Brett falsch, zeigt die Webseite, wohin sie gehört, siehe
 > [docs/board-hints.md](docs/board-hints.md).
+> **Schachtrainer:** Lektionen mit kleinen Aufgaben laufen am Brett und am Display ab, bisher ohne eigene Seite, siehe
+> [docs/trainer.md](docs/trainer.md).
 > Alle Änderungen des Forks stehen wie PicoChess selbst unter der GPL-3.0-or-later und sind in
 > [FORK-CHANGES.md](FORK-CHANGES.md) vermerkt.
 

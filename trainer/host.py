@@ -37,7 +37,7 @@ import asyncio
 import logging
 import time
 from pathlib import Path
-from typing import Any, Awaitable, Dict, List, Mapping, Optional, Set, Tuple, Union
+from typing import Any, Awaitable, Coroutine, Dict, List, Mapping, Optional, Set, Tuple, Union
 
 import chess
 
@@ -48,7 +48,7 @@ from dgt.api import Dgt, Event, Message
 from dgt.util import BeepLevel, EBoard, Mode, flip_board_fen
 from lichess.host import lichess_online
 from trainer import brett, gate, lektion as lektionen, texte
-from trainer.ablauf import AUFSTELLEN, BRETT, ZIEHEN, ZURUECK, Abgelehnt
+from trainer.ablauf import AUFSTELLEN, ZIEHEN, ZURUECK, Abgelehnt
 from trainer.lernstand import ALTERSSTUFEN
 from trainer.sitzung import Sitzung
 from trainer.spieler import GAST, SpielerFehler, Spielerverzeichnis
@@ -154,6 +154,7 @@ class TrainerHost:
         self._ansicht_aus: Optional[Tuple[Any, ...]] = None
         self._seite: Optional[Tuple[Dict[str, Any], bool, Dict[str, Any]]] = None
         self._wege: Tuple[Optional[str], Dict[str, Optional[int]]] = (None, {})
+        self._weg_zurueck: Tuple[Any, ...] = (None, None, None)
         self._zuletzt = 0.0
         self._turn = asyncio.Lock()
         self._verzeichnis: Optional[Spielerverzeichnis] = None
@@ -173,8 +174,8 @@ class TrainerHost:
         """Somebody is practising, so that nothing may interrupt. A lesson left behind does not count."""
         return self.on and time.monotonic() - self._zuletzt < VERLASSEN_NACH
 
-    def _do(self, job: Awaitable[Any]) -> None:
-        task = asyncio.get_running_loop().create_task(job)  # type: ignore[arg-type]
+    def _do(self, job: Coroutine[Any, Any, Any]) -> None:
+        task: "asyncio.Task[Any]" = asyncio.get_running_loop().create_task(job)
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
 
@@ -303,16 +304,18 @@ class TrainerHost:
         }
         if not self.on:
             return status
-        steine = None if self.steine is None else chess.BaseBoard(self.steine)
         status["ansicht"] = self.ansicht()
         status["rueckweg"] = self._rueckwege()
         if self.stufe == RUECKBAU:
-            ziel = chess.BaseBoard(self.ziel or self._vorher)
+            ziel = self.ziel or self._vorher
+            steine, griffe = self.steine, None
+            if steine is not None:
+                steine, _, griffe = self._zurueck()
             status["rueckbau"] = {
-                "text": texte.sage("partie" if ziel.board_fen() == self._vorher else "neue_partie"),
-                "ziel": ziel.board_fen(),
-                "steine": self.steine,
-                "handgriffe": None if steine is None else self._handgriffe(steine, ziel),
+                "text": texte.sage("partie" if ziel == self._vorher else "neue_partie"),
+                "ziel": ziel,
+                "steine": steine,
+                "handgriffe": griffe,
             }
             status["kann"] = ["start", "beenden"]
             return status
@@ -382,10 +385,7 @@ class TrainerHost:
         if self.steine is None or not self.verbunden:
             return None
         if self.stufe == RUECKBAU:
-            ziel = self.ziel or self._vorher
-            steine = self.steine
-            if ziel == chess.STARTING_BOARD_FEN and self._gedreht_naeher(steine):
-                steine = flip_board_fen(steine)  # the player sets up the new game from the other side
+            steine, ziel, _ = self._zurueck()
             return (self.stufe, self._sprache(), steine, ziel, 0)
         sitzung = self.sitzung
         if sitzung is None or self.stufe != LEKTION:
@@ -400,11 +400,22 @@ class TrainerHost:
             return (self.stufe, self._sprache(), sicht.board_fen(), soll.board_fen(), FALSCH_NACH)
         return (self.stufe, self._sprache(), sicht.board_fen(), None, None)  # a piece in the hand is no mistake
 
-    @staticmethod
-    def _gedreht_naeher(steine: str) -> bool:
-        """Return whether the pieces are nearer to the starting position seen from the other side."""
-        start, jetzt = chess.BaseBoard(), chess.BaseBoard(steine)
-        return hand_moves(plan(brett.gedreht(jetzt), start)) < hand_moves(plan(jetzt, start))
+    def _zurueck(self) -> Tuple[str, str, int]:
+        """Return the pieces on the way back as the player sees them, where they go, and the hand moves left.
+
+        A new game may be set up from either side. The side that is nearer counts.
+        """
+        assert self.steine is not None
+        ziel = self.ziel or self._vorher
+        if self._weg_zurueck[:2] != (self.steine, ziel):
+            jetzt, soll = chess.BaseBoard(self.steine), chess.BaseBoard(ziel)
+            steine, griffe = self.steine, self._handgriffe(jetzt, soll)
+            if ziel == chess.STARTING_BOARD_FEN:
+                anders = self._handgriffe(brett.gedreht(jetzt), soll)
+                if anders < griffe:
+                    steine, griffe = flip_board_fen(self.steine), anders
+            self._weg_zurueck = (self.steine, ziel, (steine, ziel, griffe))
+        return self._weg_zurueck[2]
 
     # ------------------------------------------------------- one after the other
 
