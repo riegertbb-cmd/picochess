@@ -37,7 +37,7 @@ import re
 import stat
 import unicodedata
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
@@ -65,6 +65,8 @@ MAX_BYTES = 8 * 1024 * 1024
 MAX_ZAEHLER = 1_000_000
 #: The form of the ids of lessons and tasks, wider than what the lesson schema allows.
 _KENNZEICHEN = re.compile(r"[A-Za-z0-9.-]{1,32}\Z")
+#: Letters and signs that show nothing.
+_UNSICHTBAR = frozenset("\u115f\u1160\u2800\u3164\uffa0")
 _DATUM = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}\Z")
 
 
@@ -139,7 +141,7 @@ class Spielstand:
         """Add an attempt at a task. Raises StandFehler and changes nothing if a value cannot be."""
         _kennzeichen(lektion)
         _kennzeichen(aufgabe)
-        versuch = Versuch(am.isoformat(), _aus(ergebnis, ERGEBNISSE), _zahl(tippstufe, 0, MAX_TIPPSTUFE), _zahl(fehler, 0, MAX_ZAEHLER))
+        versuch = Versuch(tag(am).isoformat(), _aus(ergebnis, ERGEBNISSE), _zahl(tippstufe, 0, MAX_TIPPSTUFE), _zahl(fehler, 0, MAX_ZAEHLER))
         bisher = self.aufgaben.get(aufgabe)
         if bisher is None:
             if len(self.aufgaben) >= MAX_AUFGABEN:
@@ -155,6 +157,13 @@ class Spielstand:
 
 
 # --- checks of single values
+
+
+def tag(am: Optional[date] = None) -> date:
+    """Return a day without a time of day; today if none is given."""
+    if am is None:
+        return date.today()
+    return am.date() if isinstance(am, datetime) else am
 
 
 def _zahl(wert: Any, von: int, bis: int) -> int:
@@ -185,16 +194,22 @@ def _datum(wert: Any) -> str:
     return wert
 
 
-def pruefe_name(name: Any) -> str:
-    """Return a nickname as it is stored: 1 to ``MAX_NAME`` printable characters. Raises StandFehler."""
+def pruefe_name(name: Any, neu: bool = True) -> str:
+    """Return a nickname as it is stored: 1 to ``MAX_NAME`` visible characters. Raises StandFehler.
+
+    A name that is read from a file (``neu`` is False) is only refused for what
+    can never be stored: which characters exist differs between versions of
+    Python, and a file must not count as damaged after a change of it.
+    """
     if not isinstance(name, str):
         raise StandFehler("Ein Name ist ein Text.")
     name = name.strip()
     if not 1 <= len(name) <= MAX_NAME:
         raise StandFehler(f"Ein Name hat 1 bis {MAX_NAME} Zeichen.")
     # control and format characters, halves of characters, line separators
-    if any(unicodedata.category(zeichen)[0] == "C" or unicodedata.category(zeichen) in ("Zl", "Zp") for zeichen in name):
-        raise StandFehler("Ein Name besteht aus sichtbaren Zeichen.")
+    verboten = ("Cc", "Cs", "Zl", "Zp") + (("Cf", "Cn", "Co") if neu else ())
+    if any(unicodedata.category(zeichen) in verboten or (neu and zeichen in _UNSICHTBAR) for zeichen in name):
+        raise StandFehler("Ein Name besteht aus einzelnen sichtbaren Zeichen.")
     return name
 
 
@@ -216,9 +231,18 @@ def _einstellungen(wert: Any) -> Dict[str, Any]:
     for eintrag in wert.values():
         if isinstance(eintrag, float) and not math.isfinite(eintrag):
             raise StandFehler("Eine Einstellung ist keine endliche Zahl.")
-        if not (eintrag is None or isinstance(eintrag, (bool, int, float)) or (isinstance(eintrag, str) and len(eintrag) <= 200)):
-            raise StandFehler("Eine Einstellung ist weder Zahl noch kurzer Text.")
+        if not (eintrag is None or isinstance(eintrag, (bool, int, float))):
+            _kurzer_text(eintrag)
+    for name in wert:
+        _kurzer_text(name)
     return dict(wert)
+
+
+def _kurzer_text(wert: Any) -> str:
+    """Return a text of at most 200 characters that can be written to a file again."""
+    if not isinstance(wert, str) or len(wert) > 200 or any("\ud800" <= zeichen <= "\udfff" for zeichen in wert):
+        raise StandFehler("Kein kurzer Text.")
+    return wert
 
 
 # --- the form of the file
@@ -287,14 +311,14 @@ def aus_bytes(roh: bytes, kennung: str) -> Spielstand:
         bild = daten["bild"]
         zuletzt = daten["zuletzt"]
         pin = daten["pin"]
-        if pin is not None and not (isinstance(pin, str) and len(pin) <= 200):
-            raise StandFehler("Die PIN ist kein kurzer Text.")
+        if pin is not None:
+            _kurzer_text(pin)
         aufgaben = daten["aufgaben"]
         if not isinstance(aufgaben, dict) or len(aufgaben) > MAX_AUFGABEN:
             raise StandFehler("Die Aufgaben sind kein Objekt oder zu viele.")
         return Spielstand(
             kennung=kennung,
-            name=pruefe_name(daten["name"]),
+            name=pruefe_name(daten["name"], neu=False),
             bild=pruefe_bild(Bild(bild["symbol"], bild["farbe"], bild["rahmen"])),
             altersstufe=pruefe_altersstufe(daten["altersstufe"]),
             angelegt=_datum(daten["angelegt"]),
@@ -333,7 +357,7 @@ def anschein(roh: bytes, kennung: str) -> Spielstand:
     daten = _lies_json(roh)
     try:
         bild = daten["bild"]
-        stand = Spielstand(kennung, pruefe_name(daten["name"]), pruefe_bild(Bild(bild["symbol"], bild["farbe"], bild["rahmen"])))
+        stand = Spielstand(kennung, pruefe_name(daten["name"], neu=False), pruefe_bild(Bild(bild["symbol"], bild["farbe"], bild["rahmen"])))
     except (KeyError, TypeError, RecursionError) as fehler:
         raise StandFehler("Die neuere Datei lässt sich gar nicht lesen.") from fehler
     for name, pruefe in (("altersstufe", pruefe_altersstufe), ("zuletzt_am", _datum)):

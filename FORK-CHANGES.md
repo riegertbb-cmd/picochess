@@ -593,8 +593,10 @@ file per player outside the program folder, up to 256 as delivered and 1024 at
 most, with a bin from which a deleted player can be brought back for seven days.
 Nothing of it is connected to PicoChess yet.
 
-Reading the lessons now has a fixed bound as well: entries of the folder, lesson
-files, their bytes together and the time.
+Reading the lessons now has a bound as well: entries of the folder, lesson
+files, their bytes together, moves of a solution and the time, per file and in
+all. The lessons that come with the program are read first and outside the
+limits of the folder.
 
 New files with a GPL-3.0-or-later header: `trainer/lernstand.py`,
 `trainer/spieler.py`, `tests/test_trainer_spieler.py`.

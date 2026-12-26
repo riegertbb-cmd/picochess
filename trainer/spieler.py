@@ -21,7 +21,7 @@ The folder lies outside the program, so that an update takes nothing away::
         spieler/<kennung>.json                 one player, see ``lernstand``
         spieler/<kennung>.json.bak             the file of before
         spieler/<kennung>.defekt-<date>        a damaged file that was set aside
-        geloescht/<kennung>.<date>/            deleted players, kept for seven days
+        geloescht/<kennung>.<date>/            deleted players, see ``raeume_papierkorb``
 
 There is no list beside the files: the overview is made from them by
 ``oeffne``. So nothing can disagree with them, and damage hits one player.
@@ -42,7 +42,7 @@ import re
 import secrets
 import shutil
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple, TypeVar, Union, cast
@@ -62,7 +62,8 @@ GAST = "gast"
 
 _KENNUNG = re.compile(r"[0-9a-f]{8}\Z")
 _DATEI = re.compile(r"([0-9a-f]{8})\.json(\.bak)?\Z")
-_GELOESCHT = re.compile(r"([0-9a-f]{8})\.([0-9]{4}-[0-9]{2}-[0-9]{2})\Z")
+#: A folder of the bin: who, the day of deleting, and since when the days count.
+_GELOESCHT = re.compile(r"([0-9a-f]{8})\.([0-9]{4}-[0-9]{2}-[0-9]{2})(?:\.ab-([0-9]{4}-[0-9]{2}-[0-9]{2}))?\Z")
 
 #: Why a player is not written to: the hint of ``Eintrag``.
 HINWEIS_NEUER = "neuer_stand"
@@ -115,6 +116,13 @@ def standard_ordner() -> Path:
     return (Path(basis) if os.path.isabs(basis) else Path.home() / ".local" / "share") / "picochess-trainer"
 
 
+def _name(name: str) -> str:
+    try:
+        return lernstand.pruefe_name(name)
+    except StandFehler as fehler:
+        raise SpielerFehler("name", str(fehler)) from fehler
+
+
 def _eintrag(stand: Spielstand, hinweis: Optional[str] = None) -> Eintrag:
     return Eintrag(stand.kennung, stand.name, stand.bild, stand.altersstufe, stand.zuletzt_am, hinweis)
 
@@ -161,7 +169,6 @@ class Spielerverzeichnis:
         kennungen = {name[:8] for name in namen if _DATEI.match(name) or (_KENNUNG.match(name[:8]) and name[8:].startswith(".defekt-"))}
         for kennung in sorted(kennungen):
             self._lade(kennung, heute)
-        self.raeume_papierkorb(heute)
 
     def _lade(self, kennung: str, heute: Optional[date] = None) -> Optional[Spielstand]:
         """Read the file of a player, or its ``.bak``, and note what was found.
@@ -173,7 +180,7 @@ class Spielerverzeichnis:
         pfad = self._spieler_ordner / f"{kennung}.json"
         for datei in (pfad, pfad.with_name(pfad.name + ".bak")):
             try:
-                roh = lernstand.lies_datei(datei)
+                roh = self._lies_zweimal(datei)
             except FileNotFoundError:
                 continue
             except OSError as fehler:
@@ -193,17 +200,32 @@ class Spielerverzeichnis:
                 break  # never fall back to an older file: it would be written over the newer one
             except StandFehler as fehler:
                 logger.warning("Trainer: %s ist beschädigt: %s", datei.name, fehler)
-                self._beiseite(datei, kennung, heute)
+                if not self._beiseite(datei, kennung, heute):
+                    hinweis = HINWEIS_UNLESBAR  # the next save would put it over the good .bak
         if stand is None:
-            self._eintraege.pop(kennung, None)
-            self._defekt.add(kennung)
+            bisher = self._eintraege.get(kennung)
+            if bisher is not None and hinweis == HINWEIS_UNLESBAR:
+                # seen before and only not readable now: the name and picture stay taken
+                self._eintraege[kennung] = replace(bisher, hinweis=hinweis)
+            else:
+                self._eintraege.pop(kennung, None)
+                self._defekt.add(kennung)
             return None
         self._defekt.discard(kennung)
         self._eintraege[kennung] = _eintrag(stand, hinweis)
         return stand
 
-    def _beiseite(self, datei: Path, kennung: str, heute: Optional[date]) -> None:
-        stamm = f"{kennung}.defekt-{(heute or date.today()).isoformat()}"
+    def _lies_zweimal(self, datei: Path) -> bytes:
+        """Read a file and try once more if that fails: a single bad read must not lock a player."""
+        try:
+            return lernstand.lies_datei(datei)
+        except FileNotFoundError:
+            raise
+        except OSError:
+            return lernstand.lies_datei(datei)
+
+    def _beiseite(self, datei: Path, kennung: str, heute: Optional[date]) -> bool:
+        stamm = f"{kennung}.defekt-{lernstand.tag(heute).isoformat()}"
         ziel = self._spieler_ordner / stamm
         nummer = 2
         while os.path.lexists(ziel):
@@ -213,6 +235,8 @@ class Spielerverzeichnis:
             os.replace(datei, ziel)
         except OSError as fehler:
             logger.warning("Trainer: %s lässt sich nicht beiseitelegen: %s", datei.name, fehler)
+            return False
+        return True
 
     @_gesperrt_halten
     def liste(self) -> List[Eintrag]:
@@ -240,7 +264,8 @@ class Spielerverzeichnis:
             self._bekannt(kennung)
             stand = self._lade(kennung)
             if stand is None:
-                raise SpielerFehler("unbekannt", "Der Lernstand dieses Spielers lässt sich nicht lesen.")
+                art = "gesperrt" if kennung in self._eintraege else "unbekannt"
+                raise SpielerFehler(art, "Der Lernstand dieses Spielers lässt sich nicht lesen.")
         self._offen[kennung] = stand
         return stand
 
@@ -292,8 +317,8 @@ class Spielerverzeichnis:
     def anlegen(self, name: str, bild: Optional[Bild] = None, altersstufe: str = "erwachsene", heute: Optional[date] = None) -> Eintrag:
         """Add a player and write their file. Without ``bild`` a free one is chosen."""
         self._platz()
+        name = _name(name)
         try:
-            name = lernstand.pruefe_name(name)
             altersstufe = lernstand.pruefe_altersstufe(altersstufe)
             if bild is None:
                 bild = self._freies_bild()
@@ -303,7 +328,7 @@ class Spielerverzeichnis:
                     raise SpielerFehler("bild", "Dieses Bild hat schon jemand.")
         except StandFehler as fehler:
             raise SpielerFehler("wert", str(fehler)) from fehler
-        tag = (heute or date.today()).isoformat()
+        tag = lernstand.tag(heute).isoformat()
         stand = Spielstand(self._neue_kennung(), name, bild, altersstufe, angelegt=tag, zuletzt_am=tag)
         if not self._schreibe(stand):
             raise SpielerFehler("speichern", "Der Spieler lässt sich nicht speichern.")
@@ -317,9 +342,9 @@ class Spielerverzeichnis:
         stand = self._stand(kennung).kopie()
         if self._eintraege[kennung].hinweis is not None:
             raise SpielerFehler("gesperrt", "Dieser Spieler kann gerade nicht geändert werden.")
+        if name is not None:
+            stand.name = _name(name)
         try:
-            if name is not None:
-                stand.name = lernstand.pruefe_name(name)
             if altersstufe is not None:
                 stand.altersstufe = lernstand.pruefe_altersstufe(altersstufe)
             if bild is not None:
@@ -349,7 +374,7 @@ class Spielerverzeichnis:
         """
         stand = self._stand(kennung)
         try:
-            stand.verbuche(lektion, aufgabe, ergebnis, tippstufe, fehler, heute or date.today())
+            stand.verbuche(lektion, aufgabe, ergebnis, tippstufe, fehler, lernstand.tag(heute))
         except StandFehler as grund:
             raise SpielerFehler("wert", str(grund)) from grund
         if kennung == GAST:
@@ -399,21 +424,27 @@ class Spielerverzeichnis:
 
     @_gesperrt_halten
     def loeschen(self, kennung: str, sofort: bool = False, heute: Optional[date] = None) -> None:
-        """Delete a player. For ``PAPIERKORB_TAGE`` days they can be brought
-        back, unless ``sofort`` is set. Raises SpielerFehler."""
-        if kennung not in self._eintraege and kennung not in self._defekt:
+        """Delete a player. They can be brought back from the bin, unless
+        ``sofort`` is set: then nothing of them is left anywhere, also if they
+        are in the bin already. Raises SpielerFehler."""
+        da = kennung in self._eintraege or kennung in self._defekt
+        im_korb = [ordner for gefunden, _, _, ordner in self._im_korb() if gefunden == kennung]
+        if not da and not (sofort and im_korb):
             raise SpielerFehler("unbekannt", "Diesen Spieler gibt es nicht.")
         if kennung in self._eintraege:
             self.sichere(kennung)  # what is brought back later is up to date; a full disk must not stop deleting
         try:
             if sofort:
+                for ordner in im_korb:  # first: after a power cut the player is still there, not half gone
+                    shutil.rmtree(ordner)
                 for name in self._dateien(kennung):
                     os.unlink(self._spieler_ordner / name)
             else:
-                self._in_den_korb(kennung, heute or date.today())
+                self._in_den_korb(kennung, lernstand.tag(heute))
         except OSError as fehler:
             raise SpielerFehler("speichern", f"Der Spieler lässt sich nicht löschen: {fehler}") from fehler
         lernstand.ordner_sichern(self._spieler_ordner)
+        lernstand.ordner_sichern(self._korb)
         self._eintraege.pop(kennung, None)
         self._defekt.discard(kennung)
         self._offen.pop(kennung, None)
@@ -422,32 +453,23 @@ class Spielerverzeichnis:
     def _in_den_korb(self, kennung: str, heute: date) -> None:
         ziel = self._korb / f"{kennung}.{heute.isoformat()}"
         ziel.mkdir(mode=0o700, parents=True, exist_ok=True)
-        verschoben: List[str] = []
-        try:
-            for name in self._dateien(kennung):
-                os.replace(self._spieler_ordner / name, ziel / name)
-                verschoben.append(name)
-        except OSError:
-            for name in verschoben:
-                os.replace(ziel / name, self._spieler_ordner / name)
-            raise
+        _verschiebe(self._spieler_ordner, ziel, self._dateien(kennung))
         lernstand.ordner_sichern(ziel)
-        lernstand.ordner_sichern(self._korb)
 
-    def _im_korb(self) -> List[Tuple[str, str, Path]]:
-        """Return id, date of deletion and folder of everybody in the bin."""
+    def _im_korb(self) -> List[Tuple[str, str, Optional[str], Path]]:
+        """Return id, day of deleting, start of the days and folder of everything in the bin."""
         try:
             namen = sorted(os.listdir(self._korb))
         except OSError:
             return []
         treffer = (_GELOESCHT.match(name) for name in namen)
-        return [(fund[1], fund[2], self._korb / fund[0]) for fund in treffer if fund]
+        alle = [(fund[1], fund[2], fund[3], self._korb / fund[0]) for fund in treffer if fund]
+        return [eintrag for eintrag in alle if eintrag[3].is_dir() and not eintrag[3].is_symlink()]
 
-    @_gesperrt_halten
-    def papierkorb(self) -> List[Tuple[Eintrag, str]]:
-        """Return who can be brought back, each with the day they were deleted."""
-        gefunden = []
-        for kennung, am, ordner in self._im_korb():
+    def _zurueckholbar(self) -> Dict[str, Tuple[Eintrag, str, Path]]:
+        """Return for each player in the bin what is shown, the day of deleting and the folder to take."""
+        gefunden: Dict[str, Tuple[bool, str, Eintrag, Path]] = {}
+        for kennung, am, _, ordner in self._im_korb():
             if kennung in self._eintraege:
                 continue
             for name in (f"{kennung}.json", f"{kennung}.json.bak"):
@@ -459,30 +481,37 @@ class Spielerverzeichnis:
                         stand = lernstand.anschein(roh, kennung)
                 except (OSError, StandFehler):
                     continue
-                gefunden.append((_eintrag(stand), am))
+                # a folder with the file itself before one that only has the older one, then the later day
+                neu = (not name.endswith(".bak"), am, _eintrag(stand), ordner)
+                if kennung not in gefunden or neu[:2] > gefunden[kennung][:2]:
+                    gefunden[kennung] = neu
                 break
-        return gefunden
+        return {kennung: (eintrag, am, ordner) for kennung, (_, am, eintrag, ordner) in gefunden.items()}
+
+    @_gesperrt_halten
+    def papierkorb(self) -> List[Tuple[Eintrag, str]]:
+        """Return who can be brought back, each with the day they were deleted."""
+        return [(eintrag, am) for eintrag, am, _ in self._zurueckholbar().values()]
 
     @_gesperrt_halten
     def wiederherstellen(self, kennung: str) -> Eintrag:
         """Bring a deleted player back. Somebody else may have taken their
         picture in the meantime; they then get a free one."""
-        passend = [eintrag for eintrag in self.papierkorb() if eintrag[0].kennung == kennung]
-        if not passend:
+        fund = self._zurueckholbar().get(kennung)
+        if fund is None:
             raise SpielerFehler("unbekannt", "Diesen Spieler gibt es im Papierkorb nicht.")
         self._platz()
         belegt = self._belegt()
-        _, am = max(passend, key=lambda eintrag: eintrag[1])
-        ordner = self._korb / f"{kennung}.{am}"
+        ordner = fund[2]
         try:
-            for name in sorted(os.listdir(ordner), key=lambda name: name != f"{kennung}.json"):
-                os.replace(ordner / name, self._spieler_ordner / name)
+            # the file itself first: after a power cut the player is there
+            namen = sorted(os.listdir(ordner), key=lambda name: (name != f"{kennung}.json", name))
+            _verschiebe(ordner, self._spieler_ordner, namen)
         except OSError as fehler:
             raise SpielerFehler("speichern", f"Der Spieler lässt sich nicht zurückholen: {fehler}") from fehler
-        try:
-            ordner.rmdir()
-        except OSError:
-            pass  # empty it is not; the bin is cleared after its days
+        for gefunden, _, _, rest in self._im_korb():  # what else is left of them is older
+            if gefunden == kennung:
+                shutil.rmtree(rest, ignore_errors=True)
         lernstand.ordner_sichern(self._spieler_ordner)
         if self._lade(kennung) is None:
             raise SpielerFehler("unbekannt", "Der Lernstand dieses Spielers lässt sich nicht lesen.")
@@ -491,18 +520,61 @@ class Spielerverzeichnis:
             try:
                 eintrag = self.aendern(kennung, bild=self._freies_bild())
                 self.schliesse(kennung)
-            except SpielerFehler as fehler:  # the player is back, two share a picture until one changes it
-                logger.warning("Trainer: %s behält das doppelte Bild: %s", kennung, fehler)
+            except SpielerFehler as grund:  # the player is back, two share a picture until one changes it
+                logger.warning("Trainer: %s behält das doppelte Bild: %s", kennung, grund)
         return eintrag
 
     @_gesperrt_halten
-    def raeume_papierkorb(self, heute: Optional[date] = None) -> None:
-        """Remove for good who was deleted ``PAPIERKORB_TAGE`` days ago or earlier."""
-        heute = heute or date.today()
-        for _, am, ordner in self._im_korb():
+    def leere_papierkorb(self) -> List[str]:
+        """Remove for good all who are in the bin; return their ids."""
+        return self._entferne(self._im_korb())
+
+    @_gesperrt_halten
+    def raeume_papierkorb(self, heute: date) -> List[str]:
+        """Remove for good who has been in the bin for ``PAPIERKORB_TAGE`` days;
+        return the ids of those of whom nothing is left.
+
+        Call it about once a day, and only when the clock of the computer is
+        right: a Raspberry Pi starts with a wrong one. The days count from the
+        first call that sees a deleted player, not from the day of deleting,
+        which may have been noted with a wrong clock. So nobody goes too early,
+        and a day ahead of ``heute`` starts over.
+        """
+        heute = lernstand.tag(heute)
+        faellig = []
+        for kennung, am, ab, ordner in self._im_korb():
             try:
-                alter = (heute - date.fromisoformat(am)).days
+                beginn = date.fromisoformat(ab) if ab else None
             except ValueError:
-                continue
-            if alter >= PAPIERKORB_TAGE:
-                shutil.rmtree(ordner, ignore_errors=True)
+                beginn = None
+            if beginn is None or beginn > heute:
+                try:
+                    os.replace(ordner, self._korb / f"{kennung}.{am}.ab-{heute.isoformat()}")
+                except OSError as fehler:
+                    logger.warning("Trainer: Papierkorb von %s: %s", kennung, fehler)
+            elif (heute - beginn).days >= PAPIERKORB_TAGE:
+                faellig.append((kennung, am, ab, ordner))
+        return self._entferne(faellig)
+
+    def _entferne(self, eintraege: List[Tuple[str, str, Optional[str], Path]]) -> List[str]:
+        for *_, ordner in eintraege:
+            try:
+                shutil.rmtree(ordner)
+            except OSError as fehler:
+                logger.warning("Trainer: %s lässt sich nicht entfernen: %s", ordner.name, fehler)
+        lernstand.ordner_sichern(self._korb)
+        noch = {eintrag[0] for eintrag in self._im_korb()} | set(self._eintraege) | self._defekt
+        return sorted({eintrag[0] for eintrag in eintraege} - noch)
+
+
+def _verschiebe(von: Path, nach: Path, namen: List[str]) -> None:
+    """Move files of a folder one by one; if one fails, move back those that went. Raises OSError."""
+    verschoben: List[str] = []
+    try:
+        for name in namen:
+            os.replace(von / name, nach / name)
+            verschoben.append(name)
+    except OSError:
+        for name in reversed(verschoben):
+            os.replace(nach / name, von / name)
+        raise

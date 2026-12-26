@@ -880,7 +880,10 @@ class OrdnerTest(unittest.TestCase):
         self.assertEqual(lektion.MAX_MELDUNGEN, len(zwanzig.meldungen))
 
     def test_a_folder_has_a_budget_for_all_its_files(self):
-        for name in ("p1-turm.json", "p2-springer.json", "p3-schach-abwehren.json", "p4-rochade.json", "p5-en-passant.json"):
+        ohne = mock.patch.object(lektion, "MITGELIEFERT", ())  # these files stand for anybody's
+        ohne.start()
+        self.addCleanup(ohne.stop)
+        for name in DATEIEN:
             self.schreibe(name, daten(name))
         gebraucht = {}
         echt = lektion.lade_datei
@@ -957,7 +960,7 @@ class OrdnerTest(unittest.TestCase):
         with mock.patch.object(lektion, "MAX_EINTRAEGE", 3):
             lektionen, fehler = self.lade()
         self.assertEqual([], lektionen)
-        self.assertEqual([("aufwand", ("Der Ordner hat mehr als 3 Einträge und wird nicht gelesen.",))], [(eintrag.art, eintrag.meldungen) for eintrag in fehler])
+        self.assertEqual([("aufwand", ("Der Ordner hat mehr als 3 Einträge und wird nicht durchsucht.",))], [(eintrag.art, eintrag.meldungen) for eintrag in fehler])
 
     def test_only_so_many_bytes_are_read(self):
         for nummer in range(3):
@@ -1004,7 +1007,8 @@ class OrdnerTest(unittest.TestCase):
             uhr[0] += 1.0  # every task takes a second
             return echt(aufgabe_, budget)
 
-        with mock.patch.object(lektion.time, "monotonic", lambda: uhr[0]), mock.patch.object(lektion, "pruefe_aufgabe", langsam):
+        je_datei = mock.patch.object(lektion, "DATEI_SEKUNDEN", 1000.0)
+        with je_datei, mock.patch.object(lektion.time, "monotonic", lambda: uhr[0]), mock.patch.object(lektion, "pruefe_aufgabe", langsam):
             with mock.patch.object(lektion, "ORDNER_SEKUNDEN", 100.0):
                 self.assertEqual(4, len(self.lade(erwartet_fehler=False)[0]))
             with mock.patch.object(lektion, "ORDNER_SEKUNDEN", 15.0), mock.patch.object(lektion, "lade_datei", wraps=lektion.lade_datei) as gelesen:
@@ -1015,6 +1019,86 @@ class OrdnerTest(unittest.TestCase):
         self.assertEqual(("X1-4: Die Zeit zum Prüfen ist abgelaufen.",), fehler[0].meldungen)
         self.assertEqual(2, gelesen.call_count, "no file is begun after the time is over")
         self.assertEqual(15.0, uhr[0] - vorher, "no task is begun after the time is over")
+
+    def echte(self):
+        for name in DATEIEN:
+            self.schreibe(name, daten(name))
+
+    def test_the_lessons_of_the_program(self):
+        self.assertEqual(sorted(lektion.MITGELIEFERT), sorted(pfad.name for pfad in ORDNER.glob("*.json")))
+
+    def test_each_file_has_its_own_time(self):
+        for nummer in range(3):
+            self.lektion_mit(f"l{nummer}.json", f"X{nummer}", nummer)
+        self.echte()
+        uhr = [1000.0]
+        echt = lektion.pruefe_aufgabe
+
+        def langsam(aufgabe_, budget=None):
+            if aufgabe_.id.startswith("X1-"):
+                uhr[0] += 1.0
+            return echt(aufgabe_, budget)
+
+        with mock.patch.object(lektion.time, "monotonic", lambda: uhr[0]), mock.patch.object(lektion, "pruefe_aufgabe", langsam):
+            lektionen, fehler = self.lade()
+        self.assertEqual(["l1.json"], [eintrag.datei for eintrag in fehler])
+        self.assertIn("Die Zeit zum Prüfen ist abgelaufen.", fehler[0].meldungen[0])
+        self.assertEqual(7, len(lektionen))
+
+    def test_no_file_pushes_the_lessons_of_the_program_out(self):
+        self.echte()
+        # names before them in the alphabet: costly, broken, hidden, badly named, and with an id of theirs
+        for nummer in range(30):
+            self.lektion_mit(f"a{nummer:02}.json", f"X{nummer}", nummer + 10)
+        self.schreibe("aa.json", daten("p1-turm.json"))
+        for nummer in range(250):
+            self.schreibe(f"._x{nummer}.json", b"")
+            self.schreibe(f"A {nummer}.json", b"{}")
+        uhr = [1000.0]
+        echt = lektion.pruefe_aufgabe
+
+        def langsam(aufgabe_, budget=None):
+            if aufgabe_.id.startswith("X"):
+                uhr[0] += 2.0
+            return echt(aufgabe_, budget)
+
+        with mock.patch.object(lektion.time, "monotonic", lambda: uhr[0]), mock.patch.object(lektion, "pruefe_aufgabe", langsam):
+            lektionen, fehler = self.lade()
+        self.assertEqual(sorted(DATEIEN), sorted(gelesen.datei for gelesen in lektionen))
+        self.assertLessEqual(uhr[0] - 1000.0, lektion.ORDNER_SEKUNDEN + 2.0)
+        self.assertFalse([eintrag.datei for eintrag in fehler if eintrag.datei.startswith(".")])
+        for name, wert in (("MAX_DATEIEN", 0), ("ORDNER_BYTES", 0), ("ORDNERBUDGET", 0), ("ORDNER_SEKUNDEN", 0.0), ("MAX_EINTRAEGE", 3)):
+            with mock.patch.object(lektion, name, wert):
+                self.assertEqual(sorted(DATEIEN), sorted(gelesen.datei for gelesen in self.lade()[0]), name)
+
+    def test_badly_named_files_take_no_place(self):
+        for nummer in range(3):
+            self.schreibe(f"A{nummer}.json", b"{}")
+        self.lektion_mit("z.json", "X0", 0)
+        with mock.patch.object(lektion, "MAX_DATEIEN", 2):
+            lektionen, fehler = self.lade()
+        self.assertEqual(["z.json"], [gelesen.datei for gelesen in lektionen])
+        self.assertEqual(["A0.json", "A1.json"], [eintrag.datei for eintrag in fehler])
+
+    def test_a_long_solution_is_refused_and_the_time_is_seen_between_moves(self):
+        lang = daten("p1-turm.json")
+        muster = aufgabe(lang, "P1-04")
+        muster["loesung"] = ["a1a2", "a2a1"] * 51
+        self.assertEqual("form", self.einziger("a.json", lang)[0])
+        # inside one task: the clock moves with every move that is judged
+        kennung, eintrag = next((e["id"], e) for e in daten("p3-schach-abwehren.json")["aufgaben"] if e["art"] == "zug" and len(e["loesung"]) > 2)
+        gebaut = lektion._baue_aufgabe(eintrag, [])
+        uhr = [0.0]
+        echt = regeln.pruefe_zug
+
+        def langsam(brett, zug):
+            uhr[0] += 1.0
+            return echt(brett, zug)
+
+        with mock.patch.object(lektion.time, "monotonic", lambda: uhr[0]), mock.patch.object(regeln, "pruefe_zug", langsam):
+            with self.assertRaises(regeln.BudgetAufgebraucht):
+                lektion.pruefe_aufgabe(gebaut, lektion._BudgetMitFrist(1000, 2.0))
+        self.assertEqual(2.0, uhr[0], kennung)
 
     def test_the_time_also_ends_a_search(self):
         budget = lektion._BudgetMitFrist(100, 5.0)

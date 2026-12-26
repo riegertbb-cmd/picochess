@@ -1471,11 +1471,17 @@ because the lesson files are; comments and docstrings are English.
   its second result. Keep it so: a broken lesson must not stop PicoChess.
 - A lesson file may come from anybody, so reading the folder ends in a time that
   does not depend on what the folder holds. A file has at most 1 MiB, 200 tasks
-  (the schema says so) and `RECHENBUDGET` moves to try. A folder has at most
-  `MAX_EINTRAEGE` entries, of which `MAX_DATEIEN` lesson files with together
-  `ORDNER_BYTES` are read, `ORDNERBUDGET` moves and `ORDNER_SEKUNDEN`; the time
-  is checked before each file, each task and each step of a search. Whatever
-  calculates for a file takes its moves from the `Rechenbudget` it is given. A search for a shorter way runs only when the solution of the file was
+  and at most 100 moves in a solution (the schema says so), `RECHENBUDGET`
+  moves to try and `DATEI_SEKUNDEN`. The lessons of `MITGELIEFERT` (a new file
+  in `lektionen/` belongs there, a test compares) are read first and no limit of
+  the folder touches them, so that no other file can push them out. Beside them
+  `MAX_DATEIEN` lesson files with together `ORDNER_BYTES` are read, with
+  `ORDNERBUDGET` moves and `ORDNER_SEKUNDEN`; a folder with more than
+  `MAX_EINTRAEGE` entries is not looked through. The time is checked between
+  files, tasks, moves and steps of a search, not while one file is read and its
+  form checked (up to 2.5 s on a Pi 4), so the bound has that much slack.
+  Whatever calculates for a file takes its moves from the `Rechenbudget` it is
+  given. A search for a shorter way runs only when the solution of the file was
   played through and found right, and only up to one move less; never search in
   a task that is already known to be wrong.
 - One entry of the folder that cannot be read (a broken link, a failing card)
@@ -1510,11 +1516,21 @@ because the lesson files are; comments and docstrings are English.
   the one before stays as `.bak`. A damaged file is set aside and the `.bak`
   used; a file of a later `VERSION` or one that cannot be read is never written
   over. A new field needs a new `VERSION`, or an older program drops it.
+- "Delete at once" leaves nothing, also no copy in the bin. Moving a player to
+  the bin and back is taken back when it fails halfway.
+- Nothing empties the bin by itself. Whoever connects the trainer calls
+  `raeume_papierkorb(heute)` about once a day, only once the clock of the
+  computer is set (a Pi starts with a wrong one), and unlinks the phones of the
+  ids it returns. The seven days count from the first such call that sees the
+  player. `leere_papierkorb()` empties it on request.
+- A name is plain text like the texts of a lesson: a page escapes it, every time.
 - A path is only ever made from a `kennung` the folder has given out, never from
   what a caller or a page sends.
 - `Spielerverzeichnis` waits for the disk, `oeffne()` for seconds with many
   players: call it through `asyncio.to_thread`, never in the event loop. Use one
-  for a folder.
+  for a folder. Reading 1024 players with much progress took 8 to 15 s on a
+  Pi 4: read them in the background at the start and let the page show that it
+  is still reading (`liste()` waits meanwhile).
 - The limit is 256 players as delivered and 1024 at most; a lower limit keeps
   everybody who is there.
 

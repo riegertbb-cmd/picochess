@@ -22,7 +22,7 @@ import stat
 import tempfile
 import threading
 import unittest
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from unittest import mock
 
@@ -92,7 +92,7 @@ class AnlegenTest(Basis):
     def test_wrong_values(self):
         verzeichnis = self.oeffne()
         for name in ("", "   ", "a" * 21, "a\nb", "a\x00b", "a\u202eb", "a\ud800", 7, None):
-            self.fehler("wert", verzeichnis.anlegen, name)
+            self.fehler("name", verzeichnis.anlegen, name)
         self.fehler("wert", verzeichnis.anlegen, "Mia", altersstufe="baby")
         for bild in (Bild(32, 0), Bild(0, 8), Bild(0, 0, 4), Bild(-1, 0), Bild(True, 0), (1, 1)):
             self.fehler("wert", verzeichnis.anlegen, "Mia", bild)
@@ -151,7 +151,7 @@ class AnlegenTest(Basis):
         verzeichnis.verbuche(kennung, "P.1", "P1-01", "richtig", heute=HEUTE)
         andere = verzeichnis.anlegen("Ole", Bild(5, 5)).kennung
         self.fehler("bild", verzeichnis.aendern, kennung, bild=Bild(5, 5))
-        self.fehler("wert", verzeichnis.aendern, kennung, name="")
+        self.fehler("name", verzeichnis.aendern, kennung, name="")
         self.fehler("unbekannt", verzeichnis.aendern, "00000000", name="x")
         self.fehler("unbekannt", verzeichnis.aendern, GAST, name="x")
         verzeichnis.aendern(kennung, bild=Bild(1, 2))  # one's own picture is no other's
@@ -470,7 +470,11 @@ class LoeschenTest(Basis):
 
     def test_after_seven_days_nothing_is_left(self):
         self.verzeichnis.loeschen(self.kennung, heute=HEUTE)
-        self.oeffne(heute=HEUTE + timedelta(7))
+        self.assertEqual([], self.verzeichnis.raeume_papierkorb(HEUTE))
+        self.assertEqual([], self.verzeichnis.raeume_papierkorb(HEUTE + timedelta(6)))
+        neu = self.oeffne(heute=HEUTE + timedelta(30))
+        self.assertEqual(1, len(neu.papierkorb()), "opening removes nobody")
+        self.assertEqual([self.kennung], neu.raeume_papierkorb(HEUTE + timedelta(7)))
         self.assertEqual([], self.alles())
 
     def test_at_once(self):
@@ -627,7 +631,10 @@ class NachlesenTest(Basis):
         (korb / "fremd").mkdir()
         self.assertEqual([], self.verzeichnis.papierkorb())
         self.verzeichnis.raeume_papierkorb(HEUTE)
-        self.assertEqual(["0123abcd.2026-13-99", f"{self.kennung}.2026-12-30", "fremd"], sorted(os.listdir(korb)))
+        self.assertEqual([], self.verzeichnis.papierkorb())
+        self.assertEqual(["0123abcd"], self.verzeichnis.raeume_papierkorb(HEUTE + timedelta(7))[:1])
+        self.assertEqual(["fremd"], sorted(os.listdir(korb)))
+        self.assertEqual(1, len(self.verzeichnis.liste()))
 
     def test_bringing_back_fails(self):
         self.verzeichnis.loeschen(self.kennung, heute=HEUTE)
@@ -688,6 +695,143 @@ class NachlesenTest(Basis):
             stand.einstellungen = {"a": wert if wert != "\ud800" else chr(0xD800)}
             with self.assertRaises(StandFehler):
                 lernstand.als_bytes(stand)
+
+
+class NachDerPruefungTest(Basis):
+    """What the final review of this package found."""
+
+    def setUp(self):
+        super().setUp()
+        self.verzeichnis = self.oeffne()
+        self.kennung = self.mia(self.verzeichnis)
+        self.verzeichnis.verbuche(self.kennung, "P.1", "eins", "richtig", heute=HEUTE)
+        self.korb = self.wurzel / "geloescht"
+
+    def reste(self):
+        return [pfad.name for pfad in self.wurzel.rglob("*") if pfad.name.startswith(self.kennung)]
+
+    def scheitert_beim(self, nummer):
+        echt = os.replace
+        aufrufe = []
+
+        def replace(von, nach):
+            aufrufe.append(von)
+            if len(aufrufe) == nummer:
+                raise OSError(5, "I/O error")
+            echt(von, nach)
+
+        return mock.patch.object(spieler.os, "replace", replace)
+
+    def test_at_once_leaves_nothing_after_an_interrupted_deletion(self):
+        ziel = self.korb / f"{self.kennung}.2026-12-30"
+        ziel.mkdir()
+        os.replace(self.datei(self.kennung, ".json.bak"), ziel / f"{self.kennung}.json.bak")  # the power went here
+        neu = self.oeffne()
+        neu.loeschen(self.kennung, sofort=True)
+        self.assertEqual([], self.reste())
+        self.assertEqual([], neu.papierkorb())
+
+    def test_at_once_also_from_the_bin(self):
+        self.verzeichnis.loeschen(self.kennung, heute=HEUTE)
+        self.fehler("unbekannt", self.verzeichnis.loeschen, self.kennung)
+        self.verzeichnis.loeschen(self.kennung, sofort=True)
+        self.assertEqual([], self.reste())
+
+    def test_the_bin_can_be_emptied(self):
+        self.verzeichnis.loeschen(self.kennung, heute=HEUTE)
+        self.assertEqual([self.kennung], self.verzeichnis.leere_papierkorb())
+        self.assertEqual([], self.reste())
+
+    def test_a_wrong_clock_removes_nobody_early(self):
+        # deleted while the computer believed it was years ago, and years ahead
+        for damals in (date(1970, 1, 1), date(2040, 1, 1)):
+            kennung = self.verzeichnis.anlegen("x", heute=HEUTE).kennung
+            self.verzeichnis.loeschen(kennung, heute=damals)
+            self.assertEqual([], self.verzeichnis.raeume_papierkorb(HEUTE))
+            self.assertEqual([], self.verzeichnis.raeume_papierkorb(HEUTE + timedelta(6)))
+            self.assertEqual([kennung], self.verzeichnis.raeume_papierkorb(HEUTE + timedelta(7)))
+
+    def test_a_first_run_with_a_clock_ahead_starts_over(self):
+        self.verzeichnis.loeschen(self.kennung, heute=HEUTE)
+        self.verzeichnis.raeume_papierkorb(date(2040, 1, 1))
+        self.assertEqual([], self.verzeichnis.raeume_papierkorb(HEUTE))
+        self.assertEqual([self.kennung], self.verzeichnis.raeume_papierkorb(HEUTE + timedelta(7)))
+
+    def test_bringing_back_that_fails_halfway_is_taken_back(self):
+        self.verzeichnis.loeschen(self.kennung, heute=HEUTE)
+        vorher = sorted(self.reste())
+        with self.scheitert_beim(2):
+            self.fehler("speichern", self.verzeichnis.wiederherstellen, self.kennung)
+        self.assertEqual(vorher, sorted(self.reste()))
+        self.assertEqual([], os.listdir(self.wurzel / "spieler"))
+        self.assertEqual("Mia", self.verzeichnis.wiederherstellen(self.kennung).name)
+
+    def test_two_folders_of_one_player_in_the_bin(self):
+        self.verzeichnis.loeschen(self.kennung, heute=HEUTE)
+        alt = self.korb / f"{self.kennung}.2027-01-01"
+        alt.mkdir()
+        ordner = self.korb / f"{self.kennung}.2026-12-30"
+        (alt / f"{self.kennung}.json.bak").write_bytes((ordner / f"{self.kennung}.json.bak").read_bytes())
+        self.assertEqual(["2026-12-30"], [am for _, am in self.verzeichnis.papierkorb()], "the one with the file itself")
+        self.verzeichnis.wiederherstellen(self.kennung)
+        self.assertEqual(["eins"], list(self.verzeichnis.lies(self.kennung).aufgaben))
+        self.assertEqual([], os.listdir(self.korb))
+
+    def test_one_bad_read_is_tried_again(self):
+        echt = lernstand.lies_datei
+        aufrufe = []
+
+        def einmal(pfad):
+            aufrufe.append(pfad)
+            if len(aufrufe) == 1:
+                raise OSError(5, "I/O error")
+            return echt(pfad)
+
+        with mock.patch.object(lernstand, "lies_datei", einmal):
+            self.verzeichnis.schliesse(self.kennung)
+            self.assertEqual(["eins"], list(self.verzeichnis.lies(self.kennung).aufgaben))
+        self.assertIsNone(self.verzeichnis.liste()[0].hinweis)
+
+    def test_a_new_player_that_cannot_be_read_keeps_name_and_picture(self):
+        neu = self.verzeichnis.anlegen("Ole", Bild(3, 3)).kennung  # no .bak yet
+        with mock.patch.object(lernstand, "lies_datei", side_effect=OSError(5, "I/O error")):
+            self.fehler("gesperrt", self.verzeichnis.lies, neu)
+        self.assertEqual(spieler.HINWEIS_UNLESBAR, next(e for e in self.verzeichnis.liste() if e.kennung == neu).hinweis)
+        self.fehler("bild", self.verzeichnis.anlegen, "x", Bild(3, 3))
+        self.assertEqual("Ole", self.verzeichnis.lies(neu).name)
+        self.assertTrue(self.verzeichnis.verbuche(neu, "P.1", "eins", "richtig"))
+
+    def test_a_damaged_file_that_cannot_be_set_aside_is_not_written_over(self):
+        gut = self.datei(self.kennung, ".json.bak").read_bytes()
+        self.datei(self.kennung).write_bytes(b"{")
+        with mock.patch.object(spieler.os, "replace", side_effect=OSError(30, "Read-only")):
+            neu = self.oeffne()
+            self.assertFalse(neu.verbuche(self.kennung, "P.1", "zwei", "richtig"))
+        self.assertEqual((b"{", gut), (self.datei(self.kennung).read_bytes(), self.datei(self.kennung, ".json.bak").read_bytes()))
+
+    def test_a_moment_is_kept_as_its_day(self):
+        jetzt = datetime(2026, 12, 30, 23, 59, 59)
+        kennung = self.verzeichnis.anlegen("Ole", heute=jetzt).kennung
+        self.assertTrue(self.verzeichnis.verbuche(kennung, "P.1", "eins", "richtig", heute=jetzt))
+        self.verzeichnis.loeschen(kennung, heute=jetzt)
+        self.verzeichnis.raeume_papierkorb(jetzt)
+        self.verzeichnis.wiederherstellen(kennung)
+        self.assertNotIn(b"23:59", self.datei(kennung).read_bytes())
+        self.assertEqual("2026-12-30", self.oeffne().lies(kennung).zuletzt_am)
+
+    def test_half_a_character_is_not_read(self):
+        ganz = self.datei(self.kennung).read_bytes()
+        for alt, neu in ((b'"pin":null', b'"pin":"\\ud800"'), (b'"einstellungen":{}', b'"einstellungen":{"a":"\\udfff"}'), (b'"einstellungen":{}', b'"einstellungen":{"\\ud800":1}')):
+            with self.assertRaises(StandFehler):
+                lernstand.aus_bytes(ganz.replace(alt, neu), self.kennung)
+
+    def test_names(self):
+        for name in ("\u3164", "a\u2800", "a\u200d", "\U000e0001", "\U0003fffd"):
+            self.fehler("name", self.verzeichnis.anlegen, name)
+        # a name written by a program that knows more characters is read
+        ganz = self.datei(self.kennung).read_text(encoding="utf-8")
+        self.datei(self.kennung).write_text(ganz.replace('"Mia"', '"Mia\U0003fffd"'), encoding="utf-8")
+        self.assertEqual("Mia\U0003fffd", self.oeffne().liste()[0].name)
 
 
 class OrtTest(unittest.TestCase):
