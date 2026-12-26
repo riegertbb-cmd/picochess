@@ -24,12 +24,15 @@ PicoChess, because Python runs it in isolated mode (``-I``).
 A new network has to prove itself before anything old goes: its profile is first kept in ``/run``, where a restart
 forgets it, and starts only by hand. When joining fails, the network from before is joined again. When this program or
 the power dies halfway, NetworkManager finds nothing but the old profiles and joins the old network by itself.
+Being told to end (PicoChess is started anew) takes the trial away at once; when the new network works already, it is
+saved first.
 """
 
 import fcntl
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -43,6 +46,7 @@ RFKILL = "/usr/sbin/rfkill"
 COUNTRIES = Path("/usr/share/zoneinfo/iso3166.tab")
 ON_TRIAL = Path("/run/NetworkManager/system-connections")
 KEPT = Path("/etc/NetworkManager/system-connections")
+UNFINISHED = ".picochess-"  # a file that has not got its name yet; NetworkManager skips the dot
 LOCK = Path("/run/picochess-wifi.lock")
 MAX_REQUEST = 4096
 JOIN_SECONDS = 90  # NetworkManager itself gives up after 25 seconds without the network and 45 without an address
@@ -101,13 +105,13 @@ def device() -> tuple[str, str]:
 
 
 def saved_networks() -> dict[str, str]:
-    """Return the names of the saved Wi-Fi networks by the UUID of their connection."""
+    """Return the names of the saved Wi-Fi networks by the UUID of their connection; an empty one is not known."""
     networks = {}
     for line in nmcli("-t", "-f", "UUID,TYPE", "connection", "show").stdout.splitlines():
         fields = split_fields(line)
         if len(fields) == 2 and fields[1] == WIFI_TYPE:
             answer = nmcli("-e", "no", "-g", f"{WIFI_TYPE}.ssid", "connection", "show", "uuid", fields[0])
-            networks[fields[0]] = answer.stdout.rstrip("\n")
+            networks[fields[0]] = answer.stdout.rstrip("\n") if answer.returncode == 0 else ""
     return networks
 
 
@@ -170,7 +174,7 @@ def profile(connection: str, ssid: bytes, security: str, password: str, hidden: 
 def write_profile(path: Path, text: str) -> None:
     """Write a file that only root can read, and force it to the disk before it gets its name."""
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    handle, name = tempfile.mkstemp(dir=path.parent, prefix=".picochess-")  # mode 600; NetworkManager skips the dot
+    handle, name = tempfile.mkstemp(dir=path.parent, prefix=UNFINISHED)  # mode 600
     try:
         with os.fdopen(handle, "w", encoding="utf-8") as stream:
             stream.write(text)
@@ -188,7 +192,11 @@ def write_profile(path: Path, text: str) -> None:
 
 
 def sweep() -> None:
-    """Take away trials that a program left behind which was killed; the page would show them as saved networks."""
+    """Take away what a program left behind that was killed: trials, which the page would show as saved networks,
+    and files that did not get their name, which hold a password."""
+    for folder in (ON_TRIAL, KEPT):
+        for unfinished in folder.glob(f"{UNFINISHED}*"):
+            unfinished.unlink(missing_ok=True)
     left = list(ON_TRIAL.glob("picochess-*.nmconnection"))
     for trial in left:
         trial.unlink(missing_ok=True)
@@ -245,14 +253,17 @@ def connect(request: dict[str, Any]) -> None:
         if nmcli("connection", "load", str(trial)).returncode != 0:
             raise WifiError("failed")
         join(connection, name, before)
+        finish_first()
         write_profile(kept, profile(connection, ssid, security, password, hidden, keep=True))
         nmcli("connection", "load", str(kept))
     finally:
+        finish_first()
         trial.unlink(missing_ok=True)
         nmcli("connection", "reload")
     networks = saved_networks()
+    own_name = networks.get(connection, "")
     for other, other_name in networks.items():  # what was saved for this network before is out of date
-        if other != connection and other_name == networks.get(connection):
+        if own_name and other != connection and other_name == own_name:
             nmcli("connection", "delete", "uuid", other)
 
 
@@ -304,6 +315,17 @@ def scan(_request: dict[str, Any]) -> None:
 ACTIONS = {"scan": scan, "connect": connect, "saved": connect_saved, "forget": forget, "on": switch_on}
 
 
+def finish_first() -> None:
+    """Do not end any more when told to: the rest takes a moment only."""
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+
+
+def stop(*_: Any) -> None:
+    """End in an orderly way, so that every ``finally`` gets its turn. A second signal must not disturb it."""
+    finish_first()
+    raise SystemExit(1)
+
+
 def handle(text: str) -> dict[str, str]:
     """Do what is asked for. Returns what went wrong, or nothing."""
     try:
@@ -323,13 +345,14 @@ def handle(text: str) -> dict[str, str]:
             action(request)
         except WifiError as exc:
             return {"error": str(exc)}
-        except (OSError, subprocess.SubprocessError) as exc:
-            print(f"{type(exc).__name__}", file=sys.stderr)  # no details: they could hold the request
+        except Exception as exc:  # whatever it is: no details, they could hold the request
+            print(type(exc).__name__, file=sys.stderr)
             return {"error": "failed"}
     return {"error": ""}
 
 
 def main(_arguments: Optional[Sequence[str]] = None) -> int:
+    signal.signal(signal.SIGTERM, stop)
     data = sys.stdin.buffer.read(MAX_REQUEST + 1)
     print(json.dumps(handle(data.decode("utf-8", "replace"))))
     return 0

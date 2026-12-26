@@ -40,6 +40,8 @@
         button.danger { border-color: var(--danger); color: var(--danger); }
         button:disabled { opacity: .45; }
         label { display: block; margin-top: .6rem; }
+        .fields { display: flex; flex-wrap: wrap; gap: 0 .8rem; }  /* side by side, or the keyboard covers the second one */
+        .fields label { flex: 1 1 200px; }
         input, select { width: 100%; min-height: 52px; padding: .5rem .8rem; border: 1px solid var(--line); border-radius: .5rem; background: #fff; color: #111; }
         .networks { list-style: none; margin: .4rem 0 0; padding: 0; }
         .networks li { border-top: 1px solid var(--line); }
@@ -78,8 +80,10 @@
             <h2 id="join-title"></h2>
             <div class="muted" id="join-text"></div>
             <div class="error hidden" id="form-problem" role="alert"></div>
+            <div class="fields">
             <label id="name-row"><span id="name-label"></span><input id="name" maxlength="32" autocapitalize="none" spellcheck="false"></label>
             <label id="password-row"><span id="password-label"></span><input id="password" type="password" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+            </div>
             <div class="row">
                 <button class="primary" id="go"></button>
                 <button type="button" id="see"></button>
@@ -399,6 +403,7 @@
     element('country-label').textContent = t('In welchem Land steht der Schachcomputer? Danach richten sich die erlaubten Funkkanäle.', 'In which country is the chess computer? The permitted radio channels depend on it.');
     element('switch-on').textContent = t('WLAN einschalten', 'Switch the Wi-Fi on');
     element('form').addEventListener('submit', submit);
+    element('see').addEventListener('mousedown', function (event) { event.preventDefault(); });  // the field and its keyboard stay
     element('see').addEventListener('click', function () { see(element('password').type === 'password'); });
     element('again').addEventListener('click', function () { choose(chosen, true); });
     element('forget').addEventListener('click', forget);

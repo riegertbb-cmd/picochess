@@ -3131,6 +3131,10 @@ class WifiSetupPageHandler(tornado.web.RequestHandler):
 
 class WifiSetupHandler(ServerRequestHandler):
     async def post(self):
+        if appliance.installed():  # fork: /network does it, without a password in the list of processes
+            self.set_status(403)
+            self.write({"error": "Please use the page /network"})
+            return
         allow_unauth = _allow_onboard_without_auth()
         if not allow_unauth or not _is_private_request(self.request):
             if not _require_auth_if_remote(self, "WiFi Setup"):
@@ -3196,6 +3200,10 @@ class WifiSetupHandler(ServerRequestHandler):
 
 class SettingsActionHandler(ServerRequestHandler):
     async def post(self, action: str):
+        if action == "wifi-hotspot" and appliance.installed():  # fork, see WifiSetupHandler
+            self.set_status(403)
+            self.write({"error": "Please use the page /network"})
+            return
         allow_unauth = _allow_onboard_without_auth()
         if action == "wifi-hotspot":
             if not allow_unauth or not _is_private_request(self.request):

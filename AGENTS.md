@@ -1445,7 +1445,7 @@ that a computer without the appliance behaves as upstream does.
   and what was saved for the same name goes. Keep that order: whatever dies in between, NetworkManager then finds the old
   network. `nmcli` says "could not be found" when a router with WPA3 refuses a password (`rejected`).
 - The page `/network` needs a password from other devices, for reading as well. On an appliance the open page `/onboard`
-  of the original program is closed (`_allow_onboard_without_auth()`).
+  of the original program is closed (`_allow_onboard_without_auth()`), and `/onboard/wifi` and `wifi-hotspot` refuse.
 - Updates are looked for by a timer and only announced. Nothing is installed without a
   tap, and neither a notice nor an installation may come during a game.
   `appliance.web.game_running()` decides that; when it cannot tell, a game is running.
@@ -1496,7 +1496,8 @@ that a computer without the appliance behaves as upstream does.
 - Every reason and step that `update.py` reports needs its wording in `update.html`; a
   test compares them.
 - `config.txt` and `cmdline.txt` are changed by `appliance/boot.py` only: a marked block,
-  a backup beside each file, and the same result however often it runs.
+  a backup beside each file, and the same result however often it runs. One exception: when somebody chooses the country
+  for the Wi-Fi, `raspi-config` (called by `appliance/wifi.py`) puts its word into `cmdline.txt`; `boot.py` leaves it there.
 - `install-appliance.sh` may break off anywhere and be run again. It checks what is
   there instead of remembering what it did, fetches engines into a folder of their own
   and moves only complete ones into place, and ends with a check of its own. Exit codes:

@@ -20,6 +20,7 @@ answers was looked up in a virtual computer with made-up access points; the word
 """
 
 import asyncio
+import io
 import json
 import re
 import subprocess
@@ -28,7 +29,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import tornado.testing
 import tornado.web
@@ -113,7 +114,7 @@ class HelperTest(unittest.TestCase):
         self.manager = Manager(self.folder)
         for name, value in (
             ("nmcli", self.manager), ("ON_TRIAL", self.folder / "run"), ("KEPT", self.folder / "etc"),
-            ("LOCK", self.folder / "lock"), ("RASPI_CONFIG", "/nowhere"), ("RFKILL", "/nowhere"),
+            ("finish_first", lambda: None), ("LOCK", self.folder / "lock"), ("RASPI_CONFIG", "/nowhere"), ("RFKILL", "/nowhere"),
         ):
             patcher = patch.object(wifi, name, value)
             patcher.start()
@@ -165,6 +166,21 @@ class HelperTest(unittest.TestCase):
         self.assertNotIn(HOME, self.manager.saved)
         self.assertEqual(["Heimnetz"], [name for name in self.manager.saved.values() if name == "Heimnetz"])
 
+    def test_networks_without_an_answer_stay(self):
+        """nmcli can be too slow just when the names are compared; that is no reason to forget every network."""
+        for own in (True, False):
+            with self.subTest(own_name_is_known=own):
+                self.manager.saved = {HOME: "Heimnetz", GUESTS: "Gäste", CABLE: None}
+
+                def slow(*arguments, wait=20):
+                    if "802-11-wireless.ssid" in arguments and (not own or arguments[-1].startswith("uuid-")):
+                        return subprocess.CompletedProcess(arguments, 3, "", "timeout")
+                    return self.manager(*arguments, wait=wait)
+
+                with patch.object(wifi, "nmcli", slow):
+                    self.assertEqual("", self.join())
+                self.assertLess({HOME, GUESTS, CABLE}, set(self.manager.saved))
+
     def test_the_trial_starts_by_hand_only(self):
         """When everything dies halfway, NetworkManager has to go back to the old network by itself."""
         seen = []
@@ -183,6 +199,48 @@ class HelperTest(unittest.TestCase):
         self.assertFalse(left.exists())
         self.assertTrue(other.exists())
         self.assertIn(("connection", "reload"), self.manager.calls)
+        for folder in ("run", "etc"):
+            (self.folder / folder).mkdir(exist_ok=True)
+            (self.folder / folder / ".picochess-x").write_text(SECRET, encoding="utf-8")
+        wifi.sweep()
+        self.assertEqual([other], [path for path in self.folder.rglob("*") if path.is_file()])
+
+    def test_told_to_end(self):
+        """PicoChess is started anew. A trial goes at once, a network that works already is saved first."""
+        script = """if 1:
+            import sys, time, os, signal
+            sys.path.insert(0, sys.argv[1])
+            from pathlib import Path
+            from appliance import wifi
+            folder, moment = Path(sys.argv[2]), sys.argv[3]
+            wifi.ON_TRIAL, wifi.KEPT, wifi.LOCK = folder / "run", folder / "etc", folder / "lock"
+            def nmcli(*arguments, wait=20):
+                text = "wlan0:wifi:connected:uuid-home" if "device" in arguments else ""
+                if arguments[1] == moment:
+                    os.kill(os.getpid(), signal.SIGTERM)
+                    os.kill(os.getpid(), signal.SIGTERM)
+                    time.sleep(0.01)
+                with open(folder / "calls", "a") as calls:
+                    print(*arguments[:2], file=calls)
+                return wifi.subprocess.CompletedProcess(arguments, 0, text, "")
+            wifi.nmcli = nmcli
+            wifi.main()
+        """
+        request = json.dumps({"action": "connect", "ssid": digits("Neu"), "security": "wpa", "password": SECRET})
+        for moment, code, kept in (("up", 1, 0), ("reload", 0, 1)):
+            with self.subTest(moment=moment), tempfile.TemporaryDirectory() as folder:
+                result = subprocess.run(
+                    [sys.executable, "-c", script, str(ROOT), folder, moment], input=request, capture_output=True, text=True, check=False
+                )
+                self.assertEqual((code, ""), (result.returncode, result.stderr))
+                self.assertEqual([], list(Path(folder, "run").iterdir()))
+                self.assertEqual(kept, len(list(Path(folder).glob("etc/*"))))
+                self.assertIn("connection reload", Path(folder, "calls").read_text(encoding="utf-8"))
+
+    def test_a_surprise_tells_no_details(self):
+        with patch.dict(wifi.ACTIONS, {"scan": lambda request: {}[SECRET]}), patch("sys.stderr", io.StringIO()) as said:
+            self.assertEqual("failed", self.ask("scan"))
+        self.assertEqual("KeyError\n", said.getvalue())
 
     def test_no_password_gets_into_the_list_of_processes(self):
         self.join()
@@ -332,11 +390,15 @@ class PageTest(tornado.testing.AsyncHTTPTestCase):
         self.assertEqual("no", arguments[-1])  # looking around is the work of the helper
         return f"*:{digits('Heimnetz')}:Heimnetz:80:WPA2:(none):psk\n :{digits('Neu')}:Neu:30:WPA2:(none):psk\n"
 
+    def refuse(self, _handler) -> bool:
+        return not self.allowed
+
     def get_app(self):
         def allowed(handler, _realm):
-            if not self.allowed:
+            refused = self.refuse(handler)
+            if refused:
                 handler.set_status(401)
-            return self.allowed
+            return not refused
 
         pages = network.handlers(tornado.web.RequestHandler, {}, allowed, lambda request: self.foreign, lambda: "de")
         return tornado.web.Application(pages)
@@ -371,6 +433,21 @@ class PageTest(tornado.testing.AsyncHTTPTestCase):
         self.assertEqual(401, self.post({"action": "scan"})[0])
         self.assertEqual([401, 401], [self.fetch(page).code for page in ("/network", "/network/status")])
         self.helper.assert_not_awaited()
+
+    def test_a_password_is_not_checked_every_few_seconds(self):
+        asked = []
+
+        def look(login: str) -> int:
+            return self.fetch("/network/status", headers={"Authorization": login}).code
+
+        with patch.object(self, "refuse", lambda handler: asked.append(handler.request.headers["Authorization"]) or not self.allowed):
+            self.assertEqual([200, 200], [look("Basic right"), look("Basic right")])
+            self.assertEqual(["Basic right"], asked)
+            self.allowed = False
+            self.assertEqual([200, 401, 401], [look("Basic right"), look("Basic wrong"), look("Basic wrong")])
+            self.assertEqual(401, self.fetch("/network", headers={"Authorization": "Basic right"}).code)
+            with patch.object(network, "time", Mock(monotonic=lambda: time.monotonic() + network.SIGNED_IN_SECONDS)):
+                self.assertEqual(401, look("Basic right"))
 
     def test_what_cannot_be(self):
         for request in (b"", b"[]", b"{", {"action": "format"}, {"action": "scan", "x": "y" * 5000}):
@@ -433,6 +510,29 @@ class HooksTest(unittest.TestCase):
         source = (ROOT / "server.py").read_text(encoding="utf-8")
         self.assertIn('self.redirect("/network")', source)
         self.assertIn("theme=self.theme, appliance=appliance.installed())", source)
+
+    def test_the_old_commands_are_closed_on_an_appliance(self):
+        shared: dict = {}
+        app = tornado.web.Application([
+            (r"/onboard/wifi", server.WifiSetupHandler, {"shared": shared}),
+            (r"/settings/action/(.*)", server.SettingsActionHandler, {"shared": shared}),
+        ])
+
+        class Case(tornado.testing.AsyncHTTPTestCase):
+            def get_app(self):
+                return app
+
+            def runTest(self):
+                for page in ("/onboard/wifi", "/settings/action/wifi-hotspot"):
+                    self.assertEqual(403, self.fetch(page, method="POST", body='{"ssid": "x", "password": "12345678"}').code)
+
+        with patch.object(common, "installed", return_value=True), patch.object(server.subprocess, "run") as run:
+            result = unittest.TestResult()
+            Case().run(result)
+        self.assertEqual([], result.failures + result.errors)
+        run.assert_not_called()
+        page = (ROOT / "web/picoweb/templates/settings.html").read_text(encoding="utf-8")
+        self.assertIn("<div{% if appliance %} hidden{% end %}>\n        <p class=\"help-row\">Enter the phone hotspot", page)
 
     def test_the_menu_leads_to_the_page(self):
         page = (ROOT / "web/picoweb/templates/clock.html").read_text(encoding="utf-8")

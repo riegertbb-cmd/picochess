@@ -20,6 +20,7 @@ root. A password goes there and nowhere else: not into an answer, the log or the
 """
 
 import asyncio
+import hashlib
 import json
 import logging
 import os
@@ -38,6 +39,7 @@ MAX_BODY = 4096
 PARTS = ("action", "ssid", "security", "password", "hidden", "uuid", "in_use", "country")
 FRESH_SECONDS = 2.0  # several open pages share one look at the network
 READ_SECONDS = 15
+SIGNED_IN_SECONDS = 60.0  # checking a password holds up PicoChess, and an open page asks every few seconds
 RESULT_SECONDS = 600  # how long the page tells how the last change ended
 COUNTRY = Path("/sys/module/cfg80211/parameters/ieee80211_regdom")
 
@@ -229,6 +231,7 @@ def country_known() -> bool:
 def handlers(base: Any, shared: Optional[dict], allowed: Callable, foreign: Callable, language: Callable[[], str]) -> list[tuple]:
     """Return the pages. ``allowed`` asks others for a password, ``foreign`` finds other sites."""
     network = Network()
+    salt = os.urandom(32)
 
     class NetworkPageHandler(base):
         def get(self):
@@ -241,8 +244,21 @@ def handlers(base: Any, shared: Optional[dict], allowed: Callable, foreign: Call
                 )
 
     class NetworkStatusHandler(base):
-        async def get(self):
+        signed_in: tuple[bytes, float] = (b"", 0.0)  # whose password was right a moment ago, not the password itself
+
+        def may_look(self) -> bool:
+            login = self.request.headers.get("Authorization", "")
+            who = hashlib.blake2b(f"{self.request.remote_ip} {login}".encode(), key=salt).digest()
+            known, until = NetworkStatusHandler.signed_in
+            if login and who == known and time.monotonic() < until:
+                return True
             if not allowed(self, "Settings"):
+                return False
+            NetworkStatusHandler.signed_in = (who, time.monotonic() + SIGNED_IN_SECONDS)
+            return True
+
+        async def get(self):
+            if not self.may_look():
                 return
             self.set_header("Cache-Control", "no-store")
             here = self.request.remote_ip in LOCAL

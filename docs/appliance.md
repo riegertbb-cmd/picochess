@@ -165,12 +165,13 @@ Schachcomputer verbunden ist, und die Netze in Reichweite. Ein Netz antippen, Pa
   muss auch das Handy dorthin wechseln. Ein WLAN-Passwort, das du am Handy eintippst, geht unverschlüsselt durch das
   Heimnetz; am Display bleibt es im Gerät.
 
-Nicht möglich sind Firmennetze mit Benutzernamen (802.1X), das veraltete WEP und Netze, bei denen man sich erst auf
+Nicht möglich sind Firmennetze mit Benutzernamen (802.1X), das veraltete WEP, versteckte Netze, die nur WPA3 können, und Netze, bei denen man sich erst auf
 einer Webseite anmeldet (Hotel): Der Browser am Display zeigt keine fremden Seiten. Es braucht den NetworkManager, den
 Raspberry Pi OS mitbringt.
 
 Die Freigabe aus `enable-wifi-setup.sh` (`/etc/sudoers.d/picochess-nmcli`) ist auf diesem Gerät überflüssig und erlaubt
-mehr als nötig; das Installationsskript weist darauf hin, wenn es sie findet. Die alte Seite `/onboard` führt hierher.
+mehr als nötig; das Installationsskript weist darauf hin, wenn es sie findet. Die alte Seite `/onboard` führt hierher, und die alten
+Befehle dahinter lehnt PicoChess auf diesem Gerät ab.
 
 > **Stand der Prüfung:** Erprobt in einem virtuellen Computer mit dem NetworkManager 1.52 und nachgemachten Funknetzen
 > (WPA2, WPA3, offen, versteckt, ohne Adresse, falsche Passwörter). Auf einem echten Raspberry Pi noch nicht.

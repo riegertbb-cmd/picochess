@@ -772,6 +772,6 @@ New files with a GPL-3.0-or-later header: `appliance/wifi.py`, `appliance/networ
 Modified files of this fork: `appliance/common.py`, `appliance/web.py`, `install-appliance.sh`,
 `web/picoweb/static/css/ivory-pages.css`, `tests/test_appliance.py`, `docs/appliance.md`, `AGENTS.md`, `web/AGENTS.md`.
 
-Modified files of the original program: `server.py` (on an appliance `/onboard` leads to the new page and is not open to
+Modified files of the original program: `server.py` (on an appliance the old commands for the Wi-Fi refuse, `/onboard` leads to the new page and is not open to
 everybody in the network), `web/picoweb/templates/clock.html` and `web/menu_translate.py` (menu entry "Network" on an
-appliance), `web/picoweb/templates/settings.html` and `README.md` (a link).
+appliance), `web/picoweb/templates/settings.html` (a link instead of the old form) and `README.md` (a link).
