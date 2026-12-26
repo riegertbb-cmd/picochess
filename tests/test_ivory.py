@@ -30,10 +30,12 @@ from string import Formatter
 from unittest.mock import patch
 
 from tornado.template import Loader
+from tornado.testing import AsyncHTTPTestCase
+from tornado.web import Application
 
 from dgt.util import ClockSide
 from pgn import ModeInfo
-from server import WEB_LOOKS, WebVr
+from server import WEB_LOOKS, AppBoardPageHandler, LicensesPageHandler, LicenseTextHandler, LichessPageHandler, WebVr
 from tests.test_web_pieces import read, shown
 from web.ivory_texts import IVORY_TEXTS
 from web.menu_translate import ENGLISH, SUPPORTED_LANGUAGES, get_menu_catalog
@@ -42,6 +44,9 @@ ROOT = Path(__file__).resolve().parent.parent
 TEMPLATES = ROOT / "web/picoweb/templates"
 SCRIPT = read("web/picoweb/static/js/ivory.js")
 STYLE = read("web/picoweb/static/css/ivory.css")
+BASE = read("web/picoweb/static/css/ivory-base.css")
+#: The style sheets of the other pages lie over those pages as they are.
+SHEETS = {name: read(f"web/picoweb/static/css/{name}.css") for name in ("ivory", "ivory-pages", "ivory-clock")}
 PAGE = read("web/picoweb/templates/clock.html")
 APP = read("web/picoweb/static/js/app.js")
 
@@ -210,9 +215,42 @@ class PageTest(unittest.TestCase):
             self.assertIn("#web-look = classic", example.read_text(encoding="utf-8"), example.name)
 
 
+class OtherPagesTest(AsyncHTTPTestCase):
+    """Lichess, board for apps and licences. The clock and the updates have their tests with their pages."""
+
+    def get_app(self):
+        self.shared = {}
+        values = {"theme": "dark", "shared": self.shared}
+        return Application(
+            [
+                ("/lichess", LichessPageHandler, values),
+                ("/appboard", AppBoardPageHandler, values),
+                ("/licenses", LicensesPageHandler, values),
+                ("/licenses/text/(.*)", LicenseTextHandler, values),
+            ]
+        )
+
+    def test_only_the_chosen_look_adds_its_style_sheet(self):
+        for address in ("/lichess", "/appboard", "/licenses", "/licenses/text/GPL-3.0"):
+            with self.subTest(address):
+                for look in (None, "classic", "old"):
+                    self.shared["web-look"] = look
+                    self.assertNotIn(b"ivory-", self.fetch(address).body)
+                self.shared["web-look"] = "ivory"
+                page = self.fetch(address).body.decode()
+                head = page[: page.index("</head>")]
+                # it has the last word
+                self.assertIn("/static/css/ivory-pages.css?v=", head[head.rindex("</style>"):])
+
+    def test_the_black_half_of_a_page_exists(self):
+        self.assertIn(".iv-black-side", SHEETS["ivory-pages"])
+        for name in ("lichess", "appboard"):
+            self.assertEqual(1, read(f"web/picoweb/templates/{name}.html").count('<section class="iv-black-side">'))
+
+
 class StyleTest(unittest.TestCase):
     def test_the_font_is_delivered_with_its_licence(self):
-        files = set(re.findall(r"url\('\.\./(fonts/atkinson/[^']+)'\)", STYLE))
+        files = set(re.findall(r"url\('\.\./(fonts/atkinson/[^']+)'\)", BASE))
         self.assertEqual(3, len(files))
         for file in files:
             self.assertEqual(b"wOF2", (ROOT / "web/picoweb/static" / file).read_bytes()[:4])
@@ -222,15 +260,27 @@ class StyleTest(unittest.TestCase):
         self.assertTrue("atkinson" in read("licenses/components.json"), "atkinson")
 
     def test_nothing_comes_from_the_internet_and_nothing_is_dear_to_draw(self):
-        self.assertNotIn("http", re.sub(r"http://www\.w3\.org/2000/svg", "", STYLE + SCRIPT))
-        self.assertNotRegex(STYLE, r"(?:blur|drop-shadow|gradient)\(")
-        self.assertNotIn("@import", STYLE)
+        for text in (SCRIPT, BASE, *SHEETS.values()):
+            self.assertNotIn("http", re.sub(r"http://www\.w3\.org/2000/svg", "", text))
+        for name, style in SHEETS.items():
+            self.assertNotRegex(style, r"(?:blur|drop-shadow|gradient)\(", name)
+
+    def test_all_take_font_and_colours_from_one_place(self):
+        for name, style in SHEETS.items():
+            rules = re.sub(r"/\*.*?\*/", "", style, flags=re.S).strip()
+            self.assertTrue(rules.startswith("@import url('ivory-base.css?v="), name)  # later it would be ignored
+            self.assertEqual(1, rules.count("@import"), name)
+            used = set(re.findall(r"var\((--iv-[a-z0-9-]+)", rules)) - set(re.findall(r"(--iv-[a-z0-9-]+):", rules))
+            self.assertLessEqual(used, set(re.findall(r"(--iv-[a-z0-9-]+):", BASE)), name)
+        versions = {re.search(r"ivory-base\.css\?v=(\d+)", style)[1] for style in SHEETS.values()}
+        self.assertEqual(1, len(versions))
 
     def test_the_strip_can_be_seen_in_both_views(self):
         self.assertNotRegex(STYLE, r"\.iv-say \{[^}]*display: none")
 
     def test_the_braces_match(self):
-        self.assertEqual(STYLE.count("{"), STYLE.count("}"))
+        for style in (BASE, *SHEETS.values()):
+            self.assertEqual(style.count("{"), style.count("}"))
 
 
 if __name__ == "__main__":

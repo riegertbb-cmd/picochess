@@ -68,8 +68,8 @@ function AnalogClock(box, send, t) {
 
     function drawFace(dial) {
         var face = sheet(dial);
-        svg(face, 'circle', { r: 108, fill: '#c3a056', stroke: '#5c4318', 'stroke-width': 1.5 });
-        svg(face, 'circle', { r: 101, fill: '#ffffff', stroke: '#7d5f25', 'stroke-width': 1.5 });
+        svg(face, 'circle', { r: 108, fill: '#c3a056', stroke: '#5c4318', 'stroke-width': 1.5, class: 'ring' });
+        svg(face, 'circle', { r: 101, fill: '#ffffff', stroke: '#7d5f25', 'stroke-width': 1.5, class: 'face' });
         for (var i = 0; i < 60; i++) {
             svg(face, 'line', { x1: 0, x2: 0, y1: i % 5 ? -93 : -89, y2: -98, stroke: '#1d1a14',
                                 'stroke-width': i % 5 ? .8 : 2.4, transform: 'rotate(' + i * 6 + ')' });
@@ -216,7 +216,7 @@ function AnalogClock(box, send, t) {
             var mine = side.to_move && state.phase !== 'idle';
             // Only a time that is up is marked: a flag that falls at a control is part of the game.
             var fallen = side.flag === 'fallen';
-            half.node.className = 'half' + (mine ? ' active' : '') + (fallen ? ' over' : '') + (fallen && state.red ? ' alarm' : '') +
+            half.node.className = 'half ' + side.color + (mine ? ' active' : '') + (fallen ? ' over' : '') + (fallen && state.red ? ' alarm' : '') +
                 ((state.phase === 'idle' || setting || turnedBack(half, side)) && !(drag && drag.at === at) ? ' sweep' : '');
             if (!drag || drag.at !== at) { place(half, side.dial); }
             // One step for every second the server reports; the page counts no time of its own.

@@ -1,0 +1,162 @@
+/*
+  The look "Ivory and Black" for the chess clock, see clockview/chessclock.html and analog.html.
+  Copyright (C) 2026 riegertbb-cmd and PicoChess contributors.
+  This file is part of PicoChess and is licensed under the GNU General Public
+  License, version 3 or (at your option) any later version. See LICENSE.
+
+  Loaded after the style sheet of the page and only when the look is chosen. The one of the clock with hands
+  stands in the page below: whatever is changed of it needs #app in front.
+  No blurring, shadows or gradients: a Raspberry Pi 4 draws this page.
+*/
+@import url('ivory-base.css?v=1');  /* font and colours */
+
+:root {
+    --bg: var(--iv-ivory);
+    --card: var(--iv-ivory-2);
+    --text: var(--iv-black);
+    --muted: var(--iv-soft-on-ivory);
+    --line: #b7ad95;
+    --accent: var(--iv-blue);
+    --active-bg: var(--iv-blue);
+    --low-bg: #b92a1b;
+    --iv-row: clamp(60px, 13vmin, 110px);
+    color-scheme: light;
+}
+html, body { background: var(--iv-black); font-family: var(--iv-font); }
+:is(button, a, input):focus-visible { outline: 4px solid #6d93ff; outline-offset: -4px; }
+
+header { padding: 0 2.5vmin; min-height: 7vmin; font-size: max(14px, 3vmin); font-weight: 500; color: var(--iv-soft-on-black); }
+
+/* -- the two halves: the side of White is ivory, that of Black is black ----- */
+
+main { gap: 0; padding: 0; border-top: 1px solid var(--iv-line); border-bottom: 1px solid var(--iv-line); }
+.field { container-type: size; padding-top: 14vmin; border: 0; border-radius: 0; background: var(--iv-black); color: var(--iv-ivory); --iv-quiet: var(--iv-soft-on-black); }
+.field.white { background: var(--iv-ivory); color: var(--iv-black); --iv-quiet: var(--iv-soft-on-ivory); }
+.color { top: 0; height: 11vmin; font-size: 4.6vmin; font-weight: 700; }
+.field .chip { width: 3.6vmin; height: 3.6vmin; border: .4vmin solid currentColor; border-radius: 50%; }
+.time { font-size: min(52cqh, 34cqw); font-weight: 700; letter-spacing: -.03em; }
+.time.long { font-size: min(52cqh, 24cqw); }
+.flag { font-size: 5.2vmin; min-height: 1.75em; }  /* leaves the room for "Continue" in a pause */
+.info { bottom: 2.4vmin; font-size: 3.7vmin; font-weight: 500; opacity: 1; color: var(--iv-quiet); }
+main:has(> .active) > .field:not(.active) .time { color: var(--iv-quiet); }
+
+/* the clock that runs: a blue band and frame, the colour of its player stays */
+.field.active { background: var(--iv-black); color: var(--iv-ivory); }
+.field.white.active { background: var(--iv-ivory); color: var(--iv-black); }
+.field.active::after { content: ""; position: absolute; inset: 0; border: 1.6vmin solid var(--iv-blue); pointer-events: none; }
+.field.active .color { background: var(--iv-blue); color: #fff; }
+.field.active.low, .field.expired, .field.white.expired { background: var(--low-bg); color: #fff; --iv-quiet: #fff; }
+
+/* No gap lies between a field and the keys. Browsers move a touch beside a key onto it, but not away from something
+   that has a rule for being pressed itself: a press at the edge of a field stays a press of the clock. */
+.field:active, #app #wood .half:active { -webkit-tap-highlight-color: transparent; }
+
+/* -- the keys --------------------------------------------------------------- */
+
+button, a.button { border-radius: 0; font-weight: 600; line-height: 1.12; }
+button:active, a.button:active { background: var(--iv-blue); color: #fff; }
+button.on, .cover button.on { background: var(--iv-blue); border-color: var(--iv-blue); box-shadow: none; color: #fff; }
+button.on small, button:active small { color: inherit; }
+
+nav { gap: 0; padding: 0; background: var(--iv-black); }
+nav > button, nav > a.button, #paused .row > button, #paused .row > a.button {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: var(--iv-row);
+    padding: 0 6px;
+    border: 0;
+    border-left: 1px solid var(--iv-line);
+    background: var(--iv-key);
+    color: var(--iv-ivory);
+    font-size: clamp(14px, 3vmin, 26px);
+    text-align: center;
+}
+nav > button.primary, nav > button:active, nav > a.button:active, #paused .row > button.primary { background: var(--iv-blue); color: #fff; }
+/* while a clock runs little lies where a hand could hit it */
+nav:has(> #btn-pause:not(.hidden)) > button { flex: 0 0 auto; padding: 0 3vmin; }
+nav > #btn-pause { width: 46vmin; border: 0; font-size: clamp(18px, 4.4vmin, 36px); }
+
+#setbar { gap: 1vmin; padding: 1vmin; background: var(--iv-black); }
+#setbar button { flex: 1 1 auto; min-height: 60px; padding: 0 12px; border: 0; background: var(--iv-key); color: var(--iv-ivory); }
+#setbar button.primary { background: var(--iv-blue); color: #fff; }
+#setbar .row { gap: 1px; }
+#app #setbar .note { color: var(--iv-soft-on-black); }
+
+/* -- the clock with hands: dials of ivory in the same two halves ------------- */
+
+#app #wood { gap: 0; margin: 0; padding: 0; border: 0; border-top: 1px solid var(--iv-line); border-bottom: 1px solid var(--iv-line);
+        border-radius: 0; background: var(--iv-black); color: var(--iv-black); }
+#app #wood .half { gap: 0; background: var(--iv-black); color: var(--iv-ivory); }
+#app #wood .half.white { background: var(--iv-ivory); color: var(--iv-black); }
+#app #wood .room { padding: 2.2vmin; }
+#app #wood .ring { fill: #6a6458; stroke: none; }
+#app #wood .white .ring { fill: var(--iv-black); }
+#app #wood .face { fill: #fbf7ec; stroke: none; }
+#app #wood .half.active .ring { fill: var(--iv-blue); }
+#app #wood .plate { width: 100%; padding: 1.6vmin 2vmin; border: 0; border-top: 1px solid var(--iv-line); border-radius: 0;
+               background: none; font-size: 4vmin; font-weight: 600; text-align: center; }
+#app #wood .half.white .plate { border-color: var(--line); }
+#app #wood .half.over .plate { font-size: 3.4vmin; }
+#app #wood .half.active .plate { border-color: transparent; background: var(--iv-blue); color: #fff; }
+#app #wood .half.alarm .dial { box-shadow: none; }
+#app #wood .half.alarm .ring { fill: var(--low-bg); stroke: var(--low-bg); stroke-width: 7; }
+#app #wood .half.alarm .plate { border-color: transparent; background: var(--low-bg); color: #fff; }
+#app #wood .turns { gap: 1px; width: 100%; }
+#app #wood .turns button { flex: 1 1 0; min-width: 0; min-height: 60px; border: 0; background: var(--iv-key); color: var(--iv-ivory); }
+#app #wood.setting .dial { outline: .6vmin dashed var(--iv-blue); outline-offset: .4vmin; }
+#app #wood.setting .black .dial { outline-color: #9db8ff; }
+
+/* -- pause, questions and messages -------------------------------------------- */
+
+.cover { background: rgba(21, 20, 18, .93); color: var(--iv-ivory); }
+.cover button, .cover a.button { border: 0; background: var(--iv-key); color: var(--iv-ivory); }
+.cover .big { min-height: 15vmin; }
+.cover .big:not(.primary) { background: var(--iv-ivory); color: var(--iv-black); }
+.cover .note { color: var(--iv-soft-on-black); }
+#paused { padding: 0; background: rgba(21, 20, 18, .3); }
+#paused .box { gap: 0; width: 100%; }
+#paused h2, #paused .note { border-radius: 0; background: var(--iv-black); color: var(--iv-ivory); }
+#paused h2 { width: 40vmin; padding: .8vmin 0; }
+#paused .big { width: 40vmin; min-width: 0; min-height: max(60px, 13vmin); }
+#paused .row { gap: 0; flex-wrap: nowrap; width: 100%; }
+#paused #ask-result { width: 40vmin; }
+#paused #ask-result button { background: var(--iv-ivory); color: var(--iv-black); }
+#paused.asks button.big { min-height: max(60px, 12vmin); }
+#boardnote { margin: 0; padding: 1vmin 2vmin; border-radius: 0; background: #7a4a00; font-size: 3.6vmin; font-weight: 600; }
+#boardnote button { min-height: 60px; border: 0; background: var(--iv-black); color: var(--iv-ivory); }
+#told { bottom: 0; left: 0; right: 0; max-width: none; transform: none; border-radius: 0; background: var(--low-bg); font-weight: 600; }
+
+/* -- the sheets ------------------------------------------------------------------ */
+
+.sheet .head { flex-wrap: nowrap; gap: 0; min-height: clamp(60px, 11.7vmin, 84px); padding: 0; background: var(--iv-blue); color: #fff; }
+.sheet .head h2 { min-width: 0; padding: 0 2.5vmin; font-size: clamp(20px, 4.4vmin, 32px); }
+.sheet .head button { align-self: stretch; padding: 0 28px; border: 0; border-left: 1px solid rgba(255, 255, 255, .3);
+                      background: none; color: #fff; }
+.sheet .head button:active { background: rgba(0, 0, 0, .25); }
+.sheet .body { padding: 0 3vmin 4vmin; }
+.sheet h3 { margin: 3.4vmin 0 1.4vmin; color: var(--iv-black); font-size: clamp(17px, 3.6vmin, 26px); }
+.sheet .body button { min-height: 60px; min-width: 60px; border: 0; background: var(--iv-black); color: var(--iv-ivory); font-size: clamp(16px, 3.4vmin, 25px); }
+.sheet .body button:is(.on, .primary, :active) { background: var(--iv-blue); color: #fff; }
+.sheet .body button:disabled { opacity: 1; background: var(--iv-ivory-2); color: #857b66; }
+.grid { gap: 1px; }
+.grid button small { white-space: nowrap; color: var(--iv-soft-on-black); }
+.sheet .note { font-size: clamp(15px, 3vmin, 22px); }
+.sides { padding-top: 3vmin; }
+.sides > div { border-radius: 0; }
+#game input { min-height: 60px; border: 2px solid var(--iv-black); border-radius: 0; background: #fffaeb; }
+
+@media (orientation: portrait) {
+    header { padding-block: 1vmin; }
+    header .name { white-space: normal; }
+    .time { font-size: min(52cqh, 32cqw); }
+    .time.long { font-size: min(52cqh, 23cqw); }
+    nav > button, nav > a.button, #paused .row > button, #paused .row > a.button { flex: 1 1 30%; border-top: 1px solid var(--iv-line); }
+    /* in a pause three rows of keys lie there: the times make room for them */
+    nav.behind { min-height: calc(3 * var(--iv-row)); }
+    body:has(#restored:not(.hidden)) nav.behind { min-height: calc(3 * var(--iv-row) + 11vmin); }
+    #paused .box { flex-flow: row wrap; background: var(--iv-black); }
+    #paused .box > .row { flex: 0 0 100%; flex-wrap: wrap; }
+    #paused .box > #ask-result { flex: 1 1 55%; width: auto; flex-wrap: nowrap; }
+    #paused h2, #paused .big { flex: 1 1 40%; width: auto; }
+    #paused .note { flex: 0 0 100%; max-width: none; order: -1; }
+}

@@ -1263,6 +1263,21 @@ class PageTest(tornado.testing.AsyncHTTPTestCase):
         self.assertIn(b'"dgt-10"', answer.body)
         self.assertIn(b"function AnalogClock(", answer.body)  # the included part
 
+    def test_the_look_adds_one_style_sheet_after_the_own_rules(self):
+        self._add_clock()
+        for look in (None, "classic", "old"):
+            self.shared["web-look"] = look
+            self.assertNotIn(b"ivory-", self.fetch("/chessclock").body)
+        self.shared["web-look"] = "ivory"
+        page = self.fetch("/chessclock").body.decode()
+        head = page[: page.index("</head>")]
+        self.assertGreater(head.index("/static/css/ivory-clock.css?v="), head.rindex("</style>"))
+
+    def test_the_edge_of_a_field_stays_a_press_of_the_clock(self):
+        # Without a rule for being pressed, browsers move a touch at the edge onto the key beside it: "Pause".
+        style = (ROOT / "web/picoweb/static/css/ivory-clock.css").read_text(encoding="utf-8")
+        self.assertRegex(style, r"\.field:active, #app #wood \.half:active \{")
+
     def _connect(self, origin=None):
         url = f"ws://127.0.0.1:{self.get_http_port()}/chessclock/ws"
         headers = {"Origin": origin} if origin else {}

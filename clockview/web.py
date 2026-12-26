@@ -72,6 +72,7 @@ def handlers(base: Any, shared: Optional[dict], allowed: Callable, foreign: Call
             self.render(
                 str(FOLDER / "chessclock.html"),
                 theme=(shared or {}).get("theme", "dark"),
+                look=(shared or {}).get("web-look", "classic"),
                 language=clock.language,
                 choices=json.dumps(clock.choices(), ensure_ascii=False).replace("<", "\\u003c"),
             )

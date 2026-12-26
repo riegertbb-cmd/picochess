@@ -837,7 +837,7 @@ board (`WEB_BOARD_THEMES` in `server.py`) to `natural_wood`. The board
 pictures and `favicon.ico` are drawn by `build/make_boards.py`; change them there. A merge from
 upstream must not bring the old sets back (`tests/test_web_pieces.py`).
 
-The main page has a second look, "Ivory and Black" (`WEB_LOOKS`, setting `web-look`), in files
+The web pages have a second look, "Ivory and Black" (`WEB_LOOKS`, setting `web-look`), in files
 of its own. Its rules are in [`web/AGENTS.md`](web/AGENTS.md).
 
 ## Lichess Online Play (Fork Feature)
