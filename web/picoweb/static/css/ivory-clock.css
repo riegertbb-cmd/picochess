@@ -124,7 +124,8 @@ nav > #btn-pause { width: 46vmin; border: 0; font-size: clamp(18px, 4.4vmin, 36p
 #paused.asks button.big { min-height: max(60px, 12vmin); }
 #boardnote { margin: 0; padding: 1vmin 2vmin; border-radius: 0; background: #7a4a00; font-size: 3.6vmin; font-weight: 600; }
 #boardnote button { min-height: 60px; border: 0; background: var(--iv-black); color: var(--iv-ivory); }
-#told { bottom: 0; left: 0; right: 0; max-width: none; transform: none; border-radius: 0; background: var(--low-bg); font-weight: 600; }
+#told { bottom: 0; left: 0; right: 0; max-width: none; transform: none; border-radius: 0; background: var(--low-bg); font-weight: 600;
+        pointer-events: none; }  /* it lies on the keys: a tap still reaches "Pause" */
 
 /* -- the sheets ------------------------------------------------------------------ */
 
