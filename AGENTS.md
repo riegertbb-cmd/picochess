@@ -1271,6 +1271,12 @@ Behaviour inside PicoChess (`appboard/host.py`, mixed into `MainLoop`):
   `LampReader`, think of apps that keep lamps on, blink, light one square after the
   other, or add the last move, and of a player who answers at once.
   `tests/test_appboard_habits.py` plays games with such habits.
+- A program may switch all lamps off just before it lights others. That says nothing: lamps
+  that come on within `CLEARING_TIME` and have a square in common with the last ones count as
+  if those had never been off, also when a piece was moved meanwhile (`_before_dark`). A longer
+  pause does say something. WhitePawn and the app of Chessnut are dark for 0.2 seconds between
+  taking over a move and answering it.
+  `Table.clears_first` gives the apps of the tests that habit.
 - Some apps light the two squares of a move one after the other, or in turns. That is
   no answer to the hand, even if the hand moves something meanwhile (`_told_by`), and
   the second square may be the one on which the last move ended (`_with_other_square()`).

@@ -16,12 +16,13 @@
 """Lamps that go out and come back as they were: blinking, or the answer to a piece that was moved meanwhile."""
 
 import unittest
+from itertools import product
 
 import chess
 
 from appboard.emulation import Lights
-from appboard.moves import Pieces, lamps_of
-from tests.appboard_table import Table, line_of, squares
+from appboard.moves import Pieces, Reading, lamps_of, placements_during
+from tests.appboard_table import ALL_BOARDS, Table, line_of, squares
 
 # Black takes on f2 with check, and White takes the rook with the king.
 POSITION = "rnbq1rk1/1p1p2pp/2p1p2n/p3N3/4p3/P1P4P/P2PKPP1/R1BQ1B1R b - - 0 10"
@@ -132,6 +133,126 @@ class TestLampsThatComeBack(unittest.TestCase):
         self.assertIs(steps.pieces(106.6, "h3"), Pieces.NOTHING)  # and now in the dark
         steps.lamps(106.8, "f2")
         self.assertEqual(reader._sign_since, 106.8)
+
+
+class TestLampsThatAreClearedFirst(unittest.TestCase):
+    """Many programs switch all lamps off just before they light others. That does not mean that they are done."""
+
+    def table_with(self, board: str) -> Table:
+        """The app has shown the move of its knight, and nobody has made it yet."""
+        table = Table(corners=board == "Millennium", pegasus=board == "Pegasus")
+        table.make("e2e4")
+        reading = table.light("b8 c6")
+        assert reading is not None and reading.move is not None
+        self.assertEqual(reading.move.uci(), "b8c6")
+        self.assertEqual(table.wait(3), [])
+        return table
+
+    def light_again(self, table: Table, meanwhile: str = "", names: str = "b8 c6") -> Reading | None:
+        """The app lights the same squares again. Bluetooth needs a moment between the two commands."""
+        self.assertIsNone(table.light(""))
+        if meanwhile:
+            table.put(meanwhile, 0.04)
+            self.assertIsNone(table.look())
+        table.now += 0.04
+        return table.light(names)
+
+    def move_meanwhile(self, table: Table, uci: str, step: int) -> None:
+        """Make a move. This step of it falls into the moment in which the lamps are off."""
+        for number, placement in enumerate(list(placements_during(table.board, chess.Move.from_uci(uci)))):
+            if number == step:
+                self.assertIsNone(self.light_again(table, placement))
+            else:
+                table.put(placement)
+        self.assertEqual(table.board.peek().uci(), uci)
+
+    def assert_silent(self, table: Table, seconds: float) -> None:
+        """Nothing is said, and nothing is found out about the pieces."""
+        self.assertEqual(table.wait(seconds), [])
+        self.assertEqual(table.found, [])
+
+    def test_the_player_answers_before_the_app_has_seen_its_own_move(self):
+        """It lights that move once more then. The knight could go back, and that was announced."""
+        for board, later in product(ALL_BOARDS, (0, 0.5, 1)):  # it gets the reports one by one
+            with self.subTest(board=board, later=later):
+                table = self.table_with(board)
+                self.assertEqual(table.make("b8c6"), [Pieces.APP_MOVE])
+                self.assertEqual(table.make("g1f3"), [Pieces.OWN_MOVE])
+                self.assert_silent(table, later)
+                self.assertIsNone(self.light_again(table))
+                self.assert_silent(table, 0.3)
+                self.assertIsNone(table.light(""))
+                self.assert_silent(table, 3)
+
+    def test_the_answer_is_made_while_they_are_off(self):
+        """The app cannot know of a piece as soon as that, so its lamps are no answer to it."""
+        for board, step in product(ALL_BOARDS, range(2)):  # the knight is lifted then, or put down
+            with self.subTest(board=board, step=step):
+                table = self.table_with(board)
+                table.make("b8c6")
+                self.move_meanwhile(table, "g1f3", step)
+                if step:  # otherwise they may stay on for good
+                    self.assert_silent(table, 0.3)
+                    self.assertIsNone(table.light(""))
+                self.assert_silent(table, 4)
+
+    def test_the_move_of_the_app_is_made_while_they_are_off(self):
+        """It has not seen that yet when the player has already answered."""
+        for board, step in product(ALL_BOARDS, range(2)):
+            with self.subTest(board=board, step=step):
+                table = self.table_with(board)
+                self.move_meanwhile(table, "b8c6", step)
+                table.make("g1f3")
+                self.assertIsNone(self.light_again(table))
+                self.assert_silent(table, 0.3)
+                self.assertIsNone(table.light(""))
+                self.assert_silent(table, 3)
+
+    def test_the_move_of_the_app_is_taken_back_while_they_are_off(self):
+        """The lamps show it, so it has to be made again, and the player soon hears that."""
+        for board in ALL_BOARDS:
+            with self.subTest(board=board):
+                table = self.table_with(board)
+                before = table.board.board_fen()
+                table.make("b8c6")
+                table.lift("c6")
+                said = [self.light_again(table, before), *table.wait(1)]
+                self.assertEqual([str(reading.move) for reading in said if reading is not None], ["b8c6"])
+
+    def test_squares_are_not_shown_twice(self):
+        """Those that are no move stay on, whatever happens to a piece in that moment."""
+        table = Table()
+        table.light("a1 d4 h8")
+        self.assertEqual([reading.squares for reading in table.wait(3)], [tuple(squares("a1 d4 h8"))])
+        table.lift("b1")
+        self.assertIsNone(self.light_again(table, chess.STARTING_BOARD_FEN, "a1 d4 h8"))
+        self.assert_silent(table, 4)
+
+    def test_the_position_before_a_move_is_forgotten(self):
+        """The app had switched its lamps off in that position, so both had agreed on it."""
+        table = Table()
+        table.light("e7 e5")
+        table.light("")
+        self.assertTrue(table.reader._agreed_on)
+        table.lift("e2")
+        table.light("e2")
+        self.light_again(table, "rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR", "e2")
+        self.assertEqual(table.board.peek().uci(), "e2e4")
+        self.assertEqual(table.reader._agreed_on, ())
+
+    def test_a_pause_says_that_the_move_was_seen(self):
+        """The same lamps mean another move then: the knight goes back."""
+        for board in ALL_BOARDS:
+            with self.subTest(board=board):
+                table = self.table_with(board)
+                table.make("b8c6")
+                table.wait(0.3)
+                table.light("")
+                table.make("g1f3")
+                table.wait(2)
+                reading = table.light("b8 c6")
+                assert reading is not None and reading.move is not None
+                self.assertEqual(reading.move.uci(), "c6b8")
 
 
 if __name__ == "__main__":
