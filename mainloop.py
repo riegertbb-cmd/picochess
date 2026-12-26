@@ -138,6 +138,7 @@ from appliance import common as appliance
 from appliance.web import start_update as start_appliance_update
 from boardview.host import no_hints, without_hints  # fork: shows which pieces stand wrong
 from twoplayers.host import two_players_hold, two_players_take_event  # fork: see docs/chessclock.md
+from trainer.gate import trainer_on, trainer_take_event  # fork: see docs/trainer.md
 
 from dgt.api import Message, Event
 from dgt.util import (
@@ -3634,8 +3635,8 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
 
     def need_engine_analyser(self) -> bool:
         """return true if engine is analysing moves based on PlayMode"""
-        if self.online_mode() or appboard_on(self):
-            return False  # no engine help against a person
+        if self.online_mode() or appboard_on(self) or trainer_on(self):
+            return False  # no engine help against a person, and none while the game rests for a lesson
         if self.state.position_checkpoint_restore_pending:
             return False
         if two_players_hold(self):
@@ -3675,8 +3676,8 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
 
     def tutor_analysis_enabled_for_current_mode(self) -> bool:
         """Return whether tutor analysis should run for the current mode."""
-        if self.online_mode() or appboard_on(self):
-            return False  # no engine help against a person
+        if self.online_mode() or appboard_on(self) or trainer_on(self):
+            return False  # no engine help against a person, and none while the game rests for a lesson
         if not tutor_analysis_allowed_in_mode(self.state.interaction_mode):
             return False
         if two_players_hold(self):
@@ -3994,8 +3995,8 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
     async def analyse(self, triggered_by_timer: bool = False, allow_autoplay: bool = True) -> InfoDict | None:
         """analyse, observe etc depening on mode - create analysis info
         this is executed periodically in the background_analyse_timer task"""
-        if appboard_on(self):
-            return None  # fork: a chess app has the board, and the game here rests
+        if appboard_on(self) or trainer_on(self):
+            return None  # fork: a chess app or the trainer has the board, and the game here rests
         checkpoint_restore_pending = self.state.position_checkpoint_restore_pending
         cycle_action = decide_analysis_cycle_action(
             AnalysisCycleContext(
@@ -5382,6 +5383,8 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
             return
         if await two_players_take_event(self, event):
             return  # fork: two players use the board beside the chess clock
+        if await trainer_take_event(self, event):
+            return  # fork: a lesson of the chess trainer runs, and the game here rests
         if (
             self.state.position_checkpoint_restore_pending
             and isinstance(event, Event.SET_INTERACTION_MODE)

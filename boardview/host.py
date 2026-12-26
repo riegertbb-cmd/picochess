@@ -36,6 +36,7 @@ from boardview.follow import Follower, Known, in_hand, is_finished, known_from_a
 from boardview.picture import WAYS, picture, way_of_hints
 from dgt.util import EBoard, Mode, PicoCoach
 from server import EventHandler
+from trainer.gate import trainer_on, trainer_picture
 from twoplayers.host import two_players_have_pieces
 
 #: Seconds between two looks. A page waits much longer before it shows a hint; only the lamps of an app are urgent.
@@ -114,6 +115,10 @@ class BoardHelp:
         """Return the picture to show, the same object as before if nothing has changed."""
         way = way_of_hints(self.shared)
         self._check_setting()
+        if trainer_on(self.main):
+            # A lesson shows how its task is set up, also with the hints switched off. The game rests meanwhile.
+            self._forget()
+            return trainer_picture(self.main)
         if way == "off":
             self._forget()
             return None

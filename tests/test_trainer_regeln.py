@@ -734,10 +734,14 @@ class LetzterZugTest(unittest.TestCase):
 
 
 class BauteilTest(unittest.TestCase):
+    #: These two connect the trainer to PicoChess; nothing else of the package knows it.
+    VERBINDER = {"host.py", "web.py"}
+
     def test_the_rules_know_nothing_but_chess(self):
         erlaubt = set(sys.stdlib_module_names) | {"chess", "trainer"}
         dateien = sorted((ROOT / "trainer").glob("*.py"))
         self.assertGreaterEqual(len(dateien), 6)
+        self.assertLessEqual(self.VERBINDER, {datei.name for datei in dateien})
         for datei in dateien:
             baum = ast.parse(datei.read_text(encoding="utf-8"))
             for knoten in ast.walk(baum):
@@ -746,8 +750,13 @@ class BauteilTest(unittest.TestCase):
                     namen = [alias.name for alias in knoten.names]
                 elif isinstance(knoten, ast.ImportFrom):
                     namen = [knoten.module or ""]
+                    if knoten.module == "trainer":
+                        namen += ["trainer." + alias.name for alias in knoten.names]
                 for name in namen:
-                    self.assertIn(name.split(".")[0], erlaubt, f"{datei.name} importiert {name}")
+                    if datei.name not in self.VERBINDER:
+                        self.assertIn(name.split(".")[0], erlaubt, f"{datei.name} importiert {name}")
+                    # and nobody loads PicoChess by way of the two
+                    self.assertNotIn(name, ("trainer.host", "trainer.web"), f"{datei.name} importiert {name}")
 
     def test_nothing_asks_python_chess_what_is_legal(self):
         verboten = {"is_legal", "is_valid", "is_game_over", "is_checkmate", "is_stalemate", "outcome", "pseudo_legal_moves"}
