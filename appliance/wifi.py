@@ -28,7 +28,6 @@ Being told to end (PicoChess is started anew) takes the trial away at once; when
 saved first.
 """
 
-import fcntl
 import json
 import os
 import re
@@ -335,6 +334,8 @@ def handle(text: str) -> dict[str, str]:
     action: Optional[Any] = ACTIONS.get(str(request.get("action"))) if isinstance(request, dict) else None
     if action is None:
         return {"error": "request"}
+    import fcntl  # not at the top: PicoChess imports this module on Windows too, which has none
+
     with open(LOCK, "w", encoding="utf-8") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

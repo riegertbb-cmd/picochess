@@ -863,3 +863,19 @@ Modified files of this fork: `appliance/common.py`, `appliance/web.py`, `install
 Modified files of the original program: `server.py` (on an appliance the old commands for the Wi-Fi refuse, `/onboard` leads to the new page and is not open to
 everybody in the network), `web/picoweb/templates/clock.html` and `web/menu_translate.py` (menu entry "Network" on an
 appliance), `web/picoweb/templates/settings.html` (a link instead of the old form) and `README.md` (a link).
+
+## 2026-12-26: Netzwerk- und Systemdaten, Warnungen / network and system data, warnings
+
+The page `/network` shows address, router, name servers and whether the internet can be reached, and temperature, fan, load,
+clock rate, memory, card, uptime and versions. It warns of undervoltage, throttling and a full card; on an appliance the
+other pages do so as well, but never during a game. The menu entry is there on every computer now.
+
+New files with a GPL-3.0-or-later header: `appliance/health.py`, `tests/test_health.py`.
+
+Modified files of this fork: `appliance/network.py`, `appliance/network.html`, `appliance/web.py`, `appliance/appliance.js`,
+`appliance/system.py` (the user joins the group `video`, which may ask the firmware), `appliance/common.py` and `appliance/wifi.py`
+(no module of Unix at the top, so that PicoChess starts on Windows again), `web/picoweb/static/css/ivory-pages.css`,
+`tests/test_network.py`, `tests/test_appliance.py`, `docs/appliance.md`, `AGENTS.md`.
+
+Modified files of the original program: `web/picoweb/templates/clock.html`, `web/menu_translate.py` (the menu entry),
+`README.md`.

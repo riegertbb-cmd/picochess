@@ -1444,6 +1444,12 @@ that a computer without the appliance behaves as upstream does.
 - A new network is on trial in `/run` with `autoconnect=false` until it has worked; only then it is written to `/etc`
   and what was saved for the same name goes. Keep that order: whatever dies in between, NetworkManager then finds the old
   network. `nmcli` says "could not be found" when a router with WPA3 refuses a password (`rejected`).
+- `appliance/health.py` only reads, has no timer and starts at most one `vcgencmd` in ten seconds: it looks when a page
+  asks for updates, which the display does every 20 seconds. A value that a computer does not tell is left out. Its
+  warnings never come during a game (`game` of `update_status()`), and a page that shows one asks every few seconds, so
+  that it goes when a game begins. A new problem needs its words in `network.html` and `appliance.js`.
+- PicoChess imports `appliance/common.py`, `health.py`, `network.py`, `web.py` and `wifi.py` on every computer, Windows
+  included: no module or function there that only Unix has, except inside a function that only an appliance calls.
 - The page `/network` needs a password from other devices, for reading as well. On an appliance the open page `/onboard`
   of the original program is closed (`_allow_onboard_without_auth()`), and `/onboard/wifi` and `wifi-hotspot` refuse.
 - Updates are looked for by a timer and only announced. Nothing is installed without a
