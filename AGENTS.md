@@ -1772,7 +1772,17 @@ There is no page of its own yet. Its words are German (`regeln`, `lektion`,
   new object only when it has changed, because `BoardHelp` compares by identity.
 - Tasks are solved on the board only when the board tells its pieces
   (`_hat_figuren()`): not without a board, not on a Citrine or OSA, not on a
-  Sentio. Everything works on the display alone.
+  Sentio. Everything works on the display alone. A Sentio is driven as a
+  Certabo. It is one when the driver has taken a line without chips
+  (`initial_position_received` without `piece_recognition`); the object `sentio`
+  of the driver says nothing, every Certabo has it.
+- Only the driver of the DGT board fires an event when its board is gone. While
+  the trainer is on, it reads `connected` of the driver once a second
+  (`_beobachte_brett()`): a value, no call, nothing that could wait.
+- Both of these were found by running the real program with emulated boards
+  (all eight kinds, a game under way, a lesson, the way back). The stubs of the
+  unit tests had been written from what the code expected. These scripts are not
+  part of the repository; after a change of `host.py` run such a check again.
 - What the trainer says goes to the clock as `Dgt.DISPLAY_TEXT` built from
   `texte.UHRTEXTE` (four lengths, the short ones ASCII and at most 8 and 6
   characters), and to the voice as `trainer_<id>.ogg` if the speaker has it

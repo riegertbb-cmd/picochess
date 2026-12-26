@@ -81,7 +81,7 @@ class Fall(unittest.IsolatedAsyncioTestCase):
     board_type = EBoard.DGT
 
     def setUp(self):
-        self.shown, self.fired, self.dispatched, self.called, self.said = [], [], [], [], []
+        self.shown, self.fired, self.dispatched, self.called, self.said, self.tutor = [], [], [], [], [], []
 
         async def show(message):
             self.shown.append(message)
@@ -124,6 +124,10 @@ class Fall(unittest.IsolatedAsyncioTestCase):
         async def talk(clip):
             self.said.append(clip)
 
+        async def tutor(wert):
+            self.called.append("tutor")
+            self.tutor.append(wert)
+
         menu = types.SimpleNamespace(
             dgt_fen=START,
             rescan=None,
@@ -142,7 +146,7 @@ class Fall(unittest.IsolatedAsyncioTestCase):
             game=chess.Board(),
             stop_fen_timer=lambda: self.called.append("fen timer"),
             clock_paused_by_board_loss=True,
-            picotutor=types.SimpleNamespace(set_analysis_enabled=note("tutor")),
+            picotutor=types.SimpleNamespace(set_analysis_enabled=tutor),
             best_sent_depth=types.SimpleNamespace(reset=lambda: self.called.append("depth")),
             dgttranslate=translate,
             dgtmenu=menu,
@@ -219,6 +223,17 @@ class StartTest(Fall):
         self.assertIsNone(trainer_picture(self.main))
         self.assertEqual(self.host.status()["an"], False)
         self.assertEqual((self.called, self.fired, self.shown, self.dispatched), ([], [], [], []))
+
+    async def test_another_main_loop_gets_no_for_an_answer(self):
+        """Tests of other parts make main loops of their own; the trainer of this one is not theirs."""
+        await self.starte(aufgabe="P1-04")
+        other = self._main()
+        self.assertTrue(trainer_on(self.main))
+        self.assertIsNotNone(trainer_picture(self.main))
+        self.assertFalse(trainer_on(other))
+        self.assertIsNone(trainer_picture(other))
+        self.assertFalse(await trainer_take_event(other, Event.NEW_GAME(pos960=518)))
+        self.assertTrue(await trainer_take_event(self.main, Event.NEW_GAME(pos960=518)))
 
     async def test_without_a_trainer_every_answer_is_no(self):
         gate.set_host(None)
@@ -541,10 +556,10 @@ class OhneFigurenTest(Fall):
         await self.starte(aufgabe="P1-04")
         self.assertTrue(trainer_take_message(Message.DGT_FEN(fen=PARTIE, raw=True), self.display))
         self.assertEqual(self.host.sitzung.lauf.zustand, ZIEHEN)
+        self.assertIsNone(self.host.status()["brett"]["steine"])  # the lesson does not look at such a board
         for event in (Event.KEYBOARD_MOVE(move=chess.Move.from_uci("e2e4")), Event.TAKE_BACK(take_back="x"), Event.NEW_GAME(pos960=518)):
             self.assertTrue(await trainer_take_event(self.main, event))
         await self.host.aktion({"aktion": "beenden"})
-        self.assertEqual(self.fired, [Event.FEN(fen=PARTIE)] if False else self.fired)
         self.assertEqual([type(event) for event in self.fired], [Event.FEN])  # the pieces have changed: PicoChess looks once
 
 
@@ -681,10 +696,13 @@ class EndeTest(Fall):
 
     async def test_no_piece_was_touched(self):
         await self.starte(aufgabe="P1-01")
+        self.assertEqual(self.tutor, [False])  # the tutor rests with the game
         self.called.clear()
+        self.main.tutor_analysis_enabled_for_current_mode = lambda: "as the mode wants it"
         await self.beende()
         self.assertEqual((self.host.stufe, FairPlayLock.active(), self.fired), (AUS, False, []))
         self.assertEqual(self.called, ["tutor", "analysis"])
+        self.assertEqual(self.tutor, [False, "as the mode wants it"])
         self.assertEqual(self.texte_der_uhr()[-1], "Trainer aus")
         self.assertFalse(trainer_on(self.main))
         self.assertEqual(self.host.status()["an"], False)
@@ -736,6 +754,67 @@ class EndeTest(Fall):
         await self.ruhe()
         self.assertEqual(self.host.stufe, AUS)
         self.assertEqual([(type(event), event.pos960) for event in self.fired], [(Event.NEW_GAME, 518)])
+
+    async def test_pieces_that_differed_before_the_lesson_and_were_not_touched(self):
+        """The board has said nothing since the trainer began: PicoChess knows all there is to know."""
+        self.main.state.dgtmenu.dgt_fen = "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKB1R"  # the knight is in the hand
+        await self.starte(aufgabe="P1-01")
+        await self.beende("sofort")
+        self.assertEqual((self.host.stufe, self.fired, self.shown_fens()), (AUS, [], []))
+
+    async def test_what_the_board_said_in_an_earlier_lesson_does_not_count(self):
+        await self.spiele()
+        await self.beende("sofort")
+        self.assertEqual(len(self.fired), 1)  # the pieces of the task: PicoChess has looked at them
+        await self.starte(aufgabe="P1-01")
+        await self.beende("sofort")
+        self.assertEqual(len(self.fired), 1)  # and is not asked to look again at what it knows
+
+    async def test_without_known_pieces_there_is_no_way_back_to_show(self):
+        self.main.state.dgtmenu.dgt_fen = ""  # the board has never reported anything
+        await self.starte(aufgabe="P1-04")
+        self.assertIsNone(self.host.steine)
+        await self.beende()
+        self.assertEqual((self.host.stufe, self.fired), (AUS, []))
+
+    async def test_the_game_is_not_set_up_from_the_other_side(self):
+        """Only a new game may be set up from either side. A game under way has its side."""
+        await self.spiele()
+        await self.beende()
+        self.tisch.baue(chess.BaseBoard(flip_board_fen(PARTIE)))
+        await self.ruhe()
+        self.assertEqual((self.host.stufe, self.fired), (RUECKBAU, []))
+        self.tisch.baue(chess.BaseBoard(PARTIE))
+        await self.ruhe()
+        self.assertEqual((self.host.stufe, self.fired), (AUS, []))
+
+    async def test_pieces_that_go_on_at_once_from_where_they_had_to_be(self):
+        """The end waits for its turn. If the pieces have moved on by then, they are not back."""
+        await self.spiele()
+        await self.beende()
+        self.tisch.baue(chess.BaseBoard(PARTIE))  # reached: the end is on its way
+        self.assertEqual(self.host.stufe, RUECKBAU)
+        self.tisch.nimm(chess.E4)  # and left again, before anything else could run
+        await self.ruhe()
+        self.assertEqual((self.host.stufe, self.fired), (RUECKBAU, []))
+        self.tisch.setze(chess.E4, chess.Piece.from_symbol("P"))
+        await self.ruhe()
+        self.assertEqual((self.host.stufe, self.fired), (AUS, []))
+
+    async def test_a_new_game_on_a_board_that_picochess_reads_turned_round(self):
+        """PicoChess gets the report as the board has made it, not as the trainer has read it."""
+        self.main.state.dgtmenu.flip = True
+        self._wie_gemeldet = flip_board_fen
+        await self.spiele()
+        await self.beende("neu")
+        self.tisch.baue(chess.BaseBoard(flip_board_fen(START)))  # as the trainer reads it; the board itself says START
+        await self.ruhe()
+        self.assertEqual((self.host.stufe, self.fired), (AUS, []))
+        self.assertEqual(self.shown_fens(), [(START, True)])
+        self.assertEqual(self.main.state.dgtmenu.rescan, START)
+
+    def shown_fens(self):
+        return [(m.fen, m.raw) for m in self.shown if isinstance(m, Message.DGT_FEN)]
 
     async def test_a_new_game_set_up_from_the_other_side(self):
         await self.spiele()
@@ -846,6 +925,26 @@ class SeiteTest(Fall):
     async def test_waiting_ends_by_itself(self):
         await asyncio.wait_for(self.host.warte(self.host.nr, 0.05), 1)
         self.assertEqual(self.host._wartende, set())
+
+    async def test_only_so_many_pages_wait_at_a_time(self):
+        with unittest.mock.patch("trainer.host.MAX_WARTENDE", 1):
+            erste = asyncio.ensure_future(self.host.warte(self.host.nr, 20))
+            await asyncio.sleep(0.01)
+            began = time.monotonic()
+            await asyncio.wait_for(self.host.warte(self.host.nr, 20), 3)  # no place: comes back, but not at once
+            self.assertGreater(time.monotonic() - began, 0.5)
+            self.assertEqual(len(self.host._wartende), 1)
+            erste.cancel()
+            await asyncio.gather(erste, return_exceptions=True)
+
+    async def test_what_is_no_command_at_all(self):
+        await self.starte()
+        for name in (None, 5, ["zug"], {"zug": 1}, "", "weg"):
+            with self.subTest(name), self.assertRaises(Abgelehnt) as gefangen:
+                await self.host.aktion({"aktion": name})
+            self.assertEqual(gefangen.exception.grund, "unbekannt")
+        with self.assertRaises(Abgelehnt):
+            await self.host.aktion({})
 
     async def test_who_gives_up_waiting_leaves_nothing_behind(self):
         wartet = asyncio.ensure_future(self.host.warte(self.host.nr, 20))
@@ -964,6 +1063,8 @@ class SeiteTest(Fall):
         self.uhr.jetzt += VERLASSEN_NACH + 1
         self.tisch.nimm(chess.A2)  # a piece counts too
         self.assertTrue(self.host.in_use())
+        await self.host.aktion({"aktion": "beenden", "ziel": "sofort"})
+        self.assertFalse(self.host.in_use())  # over is over, however short ago
 
 
 class SpielerTest(Fall):
@@ -1066,6 +1167,25 @@ class SpielerTest(Fall):
         await self.ruhe()
         await asyncio.sleep(0.05)
         self.assertNotIn(kennung, self.host._verzeichnis._offen)
+
+    async def test_who_makes_room_for_another_player_is_closed(self):
+        ada, bob = self.anlegen("Ada"), self.anlegen("Bob")
+        await self.starte(aufgabe="P1-04", spieler=ada)
+        await self.starte(aufgabe="P1-04", spieler=bob)
+        await asyncio.sleep(0.05)
+        self.assertEqual(set(self.host._verzeichnis._offen), {bob})
+        self.assertEqual(self.host.status()["spieler"]["name"], "Bob")
+        await self.starte(aufgabe="P1-05", spieler=bob)  # the same player goes on: nothing is closed
+        await asyncio.sleep(0.05)
+        self.assertEqual(set(self.host._verzeichnis._offen), {bob})
+
+    async def test_a_result_of_the_player_before_says_nothing_about_this_one(self):
+        ada = self.anlegen("Ada")
+        await self.starte(aufgabe="P1-04", spieler=ada)
+        await self.host._verbuche("somebody else", "P.1", "P1-04", "richtig", 0, 0)  # cannot be noted: nobody by that name
+        self.assertFalse(self.host.nicht_gespeichert)
+        await self.host._verbuche(ada, "P.1", "no task", "nothing", 0, 0)
+        self.assertTrue(self.host.nicht_gespeichert)
 
     async def test_a_start_that_is_refused_keeps_nobody_open(self):
         kennung = self.anlegen()
