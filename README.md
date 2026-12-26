@@ -138,7 +138,7 @@ If your Pi boots without Wi‑Fi configured, you can set it from the web UI:
 3) Run `sudo ./enable-wifi-setup.sh` once on the Pi to allow Wi‑Fi changes.
 4) Enter your Wi‑Fi SSID/password and click Connect.
 5) After onboarding, you can tighten access by setting `allow-onboard-without-auth = false` in `picochess.ini`.
-On a chess computer with display (`install-appliance.sh`) none of this is needed: use System → Network there, see [docs/appliance.md](docs/appliance.md#wlan).
+On a chess computer with display (`install-appliance.sh`) none of this is needed: use System → Network and System there, see [docs/appliance.md](docs/appliance.md#wlan).
 Tip: for first‑time setup, the simplest path is to start your phone hotspot, then use System → Wi‑Fi → Hotspot on the clock to connect and get the Pi’s IP on the display.
 
 Cybersecurity notes

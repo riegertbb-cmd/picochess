@@ -24,6 +24,7 @@ import hashlib
 import json
 import logging
 import os
+import socket
 import subprocess
 import time
 from pathlib import Path
@@ -40,7 +41,11 @@ PARTS = ("action", "ssid", "security", "password", "hidden", "uuid", "in_use", "
 FRESH_SECONDS = 2.0  # several open pages share one look at the network
 READ_SECONDS = 15
 SIGNED_IN_SECONDS = 60.0  # checking a password holds up PicoChess, and an open page asks every few seconds
+ADDRESS_PARTS = ("IP4.ADDRESS", "IP4.GATEWAY", "IP4.DNS")
 RESULT_SECONDS = 600  # how long the page tells how the last change ended
+SERVICES = {"updates": "github.com", "lichess": "lichess.org"}  # what PicoChess needs the internet for
+CHECK_EVERY = 60.0
+CHECK_WITHIN = 6.0
 COUNTRY = Path("/sys/module/cfg80211/parameters/ieee80211_regdom")
 
 
@@ -112,10 +117,58 @@ def networks_in_reach(listing: str) -> list[dict[str, Any]]:
     return sorted(found.values(), key=lambda network: (-network["active"], -network["signal"], network["name"]))
 
 
+def own_address() -> str:
+    """Return the address with which this computer goes out, without NetworkManager. Nothing is sent for it."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        try:
+            probe.connect(("192.0.2.1", 9))  # an address for examples, which belongs to nobody
+            return str(probe.getsockname()[0])
+        except OSError:
+            return ""
+
+
+async def can_reach(host: str) -> bool:
+    """Return whether a service answers. Nothing is sent: a connection that comes about is enough."""
+    try:
+        _, writer = await asyncio.wait_for(asyncio.open_connection(host, 443, happy_eyeballs_delay=0.25), CHECK_WITHIN)
+    except (OSError, asyncio.TimeoutError):
+        return False
+    writer.close()
+    return True
+
+
+class Internet:
+    """Whether the services that PicoChess uses can be reached; looked for only while somebody looks at the page."""
+
+    def __init__(self) -> None:
+        self.reached: dict[str, bool] = {}
+        self._checked_at = -CHECK_EVERY
+        self._task: Optional[asyncio.Task] = None
+
+    def look(self) -> dict[str, bool]:
+        """Return what is known, and look again in the background when that is old."""
+        idle = self._task is None or self._task.done()
+        if idle and time.monotonic() - self._checked_at >= CHECK_EVERY:
+            self._task = asyncio.get_running_loop().create_task(self._check())
+        return self.reached
+
+    def forget(self) -> None:
+        """The network has changed."""
+        if self._task is not None:
+            self._task.cancel()
+        self.reached, self._checked_at = {}, -CHECK_EVERY
+
+    async def _check(self) -> None:
+        # one after the other: without a network a name lookup can hold one of the few worker threads for long
+        reached = {service: await can_reach(host) for service, host in SERVICES.items()}
+        self.reached, self._checked_at = reached, time.monotonic()
+
+
 class Network:
     """What the page shows, and the one change that may be under way."""
 
     def __init__(self) -> None:
+        self.internet = Internet()
         self.work = ""  # the action under way
         self.name = ""  # the network it is about
         self.result: dict[str, Any] = {}
@@ -143,15 +196,20 @@ class Network:
         cable = next((row[0] for row in rows if row[1] == "ethernet" and row[2].startswith("connected")), "")
         answer: dict[str, Any] = {
             "manager": bool(devices), "device": device, "connected": bool(connection), "cable": bool(cable),
-            "on": True, "networks": [], "saved": [], "address": "", "cable_address": "",
+            "on": True, "networks": [], "saved": [], "address": "", "cable_address": "", "gateway": "", "dns": [],
+            "host": socket.gethostname(),
         }
         if cable:
-            answer["cable_address"] = await self._address(cable)
+            details = await self._addresses(cable)
+            answer.update({**details, "cable_address": details["address"], "address": ""})
+        if not devices:
+            answer["address"] = own_address()
         if not device:
             return answer
         answer["on"] = (await ask_nmcli("-t", "-f", "WIFI", "radio")).strip() != "disabled"
         if connection:
-            answer["address"] = await self._address(device)
+            details = await self._addresses(device)
+            answer.update(details if not cable else {"address": details["address"]})  # a cable goes first
         listing = await ask_nmcli(
             "-t", "-f", "IN-USE,SSID-HEX,SSID,SIGNAL,SECURITY,WPA-FLAGS,RSN-FLAGS",
             "device", "wifi", "list", "ifname", device, "--rescan", "no",
@@ -167,9 +225,13 @@ class Network:
         return answer
 
     @staticmethod
-    async def _address(device: str) -> str:
-        lines = (await ask_nmcli("-e", "no", "-g", "IP4.ADDRESS", "device", "show", device)).splitlines()
-        return lines[0].split("|")[0].strip().split("/")[0] if lines else ""
+    async def _addresses(device: str) -> dict[str, Any]:
+        """Return the address of a device, its router and who looks up names for it."""
+        listing = await ask_nmcli("-t", "-e", "no", "-f", "IP4.ADDRESS,IP4.GATEWAY,IP4.DNS", "device", "show", device)
+        pairs = [line.partition(":")[::2] for line in listing.splitlines()]
+        found = {part: [value for key, value in pairs if key.startswith(part) and value] for part in ADDRESS_PARTS}
+        address, gateway, names = (found[part] for part in ADDRESS_PARTS)
+        return {"address": address[0].split("/")[0] if address else "", "gateway": (gateway or [""])[0], "dns": names}
 
     @staticmethod
     async def _saved(running: str) -> list[dict[str, Any]]:
@@ -198,6 +260,8 @@ class Network:
             error = await ask_helper(request)
         finally:
             self._read_at = -FRESH_SECONDS
+            if request["action"] != "scan":
+                self.internet.forget()
             if self._task is asyncio.current_task():
                 self.result = {"action": self.work, "name": self.name, "error": error}
                 self._result_at = time.monotonic()
@@ -228,10 +292,30 @@ def country_known() -> bool:
         return False
 
 
+def remembering(allowed: Callable) -> Callable[[Any, str], bool]:
+    """Return ``allowed`` for what an open page asks every few seconds: a password that was right counts for a while."""
+    salt = os.urandom(32)
+    signed_in: tuple[bytes, float] = (b"", 0.0)  # a hash of the login that was right, not the login itself
+
+    def may_look(handler: Any, realm: str) -> bool:
+        nonlocal signed_in
+        login = handler.request.headers.get("Authorization", "")
+        who = hashlib.blake2b(f"{handler.request.remote_ip} {login}".encode(), key=salt).digest()
+        if login and who == signed_in[0] and time.monotonic() < signed_in[1]:
+            return True
+        if not allowed(handler, realm):
+            return False
+        if login:  # the display needs none, and must not take the place of a phone
+            signed_in = (who, time.monotonic() + SIGNED_IN_SECONDS)
+        return True
+
+    return may_look
+
+
 def handlers(base: Any, shared: Optional[dict], allowed: Callable, foreign: Callable, language: Callable[[], str]) -> list[tuple]:
     """Return the pages. ``allowed`` asks others for a password, ``foreign`` finds other sites."""
     network = Network()
-    salt = os.urandom(32)
+    may_look = remembering(allowed)
 
     class NetworkPageHandler(base):
         def get(self):
@@ -244,27 +328,16 @@ def handlers(base: Any, shared: Optional[dict], allowed: Callable, foreign: Call
                 )
 
     class NetworkStatusHandler(base):
-        signed_in: tuple[bytes, float] = (b"", 0.0)  # whose password was right a moment ago, not the password itself
-
-        def may_look(self) -> bool:
-            login = self.request.headers.get("Authorization", "")
-            who = hashlib.blake2b(f"{self.request.remote_ip} {login}".encode(), key=salt).digest()
-            known, until = NetworkStatusHandler.signed_in
-            if login and who == known and time.monotonic() < until:
-                return True
-            if not allowed(self, "Settings"):
-                return False
-            NetworkStatusHandler.signed_in = (who, time.monotonic() + SIGNED_IN_SECONDS)
-            return True
-
         async def get(self):
-            if not self.may_look():
+            if not may_look(self, "Settings"):
                 return
             self.set_header("Cache-Control", "no-store")
             here = self.request.remote_ip in LOCAL
             state = await network.state()
             countries = [] if state["on"] or country_known() else wifi.countries()
-            self.write({**state, "may_change": may_change(), "here": here, "countries": countries})
+            self.write(
+                {**state, "may_change": may_change(), "here": here, "countries": countries, "internet": network.internet.look()}
+            )
 
     class NetworkActionHandler(base):
         async def post(self):

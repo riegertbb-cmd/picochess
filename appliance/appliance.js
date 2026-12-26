@@ -13,6 +13,8 @@
     var LATER_KEY = 'picoUpdateLater';
     var LATER_FOR = 3 * 24 * 3600 * 1000;  // "later" means some days, or until there is something newer
     var ASK_EVERY = 30000;
+    var HEALTH_KEY = 'picoHealthLater';
+    var HEALTH_LATER_FOR = 24 * 3600 * 1000;
 
     function t(de, en) { return german ? de : en; }
 
@@ -67,7 +69,7 @@
     }
     document.head.appendChild(style);
 
-    /* -- a word about updates, never while somebody plays -- */
+    /* -- a word about updates, or that something is wrong with the computer (health.py), never while somebody plays -- */
 
     var bar = null;
 
@@ -75,10 +77,10 @@
         if (bar) { bar.remove(); bar = null; }
     }
 
-    function putOff(notice) {
+    function putOff(notice, key, duration) {
         try {
-            var later = JSON.parse(localStorage.getItem(LATER_KEY) || '{}');
-            return later.notice === notice && Date.now() - later.time < LATER_FOR;
+            var later = JSON.parse(localStorage.getItem(key) || '{}');
+            return later.notice === notice && Date.now() - later.time < duration;
         } catch (error) {
             return false;
         }
@@ -97,18 +99,24 @@
         return t('Update verfügbar: ', 'Update available: ') + parts.join(t(' und ', ' and '));
     }
 
-    function showBar(status) {
-        if (bar && bar.dataset.notice === status.notice) { return; }
+    var HEALTH = {
+        power: t('Das Netzteil liefert zu wenig Spannung.', 'The power supply gives too little voltage.'),
+        heat: t('Der Schachcomputer ist zu heiß geworden und rechnet langsamer.', 'The chess computer got too hot and works more slowly.'),
+        disk: t('Die Speicherkarte ist fast voll.', 'The card is almost full.')
+    };
+
+    function showBar(notice, text, address, key) {
+        if (bar && bar.dataset.notice === notice) { return; }
         hideBar();
         bar = make('div', 'pa-bar');
-        bar.dataset.notice = status.notice;
+        bar.dataset.notice = notice;
         bar.setAttribute('role', 'status');
-        bar.appendChild(make('span', '', describe(status)));
+        bar.appendChild(make('span', '', text));
         var look = make('button', 'pa-main', t('Ansehen', 'Show'));
-        look.addEventListener('click', function () { location.href = '/update'; });
+        look.addEventListener('click', function () { location.href = address; });
         var later = make('button', '', t('Später', 'Later'));
         later.addEventListener('click', function () {
-            localStorage.setItem(LATER_KEY, JSON.stringify({ notice: status.notice, time: Date.now() }));
+            localStorage.setItem(key, JSON.stringify({ notice: notice, time: Date.now() }));
             hideBar();
         });
         bar.append(look, later);
@@ -117,7 +125,13 @@
 
     function askForUpdates() {
         fetch('/update/status').then(function (answer) { return answer.json(); }).then(function (status) {
-            if (status.notice && !putOff(status.notice)) { showBar(status); } else { hideBar(); }
+            if (HEALTH[status.health] && location.pathname !== '/network' && !putOff(status.health, HEALTH_KEY, HEALTH_LATER_FOR)) {
+                showBar(status.health, HEALTH[status.health], '/network', HEALTH_KEY);
+            } else if (status.notice && !putOff(status.notice, LATER_KEY, LATER_FOR)) {
+                showBar(status.notice, describe(status), '/update', LATER_KEY);
+            } else {
+                hideBar();
+            }
         }).catch(function () { hideBar(); });
     }
 

@@ -144,13 +144,13 @@ Skript sein Ergebnis selbst und zeigt für jeden Teil `ok` oder `FEHLER`.
   Strom erst trennen, wenn die grüne Lampe am Pi aus bleibt. An der DGT-Uhr geht es
   wie bisher über deren Menü.
 - **Texte eingeben:** Tippt man in ein Textfeld, erscheint eine Tastatur.
-- **WLAN:** Zahnrad, `System`, `Netzwerk`, siehe unten.
+- **WLAN, Netzwerk- und Systemdaten:** Zahnrad, `System`, `Netzwerk und System`, siehe unten.
 - **Dateien** (PGN) laden und speichern geht am Handy oder PC, nicht am Display.
 - Hängt PicoChess oder der Browser, startet beides von selbst neu.
 
 ## WLAN
 
-Die Seite `Netzwerk` (am Display Zahnrad, `System`, `Netzwerk`, am Handy `http://<Name-des-Pi>/network`) zeigt, womit der
+Die Seite `Netzwerk und System` (am Display Zahnrad, `System`, `Netzwerk und System`, am Handy `http://<Name-des-Pi>/network`) zeigt, womit der
 Schachcomputer verbunden ist, und die Netze in Reichweite. Ein Netz antippen, Passwort eingeben, `Verbinden`.
 
 - **Klappt es nicht**, sagt die Seite, warum, und der Computer geht in das bisherige Netz zurück. Ein neues Netz wird erst
@@ -175,6 +175,28 @@ Befehle dahinter lehnt PicoChess auf diesem Gerät ab.
 
 > **Stand der Prüfung:** Erprobt in einem virtuellen Computer mit dem NetworkManager 1.52 und nachgemachten Funknetzen
 > (WPA2, WPA3, offen, versteckt, ohne Adresse, falsche Passwörter). Auf einem echten Raspberry Pi noch nicht.
+
+## Netzwerk- und Systemdaten, Warnungen
+
+Dieselbe Seite zeigt Adresse, Router, Namensauflösung und ob das Internet erreichbar ist, dazu Temperatur, Lüfter,
+Auslastung, Takt, Arbeitsspeicher, Speicherkarte, Laufzeit und Versionen. Was ein Computer nicht meldet, fehlt. Ob das
+Internet da ist, prüft sie nur, solange sie offen ist, höchstens einmal in der Minute, mit einer Verbindung zu
+github.com (Updates) und lichess.org.
+
+Gewarnt wird, wenn
+
+- das **Netzteil** oder sein Kabel zu wenig Spannung liefert. Der Pi wird dann langsamer und kann abstürzen.
+- der Computer **zu heiß** wird und sich deshalb bremst (ein Raspberry Pi 4 oder 5 ab 80 °C).
+- auf der **Speicherkarte** weniger als 500 MB frei sind.
+
+Die Warnung steht oben auf der Seite. Auf den anderen Seiten erscheint eine kleine Meldung, aber nie während einer
+Partie, sondern danach, wenn es höchstens eine halbe Stunde her ist. `Später` hält sie einen Tag lang zurück.
+
+Die Seite gibt es auch auf einem Computer, der nicht als Schachcomputer eingerichtet ist. Dort zeigt sie die Daten,
+ändert aber kein WLAN, und die Meldung auf den anderen Seiten entfällt.
+
+> **Stand der Prüfung:** Die Werte und Warnungen sind mit nachgemachten Meldungen des Raspberry Pi erprobt, nicht mit
+> einem echten.
 
 ## Updates
 
@@ -250,7 +272,8 @@ sudo /opt/picochess/install-appliance.sh            # alles noch einmal prüfen 
 | `appliance/kiosk.py` | Display suchen, labwc und Chromium starten und beobachten, eigene Startseite |
 | `appliance/update.py` | nach Updates suchen, einspielen, zurückkehren |
 | `appliance/web.py`, `update.html`, `appliance.js` | Update-Seite, Meldung, Bildschirmtastatur |
-| `appliance/network.py`, `network.html` | Seite für das Netzwerk |
+| `appliance/network.py`, `network.html` | Seite für Netzwerk und System |
+| `appliance/health.py` | Temperatur, Takt, Speicher, Lüfter und Warnungen |
 | `appliance/wifi.py` | WLAN suchen, verbinden und vergessen, läuft als root |
 
 **Rechte.** PicoChess und der Browser laufen als normaler Benutzer. Der Kiosk gibt

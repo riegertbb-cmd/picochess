@@ -31,7 +31,7 @@ from typing import Any, Callable, Optional, Sequence
 
 import tornado.web  # type: ignore
 
-from appliance import common, network
+from appliance import common, health, network
 
 logger = logging.getLogger(__name__)
 
@@ -114,6 +114,8 @@ def update_status(shared: Optional[dict]) -> dict[str, Any]:
 def handlers(base: Any, shared: Optional[dict], allowed: Callable, foreign: Callable) -> list[tuple]:
     """Return the pages of the appliance. ``allowed`` asks others for a password, ``foreign`` finds other sites."""
 
+    computer = health.Health()
+
     class UpdatePageHandler(base):
         def get(self):
             if allowed(self, "Settings"):
@@ -132,7 +134,9 @@ def handlers(base: Any, shared: Optional[dict], allowed: Callable, foreign: Call
                 UpdateStatusHandler.page_seen = time.monotonic()
             silent = time.monotonic() - self.page_seen if self.page_seen else None
             self.set_header("Cache-Control", "no-store")
-            self.write({**update_status(shared), "page_silent": silent})
+            computer.look()
+            status = update_status(shared)
+            self.write({**status, "page_silent": silent, "health": "" if status["game"] else computer.notice()})
 
     class UpdateActionHandler(base):
         async def post(self):
@@ -161,7 +165,8 @@ def handlers(base: Any, shared: Optional[dict], allowed: Callable, foreign: Call
             self.write((FOLDER / "appliance.js").read_bytes())
 
     return [
-        *network.handlers(base, shared, allowed, foreign, lambda: common.ini_setting(repository(), "language", "en")),
+        *health.handlers(base, shared, network.remembering(allowed), computer),
+        *network.handlers(base, shared, allowed, foreign, lambda: common.ini_setting(FOLDER.parent, "language", "en")),
         (r"/update", UpdatePageHandler),
         (r"/update/status", UpdateStatusHandler),
         (r"/update/action", UpdateActionHandler),

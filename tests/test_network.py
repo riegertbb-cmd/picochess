@@ -366,9 +366,11 @@ class PageTest(tornado.testing.AsyncHTTPTestCase):
         self.folder = Path(folder.name)
         self.allowed, self.foreign = True, False
         self.helper = AsyncMock(return_value="")
+        self.reach = AsyncMock(side_effect=lambda host: host == "github.com")
         for target, name, value in (
             (common, "CONFIG_FILE", self.folder / "appliance.conf"), (common, "STATE_DIR", self.folder / "state"),
             (wifi, "NMCLI", sys.executable), (network, "ask_helper", self.helper), (network, "ask_nmcli", self.answer),
+            (network, "can_reach", self.reach),
         ):
             patcher = patch.object(target, name, value)
             patcher.start()
@@ -381,8 +383,11 @@ class PageTest(tornado.testing.AsyncHTTPTestCase):
             return f"eth0:ethernet:connected:{CABLE}\nwlan0:wifi:connected:{HOME}\n"
         if arguments[-1] == "radio":
             return "enabled\n"
-        if "IP4.ADDRESS" in arguments:
-            return "192.168.1.5/24 | 192.168.1.6/24\n" if arguments[-1] == "wlan0" else "192.168.1.7/24\n"
+        if "IP4.ADDRESS,IP4.GATEWAY,IP4.DNS" in arguments:
+            own = "IP4.ADDRESS[1]:192.168.1.5/24\nIP4.ADDRESS[2]:192.168.1.6/24\n"
+            if arguments[-1] == "eth0":
+                own = "IP4.ADDRESS[1]:192.168.1.7/24\n"
+            return own + "IP4.GATEWAY:192.168.1.1\nIP4.DNS[1]:192.168.1.1\nIP4.DNS[2]:9.9.9.9\n"
         if "UUID,TYPE" in arguments:
             return f"{HOME}:802-11-wireless\n{GUESTS}:802-11-wireless\n{CABLE}:802-3-ethernet\n"
         if "802-11-wireless.ssid" in arguments:
@@ -426,6 +431,28 @@ class PageTest(tornado.testing.AsyncHTTPTestCase):
         self.assertEqual({"action": "connect", "name": "Neu", "error": ""}, state["result"])
         self.assertNotIn("geheim", json.dumps(state) + "".join(log.output))
 
+    def test_the_addresses_and_the_internet(self):
+        state = self.status()
+        self.assertEqual({}, state["internet"])  # nobody waits for it
+        self.assertEqual("192.168.1.1", state["gateway"])
+        self.assertEqual(["192.168.1.1", "9.9.9.9"], state["dns"])
+        self.assertTrue(state["host"])
+        self.assertEqual({"updates": True, "lichess": False}, self.status()["internet"])
+        self.status()
+        self.assertEqual(2, self.reach.await_count)  # once a minute is enough
+
+    def test_another_network_makes_the_internet_unknown(self):
+        self.status()
+        self.assertTrue(self.status()["internet"])
+        self.post({"action": "saved", "uuid": GUESTS})
+        self.assertEqual({}, self.status()["internet"])
+
+    def test_a_computer_without_networkmanager(self):
+        with patch.object(network, "ask_nmcli", AsyncMock(return_value="")), patch.object(network, "own_address", lambda: "10.0.0.2"):
+            state = self.status()
+        self.assertFalse(state["manager"])
+        self.assertEqual(("10.0.0.2", "", [], []), (state["address"], state["gateway"], state["dns"], state["networks"]))
+
     def test_strangers_are_refused(self):
         self.foreign = True
         self.assertEqual(403, self.post({"action": "scan"})[0])
@@ -441,8 +468,8 @@ class PageTest(tornado.testing.AsyncHTTPTestCase):
             return self.fetch("/network/status", headers={"Authorization": login}).code
 
         with patch.object(self, "refuse", lambda handler: asked.append(handler.request.headers["Authorization"]) or not self.allowed):
-            self.assertEqual([200, 200], [look("Basic right"), look("Basic right")])
-            self.assertEqual(["Basic right"], asked)
+            self.assertEqual([200, 200, 200], [look("Basic right"), look(""), look("Basic right")])
+            self.assertEqual(["Basic right", ""], asked)
             self.allowed = False
             self.assertEqual([200, 401, 401], [look("Basic right"), look("Basic wrong"), look("Basic wrong")])
             self.assertEqual(401, self.fetch("/network", headers={"Authorization": "Basic right"}).code)
@@ -536,7 +563,7 @@ class HooksTest(unittest.TestCase):
 
     def test_the_menu_leads_to_the_page(self):
         page = (ROOT / "web/picoweb/templates/clock.html").read_text(encoding="utf-8")
-        self.assertIn("return it.value !== 'network' || window.picoWebConfig.appliance;", page)
+        self.assertRegex(page, r"label:'📡 Network and System',\s+value:'network'")
         self.assertIn("item.value === 'appboard' || item.value === 'network'", page)
 
 
