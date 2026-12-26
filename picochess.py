@@ -44,6 +44,7 @@ from utilities import AsyncRepeatingTimer, DisplayMsg, Observable, version, set_
 from pgn import Emailer, PgnDisplay, ModeInfo
 from server import WebDisplay, WebServer, WebVr, EventHandler
 from clockview.controller import ClockController  # fork: chess clock, see docs/chessclock.md
+from boardview.host import install as install_board_help  # fork: shows which pieces stand wrong
 from twoplayers.host import install as install_two_players  # fork: the board works the chess clock
 from picotalker import PicoTalkerDisplay
 from dispatcher import Dispatcher
@@ -455,6 +456,7 @@ async def main() -> None:
         shared["pieces"] = args.pieces
         shared["web-board-theme"] = args.web_board_theme
         shared["web-look"] = args.web_look
+        shared["board-hints"] = args.board_hints
         shared["dgttranslate"] = state.dgttranslate
         web_app = my_web_server.make_app(
             theme, args.pieces, args.web_board_theme, shared, theme_resolver=theme_resolver
@@ -544,6 +546,7 @@ async def main() -> None:
     await my_main.initialise(time_text)
     shared["game_running"] = functools.partial(appliance_game_running, my_main)  # fork: no word of updates then
     install_two_players(my_main, chess_clock)
+    install_board_help(my_main)
     my_main.lichess_status_changed()  # tell the web page whether a Lichess token is installed
     if getattr(args, "lichess", False):
         await Observable.fire(Event.LICHESS(action="on"))

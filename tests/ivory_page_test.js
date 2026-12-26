@@ -41,7 +41,7 @@ function open(fetch) {
         _picoSystemInfo: {}, analysis: false,
         localizeSanPieceLetters: (san) => san, analysisClockLanguage: () => 'en', isAnalysisClockMode: () => analysing,
         isCurrentPicoLivePosition: () => window.currentPosition === window.fenHash.last,
-        dispatchEvent: () => {},
+        dispatchEvent: () => {}, PicoBoardHints: { words: '' },
         loadGame(lines, options) {
             window.livePgnTreeActive = (options || {}).livePgnTree !== false;
             window.gameHistory = tree(lines.moves, lines.headers.Result);
@@ -67,7 +67,7 @@ function open(fetch) {
     }
     const look = new Function('window', 'document', 'MutationObserver', 'Event', 'fetch', 'setTimeout', 'clearTimeout', body)(
         window,
-        { getElementById: byId, querySelector: () => (menu ? element() : null), querySelectorAll: () => [], documentElement: {} },
+        { getElementById: byId, querySelector: () => (menu ? element() : null), querySelectorAll: () => [], documentElement: {}, addEventListener: () => {} },
         class { constructor(then) { this.then = then; } observe(target) { observers.push([target, this.then]); } },
         class {},
         fetch || (() => new Promise(() => {})),

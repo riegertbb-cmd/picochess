@@ -449,9 +449,11 @@ The main page has a second look (`web-look = ivory`; user guide `docs/look.md`).
   setting is kept for the classic look. The board `ivory` comes and goes with it.
 - A new menu entry gets here by itself. A new tile of the first menu page needs a
   drawing in `TILES`; the page is a board of four times three squares and full.
-- The view that shows on the display where pieces have to go belongs into
-  `.iv-board` (marks, beside `.iv-coordinates`) and `.iv-say` (words, through
-  `whatToSay()`). For wrong pieces red `#b92a1b`, for targets green `#0c7a3f`.
+- The view that shows where pieces have to go (`static/js/board-hints.js`, see "Board
+  View" in the top-level `AGENTS.md`) lies in `.iv-board` over the board and under
+  `.iv-coordinates`; its words go to `.iv-say` through `whatToSay()`. In the classic
+  look it lies in `.board-container`, and its words stand under the board buttons.
+  Look at the page without hints as well: the view covers a board that is broken.
 - Look at a change on 1280x720, 1024x600, a phone in both directions and a PC, in
   German and French (long words), and once at the classic look.
 

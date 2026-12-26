@@ -20,6 +20,49 @@ Die Änderungen dieses Forks stammen von Andreas Rieger (GitHub: `riegertbb-cmd`
 und Claude (KI von Anthropic). „riegertbb-cmd“ in den Dateiköpfen steht für
 Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 
+## 2026-12-26: The page shows which pieces stand wrong
+
+With an electronic board, the main page shows which pieces stand wrong and where they
+belong, in both looks, and the squares that a chess app lights. It never suggests a
+move. Setting `board-hints` = `blink`, `steady` or `off`, menu Display > Setup help.
+Guide: [`docs/board-hints.md`](docs/board-hints.md).
+
+New files (GPL-3.0-or-later):
+
+- `boardview/follow.py`, `boardview/host.py`: what counts as wrong, and the connection
+  to the game and to the app board
+- `web/picoweb/static/js/board-hints.js`: puts the view into the page
+- `tests/test_board_hints.py`, `tests/board_hints_test.js`, `docs/board-hints.md`
+
+Changed files:
+
+- `appboard/moves.py`: `known_game`, the position that an app has for certain
+- `boardview/picture.py`, `boardview/texts.py`, `web/picoweb/static/js/boardview.js`,
+  `web/picoweb/static/css/boardview.css`: waiting time of a hint, setting, words
+- `picochess.py`: starts it; `server.py`: setting, and the picture for a new page
+- `configuration.py`, `picochess.ini.example*`, `web/picoweb/templates/settings.html`,
+  `web/menu_translate.py`: setting `board-hints`
+- `web/picoweb/templates/clock.html`, `web/picoweb/static/js/app.js`,
+  `web/picoweb/static/js/ivory.js`: scripts, menu entry, the words in the blue strip
+- `mainloop.py`: no hints while a game is being read; `server.py`: a page whose line is cut
+  no longer keeps the other pages from getting a message
+- `twoplayers/host.py`: tells whether two players have the pieces
+- `tests/appboard_table.py` and other tests; `README.md`, `docs/look.md`,
+  `docs/appboard.md`, `AGENTS.md`, `web/AGENTS.md`
+
+## 2026-12-26: A view that shows where pieces have to go
+
+A building block for the display: it compares the pieces on the board with the
+position they should have and marks what to move, take away or put down, with
+arrows and signs, and it shows the lamps of a chess app. It is not yet used by any
+page.
+
+New files (GPL-3.0-or-later):
+
+- `boardview/`: comparison of positions, data for the page, words in six languages
+- `web/picoweb/static/js/boardview.js`, `web/picoweb/static/css/boardview.css`
+- `tests/test_boardview.py`, `tests/boardview_test.js`
+
 ## 2026-12-26: Two small faults of the chess clock on the display
 
 - A finger at the lower edge of a half of the clock could hit "Pause" below it.

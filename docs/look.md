@@ -26,6 +26,8 @@ andere Brettfarbe kannst du danach trotzdem wählen.
 - **Blauer Streifen:** der letzte Zug in Worten und groß in Kurzschrift, dazu alles, was die Uhr sonst meldet.
   Schaust du dir eine frühere Stellung oder eine Partie aus der Liste an, steht dort der Knopf zurück zur
   aktuellen. Ein angesagter Zug der Engine bleibt stehen, bis er auf dem Brett ausgeführt ist.
+- **Falsche Figur:** Steht auf dem elektronischen Brett etwas falsch, zeigen Brett und Streifen, wohin es gehört, siehe
+  [Aufstellhilfe](board-hints.md).
 - **Bewertung** und **Seiten** stehen bei den Uhren.
 - **Tasten:** Tipp, Pause (oder Start, Weiter, „Zieh jetzt“, „Anderer Zug“, je nachdem, was gerade geht), Zug zurück,
   Verlauf, Menü.

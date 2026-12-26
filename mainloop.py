@@ -136,6 +136,7 @@ from appboard.host import AppBoardHostMixin, appboard_on
 from lichess.host import LichessHostMixin, lichess_online
 from appliance import common as appliance
 from appliance.web import start_update as start_appliance_update
+from boardview.host import no_hints, without_hints  # fork: shows which pieces stand wrong
 from twoplayers.host import two_players_hold, two_players_take_event  # fork: see docs/chessclock.md
 
 from dgt.api import Message, Event
@@ -4308,12 +4309,13 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                 and not self.emulation_mode()
             ):
                 # molli: read the pgn of last game and restore correct game status and times
-                self.state.flag_startup = False
-                await DisplayMsg.show(Message.RESTORE_GAME())
-                await asyncio.sleep(2)
+                with no_hints(self):  # fork: before the flag falls, for the game is not there yet
+                    self.state.flag_startup = False
+                    await DisplayMsg.show(Message.RESTORE_GAME())
+                    await asyncio.sleep(2)
 
-                l_pgn_file_name = "last_game.pgn"
-                await self.read_pgn_file(l_pgn_file_name)
+                    l_pgn_file_name = "last_game.pgn"
+                    await self.read_pgn_file(l_pgn_file_name)
 
             # issue #78 - fast moving ponder mode - commit c253f2c 15.6.2025 was first
             # see also issue #82 - allow switching sides in PONDER mode
@@ -4517,6 +4519,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
         self.state.newgame_happened = False
         self.state.last_error_fen = external_fen
 
+    @without_hints  # fork: the game is not complete before the end
     async def read_pgn_file(
         self,
         file_name: str,
