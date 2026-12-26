@@ -1,0 +1,37 @@
+/*
+  The board view, see static/js/boardview.js.
+  Copyright (C) 2026 riegertbb-cmd and PicoChess contributors.
+  This file is part of PicoChess and is licensed under the GNU General Public
+  License, version 3 or (at your option) any later version. See LICENSE.
+
+  Red frames (solid) are for pieces that have to go, green frames (dashed) for
+  squares where a piece has to come, amber rings for the lamps of an app. Shapes
+  and signs tell them apart without colour. No blur, shadows or gradients, and
+  blinking changes in two steps only, so that a Raspberry Pi 4 has little to draw.
+*/
+.bv { width: 100%; aspect-ratio: 1; }
+.bv[hidden] { display: none; }
+.bv svg { display: block; width: 100%; height: 100%; }
+.bv .bv-light { fill: var(--bv-light, #efe8d7); }
+.bv .bv-dark { fill: var(--bv-dark, #a0957f); }
+.bv .bv-ghost { opacity: .45; }
+.bv text { font: bold .2px sans-serif; }
+.bv .bv-on-light { fill: #4a463f; }
+.bv .bv-on-dark { fill: #151412; }
+.bv .bv-frame { fill: none; stroke-width: .11; }
+.bv .bv-remove .bv-frame, .bv .bv-aside .bv-frame, .bv .bv-from .bv-frame { stroke: #b92a1b; }
+.bv .bv-put .bv-frame, .bv .bv-to .bv-frame { stroke: #0c7a3f; stroke-dasharray: .15 .11; }
+.bv .bv-badge { stroke: #fff; stroke-width: .03; }
+.bv .bv-remove .bv-badge, .bv .bv-aside .bv-badge, .bv .bv-from .bv-badge { fill: #b92a1b; }
+.bv .bv-put .bv-badge, .bv .bv-to .bv-badge { fill: #0c7a3f; }
+.bv .bv-sign { fill: none; stroke: #fff; stroke-width: .045; stroke-linecap: round; }
+.bv .bv-dot { fill: #fff; }
+.bv .bv-ring-edge { fill: none; stroke: #151412; stroke-width: .15; }
+.bv .bv-ring { fill: none; stroke: #ffb000; stroke-width: .09; }
+.bv .bv-arrow .bv-halo { stroke: #fff; stroke-width: .17; }
+.bv .bv-arrow .bv-shaft { stroke: #151412; stroke-width: .09; }
+.bv .bv-arrow path { fill: #151412; stroke: #fff; stroke-width: .035; }
+.bv .bv-mark:not(.bv-lamp) { animation: bv-blink 1.6s steps(1, end) infinite; }
+@keyframes bv-blink { 0% { opacity: 1; } 60% { opacity: .35; } 100% { opacity: 1; } }
+.bv.bv-calm .bv-mark:not(.bv-lamp) { animation: none; }
+@media (prefers-reduced-motion: reduce) { .bv .bv-mark:not(.bv-lamp) { animation: none; } }

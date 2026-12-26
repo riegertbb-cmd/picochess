@@ -1745,6 +1745,35 @@ because the lesson files are; comments and docstrings are English.
 - The limit is 256 players as delivered and 1024 at most; a lower limit keeps
   everybody who is there.
 
+## Board View (Fork Feature)
+
+The package `boardview/` and `web/picoweb/static/js/boardview.js` with
+`css/boardview.css` show on the display where pieces have to go, and the lamps of
+an app. No page uses them yet; that comes with the built-in step, and the trainer
+will use them too.
+
+- `boardview.plan(current, target)` gives the hand moves between two positions, no
+  plan being shorter, in an order that can be followed (pieces that swap squares:
+  one waits aside). `hand_moves()` counts them; `trainer/umwandeln.handgriffe()`
+  gives the same number (a test compares).
+- `boardview.picture()` turns this, and lit squares, into the data for the script.
+  It knows only the positions it is given. `target` must be a position that is
+  known to be the one the pieces should have, including an announced move; never
+  one that somebody would like to see. Without it, as with an app of which only
+  the lamps are certain, nothing is said about setting up. No move is suggested
+  and no engine is asked, so the view stays fair in games against others.
+- The script decides only when to show: hints wait (`delay`), lamps are shown at
+  once and blink only when the app does, `stay` keeps the board on the screen. It
+  draws the whole board itself (pieces as they stand, ghosts of the missing
+  ones), so it can lie over any board. Call `show()` again after every change,
+  also with nothing to do, or the view does not go away.
+- Red solid frames mean a piece has to go, green dashed frames that one has to
+  come, amber rings are lamps; every mark has a sign as well (cross, dot, plus,
+  arrow), so that colour is never the only sign. No blur, shadows or gradients,
+  and blinking changes in two steps only (Raspberry Pi 4).
+- The package imports only the standard library, `chess` and itself. Words for the
+  six languages of the page are in `boardview/texts.py`.
+
 ## Third-Party Components (Fork Feature)
 
 `licenses/components.json` is the only list of third-party components. Whoever adds, updates
@@ -1785,6 +1814,9 @@ rights as `unclear`; do not guess a licence.
 - `trainer/`, `lektionen/`
   - chess trainer: rules with reasons, lesson format, the lessons, players and
     their progress (fork feature)
+- `boardview/`
+  - shows on the display where pieces have to go, and the lamps of an app (fork
+    feature)
 
 - `mainloop.py`
   - tutor/engine routing policy

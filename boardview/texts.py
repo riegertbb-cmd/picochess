@@ -1,0 +1,80 @@
+# Copyright (C) 2026 riegertbb-cmd and PicoChess contributors
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/>.
+
+"""The words of the board view, in the languages of the web page."""
+
+# "{piece}" is "Rook (white)": the colour follows in brackets, so that no language has to bend the words.
+TEXTS: dict[str, dict[str, str]] = {
+    "en": {
+        "K": "King", "Q": "Queen", "R": "Rook", "B": "Bishop", "N": "Knight", "P": "Pawn",
+        "white": "white", "black": "black",
+        "move": "{piece}: from {source} to {target}",
+        "remove": "{piece} on {source}: take away",
+        "put": "{piece}: put on {target}",
+        "aside": "{piece} on {source}: set aside for a moment",
+        "one_more": "then one more",
+        "more": "then {count} more",
+    },
+    "de": {
+        "K": "König", "Q": "Dame", "R": "Turm", "B": "Läufer", "N": "Springer", "P": "Bauer",
+        "white": "weiß", "black": "schwarz",
+        "move": "{piece}: von {source} nach {target}",
+        "remove": "{piece} auf {source}: wegnehmen",
+        "put": "{piece}: auf {target} stellen",
+        "aside": "{piece} auf {source}: kurz zur Seite stellen",
+        "one_more": "danach noch 1 Handgriff",
+        "more": "danach noch {count} Handgriffe",
+    },
+    "nl": {
+        "K": "Koning", "Q": "Dame", "R": "Toren", "B": "Loper", "N": "Paard", "P": "Pion",
+        "white": "wit", "black": "zwart",
+        "move": "{piece}: van {source} naar {target}",
+        "remove": "{piece} op {source}: wegnemen",
+        "put": "{piece}: op {target} zetten",
+        "aside": "{piece} op {source}: even opzij zetten",
+        "one_more": "daarna nog 1 handeling",
+        "more": "daarna nog {count} handelingen",
+    },
+    "fr": {
+        "K": "Roi", "Q": "Dame", "R": "Tour", "B": "Fou", "N": "Cavalier", "P": "Pion",
+        "white": "blanc", "black": "noir",
+        "move": "{piece} : de {source} à {target}",
+        "remove": "{piece} en {source} : à enlever",
+        "put": "{piece} : à poser en {target}",
+        "aside": "{piece} en {source} : à mettre de côté un instant",
+        "one_more": "puis encore 1 geste",
+        "more": "puis encore {count} gestes",
+    },
+    "es": {
+        "K": "Rey", "Q": "Dama", "R": "Torre", "B": "Alfil", "N": "Caballo", "P": "Peón",
+        "white": "blancas", "black": "negras",
+        "move": "{piece}: de {source} a {target}",
+        "remove": "{piece} en {source}: quitar",
+        "put": "{piece}: colocar en {target}",
+        "aside": "{piece} en {source}: apartar un momento",
+        "one_more": "luego 1 más",
+        "more": "luego {count} más",
+    },
+    "it": {
+        "K": "Re", "Q": "Donna", "R": "Torre", "B": "Alfiere", "N": "Cavallo", "P": "Pedone",
+        "white": "bianco", "black": "nero",
+        "move": "{piece}: da {source} a {target}",
+        "remove": "{piece} in {source}: togliere",
+        "put": "{piece}: mettere in {target}",
+        "aside": "{piece} in {source}: mettere da parte un momento",
+        "one_more": "poi ancora 1 spostamento",
+        "more": "poi ancora {count} spostamenti",
+    },
+}

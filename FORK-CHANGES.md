@@ -20,6 +20,19 @@ Die Änderungen dieses Forks stammen von Andreas Rieger (GitHub: `riegertbb-cmd`
 und Claude (KI von Anthropic). „riegertbb-cmd“ in den Dateiköpfen steht für
 Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 
+## 2026-12-26: A view that shows where pieces have to go
+
+A building block for the display: it compares the pieces on the board with the
+position they should have and marks what to move, take away or put down, with
+arrows and signs, and it shows the lamps of a chess app. It is not yet used by any
+page.
+
+New files (GPL-3.0-or-later):
+
+- `boardview/`: comparison of positions, data for the page, words in six languages
+- `web/picoweb/static/js/boardview.js`, `web/picoweb/static/css/boardview.css`
+- `tests/test_boardview.py`, `tests/boardview_test.js`
+
 ## 2026-12-26: A second look for the main web page
 
 The main page can be shown as "Ivory and Black": two big clocks, the last move in
