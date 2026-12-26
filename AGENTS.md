@@ -1423,7 +1423,7 @@ is [`docs/appliance.md`](docs/appliance.md). The code is the `appliance/` packag
 small hooks in upstream files. Every hook asks `appliance.common.installed()` first, so
 that a computer without the appliance behaves as upstream does.
 
-- Rights are narrow on purpose. The user of PicoChess may run exactly the five commands
+- Rights are narrow on purpose. The user of PicoChess may run exactly the six commands
   in `appliance.common.COMMANDS` without a password. None takes an argument, and
   `reboot` is allowed only without one (`""` in sudoers). Do not add a command with a
   free argument, a script that the user can write to, or a general `NOPASSWD`.
@@ -1437,6 +1437,15 @@ that a computer without the appliance behaves as upstream does.
   update applies by itself: Debian packages into `appliance/packages.txt`, units into
   `appliance/units/`, everything else into `appliance.system.refresh()`. A change that
   asks the player to run a command by SSH is not finished.
+- `appliance/wifi.py` is the one command that reads what to do: a JSON object on its standard input, never on the
+  command line, where everybody could read a password. It checks every part itself, touches saved Wi-Fi networks only, and
+  imports the standard library only (`python3 -I`). Do not let it take a path, a command or another setting of
+  NetworkManager. A password never goes into an argument, a log, an answer or the state of `network.py`.
+- A new network is on trial in `/run` with `autoconnect=false` until it has worked; only then it is written to `/etc`
+  and what was saved for the same name goes. Keep that order: whatever dies in between, NetworkManager then finds the old
+  network. `nmcli` says "could not be found" when a router with WPA3 refuses a password (`rejected`).
+- The page `/network` needs a password from other devices, for reading as well. On an appliance the open page `/onboard`
+  of the original program is closed (`_allow_onboard_without_auth()`), and `/onboard/wifi` and `wifi-hotspot` refuse.
 - Updates are looked for by a timer and only announced. Nothing is installed without a
   tap, and neither a notice nor an installation may come during a game.
   `appliance.web.game_running()` decides that; when it cannot tell, a game is running.
@@ -1490,7 +1499,8 @@ that a computer without the appliance behaves as upstream does.
 - Every reason and step that `update.py` reports needs its wording in `update.html`; a
   test compares them.
 - `config.txt` and `cmdline.txt` are changed by `appliance/boot.py` only: a marked block,
-  a backup beside each file, and the same result however often it runs.
+  a backup beside each file, and the same result however often it runs. One exception: when somebody chooses the country
+  for the Wi-Fi, `raspi-config` (called by `appliance/wifi.py`) puts its word into `cmdline.txt`; `boot.py` leaves it there.
 - `install-appliance.sh` may break off anywhere and be run again. It checks what is
   there instead of remembering what it did, fetches engines into a folder of their own
   and moves only complete ones into place, and ends with a check of its own. Exit codes:

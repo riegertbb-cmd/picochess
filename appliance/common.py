@@ -45,7 +45,9 @@ REBOOT = ("/usr/sbin/reboot",)
 START_CHECK = ("/usr/bin/systemctl", "start", "--no-block", CHECK_UNIT)
 START_UPDATE = ("/usr/bin/systemctl", "start", "--no-block", UPDATE_UNIT)
 START_SYSTEM_UPDATE = ("/usr/bin/systemctl", "start", "--no-block", SYSTEM_UPDATE_UNIT)
-COMMANDS = (SHUTDOWN, REBOOT, START_CHECK, START_UPDATE, START_SYSTEM_UPDATE)
+# Says nothing about what it is to do: that comes on its standard input and is checked there, see wifi.py.
+WIFI = ("/usr/bin/python3", "-I", "/usr/local/lib/picochess-appliance/appliance/wifi.py")
+COMMANDS = (SHUTDOWN, REBOOT, START_CHECK, START_UPDATE, START_SYSTEM_UPDATE, WIFI)
 
 # states of the updater in which it is at work
 BUSY = ("checking", "preparing", "switching")

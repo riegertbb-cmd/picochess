@@ -381,9 +381,9 @@ result() { # result "name" command...: report how a check ends
     if "$@" >/dev/null 2>&1; then printf '  ok      %s\n' "$name"; else printf '  FEHLER  %s\n' "$name"; problems+=("$name"); fi
 }
 if [ "$GERMAN" = true ]; then
-    names=("Programm und Python-Pakete" "Schachprogramme" "Dienst picochess" "Kiosk" "Updates" "Ausschalten ohne Passwort")
+    names=("Programm und Python-Pakete" "Schachprogramme" "Dienst picochess" "Kiosk" "Updates" "Ausschalten ohne Passwort" "WLAN einstellen")
 else
-    names=("program and Python packages" "chess engines" "service picochess" "kiosk" "updates" "switching off without a password")
+    names=("program and Python packages" "chess engines" "service picochess" "kiosk" "updates" "switching off without a password" "setting up the Wi-Fi")
 fi
 result "${names[0]}" test -z "$(missing_parts)"
 if [ "$ENGINES" != none ] || have_engines; then result "${names[1]}" have_engines; fi
@@ -391,6 +391,12 @@ result "${names[2]}" systemctl is-enabled picochess.service
 grep -q '^display = off' /etc/picochess-appliance.conf || result "${names[3]}" systemctl is-enabled picochess-kiosk.service
 result "${names[4]}" systemctl is-enabled picochess-appliance-autocheck.timer
 result "${names[5]}" as_user sudo -n -l /usr/sbin/shutdown -h now
+if [ -x /usr/bin/nmcli ]; then
+    result "${names[6]}" as_user sudo -n -l /usr/bin/python3 -I /usr/local/lib/picochess-appliance/appliance/wifi.py
+else
+    say "Achtung: Der NetworkManager fehlt. Das WLAN lässt sich deshalb nicht am Display einstellen." \
+        "Note: NetworkManager is missing, so the Wi-Fi cannot be set up on the display."
+fi
 [ "${#problems[@]}" -eq 0 ] || fail "Das stimmt noch nicht: $(printf '%s\n' "${problems[@]}" | in_one_line)" \
     "Not right yet: $(printf '%s\n' "${problems[@]}" | in_one_line)"
 
@@ -401,6 +407,10 @@ fi
 systemctl is-enabled --quiet ssh 2>/dev/null || systemctl is-enabled --quiet ssh.socket 2>/dev/null ||
     say "Achtung: SSH ist aus. Vom Display aus kommt man nicht mehr in das System (einschalten: sudo raspi-config)." \
         "Note: SSH is off. The display offers no way into the system any more (switch it on: sudo raspi-config)."
+if [ -f /etc/sudoers.d/picochess-nmcli ]; then
+    say "Hinweis: Die Freigabe aus enable-wifi-setup.sh wird hier nicht mehr gebraucht und erlaubt mehr als nötig. Entfernen: sudo rm /etc/sudoers.d/picochess-nmcli" \
+        "Note: The permission from enable-wifi-setup.sh is not needed here any more and allows more than necessary. Remove it: sudo rm /etc/sudoers.d/picochess-nmcli"
+fi
 # The narrow rights of the kiosk are a limit only when this user may not do everything anyway, as the
 # first user of a Raspberry Pi OS before version 6.2 may. -k: do not count the password just typed.
 if as_user sudo -k -n true 2>/dev/null; then

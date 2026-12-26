@@ -520,7 +520,7 @@ class SystemTest(ApplianceTestCase):
     def read(self, name: str) -> str:
         return (self.root / name).read_text(encoding="utf-8")
 
-    def test_only_five_fixed_commands_are_allowed(self):
+    def test_only_six_fixed_commands_are_allowed(self):
         self.install()
         rules = [line for line in self.read(system.SUDOERS).splitlines() if not line.startswith("#")]
         self.assertEqual(
@@ -530,6 +530,7 @@ class SystemTest(ApplianceTestCase):
                 "tester ALL=(root) NOPASSWD: /usr/bin/systemctl start --no-block picochess-appliance-check.service",
                 "tester ALL=(root) NOPASSWD: /usr/bin/systemctl start --no-block picochess-appliance-update.service",
                 "tester ALL=(root) NOPASSWD: /usr/bin/systemctl start --no-block picochess-appliance-system-update.service",
+                "tester ALL=(root) NOPASSWD: /usr/bin/python3 -I /usr/local/lib/picochess-appliance/appliance/wifi.py",
             ],
             rules,
         )
