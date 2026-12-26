@@ -28,9 +28,13 @@ Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
   written as text.
 - A result that was set before the first move stayed after New Game, and every move was
   refused until PicoChess was restarted.
+- The result of a finished game also stayed when a game was loaded from a file, or a retro
+  or PGN engine started a new one. Moves were refused then too.
 
 Changed files: `web/picoweb/static/js/app.js`, `web/picoweb/templates/clock.html`,
-`server.py`, `mainloop.py`, `tests/test_web_history.py`, `AGENTS.md`, `web/AGENTS.md`.
+`server.py`, `mainloop.py`, `tests/test_web_history.py`,
+`tests/test_picochess_analysis_routing.py` (a line number it searches from),
+`tests/test_lichess.py`, `AGENTS.md`, `web/AGENTS.md`.
 New files (GPL-3.0-or-later): `tests/test_web_escape.py`, `tests/web_escape_test.js`,
 `tests/test_new_game_after_result.py`.
 

@@ -2271,7 +2271,7 @@ class TestBestMoveModeTransitionRace(unittest.IsolatedAsyncioTestCase):
             if isinstance(node, ast.Call)
             and isinstance(node.func, ast.Attribute)
             and node.func.attr == "_prepare_engine_move"
-            and node.lineno > 6800
+            and node.lineno > 6900
         )
         validation_if = max(
             (

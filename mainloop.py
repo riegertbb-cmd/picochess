@@ -4811,6 +4811,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
 
         self.state.searchmoves.reset()
         self.state.game_declared = False
+        ModeInfo.set_game_ending(result="*")  # fork: the result of the game before is over
 
         self.state.legal_fens = compute_legal_fens(self.state.game, self.state.get_variant_board())
         self.state.legal_fens_after_cmove = []
@@ -5696,7 +5697,8 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                 self.state.last_legal_fens = []
                 self.state.legal_fens_after_cmove = []
                 starting_fen = RK_STARTING_BOARD_FEN if self.state.variant == "racingkings" else chess.STARTING_BOARD_FEN
-                real_new_game = game_fen != starting_fen
+                real_new_game = game_fen != starting_fen or ModeInfo.get_game_ending() != "*"  # fork
+                ModeInfo.set_game_ending(result="*")  # fork: the result of the game before is over
                 msg = self.state.new_game_msg(newgame=real_new_game)
                 await DisplayMsg.show(msg)
             else:
@@ -6109,6 +6111,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                 or self.state.best_move_posted
                 or self.state.done_computer_fen
                 or mame_search_discarded or game_already_ended  # fork: also after a result without a move
+                or (self.state.game_declared and not lichess_online(self))  # fork: result restored without its text
             )
             if newgame:
                 logger.debug("starting a new game with code: %s", event.pos960)
@@ -8121,7 +8124,9 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
         self.state.reset_variant_board()
         self.state.play_mode = PlayMode.USER_WHITE
         starting_fen = RK_STARTING_BOARD_FEN if self.state.variant == "racingkings" else chess.STARTING_BOARD_FEN
-        if game_fen != starting_fen:
+        real_new_game = game_fen != starting_fen or ModeInfo.get_game_ending() != "*"  # fork
+        ModeInfo.set_game_ending(result="*")  # fork: the result of the game before is over
+        if real_new_game:
             msg = self.state.new_game_msg(newgame=True)
             await DisplayMsg.show(msg)
         await self.engine.newgame(self.state.engine_board_copy())

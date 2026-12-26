@@ -3816,6 +3816,7 @@ class LichessHooksTest(unittest.IsolatedAsyncioTestCase):
             state = controller.state
             state.game, state.best_move_posted, state.done_computer_fen = chess.Board(), False, None
             state.interaction_mode = Mode.NORMAL
+            state.game_declared = False  # a game that is over needs a new one
             self.show.reset_mock()
             with patch("mainloop.read_online_user_info") as old_way, patch(
                 "mainloop.asyncio.sleep", new_callable=AsyncMock

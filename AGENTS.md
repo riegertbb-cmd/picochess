@@ -751,7 +751,13 @@ loading writes that engine's level, and it stays if the change then fails.
 
 A result can be set before the first move. The board is untouched then, but the game is
 over: `Event.NEW_GAME` must still start a new one (`game_already_ended` in the `newgame`
-condition of `mainloop.py`), or every move stays refused.
+condition of `mainloop.py`), or every move stays refused. `game_declared` can stand
+without a result (restored PONDER checkpoint) and counts too, except on Lichess, which
+sets it itself.
+
+Whatever puts the game away clears both, `state.game_declared` and
+`ModeInfo.set_game_ending("*")`: loading a game, a retro or PGN engine, the restart of a
+retro engine. A new such place in the original needs the second line too.
 `tests/test_new_game_after_result.py` checks it.
 
 ## Engine Manufacturer Menus
