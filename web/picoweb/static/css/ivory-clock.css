@@ -47,10 +47,6 @@ main:has(> .active) > .field:not(.active) .time { color: var(--iv-quiet); }
 .field.active .color { background: var(--iv-blue); color: #fff; }
 .field.active.low, .field.expired, .field.white.expired { background: var(--low-bg); color: #fff; --iv-quiet: #fff; }
 
-/* No gap lies between a field and the keys. Browsers move a touch beside a key onto it, but not away from something
-   that has a rule for being pressed itself: a press at the edge of a field stays a press of the clock. */
-.field:active, #app #wood .half:active { -webkit-tap-highlight-color: transparent; }
-
 /* -- the keys --------------------------------------------------------------- */
 
 button, a.button { border-radius: 0; font-weight: 600; line-height: 1.12; }

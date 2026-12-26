@@ -48,6 +48,9 @@ main { flex: 1; display: flex; gap: 1.5vmin; padding: 0 1.5vmin 1.5vmin; min-hei
 .delay { font-size: 8vmin; font-variant-numeric: tabular-nums; min-height: 1.2em; opacity: .85; }
 .flag { min-height: 1.3em; font-size: 7vmin; font-weight: 700; }
 .info { position: absolute; bottom: 2vmin; font-size: 3.5vmin; opacity: .85; white-space: nowrap; }
+/* Browsers move a touch near a key onto it, but not away from something that has a rule for being pressed itself:
+   a press at the edge of a field stays a press of the clock and does not hit "Pause". */
+.field:active, #wood .half:active { -webkit-tap-highlight-color: transparent; }
 nav { display: flex; gap: 1.5vmin; justify-content: center; padding: 0 1.5vmin 1.5vmin; flex-wrap: wrap; }
 button, a.button { font: inherit; font-size: 3.6vmin; min-height: 10vmin; min-width: 14vmin; padding: 1vmin 3vmin;
          border-radius: 2vmin; border: .35vmin solid var(--line); background: var(--card); color: var(--text);
@@ -85,7 +88,8 @@ nav.behind { visibility: hidden; }
 #offline { z-index: 40; }  /* above everything */
 .row { display: flex; gap: 1.5vmin; flex-wrap: wrap; justify-content: center; align-items: center; }
 .note { font-size: 3.2vmin; color: #c5cad0; max-width: 90vmin; }
-.sheet { position: fixed; inset: 0; z-index: 20; background: var(--bg); display: flex; flex-direction: column; }
+.sheet { position: fixed; inset: 0 0 var(--pa-keys, 0px); z-index: 20;  /* above the keyboard of the appliance */
+         background: var(--bg); display: flex; flex-direction: column; }
 .sheet .head { display: flex; gap: 1.5vmin; padding: 1.5vmin; align-items: center; flex-wrap: wrap; }
 .name.full { white-space: normal; }
 .sheet .head h2 { flex: 1; margin: 0; font-size: 5vmin; }
@@ -108,7 +112,7 @@ nav.behind { visibility: hidden; }
 }
 </style>
 {% if look == 'ivory' %}
-<link rel="stylesheet" href="/static/css/ivory-clock.css?v=1">
+<link rel="stylesheet" href="/static/css/ivory-clock.css?v=2">
 {% end %}
 </head>
 <body>

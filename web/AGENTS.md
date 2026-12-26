@@ -418,9 +418,7 @@ The main page has a second look (`web-look = ivory`; user guide `docs/look.md`).
 - Raise the number behind `?v=` of a sheet with every change, that of
   `ivory-base.css` in all three sheets.
 - `analog.html` has its rules inside the page, hence `#app #wood` in
-  `ivory-clock.css`. Nothing separates the halves of the clock from the keys below;
-  the `:active` rule for them keeps browsers from moving a touch at the edge to
-  "Pause".
+  `ivory-clock.css`.
 - On the clock, look at both faces: idle, running, paused, the last seconds, time
   up, the sheets, and the hands being set.
 - `ivory.js` lies over the page. It moves the board and the lists into its own
