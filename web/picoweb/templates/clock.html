@@ -859,7 +859,7 @@
             window.picoWebConfig.appliance = {{ "true" if appliance else "false" }};
             window.picoWebConfig.lichessLock = {{ "true" if lichess_lock else "false" }};
         </script>
-        <script type="text/javascript" src="/static/js/app.js?v=29-lichess2"></script>
+        <script type="text/javascript" src="/static/js/app.js?v=29-lichess3"></script>
         <script>
             document.addEventListener('DOMContentLoaded', function () {
                 // Script del input de movimientos
@@ -3228,6 +3228,7 @@
                 { label:'ℹ️ Info',           value:'info'  },
                 { label:'📝 Picochess.ini',  value:'raw-settings' },
                 { label:'♞ Lichess',        value:'lichess' },
+                { label:'📱 App Board',      value:'appboard' },
                 { label:'⏱ Chess Clock',    value:'chessclock' },
                 { label:'⚖️ Licenses',       value:'licenses' },
                 { label:'🔇 Phone Speaker',  value:'phone-speaker' },
@@ -3270,8 +3271,8 @@
                         window.location.href = '/settings';
                         return;
                     }
-                    if (item.value === 'lichess') {
-                        window.location.href = '/lichess';
+                    if (item.value === 'lichess' || item.value === 'appboard') {
+                        window.location.href = '/' + item.value;
                         return;
                     }
                     if (item.value === 'chessclock') {

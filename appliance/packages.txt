@@ -8,6 +8,8 @@ libcap2-bin
 alsa-utils
 build-essential
 python3-dev
+# for the Bluetooth service that shows the board to chess apps
+python3-venv
 rfkill
 
 # only when PicoChess has a display of its own

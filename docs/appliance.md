@@ -166,6 +166,10 @@ Die Update-Seite (`System`, `Ein/Aus`, `PicoChess aktualisieren`, oder am Handy
   länger dauern, danach startet der Computer neu. In dieser Zeit bitte nicht
   ausschalten: Hier gibt es keinen Weg zurück zum alten Stand.
 
+Ein Update von PicoChess frischt auch den Bluetooth-Dienst auf, mit dem Schach-Apps vom
+Handy das Brett benutzen ([docs/appboard.md](appboard.md)). Neue Python-Pakete dafür lädt der
+Computer danach im Hintergrund.
+
 Bei einem Update von PicoChess bleiben `picochess.ini`, die Schachprogramme samt eigener
 Einträge, ROMs, Bücher, Partien und das Lichess-Token, wie sie sind. Hast du eine Datei des
 Programms selbst geändert, liegt deine Fassung danach in `~/pico_backups/update-…`.
@@ -181,7 +185,8 @@ sudo ./install-appliance.sh remove
 sudo reboot
 ```
 
-PicoChess bleibt. Kiosk, Rechte, automatische Suche, Lüfter- und Toneinstellung
+PicoChess bleibt, auch sein Bluetooth-Dienst für Schach-Apps (den entfernt
+`sudo ./install-appboard.sh remove`). Kiosk, Rechte, automatische Suche, Lüfter- und Toneinstellung
 verschwinden, `config.txt` und `cmdline.txt` sind wieder wie vorher (Sicherungen daneben mit
 der Endung `.before-picochess-appliance`). Das Skript nennt zum Schluss den Befehl, der auch
 die mitgekommenen Pakete entfernt.
@@ -196,6 +201,7 @@ journalctl -b -u picochess                          # Meldungen von PicoChess
 journalctl -b -t picochess-kiosk                    # Meldungen von Display und Browser
 journalctl -u picochess-appliance-update            # das letzte Update von PicoChess
 journalctl -u picochess-appliance-system-update     # das letzte Update des Systems
+journalctl -u picochess-appliance-appboard          # Python-Pakete für Schach-Apps über Bluetooth
 sudo /opt/picochess/install-appliance.sh            # alles noch einmal prüfen und richten
 ```
 
@@ -249,6 +255,9 @@ und zwar nur Pakete aus dem freien Teil (`main`): labwc (GPL-2.0), wlr-randr (MI
 (BSD und andere freie Lizenzen), DejaVu-Schriften (Bitstream-Vera-Lizenz), Noto Color Emoji
 (SIL OFL 1.1 und Apache 2.0), dazu Systempakete wie Git und die ALSA-Werkzeuge. Installiert wird immer die
 neueste Fassung, die das Betriebssystem anbietet. Bewusst wird nichts an diesen Quellen
-vorbei installiert: Nur so kommen Sicherheitsupdates von selbst mit. Eigene Bilder, Schriften
+vorbei installiert: Nur so kommen Sicherheitsupdates von selbst mit. Ausgenommen sind die
+Python-Pakete: Die von PicoChess und die des Bluetooth-Dienstes für Schach-Apps (Bumble,
+Apache 2.0, und was es braucht) kommen von PyPI, in fester Fassung und jeweils in eine eigene
+Umgebung im PicoChess-Ordner. Eigene Bilder, Schriften
 oder Klänge bringt der Kiosk nicht mit; Schachbrett und Schaltflächen seiner Seiten sind
 gezeichnet.

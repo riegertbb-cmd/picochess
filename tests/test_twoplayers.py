@@ -1595,6 +1595,7 @@ class HostTest(unittest.IsolatedAsyncioTestCase):
     async def test_events(self):
         self._install()
         new_game, save = Event.NEW_GAME(pos960=518), Event.SAVE_GAME(pgn_filename="x")
+        app_board = Event.APPBOARD(action="on", value="chessnut")
         self.assertFalse(await two_players_take_event(self.main, new_game))
         self.players.begin()
         await self._settle()
@@ -1608,6 +1609,7 @@ class HostTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(await two_players_take_event(self.main, Event.KEYBOARD_MOVE(move=chess.Move.null())))
         self.assertFalse(await two_players_take_event(self.main, save))
         self.assertFalse(await two_players_take_event(self.main, Event.LICHESS(action="on")))
+        self.assertFalse(await two_players_take_event(self.main, app_board))
         self.assertIs(self.players.table.stage, Stage.PLAYING)
         # The game is over: whatever the player asks PicoChess for works again.
         self.players.play("e4")
@@ -1615,8 +1617,10 @@ class HostTest(unittest.IsolatedAsyncioTestCase):
         self.assertIs(self.players.table.stage, Stage.OVER)
         self.assertFalse(await two_players_take_event(self.main, Event.FEN(fen=START)))
         self.assertIs(self.players.table.stage, Stage.OVER)
-        self.assertFalse(await two_players_take_event(self.main, Event.LICHESS(action="on")))
-        self.assertIs(self.players.table.stage, Stage.OFF)
+        for wants_the_board in (Event.LICHESS(action="on"), app_board):
+            self.players.table.stage = Stage.OVER
+            self.assertFalse(await two_players_take_event(self.main, wants_the_board))
+            self.assertIs(self.players.table.stage, Stage.OFF)
 
     async def test_every_event_that_is_named_exists_once(self):
         self.assertFalse(set(PASSED_ON) & set(DROPPED))

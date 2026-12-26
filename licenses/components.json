@@ -1873,6 +1873,23 @@
   },
   {
    "section": "python",
+   "id": "py-bumble",
+   "name": "bumble",
+   "version": "0.0.236",
+   "author": "Google",
+   "license": "Apache-2.0",
+   "source": "https://pypi.org/project/bumble/",
+   "status": "clear",
+   "note": {
+    "de": "Bluetooth-Teil des App-Bretts. Liegt in einer eigenen Umgebung (appboard/venv), die install-appboard.sh oder die Appliance einrichtet, zusammen mit den Paketen, die Bumble braucht: importlib_resources, libusb-package, libusb1, platformdirs, prompt_toolkit, pyee, pyusb, wcwidth und websockets.",
+    "en": "Bluetooth part of the app board. It is in an environment of its own (appboard/venv), made by install-appboard.sh or by the appliance, with the packages that Bumble needs: importlib_resources, libusb-package, libusb1, platformdirs, prompt_toolkit, pyee, pyusb, wcwidth and websockets."
+   },
+   "texts": [
+    "Apache-2.0"
+   ]
+  },
+  {
+   "section": "python",
    "id": "py-certifi",
    "name": "certifi",
    "version": "2026.11.20",
@@ -2043,6 +2060,19 @@
   },
   {
    "section": "python",
+   "id": "py-importlib-resources",
+   "name": "importlib_resources",
+   "version": "7.1.0",
+   "author": "Barry Warsaw",
+   "license": "Apache-2.0",
+   "source": "https://pypi.org/project/importlib-resources/",
+   "status": "clear",
+   "texts": [
+    "Apache-2.0"
+   ]
+  },
+  {
+   "section": "python",
    "id": "py-itsdangerous",
    "name": "itsdangerous",
    "version": "2.2.0",
@@ -2065,6 +2095,37 @@
    "status": "clear",
    "texts": [
     "BSD-python-Jinja2"
+   ]
+  },
+  {
+   "section": "python",
+   "id": "py-libusb-package",
+   "name": "libusb-package",
+   "version": "1.0.26.4",
+   "author": "Chris Reed; libusb: its authors",
+   "license": "Apache-2.0; libusb LGPL-2.1-or-later",
+   "source": "https://pypi.org/project/libusb-package/",
+   "status": "clear",
+   "note": {
+    "de": "Bringt die Bibliothek libusb mit (https://libusb.info).",
+    "en": "Brings the library libusb (https://libusb.info)."
+   },
+   "texts": [
+    "Apache-2.0",
+    "LGPL-2.1"
+   ]
+  },
+  {
+   "section": "python",
+   "id": "py-libusb1",
+   "name": "libusb1",
+   "version": "3.4.0",
+   "author": "Vincent Pelletier",
+   "license": "LGPL-2.1-or-later",
+   "source": "https://pypi.org/project/libusb1/",
+   "status": "clear",
+   "texts": [
+    "LGPL-2.1"
    ]
   },
   {
@@ -2108,6 +2169,32 @@
   },
   {
    "section": "python",
+   "id": "py-platformdirs",
+   "name": "platformdirs",
+   "version": "4.16.0",
+   "author": "The platformdirs developers",
+   "license": "MIT",
+   "source": "https://pypi.org/project/platformdirs/",
+   "status": "clear",
+   "texts": [
+    "MIT-python-platformdirs"
+   ]
+  },
+  {
+   "section": "python",
+   "id": "py-prompt-toolkit",
+   "name": "prompt_toolkit",
+   "version": "3.0.53",
+   "author": "Jonathan Slenders",
+   "license": "BSD-3-Clause",
+   "source": "https://pypi.org/project/prompt-toolkit/",
+   "status": "clear",
+   "texts": [
+    "BSD-python-prompt_toolkit"
+   ]
+  },
+  {
+   "section": "python",
    "id": "py-pycparser",
    "name": "pycparser",
    "version": "3.12",
@@ -2117,6 +2204,19 @@
    "status": "clear",
    "texts": [
     "BSD-python-pycparser"
+   ]
+  },
+  {
+   "section": "python",
+   "id": "py-pyee",
+   "name": "pyee",
+   "version": "16.1.2",
+   "author": "Josh Holbrook",
+   "license": "MIT",
+   "source": "https://pypi.org/project/pyee/",
+   "status": "clear",
+   "texts": [
+    "MIT-python-pyee"
    ]
   },
   {
@@ -2169,6 +2269,19 @@
    "status": "clear",
    "texts": [
     "MIT-python-python-pam"
+   ]
+  },
+  {
+   "section": "python",
+   "id": "py-pyusb",
+   "name": "pyusb",
+   "version": "1.3.1",
+   "author": "Wander Lairson Costa and PyUSB contributors",
+   "license": "BSD-3-Clause",
+   "source": "https://pypi.org/project/pyusb/",
+   "status": "clear",
+   "texts": [
+    "BSD-python-pyusb"
    ]
   },
   {
@@ -2248,6 +2361,32 @@
    "status": "clear",
    "texts": [
     "MIT-python-urllib3"
+   ]
+  },
+  {
+   "section": "python",
+   "id": "py-wcwidth",
+   "name": "wcwidth",
+   "version": "0.9.6",
+   "author": "Jeff Quast",
+   "license": "MIT",
+   "source": "https://pypi.org/project/wcwidth/",
+   "status": "clear",
+   "texts": [
+    "MIT-python-wcwidth"
+   ]
+  },
+  {
+   "section": "python",
+   "id": "py-websockets",
+   "name": "websockets",
+   "version": "17.4",
+   "author": "Aymeric Augustin and contributors",
+   "license": "BSD-3-Clause",
+   "source": "https://pypi.org/project/websockets/",
+   "status": "clear",
+   "texts": [
+    "BSD-python-websockets"
    ]
   },
   {

@@ -546,6 +546,9 @@ async def main() -> None:
     my_main.lichess_status_changed()  # tell the web page whether a Lichess token is installed
     if getattr(args, "lichess", False):
         await Observable.fire(Event.LICHESS(action="on"))
+    my_main.appboard_status_changed()
+    if getattr(args, "app_board", ""):
+        await Observable.fire(Event.APPBOARD(action="on", value=args.app_board, from_clock=False))
     main_task = main_loop.create_task(my_main.event_consumer())  # start main message loop
     board_wait_task = main_loop.create_task(my_main.wait_for_board_connection())
     non_main_tasks.add(board_wait_task)  # ensure it gets cancelled on shutdown if still waiting

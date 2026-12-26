@@ -23,6 +23,7 @@ import asyncio
 import chess  # type: ignore
 import chess.variant  # type: ignore
 from pgn import ModeInfo, replay_variant_board
+from appboard.clock import AppBoardClockMixin  # fork
 from utilities import DisplayMsg, Observable, DispatchDgt, AsyncRepeatingTimer, get_window_command
 from timecontrol import TimeControl
 from dgt.menu import DgtMenu
@@ -38,7 +39,7 @@ import pairing_ipc
 logger = logging.getLogger(__name__)
 
 
-class DgtDisplay(DisplayMsg):
+class DgtDisplay(AppBoardClockMixin, DisplayMsg):
     """Dispatcher for Messages towards DGT hardware or back to the event system (picochess)."""
 
     ANALYSIS_MESSAGE_TYPES = (Message.NEW_DEPTH, Message.NEW_PV, Message.NEW_SCORE)
@@ -488,6 +489,8 @@ class DgtDisplay(DisplayMsg):
         if pairing_ipc.is_active():
             await pairing_ipc.forward_button(button, message.dev)
             return
+        if self.appboard_is_on() and await self.process_appboard_button(button):
+            return
         if not self.dgtmenu.get_engine_restart():
             if button == 0:
                 await self._process_button0(message.dev)
@@ -605,6 +608,11 @@ class DgtDisplay(DisplayMsg):
             self.have_seen_a_fen = True
             return
         self.dgtmenu.set_dgt_fen(fen)
+        if self.appboard_is_on():
+            # fork: every position belongs to the app; none is a command for PicoChess
+            self.have_seen_a_fen = True
+            await Observable.fire(Event.FEN(fen=fen))
+            return
         self.drawresign_fen = self._drawresign()
         # Fire the appropriate event
         if fen in level_map:
@@ -1188,6 +1196,8 @@ class DgtDisplay(DisplayMsg):
     async def _process_once_per_second(self):
         """called by AsyncRepeatingTimer"""
         # logger.debug("process_once_per_second running")
+        if self.appboard_is_on():
+            return  # fork: the clock belongs to the app board
         # molli: rolling display
         if not self._inside_main_menu():
             if self.dgtmenu.get_mode() == Mode.PONDER:
@@ -1302,6 +1312,9 @@ class DgtDisplay(DisplayMsg):
         return "8/8/8/" + rnk_5 + "/" + rnk_4 + "/8/8/8"
 
     async def _exit_display(self, devs=None):
+        if self.appboard_is_on():
+            await self.appboard_show_again()
+            return
         if devs is None:  # prevent W0102 error
             devs = {"ser", "i2c", "web"}
         if self.play_move and self.dgtmenu.get_mode() in (
@@ -1624,7 +1637,8 @@ class DgtDisplay(DisplayMsg):
             else:
                 await DispatchDgt.fire(message.text)
                 if (
-                    not self._inside_main_menu()
+                    not self.appboard_is_on()
+                    and not self._inside_main_menu()
                     and not self.play_move
                     and self.last_move
                     and self.last_fen
@@ -1897,6 +1911,9 @@ class DgtDisplay(DisplayMsg):
 
         elif isinstance(message, Message.PROMOTION_DONE):
             await DispatchDgt.fire(Dgt.PROMOTION_DONE(uci_move=message.move.uci(), devs={"ser"}))
+
+        elif isinstance(message, Message.APPBOARD):
+            await self.process_appboard(message)
 
     def _grab_only_latest(self, message):
         """Return the latest analysis message of the same type by dropping stale duplicates."""

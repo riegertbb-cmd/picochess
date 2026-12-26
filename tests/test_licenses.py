@@ -95,11 +95,12 @@ class ComponentsTest(unittest.TestCase):
 
     def test_every_python_requirement_is_listed_with_its_version(self):
         listed = {e["name"].lower(): e["version"] for e in licenses.components() if e["section"] == "python"}
-        for line in (ROOT / "requirements.txt").read_text(encoding="utf-8").splitlines():
-            match = re.match(r"([A-Za-z0-9_.-]+)==([^;\s]+)", line)
-            if match:
-                with self.subTest(match[1]):
-                    self.assertEqual(match[2], listed.get(match[1].lower()))
+        for file in ("requirements.txt", "appboard/requirements.txt"):
+            for line in (ROOT / file).read_text(encoding="utf-8").splitlines():
+                match = re.match(r"([A-Za-z0-9_.-]+)==([^;\s]+)", line)
+                if match:
+                    with self.subTest(file=file, package=match[1]):
+                        self.assertEqual(match[2], listed.get(match[1].lower()))
 
     def test_every_voice_is_listed(self):
         listed = {e["name"] for e in licenses.components() if e["section"] == "voices"}
