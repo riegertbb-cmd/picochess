@@ -14,6 +14,8 @@ from __future__ import annotations
 
 from string import Formatter
 
+from web.ivory_texts import IVORY_TEXTS
+
 
 SUPPORTED_LANGUAGES = ("en", "de", "nl", "fr", "es", "it")
 
@@ -259,6 +261,7 @@ ENGLISH = {
     "system.info": "Info",
     "system.settings_file": "Picochess.ini",
     "system.app_board": "App Board",
+    "system.licenses": "Licenses",
     "system.chess_clock": "Chess Clock",
     "system.phone_speaker": "Phone Speaker",
     "system.audio_backend": "Audio Backend",
@@ -337,6 +340,7 @@ ENGLISH = {
 GERMAN = {
     "display.chess_clock": "Schachuhr für zwei Spieler",
     "system.app_board": "App-Brett",
+    "system.licenses": "Lizenzen",
     "system.chess_clock": "Schachuhr",
     "menu.title": "PicoChess-Menü", "common.back": "Zurück", "common.close": "Schließen",
     "common.on": "Ein", "common.off": "Aus", "common.none": "Keine", "common.all": "Alle",
@@ -451,6 +455,7 @@ GERMAN = {
 DUTCH = {
     "display.chess_clock": "Schaakklok voor twee spelers",
     "system.app_board": "App-bord",
+    "system.licenses": "Licenties",
     "system.chess_clock": "Schaakklok",
     "menu.title": "PicoChess-menu", "common.back": "Terug", "common.close": "Sluiten",
     "common.on": "Aan", "common.off": "Uit", "common.none": "Geen", "common.all": "Alle",
@@ -546,6 +551,7 @@ DUTCH = {
 FRENCH = {
     "display.chess_clock": "Pendule d'échecs pour deux joueurs",
     "system.app_board": "Échiquier pour applis",
+    "system.licenses": "Licences",
     "system.chess_clock": "Pendule d'échecs",
     "menu.title": "Menu PicoChess", "common.back": "Retour", "common.close": "Fermer",
     "common.on": "Activé", "common.off": "Désactivé", "common.none": "Aucun", "common.all": "Tous",
@@ -643,6 +649,7 @@ FRENCH = {
 SPANISH = {
     "display.chess_clock": "Reloj de ajedrez para dos jugadores",
     "system.app_board": "Tablero para apps",
+    "system.licenses": "Licencias",
     "system.chess_clock": "Reloj de ajedrez",
     "menu.title": "Menú PicoChess", "common.back": "Atrás", "common.close": "Cerrar",
     "common.on": "Sí", "common.off": "No", "common.none": "Ninguno", "common.all": "Todos",
@@ -740,6 +747,7 @@ SPANISH = {
 ITALIAN = {
     "display.chess_clock": "Orologio da scacchi per due giocatori",
     "system.app_board": "Scacchiera per app",
+    "system.licenses": "Licenze",
     "system.chess_clock": "Orologio da scacchi",
     "menu.title": "Menu PicoChess", "common.back": "Indietro", "common.close": "Chiudi",
     "common.on": "Attivo", "common.off": "Disattivo", "common.none": "Nessuno", "common.all": "Tutti",
@@ -1041,6 +1049,10 @@ TRANSLATIONS = {
     "es": SPANISH,
     "it": ITALIAN,
 }
+
+# fork: the words of the look "Ivory and Black" are in a file of their own
+for _language, _texts in IVORY_TEXTS.items():
+    (ENGLISH if _language == "en" else TRANSLATIONS[_language]).update(_texts)
 
 
 def _fields(template: str) -> set[str]:

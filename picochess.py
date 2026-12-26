@@ -454,6 +454,7 @@ async def main() -> None:
         shared["theme"] = args.theme
         shared["pieces"] = args.pieces
         shared["web-board-theme"] = args.web_board_theme
+        shared["web-look"] = args.web_look
         shared["dgttranslate"] = state.dgttranslate
         web_app = my_web_server.make_app(
             theme, args.pieces, args.web_board_theme, shared, theme_resolver=theme_resolver

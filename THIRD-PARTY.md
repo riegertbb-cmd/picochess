@@ -43,11 +43,12 @@ Status: on record = belegt, likely = wahrscheinlich, unclear = ungeklärt, restr
 | Font Awesome | 4.1.0 | Dave Gandy | OFL-1.1 (fonts), MIT (CSS) | https://fontawesome.com | on record |
 | FreeSerif | – | GNU FreeFont | GPL-3.0-or-later | https://www.gnu.org/software/freefont/ | on record |
 | Roboto | – | Google | Apache-2.0 | https://github.com/googlefonts/roboto | on record |
+| Atkinson Hyperlegible Next | 6.0.0 (Fontsource) | The Atkinson Hyperlegible Next Project Authors | OFL-1.1 | https://github.com/googlefonts/atkinson-hyperlegible-next | on record |
 | Chess pieces "merida" | – | Armando Hernandez Marroquin | GPL-2.0-or-later | https://github.com/lichess-org/lila | on record |
 | Chess pieces "cburnett" | – | Colin M. L. Burnett | GPL-2.0-or-later | https://github.com/lichess-org/lila (public/piece, faafd1a522d9) | on record |
 | Chess pieces "chessnut" | – | Alexis Luengas | Apache-2.0 | https://github.com/LexLuengas/chessnut-pieces (2b8eaf14a31e) | on record |
 | Chess pieces "fantasy" | – | Maurizio Monge | MIT | https://github.com/lichess-org/lila (public/piece, faafd1a522d9) | on record |
-| Board images (blue, green, metal, newspaper, soft, wood) | – | Andreas Rieger and Claude (AI by Anthropic) | GPL-3.0-or-later | build/make_boards.py | on record |
+| Board images (blue, green, ivory, metal, newspaper, soft, wood) | – | Andreas Rieger and Claude (AI by Anthropic) | GPL-3.0-or-later | build/make_boards.py | on record |
 | Photos of the DGT 3000 | – | unknown | unknown | web/picoweb/static/img | unclear |
 | favicon.ico | – | Andreas Rieger and Claude (AI by Anthropic) | GPL-3.0-or-later | build/make_boards.py | on record |
 
@@ -56,6 +57,7 @@ Status: on record = belegt, likely = wahrscheinlich, unclear = ungeklärt, restr
 - **MDB UI Kit (free):** mdb.min.js is identical to the one in the npm package mdb-ui-kit 6.0.0. / mdb.min.js ist bytegleich mit dem npm-Paket mdb-ui-kit 6.0.0.
 - **chess960.min.js:** Probably derived from chess.js (BSD licence), without a notice. Not proven. / Vermutlich aus chess.js abgeleitet (BSD-Lizenz), ohne Vermerk. Nicht belegt.
 - **FreeSerif:** Whether the font exception applies was not checked. / Ob die Schriftausnahme gilt, wurde nicht geprüft.
+- **Atkinson Hyperlegible Next:** Font of the look "Ivory and Black", unchanged from the npm package @fontsource-variable/atkinson-hyperlegible-next. / Schrift des Aussehens „Elfenbein und Schwarz“, unverändert aus dem npm-Paket @fontsource-variable/atkinson-hyperlegible-next.
 - **Chess pieces "chessnut":** Copyright 2015 Alexis Luengas. Files unchanged except for line endings. / Copyright 2015 Alexis Luengas. Dateien bis auf die Zeilenenden unverändert.
 - **Chess pieces "fantasy":** From https://github.com/maurimo/chess-art, in the version of lila. / Aus https://github.com/maurimo/chess-art, in der Fassung von lila.
 - **Photos of the DGT 3000:** No permission on record. Brand and design belong to DGT. To be removed. / Keine Erlaubnis belegt. Marke und Gestaltung gehören DGT. Sollen entfernt werden.

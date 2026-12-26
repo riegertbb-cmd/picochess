@@ -419,10 +419,14 @@ theme = auto
 #pieces = merida
 pieces = merida
 
-## Web board theme: 'blue', 'green', 'metal', 'natural_wood', 'newspaper', 'soft' or 'wood'.
+## Web board theme: 'blue', 'green', 'metal', 'natural_wood', 'newspaper', 'soft', 'wood' or 'ivory'.
 ## Default is 'natural_wood'.
 #web-board-theme = natural_wood
 web-board-theme = natural_wood
+
+## Look of the main web page: 'classic', or 'ivory' with big clocks and large keys ("Ivory and Black").
+## Default is 'classic'.
+#web-look = classic
 
 ## Retro-Artwork setting for MAME engines: default artwork display is off. If you want to enable it, set rdisplay = True.
 ## Only use with a Raspberry Pi 4B hardware or better. NOTE: PicoChess will crash if no desktop GUI is installed and this setting

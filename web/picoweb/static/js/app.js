@@ -3738,7 +3738,7 @@ function getAllInfo() {
     }).fail(function () { });
 }
 
-var boardThemes = ['blue', 'green', 'metal', 'natural-wood', 'newspaper', 'soft', 'wood'];
+var boardThemes = ['blue', 'green', 'metal', 'natural-wood', 'newspaper', 'soft', 'wood', 'ivory'];
 var pieceSets = ['cburnett', 'chessnut', 'fantasy', 'merida'];
 
 function getCurrentBoardTheme() {

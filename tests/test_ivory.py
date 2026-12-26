@@ -1,0 +1,192 @@
+# Copyright (C) 2026 riegertbb-cmd and PicoChess contributors
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/>.
+
+"""The look "Ivory and Black": words, files, and what it needs from the original page.
+
+It presses the buttons of clock.html and listens to functions of app.js. When a
+merge from upstream renames one of them, a test here names it.
+"""
+
+import json
+import re
+import unittest
+from html.parser import HTMLParser
+from pathlib import Path
+from string import Formatter
+
+from tornado.template import Loader
+
+from server import WEB_LOOKS
+from tests.test_web_pieces import read, shown
+from web.ivory_texts import IVORY_TEXTS
+from web.menu_translate import ENGLISH, SUPPORTED_LANGUAGES, get_menu_catalog
+
+ROOT = Path(__file__).resolve().parent.parent
+TEMPLATES = ROOT / "web/picoweb/templates"
+SCRIPT = read("web/picoweb/static/js/ivory.js")
+STYLE = read("web/picoweb/static/css/ivory.css")
+PAGE = read("web/picoweb/templates/clock.html")
+APP = read("web/picoweb/static/js/app.js")
+
+
+def draw(look: str) -> str:
+    """The main page as the browser gets it."""
+    names = re.findall(r"\{(?:\{|% raw) *([a-z_]+) *[%}]\}", PAGE)
+    names += re.findall(r"\{[{%][^}]*\bif ([a-z_]+)\b", PAGE)
+    context = dict.fromkeys(names, "")
+    context.update(theme="light", board="ivory", pieces="merida", look=look)
+    return Loader(str(TEMPLATES)).load("clock.html").generate(**context).decode()
+
+
+class Ids(HTMLParser):
+    def __init__(self, page: str):
+        super().__init__()
+        self.found: set[str] = set()
+        self.feed(page)
+
+    def handle_starttag(self, tag, attrs):
+        self.found.update(value for name, value in attrs if name == "id" and value)
+
+
+class WordsTest(unittest.TestCase):
+    def test_every_language_has_every_word_with_the_same_places(self):
+        self.assertEqual(set(SUPPORTED_LANGUAGES), set(IVORY_TEXTS))
+        for language, texts in IVORY_TEXTS.items():
+            self.assertEqual(set(IVORY_TEXTS["en"]), set(texts), language)
+            for key, text in texts.items():
+                self.assertTrue(text.strip(), f"{language} {key}")
+                places = {name for _, name, _, _ in Formatter().parse(text) if name}
+                wanted = {name for _, name, _, _ in Formatter().parse(IVORY_TEXTS["en"][key]) if name}
+                self.assertEqual(wanted, places, f"{language} {key}")
+
+    def test_the_page_gets_them_with_the_words_of_the_menu(self):
+        self.assertEqual("Zug zurück", get_menu_catalog("de")["ivory.takeback"])
+        self.assertEqual("Elfenbein und Schwarz", get_menu_catalog("de")["display.look_ivory"])
+        self.assertEqual("Lizenzen", get_menu_catalog("de")["system.licenses"])
+
+    def test_every_word_that_the_script_uses_exists_and_none_is_left_over(self):
+        block = re.search(r"var ENGLISH = \{(.*?)\};", SCRIPT, re.S).group(1)
+        used = set(re.findall(r": '([a-z_]+)'", block))
+        used |= set(re.findall(r": '([a-z]+)'", re.search(r"var PIECES = \{(.*?)\};", SCRIPT).group(1)))
+        for call in re.findall(r"(?:\bt|setText|key|changeKey|clock|tile)\((.*)", SCRIPT):
+            used |= set(re.findall(r"'([a-z_.]+)'", call))
+        used |= set(re.findall(r"\.dataset\.iv = '([a-z_]+)'", SCRIPT))
+        ivory = {key.removeprefix("ivory.") for key in IVORY_TEXTS["en"] if key.startswith("ivory.")}
+        self.assertEqual(set(), ivory - used, "words that nothing shows")
+        named = set(re.findall(r"\bt\('([a-z_.]+)'", SCRIPT)) | set(re.findall(r"\.dataset\.iv = '([a-z_]+)'", SCRIPT))
+        named |= {words for words in re.findall(r"key\(\w+, '\w+', '\w+', '(\w+)'", SCRIPT)}
+        named |= {word for word in re.findall(r"changeKey\(part\.\w+, '\w+', '(\w+)'\)", SCRIPT)}
+        named |= set(re.findall(r": '([a-z_]+)'", block))
+        for word in named:
+            self.assertTrue(f"ivory.{word}" in ENGLISH or word in ENGLISH, word)
+
+    def test_every_drawing_exists(self):
+        drawings = set(re.findall(r"^        (\w+): '[Mm]", SCRIPT, re.M))
+        used = set(re.findall(r"key\(\w+, '\w+', '(\w+)'", SCRIPT))
+        used |= set(re.findall(r"changeKey\(part\.\w+, '(\w+)'", SCRIPT)) | set(re.findall(r"icon\('(\w+)'\)", SCRIPT))
+        used |= set(re.findall(r"'ovl-\w+': '(\w+)'", SCRIPT)) | set(re.findall(r"tile\('[\w-]+', '(\w+)'", SCRIPT))
+        self.assertGreater(len(used), 20)
+        self.assertEqual(set(), used - drawings)
+
+
+class HooksTest(unittest.TestCase):
+    """What the look needs from the files of the original program."""
+
+    def test_every_element_exists(self):
+        ids = Ids(PAGE).found
+        wanted = set(re.findall(r"(?:byId|pressing)\('([\w-]+)'\)", SCRIPT))
+        wanted |= set(re.findall(r"'(ovl-\w+)':", SCRIPT))
+        self.assertGreater(len(wanted), 30)
+        self.assertEqual(set(), wanted - ids)
+        for name in ("board-eval-wrapper", "pico-overlay-panel", "pico-overlay-content", "dgt-clock-menu-active"):
+            self.assertTrue(name in PAGE + APP, name)
+
+    def test_every_function_of_the_page_exists(self):
+        # A declared function or variable of app.js is a property of the window, "let" and "const" are not.
+        used = set(re.findall(r"window\.(\w+)", SCRIPT)) | set(re.findall(r"after\('(\w+)'", SCRIPT))
+        used -= {"location", "dispatchEvent", "Chess"}  # of the browser and of chess960.min.js
+        for name in used:
+            declared = rf"(?m)^(?:var|function) (?:\w+, )*{name}\b|window\.{name} ="
+            self.assertTrue(re.search(declared, APP + PAGE), name)
+
+    def test_the_words_that_are_translated_are_those_of_the_page(self):
+        block = re.search(r"var ENGLISH = \{(.*?)\};", SCRIPT, re.S).group(1)
+        library = "\n".join(
+            path.read_text("utf-8", "replace") for path in (ROOT / "web/picoweb/static/js").glob("*ata*ables*.js")
+        )
+        everything = PAGE + APP + read("server.py") + library
+        for word in re.findall(r"'([^']+)': '", block):
+            self.assertTrue(word in everything, word)
+
+    def test_the_marks_of_the_original_buttons(self):
+        for mark in ("fa-random", "fa-stop", "fa-pause", "sync-attention", "is-muted", "footer-disconnected"):
+            self.assertTrue(mark in SCRIPT, mark)
+            self.assertTrue(mark in PAGE + APP, mark)
+        self.assertIn('"take_back"', read("server.py"))
+        self.assertTrue("ctime-l" in read("server.py") + APP + PAGE, "ctime-l")
+
+    def test_all_three_pages_of_the_fork_can_be_reached(self):
+        for address in ("/chessclock", "/lichess", "/appboard"):
+            self.assertTrue(re.search(rf"tile\([^)]*'{address}'\)", SCRIPT), address)
+            self.assertTrue(f'"{address}"' in read("server.py") + read("clockview/web.py"), f'"{address}"')
+
+
+class PageTest(unittest.TestCase):
+    def test_the_classic_page_loads_nothing_of_it(self):
+        page = draw("classic")
+        self.assertFalse("js/ivory.js?" in page or "css/ivory.css?" in page)
+
+    def test_the_look_comes_after_the_style_sheets_and_before_the_page_draws(self):
+        page = draw("ivory")
+        head = page[: page.index("</head>")]
+        self.assertGreater(head.index("css/ivory.css?"), head.rindex("<style>"))
+        self.assertLess(page.index("js/ivory.js?"), page.index("js/app.js"))
+
+    def test_the_setting(self):
+        self.assertEqual(("classic", "ivory"), WEB_LOOKS)
+        self.assertEqual("classic", shown({})["look"])
+        self.assertEqual("classic", shown({"web-look": "old"})["look"])
+        self.assertEqual(
+            ("ivory", "light"), tuple(shown({"web-look": "ivory", "theme": "dark"})[k] for k in ("look", "theme"))
+        )
+        self.assertEqual("dark", json.loads(shown({"web-look": "ivory", "theme": "dark"})["theme_setting_json"]))
+        self.assertEqual("dark", shown({"web-look": "classic", "theme": "dark"})["theme"])
+        self.assertIn('return ["classic", "ivory"];', read("web/picoweb/templates/settings.html"))
+        for example in ROOT.glob("picochess.ini.example*"):
+            self.assertIn("#web-look = classic", example.read_text(encoding="utf-8"), example.name)
+
+
+class StyleTest(unittest.TestCase):
+    def test_the_font_is_delivered_with_its_licence(self):
+        files = set(re.findall(r"url\('\.\./(fonts/atkinson/[^']+)'\)", STYLE))
+        self.assertEqual(3, len(files))
+        for file in files:
+            self.assertEqual(b"wOF2", (ROOT / "web/picoweb/static" / file).read_bytes()[:4])
+        self.assertTrue(
+            "SIL OPEN FONT LICENSE" in read("licenses/texts/OFL-Atkinson.txt").upper(), "SIL OPEN FONT LICENSE"
+        )
+        self.assertTrue("atkinson" in read("licenses/components.json"), "atkinson")
+
+    def test_nothing_comes_from_the_internet_and_nothing_is_dear_to_draw(self):
+        self.assertNotIn("http", re.sub(r"http://www\.w3\.org/2000/svg", "", STYLE + SCRIPT))
+        self.assertNotRegex(STYLE, r"(?:blur|drop-shadow|gradient)\(")
+        self.assertNotIn("@import", STYLE)
+
+    def test_the_braces_match(self):
+        self.assertEqual(STYLE.count("{"), STYLE.count("}"))
+
+
+if __name__ == "__main__":
+    unittest.main()

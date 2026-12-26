@@ -2415,7 +2415,9 @@ class BookHandler(ServerRequestHandler):
 # fork: the piece sets that the web page can draw, see images/pieces
 WEB_PIECE_SETS = ("cburnett", "chessnut", "fantasy", "merida")
 # fork: the boards that the web page can draw, see theme_<name>.css
-WEB_BOARD_THEMES = ("blue", "green", "metal", "natural_wood", "newspaper", "soft", "wood")
+WEB_BOARD_THEMES = ("blue", "green", "metal", "natural_wood", "newspaper", "soft", "wood", "ivory")
+# fork: how the main page looks; "ivory" lies over the page, see static/js/ivory.js
+WEB_LOOKS = ("classic", "ivory")
 
 
 async def _resolve_web_theme(theme_setting, fallback_theme, theme_resolver):
@@ -2459,9 +2461,14 @@ class ChessBoardHandler(ServerRequestHandler):
         board = self.shared.get("web-board-theme", self.board) if self.shared else self.board
         if board not in WEB_BOARD_THEMES:  # fork: without its style sheet the pieces stand on nothing
             board = "natural_wood"
+        look = self.shared.get("web-look") if self.shared else None  # fork
+        if look not in WEB_LOOKS:
+            look = "classic"
         theme_setting = self.shared.get("theme", self.theme) if self.shared else self.theme
         theme = await _resolve_web_theme(theme_setting, self.theme, self.theme_resolver)
         theme_menu_setting = theme_setting if theme_setting in ("auto", "dark", "light", "time") else theme
+        if look == "ivory":  # it has its own colours, made for the light style sheets
+            theme = "light"
         from pgn import ModeInfo
         import dgt.util as _dgt_util
 
@@ -2483,6 +2490,7 @@ class ChessBoardHandler(ServerRequestHandler):
             theme_setting_json=json.dumps(theme_menu_setting),
             pieces=pieces,
             board=board,
+            look=look,
             web_speech=web_speech,
             web_speech_fallback=web_speech_fallback,
             web_audio_backend=web_audio_backend,
@@ -3064,6 +3072,10 @@ class SettingsSaveHandler(ServerRequestHandler):
             web_board_theme_entry = entries_by_key.get("web-board-theme")
             if web_board_theme_entry and web_board_theme_entry["enabled"]:
                 self.shared["web-board-theme"] = web_board_theme_entry["value"]
+
+            look_entry = entries_by_key.get("web-look")  # fork
+            if look_entry and look_entry["enabled"]:
+                self.shared["web-look"] = look_entry["value"]
 
             theme_entry = entries_by_key.get("theme")
             if theme_entry and theme_entry["enabled"]:

@@ -20,6 +20,38 @@ Die Änderungen dieses Forks stammen von Andreas Rieger (GitHub: `riegertbb-cmd`
 und Claude (KI von Anthropic). „riegertbb-cmd“ in den Dateiköpfen steht für
 Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 
+## 2026-12-26: A second look for the main web page
+
+The main page can be shown as "Ivory and Black": two big clocks, the last move in
+words, large keys with labels, a menu that looks like a chess board, for the 7-inch
+display, phones and PCs, in six languages. It is chosen under Display > Look; the
+original look stays the default. Guide: [`docs/look.md`](docs/look.md). The font
+Atkinson Hyperlegible Next (Braille Institute, SIL Open Font License 1.1) comes from
+the package `@fontsource-variable/atkinson-hyperlegible-next` 6.0.0. The drawings on
+the keys were made for this project.
+
+New files (GPL-3.0-or-later, except the font and its licence text):
+
+- `web/picoweb/static/js/ivory.js`, `web/picoweb/static/css/ivory.css`: the look
+- `web/ivory_texts.py`: its words
+- `web/picoweb/static/css/chessground/theme_ivory.css`,
+  `web/picoweb/static/css/chessground/images/board/ivory.svg`: a board in its colours
+- `web/picoweb/static/fonts/atkinson/`: the font, `licenses/texts/OFL-Atkinson.txt`
+- `tests/test_ivory.py`, `docs/look.md`
+
+Changed files:
+
+- `web/picoweb/templates/clock.html`: loads the look when it is chosen, entry
+  Display > Look, the new board
+- `web/picoweb/static/js/app.js`, `web/picoweb/templates/settings.html`: the new board
+  and the setting
+- `web/menu_translate.py`: takes in the words; the menu entry "Licenses" is translated
+- `server.py`, `picochess.py`, `configuration.py`, `picochess.ini.example*`: setting
+  `web-look`
+- `build/make_boards.py`: draws the new board
+- `licenses/components.json`, `THIRD-PARTY.md`, `README.md`, `AGENTS.md`,
+  `web/AGENTS.md`
+
 ## 2026-12-25: The board for chess apps on a phone
 
 PicoChess lends the electronic board to a chess app and shows itself over

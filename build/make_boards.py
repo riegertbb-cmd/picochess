@@ -115,6 +115,7 @@ def boards() -> dict[str, str]:
         "newspaper": newspaper(),
         "metal": metal(),
         "wood": wood(),
+        "ivory": plain("#efe8d7", "#a0957f"),
     }
 
 
