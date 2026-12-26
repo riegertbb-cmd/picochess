@@ -30,6 +30,8 @@ Weg mit den wenigsten Handgriffen.
 - **Nicht, solange du ziehst.** Der Hinweis kommt erst, wenn die Figuren eineinhalb Sekunden lang falsch stehen. Hast du
   nur eine Figur in der Hand oder erst einen Teil des Zuges gemacht, wartet er fünf Sekunden. Fehlt bei der
   Rochade nur noch der Turm, sagt er das. Auch wenn du Züge zurücknimmst, wartet er fünf Sekunden.
+  Hast du einen Zug fertig gemacht, geht ein Hinweis, der schon zu sehen war, sofort weg. Darfst du statt des
+  angesagten Zuges einen anderen ausführen (Alternativzug, Training), wartet er neun Sekunden.
 - Während PicoChess eine Partie lädt oder die letzte fortsetzt, bleibt er still.
 - **Nach „Zug zurück" auf der Seite, nach „Stellung setzen" und nach dem Laden einer Partie:** Dann zeigt es, welche
   Figuren umzustellen sind.

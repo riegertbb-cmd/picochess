@@ -78,6 +78,21 @@ page.view.show(pictures.right);
 assert.strictEqual(page.timers.size, 0, 'put right in time: no hint at all');
 assert(page.box.hidden);
 
+// The hand has finished a move: hints go away and wait again. The same pieces once more change nothing.
+page = open();
+page.view.show(pictures.move);
+page.fire();
+const finished = Object.assign({}, pictures.other, { anew: true, wait: 5000 });
+page.view.show(finished);
+assert(page.box.hidden, 'nobody is asked to undo a move that is about to be taken');
+assert.strictEqual(page.said[page.said.length - 1], '');
+assert.strictEqual(page.fire()[0].delay, 5000);
+assert(!page.box.hidden);
+page.view.show(Object.assign({}, finished, { flipped: true }));
+assert(!page.box.hidden && page.timers.size === 0);
+page.view.show(pictures.right);
+assert(page.box.hidden);
+
 // Lamps are shown at once, hints join them later
 page = open();
 page.view.show(pictures.lamps);

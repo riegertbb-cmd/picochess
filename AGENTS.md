@@ -1802,6 +1802,11 @@ the trainer will, too.
   game) or the hand: only in the first case are many pieces named, or any after the end
   of a game. Legal moves are used only to stay silent; what they lead to is shown to
   nobody. An answer that was made without the announced move first is kept in the target.
+- PicoChess needs more than half a second to take a finished move, and seconds for another move
+  than the announced one (`OTHER_MOVE_WAIT`, longer than training needs). `is_finished()` marks
+  such a picture `anew`: a hint on the screen goes away and waits again, or it would ask to
+  undo a right move. Not for a position that PicoChess has asked for: there a step on the way
+  may look like a move, and the hint has to stay.
 - For an app the target comes from `LampReader.known_game` only. It is `None` as soon
   as the lamps may mean anything else: an app that is further ahead, moves taken back
   there, a promotion, lamps that do not fit. Rather say nothing. `Mirror` in

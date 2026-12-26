@@ -28,7 +28,17 @@ import chess
 from tornado.websocket import WebSocketClosedError
 
 from boardview import host as board_help
-from boardview.follow import HAND_WAIT, Follower, Known, in_hand, on_the_way, what_is_wrong, wrong_for_app
+from boardview.follow import (
+    HAND_WAIT,
+    OTHER_MOVE_WAIT,
+    Follower,
+    Known,
+    in_hand,
+    is_finished,
+    on_the_way,
+    what_is_wrong,
+    wrong_for_app,
+)
 from boardview.host import BoardHelp, no_hints, without_hints
 from boardview.picture import WAYS, way_of_hints
 from boardview.texts import MENU_TEXTS
@@ -57,7 +67,7 @@ def with_changes(board: chess.BaseBoard, **squares: str) -> chess.BaseBoard:
     return pieces
 
 
-def known(board: chess.Board, announced: str = "", asked: bool = False) -> Known:
+def known(board: chess.Board, announced: str = "", asked: bool = False, other: bool = False) -> Known:
     """Return this position, with the move that the opponent wants to have made."""
     pieces = chess.BaseBoard(board.board_fen())
     if not announced:
@@ -65,21 +75,21 @@ def known(board: chess.Board, announced: str = "", asked: bool = False) -> Known
     move = chess.Move.from_uci(announced)
     done = board.copy()
     done.push(move)
-    return Known(pieces, board, move, chess.BaseBoard(done.board_fen()), asked)
+    return Known(pieces, board, move, chess.BaseBoard(done.board_fen()), asked, other)
 
 
 class WrongTest(unittest.TestCase):
     """What stands wrong, and what is only on its way."""
 
     def assert_right(self, pieces: chess.BaseBoard, position: Known) -> None:
-        self.assertEqual((None, False), what_is_wrong(pieces, position))
+        self.assertEqual((None, None), what_is_wrong(pieces, position))
 
     def assert_wrong(self, pieces: chess.BaseBoard, position: Known, goal: chess.BaseBoard, busy: bool = False) -> None:
-        target, patient = what_is_wrong(pieces, position)
+        target, wait = what_is_wrong(pieces, position)
         self.assertIsNotNone(target)
         assert target is not None
         self.assertEqual(goal.board_fen(), target.board_fen())
-        self.assertEqual(busy, patient)
+        self.assertEqual(HAND_WAIT if busy else None, wait)
 
     def test_right_pieces(self):
         board = after("e2e4")
@@ -140,7 +150,7 @@ class WrongTest(unittest.TestCase):
                     if back >> number & 1:
                         pieces.set_piece_at(square, earlier.piece_at(square))
                 target, busy = what_is_wrong(pieces, known(board))
-                self.assertTrue(target is None or busy, pieces)
+                self.assertTrue(target is None or busy == HAND_WAIT, pieces)
 
     def test_the_own_move_is_taken_back_while_an_answer_is_announced(self):
         board = after("e2e4")
@@ -194,6 +204,39 @@ class WrongTest(unittest.TestCase):
         pieces = after("e2e4 a7a6 g1f3")
         pieces = with_changes(pieces, a7="p", a6="")
         self.assert_wrong(pieces, known(board, "e7e5"), after("e2e4 e7e5 g1f3"))
+
+    def test_another_move_that_may_be_taken_over(self):
+        """PicoChess needs up to seven seconds for that. If it does not allow such moves, the announced one was meant."""
+        board, other = after("e2e4"), after("e2e4 c7c5")
+        goal = after("e2e4 e7e5").board_fen()
+        for allowed, expected in ((True, OTHER_MOVE_WAIT), (False, None)):
+            position = known(board, "e7e5", other=allowed)
+            target, wait = what_is_wrong(other, position)
+            self.assertEqual((goal, expected), (target and target.board_fen(), wait))
+            self.assertEqual(allowed, is_finished(other, position))
+            self.assertIsNone(what_is_wrong(with_changes(board, c7="", c4="p"), position)[1], "no legal move")
+
+    def test_what_the_hand_has_finished(self):
+        """Then the game needs a moment to follow, and nothing may ask to undo it."""
+        castling = "4k2r/8/8/8/8/8/8/4K2R w K - 0 1"
+        board = chess.Board(castling)
+        for pieces, position, finished in (
+            (after("e2e4"), known(after("")), True),
+            (with_changes(after(""), e2=""), known(after("")), False),
+            (with_changes(after(""), e2="", e5="P"), known(after("")), False),
+            (after("e1g1", castling), known(board), True),
+            (with_changes(board, e1="", h1="", g1="K"), known(board), False),
+            (after("e2e4"), known(after("e2e4 e7e5")), True),
+            (after(""), known(after("e2e4 e7e5")), True),
+            (after("e2e4 e7e5"), known(after("e2e4 e7e5 g1f3 b8c6 f1b5")), False),
+            (after("e2e4 e7e5 g1f3"), known(after("e2e4"), "e7e5"), True),
+            (after(""), known(after("e2e4"), "e7e5"), True),
+            (after("e2e4"), Known(chess.BaseBoard()), False),
+        ):
+            with self.subTest(pieces=pieces.board_fen(), known=position):
+                self.assertEqual(finished, is_finished(pieces, position))
+                if finished:
+                    self.assertEqual(HAND_WAIT, what_is_wrong(pieces, position)[1])
 
     def test_only_the_pieces_are_known(self):
         board = after("")
@@ -319,6 +362,24 @@ class KnownGameTest(AheadTestCase):
         app.take_back(2, pause=4)
         self.assertEqual("", self.known(table))
 
+    def test_nor_a_move_that_the_app_has_taken_back_before_a_piece_was_put_wrong(self):
+        """The lamps fit the position without that move, and following the hint would lead away from the game."""
+        for name in ALL_BOARDS:
+            with self.subTest(board=name):
+                table, app = self.table_and_app("a2a4 g7g6 h2h4 c7c6", board=name)
+                app.play("c2c4")
+                app.take_back(1)
+                app.carry("b8 g5")
+                app.wait(1)
+                self.assertIn(self.known(table), ("", app.game.board_fen()))
+
+    def test_a_capture_with_both_pieces_in_the_hands(self):
+        """The lamps of the move are on yet, and they are also the squares that differ from the position before it."""
+        table, app = self.table_and_app("e2e4 d7d5")
+        app.play("e4d5")
+        table.put(with_changes(table.board, e4="", d5="").board_fen())
+        self.assertEqual(after("e2e4 d7d5 e4d5").board_fen(), self.known(table))
+
     def test_nor_with_lamps_that_mean_something_else(self):
         table = Table()
         table.light("e2 e4")
@@ -349,7 +410,7 @@ class HostTest(unittest.TestCase):
     def setUp(self):
         self.board, self.standing = after("e2e4 e7e5"), after("e2e4 e7e5").board_fen()
         self.state = SimpleNamespace(
-            dgtmenu=SimpleNamespace(get_dgt_fen=lambda: self.standing),
+            dgtmenu=SimpleNamespace(get_dgt_fen=lambda: self.standing, get_game_altmove=lambda: self.altmove),
             dgttranslate=SimpleNamespace(language="de"),
             get_fen=lambda: self.board.fen(),
             get_board_fen=lambda: self.board.board_fen(),
@@ -365,10 +426,17 @@ class HostTest(unittest.TestCase):
             done_computer_fen=None,
             done_move=chess.Move.null(),
         )
-        self.coach, self.tutor = PicoCoach.COACH_OFF, True
+        self.coach, self.tutor, self.altmove, self.online = PicoCoach.COACH_OFF, True, False, False
         self.state.dgtmenu.get_picocoach = lambda: self.coach
         self.main = SimpleNamespace(
-            state=self.state, shared={}, appboard=None, board_type=EBoard.DGT, picotutor_mode=lambda: self.tutor
+            state=self.state,
+            shared={},
+            appboard=None,
+            board_type=EBoard.DGT,
+            picotutor_mode=lambda: self.tutor,
+            online_mode=lambda: self.online,
+            emulation_mode=lambda: False,
+            pgn_mode=lambda: False,
         )
         self.help = BoardHelp(self.main)
         self.sent = []
@@ -430,6 +498,39 @@ class HostTest(unittest.TestCase):
         self.assertIsNone(self.look(done))
         self.state.done_move = chess.Move.null()  # not to be explained: only the pieces count
         self.assertIsNotNone(self.look(with_changes(self.board, g1="", h3="N")))
+
+    def test_a_finished_move_waits_anew(self):
+        """A hint that is on the screen goes away, or it would ask to undo a move that PicoChess is about to take."""
+        self.assertFalse(self.look(with_changes(self.board, g1=""))["anew"])
+        shown = self.look(after("e2e4 e7e5 g1f3"))
+        self.assertEqual((True, HAND_WAIT), (shown["anew"], shown["wait"]))
+        self.assertFalse(self.look(self.wrong())["anew"])
+        self.assertTrue(self.look(after("e2e4"))["anew"], "taken back")
+
+    def test_what_was_asked_for_stays_on_the_screen(self):
+        """Two moves were taken back on the page. The pieces look like a legal move when the first one is back."""
+        self.look(self.board)
+        self.board = after("")
+        self.assertFalse(self.look()["anew"])
+        shown = self.look(after("e2e4"))
+        self.assertEqual((False, None), (shown["anew"], shown["wait"]))
+
+    def test_another_move_instead_of_the_announced_one(self):
+        self.board = after("e2e4")
+        done, other = after("e2e4 e7e5"), after("e2e4 c7c5")
+        self.state.done_computer_fen, self.state.done_move = done.board_fen(), chess.Move.from_uci("e7e5")
+        for mode, setting, online, taken in (
+            (Mode.NORMAL, False, False, False),
+            (Mode.NORMAL, True, False, True),
+            (Mode.BRAIN, True, False, True),
+            (Mode.NORMAL, True, True, False),
+            (Mode.OBSERVE, True, False, False),
+            (Mode.TRAINING, False, False, True),
+        ):
+            with self.subTest(mode=mode, setting=setting, online=online):
+                self.state.interaction_mode, self.altmove, self.online = mode, setting, online
+                shown = self.look(other)
+                self.assertEqual((taken, OTHER_MOVE_WAIT if taken else None), (shown["anew"], shown["wait"]))
 
     def test_a_position_that_was_set_up(self):
         target = after("d2d4 d7d5 c2c4 e7e6 b1c3")
@@ -578,6 +679,10 @@ class HostTest(unittest.TestCase):
         shown = self.look()
         self.assertEqual("Bauer (weiß): von e5 nach e4", shown["say"])
         self.assertEqual({"lamp", "from", "to"}, {mark["kind"] for mark in shown["marks"]})
+        self.assertFalse(shown["anew"])
+        app.reader.pieces = after("e2e4 e7e5")  # the answer was made at once, and the app needs a moment
+        shown = self.look()
+        self.assertEqual((True, HAND_WAIT), (shown["anew"], shown["wait"]))
 
     def test_it_looks_again_and_again(self):
         async def run():

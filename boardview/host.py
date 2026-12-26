@@ -32,7 +32,7 @@ from typing import Any
 
 import chess
 
-from boardview.follow import Follower, Known, in_hand, wrong_for_app
+from boardview.follow import Follower, Known, in_hand, is_finished, known_from_app, wrong_for_app
 from boardview.picture import WAYS, picture, way_of_hints
 from dgt.util import EBoard, Mode, PicoCoach
 from server import EventHandler
@@ -157,7 +157,8 @@ class BoardHelp:
         if not self._is_new("app", way, language, pieces.board_fen(), board.lit, game):
             return self.shared.get("board_view")
         target, wait = wrong_for_app(pieces, *known) if known is not None else (None, None)
-        shown = picture(pieces, target, board.lit, language=language, stay=True, wait=wait)
+        anew = known is not None and wait is not None and is_finished(pieces, known_from_app(*known))
+        shown = picture(pieces, target, board.lit, language=language, stay=True, wait=wait, anew=anew)
         return self._finish(shown, way)
 
     # ----------------------------------------------------------------- the game
@@ -189,22 +190,33 @@ class BoardHelp:
         target_fen = state.set_position_ack_target_fen
         language, over = self._language(), bool(state.game_declared)
         coach = bool(state.coach_triggered) and self._coach_is_asked()
+        other, announced = self._other_move_counts(), state.done_computer_fen
         if not self._is_new(
-            "game", way, language, standing, state.get_fen(), state.done_computer_fen, asked, target_fen, over, coach
+            "game", way, language, standing, state.get_fen(), announced, asked, target_fen, over, coach, other
         ):
             return self.shared.get("board_view")
-        pieces, known = chess.BaseBoard(standing), self._known(asked)
+        pieces, known = chess.BaseBoard(standing), self._known(asked, other)
         target, wait = self._follower.look(pieces, known, lambda: over or bool(state.check_game_state()))
         if target is None or coach and in_hand(pieces, target):  # a lifted piece asks for the coach
             return None
-        return self._finish(picture(pieces, target, language=language, wait=wait), way)
+        anew = wait is not None and is_finished(pieces, known)
+        return self._finish(picture(pieces, target, language=language, wait=wait, anew=anew), way)
 
     def _coach_is_asked(self) -> bool:
         """Return whether a lifted piece is a question. The main loop also notes it when there is no coach."""
         coach = self.main.state.dgtmenu.get_picocoach()
         return coach in (PicoCoach.COACH_LIFT, PicoCoach.COACH_HAND) and self.main.picotutor_mode()
 
-    def _known(self, asked: bool) -> Known:
+    def _other_move_counts(self) -> bool:
+        """Return whether PicoChess takes another move instead of the one it has announced, which needs some seconds."""
+        mode = self.main.state.interaction_mode
+        if mode not in (Mode.NORMAL, Mode.BRAIN):
+            return mode == Mode.TRAINING
+        if not self.main.state.dgtmenu.get_game_altmove():
+            return False
+        return not (self.main.online_mode() or self.main.emulation_mode() or self.main.pgn_mode())
+
+    def _known(self, asked: bool, other: bool) -> Known:
         """Return where the pieces should stand, with the move that was announced."""
         state = self.main.state
         position, board = chess.BaseBoard(state.get_board_fen()), state.get_move_check_board()
@@ -217,7 +229,7 @@ class BoardHelp:
         after, move = chess.BaseBoard(state.done_computer_fen.split(" ")[0]), state.done_move
         if not board.is_legal(move):
             return Known(position, None, None, after, asked)
-        return Known(position, board, move, after, asked)
+        return Known(position, board, move, after, asked, other)
 
 
 def install(main: Any) -> BoardHelp:

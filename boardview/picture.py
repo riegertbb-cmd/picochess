@@ -60,6 +60,7 @@ def picture(
     flipped: bool = False,
     stay: bool = False,
     wait: int | None = None,
+    anew: bool = False,
 ) -> dict[str, Any]:
     """Return what the view shows for the pieces ``current``.
 
@@ -68,7 +69,9 @@ def picture(
     ``appboard.moves.lit_squares()``. ``flipped`` puts Black at the bottom. With
     ``stay`` the view remains on the screen when there is nothing to mark, as for
     an app whose lamps blink. ``wait`` is the time in milliseconds before a hint, if
-    it is not the usual one. The result can be sent to the page as it is.
+    it is not the usual one. With ``anew`` a hint that is on the screen goes away and
+    waits again, because the hand has just finished something that may be right. The
+    result can be sent to the page as it is.
     """
     changes = plan(current, target) if target is not None else ()
     marks: list[dict[str, str]] = []
@@ -99,6 +102,7 @@ def picture(
         "flipped": flipped,
         "stay": stay,
         "wait": wait,
+        "anew": anew,
         "marks": marks,
         "arrows": arrows,
         "count": count,

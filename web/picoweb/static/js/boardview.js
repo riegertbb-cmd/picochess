@@ -8,7 +8,9 @@
   It draws what boardview/picture.py says and decides only when to show it: hints
   to set up pieces wait a moment, so that they do not disturb a move that is
   being made, and the lamps of an app are shown at once. A lamp blinks only when
-  the app lets it blink. A picture with "stay" keeps the view on the screen when
+  the app lets it blink. A picture with "anew" takes hints off the screen and lets
+  them wait again: the hand has just finished a move, and the program needs a
+  moment to follow. A picture with "stay" keeps the view on the screen when
   there is nothing to mark. Colour is never the only
   sign: every kind of mark has a frame and a sign of its own.
 
@@ -80,6 +82,7 @@
         }
 
         function show(picture) {
+            var moved = !latest || latest.board !== picture.board;
             latest = picture;
             var marks = picture.marks || [];
             var hints = marks.filter(function (mark) { return HINTS[mark.kind] === 1; });
@@ -90,6 +93,7 @@
                 drawWithoutHints(picture, lamps);
                 return;
             }
+            if (picture.anew && moved) { told = false; }
             if (told) {
                 draw(picture, true);
                 return;

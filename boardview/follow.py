@@ -33,6 +33,8 @@ from boardview.compare import hand_moves, plan
 
 #: Milliseconds before a hint, if a piece may still be in the hand. The clock says "set pieces" after four seconds.
 HAND_WAIT = 5000
+#: The same if another move than the announced one may be taken over. In training that takes PicoChess seven seconds.
+OTHER_MOVE_WAIT = 9000
 #: More missing pieces than this are not in a hand.
 HAND_SIZE = 2
 #: If more pieces than this stand wrong and nobody was asked to move them, somebody clears the board or sets it up anew.
@@ -54,6 +56,8 @@ class Known:
     after: chess.BaseBoard | None = None
     #: PicoChess has set up a position itself and waits for the pieces.
     asked: bool = False
+    #: PicoChess may take another legal move of the opponent instead of the announced one.
+    other_move: bool = False
 
     @property
     def goal(self) -> chess.BaseBoard:
@@ -129,33 +133,62 @@ def _taken_back(pieces: chess.BaseBoard, board: chess.Board, position: chess.Bas
     return False
 
 
-def what_is_wrong(pieces: chess.BaseBoard, known: Known) -> tuple[chess.BaseBoard | None, bool]:
-    """Return the position to set up, or None if nothing is wrong, and whether the hand may still be busy."""
+def _is_made(pieces: chess.BaseBoard, board: chess.Board) -> bool:
+    """Return whether the pieces show a whole legal move."""
+    return any(not differ(pieces, _after(board, move)) for move in board.legal_moves)
+
+
+def is_finished(pieces: chess.BaseBoard, known: Known) -> bool:
+    """Return whether the hand has just made a whole move, or has taken back one or two, and the game may follow.
+
+    PicoChess needs more than half a second for that, and a hint that is on the screen would ask to undo it meanwhile.
+    """
+    if known.board is None:
+        return False
+    if _is_made(pieces, known.board if known.announced is None else _after(known.board, known.announced)):
+        return True
+    if known.announced is not None and known.other_move and _is_made(pieces, known.board):
+        return True
+    earlier = known.board.copy(stack=2)
+    while earlier.move_stack:
+        earlier.pop()
+        if not differ(pieces, earlier):
+            return True
+    return False
+
+
+def what_is_wrong(pieces: chess.BaseBoard, known: Known) -> tuple[chess.BaseBoard | None, int | None]:
+    """Return the position to set up, or None if nothing is wrong, and how long to wait (None: as usual).
+
+    The time is longer than usual if the hand may still be busy, or PicoChess with what the hand has done.
+    """
     goal = known.goal
     if not differ(pieces, known.pieces) or not differ(pieces, goal):
-        return None, False
+        return None, None
     if in_hand(pieces, known.pieces) or in_hand(pieces, goal):
-        return goal, True
+        return goal, HAND_WAIT
     if known.board is None:
-        return goal, False
+        return goal, None
     if known.announced is not None:
         if on_the_way(pieces, known.pieces, goal):
-            return goal, True
+            return goal, HAND_WAIT
         changed = differ(known.pieces, goal)
         announced = _after(known.board, known.announced)
         for answer in announced.legal_moves:
             answered = _after(announced, answer)
             if on_the_way(pieces, goal, answered):
-                return _made_by_half(pieces, announced) or goal, True
+                return _made_by_half(pieces, announced) or goal, HAND_WAIT
             left = differ(pieces, answered)
             if not left & ~changed and not left & differ(pieces, known.pieces):
-                return answered, False  # the player has answered, but the announced move was forgotten
-        return goal, _taken_back(pieces, known.board, known.pieces)
+                return answered, None  # the player has answered, but the announced move was forgotten
+        if known.other_move and _is_made(pieces, known.board):
+            return goal, OTHER_MOVE_WAIT
+        return goal, HAND_WAIT if _taken_back(pieces, known.board, known.pieces) else None
     if any(on_the_way(pieces, known.pieces, _after(known.board, move)) for move in known.board.legal_moves):
-        return _made_by_half(pieces, known.board) or goal, True
+        return _made_by_half(pieces, known.board) or goal, HAND_WAIT
     if _pawn_waits(pieces, known.board):
-        return None, False  # the move is right, and only the player knows which piece it will be
-    return goal, _taken_back(pieces, known.board, known.pieces)
+        return None, None  # the move is right, and only the player knows which piece it will be
+    return goal, HAND_WAIT if _taken_back(pieces, known.board, known.pieces) else None
 
 
 class Follower:
@@ -185,7 +218,7 @@ class Follower:
         asked = self._asked or known.asked
         if not asked and over():
             return None, None
-        target, busy = what_is_wrong(pieces, known)
+        target, wait = what_is_wrong(pieces, known)
         if target is None:
             return None, None
         count = hand_moves(plan(pieces, target))
@@ -193,7 +226,12 @@ class Follower:
             return None, None  # everybody knows where the pieces stand at the start
         if not asked and hand_moves(plan(pieces, _START)) < count:
             return None, None  # somebody sets the pieces up for a new game
-        return target, HAND_WAIT if busy and not asked else None
+        return target, None if asked else wait
+
+
+def known_from_app(game: chess.Board, move: chess.Move | None) -> Known:
+    """Return the same for the position ``game`` of an app and its next ``move``."""
+    return Known(game, game, move, None if move is None else _after(game, move))
 
 
 def wrong_for_app(
@@ -203,8 +241,7 @@ def wrong_for_app(
 
     An app is only known through its lamps, so there is less to go by, and more reason to say nothing.
     """
-    known = Known(game, game, move, None if move is None else _after(game, move))
-    target, busy = what_is_wrong(pieces, known)
-    if target is None or move is None and busy or hand_moves(plan(pieces, target)) > MOST_BY_HAND:
+    target, wait = what_is_wrong(pieces, known_from_app(game, move))
+    if target is None or move is None and wait is not None or hand_moves(plan(pieces, target)) > MOST_BY_HAND:
         return None, None
-    return target, HAND_WAIT if busy else None
+    return target, wait
