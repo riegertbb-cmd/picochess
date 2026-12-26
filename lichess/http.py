@@ -178,22 +178,19 @@ class LichessHttp:
             await asyncio.shield(self._lookup)
         # Try the next address soon when one does not answer: a home network with a
         # dead IPv6 route must not keep the board from reaching Lichess over IPv4.
-        reader, writer = await asyncio.open_connection(
-            address or host,
-            port,
-            ssl=None if by else self._ssl,
-            server_hostname=self._host if self._secure and not by else None,
-            limit=MAX_LINE_BYTES,
-            happy_eyeballs_delay=NEXT_ADDRESS_AFTER,
-        )
-        peer = writer.get_extra_info("peername")
         if by and self._ssl is not None:
-            try:
-                await proxy.open_tunnel(reader, writer, by, self._host, self._port)
-                await proxy.encrypt(writer, self._ssl, self._host)
-            except BaseException:
-                writer.close()
-                raise
+            tunnel = await proxy.open_tunnel(by, self._host, self._port, at=address)
+            reader, writer = await proxy.encrypt(tunnel, self._ssl, self._host, MAX_LINE_BYTES)
+        else:
+            reader, writer = await asyncio.open_connection(
+                address or host,
+                port,
+                ssl=self._ssl,
+                server_hostname=self._host if self._secure else None,
+                limit=MAX_LINE_BYTES,
+                happy_eyeballs_delay=NEXT_ADDRESS_AFTER,
+            )
+        peer = writer.get_extra_info("peername")
         self._address = str(peer[0]) if peer else ""
         return reader, writer
 

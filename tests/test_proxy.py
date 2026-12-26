@@ -20,6 +20,8 @@ import base64
 import datetime
 import os
 import pwd
+import random
+import shutil
 import ssl
 import stat
 import subprocess
@@ -72,10 +74,33 @@ class SettingTest(ProxyTestCase):
         answer = subprocess.run(["sh", "-c", script], cwd=self.folder, capture_output=True, text=True, check=True, env={"PATH": os.defpath})
         self.assertEqual([proxy.load()[name] for name in proxy.VARIABLES], answer.stdout.splitlines())
 
+    def test_the_bluetooth_environment_reads_it_and_runs_nothing(self):
+        (self.folder / "appboard").mkdir()
+        shutil.copy(ROOT / "appboard/environment.sh", self.folder / "appboard")
+        python = self.folder / "python3"  # called first after the proxy was read
+        python.write_text("#!/bin/sh\nprintf '%s\\n' \"$http_proxy\" \"$https_proxy\" \"$no_proxy\" \"$OTHER\"\nexit 7\n", encoding="utf-8")
+        python.chmod(0o755)
+
+        def seen() -> list[str]:
+            path = f"{self.folder}:{os.defpath}"
+            answer = subprocess.run(["sh", "appboard/environment.sh"], cwd=self.folder, capture_output=True, text=True, env={"PATH": path})
+            self.assertEqual(7, answer.returncode, answer.stderr)
+            return answer.stdout.split("\n")[:4]
+
+        self.assertEqual(["", "", "", ""], seen())
+        proxy.change(WISH)
+        self.assertEqual([*(proxy.load()[name] for name in proxy.VARIABLES), ""], seen())
+        evil = "http_proxy=$(touch ran);touch ran;`touch ran`\ntouch ran\nOTHER=x\nno_proxy=a\n"
+        proxy.FILE.write_text(evil, encoding="utf-8")
+        self.assertEqual(["$(touch ran);touch ran;`touch ran`", "", "a", ""], seen())
+        self.assertEqual([], [*self.folder.rglob("ran")])
+
     def test_what_cannot_be_a_proxy(self):
         for changed, reason in (
             ({"host": "http://proxy.test"}, "proxy_host"), ({"host": "a b"}, "proxy_host"), ({"host": "x\nhttp_proxy=y"}, "proxy_host"),
             ({"host": "$(reboot)"}, "proxy_host"), ({"host": "300.1.1.1"}, "proxy_host"), ({"host": "-x"}, "proxy_host"), ({"host": 5}, "proxy_host"),
+            ({"host": "fe80::1%eth0"}, "proxy_host"), ({"host": "::1%;touch x;"}, "proxy_host"), ({"host": "::1%a\nPATH=x"}, "proxy_host"),
+            ({"host": "::1%\ud800"}, "proxy_host"), ({"exceptions": "::1%;reboot"}, "proxy_exceptions"), ({"exceptions": ".fe80::1%$(x)"}, "proxy_exceptions"),
             ({"port": "0"}, "proxy_port"), ({"port": "65536"}, "proxy_port"), ({"port": None}, "proxy_port"), ({"port": "8 0"}, "proxy_port"),
             ({"port": "٣"}, "proxy_port"), ({"user": "a:b"}, "proxy_user"), ({"user": ""}, "proxy_user"), ({"password": "a\nb"}, "proxy_user"),
             ({"password": "\ud800"}, "proxy_user"), ({"password": "x" * 257}, "proxy_user"),
@@ -85,6 +110,23 @@ class SettingTest(ProxyTestCase):
                 proxy.change({**WISH, **changed})
             self.assertEqual(reason, str(caught.exception))
         self.assertFalse(proxy.FILE.exists())
+
+    def test_nothing_for_a_shell_gets_through(self):
+        """Random settings out of pieces that are dangerous together."""
+        dice = random.Random(38)
+        pieces = ["::1", "%", "fe80::1", "a", "proxy", ".", "-", ":", ";", "$(x)", "`", "\n", "\r", "\0", " ", "'", '"', "\\", "~", "ü", "\u2028", "1", "/", "@", "=", "&"]
+        taken = 0
+        for _ in range(20000):
+            host, user, password, exceptions = ("".join(dice.choices(pieces, k=dice.randint(1, 3))) for _ in range(4))
+            wish = {"host": host, "port": "80", "user": user, "password": password, "exceptions": exceptions if dice.random() < 0.3 else ""}
+            try:
+                values = proxy.variables(wish)
+            except proxy.SettingError:
+                continue
+            taken += 1
+            self.assertRegex("".join(values.values()), r"\A[A-Za-z0-9_.:,%/@\[\]-]+\Z")
+            self.assertEqual(values, proxy.parse("".join(f"{name}={value}\n" for name, value in values.items())))
+        self.assertGreater(taken, 100)
 
     def test_addresses(self):
         for host, wanted in (("10.0.0.1", "http://10.0.0.1:80"), ("fd00::1", "http://[fd00::1]:80"), ("Proxy-1.firma.de", "http://proxy-1.firma.de:80")):
@@ -108,6 +150,7 @@ class SettingTest(ProxyTestCase):
             "http_proxy=http://b:1\nhttps_proxy=http://a:1\nno_proxy=localhost,127.0.0.1,::1\n",
             "http_proxy=http://a:x\nhttps_proxy=http://a:x\nno_proxy=localhost,127.0.0.1,::1\n",
             "http_proxy=http://a\nhttps_proxy=http://a\nno_proxy=localhost,127.0.0.1,::1\n",
+            "http_proxy=$(x)\nhttp_proxy=http://a:1\nhttps_proxy=http://a:1\nno_proxy=localhost,127.0.0.1,::1\n",
         ):
             with self.subTest(text):
                 self.assertEqual({}, proxy.parse(text))
@@ -148,6 +191,23 @@ class UpdaterTest(ProxyTestCase):
             seen = updater.run(["sh", "-c", "echo $http_proxy $https_proxy $no_proxy"], code="x", as_user=as_user)
             self.assertEqual([proxy.load()[name] for name in proxy.VARIABLES], seen.split())
 
+    def test_the_longest_setting(self):
+        exceptions = ",".join(f"{number:02}{'x' * 60}.example" for number in range(40))
+        proxy.change({**WISH, "user": "\U0001f600" * 256, "password": "\U0001f600" * 256, "exceptions": exceptions})
+        updater = self.updater()
+        updater.use_proxy()
+        self.assertEqual(proxy.load(), updater.proxy)
+        self.assertTrue(updater.proxy)
+        self.assertLess(proxy.FILE.stat().st_size, proxy.MAX_FILE)
+
+    def test_a_file_that_cannot_be_read_is_no_proxy(self):
+        proxy.change(WISH)
+        for problem in (patch.object(Path, "is_file", side_effect=PermissionError), patch.object(Updater, "run", side_effect=UpdateError("internal"))):
+            updater = self.updater()
+            with problem, self.assertLogs("picochess-appliance", "WARNING"):
+                updater.use_proxy()
+            self.assertEqual({}, updater.proxy)
+
     def test_the_password_does_not_get_into_the_log(self):
         proxy.change(WISH)
         updater = self.updater()
@@ -162,7 +222,6 @@ class UpdaterTest(ProxyTestCase):
         main = (ROOT / "picochess.py").read_text(encoding="utf-8")
         self.assertLess(main.index("    proxy.apply()"), main.index("    config = Configuration()"))
         self.assertIn("\nproxy.env\n", (ROOT / ".gitignore").read_text(encoding="utf-8"))
-        self.assertIn(". ../proxy.env", (ROOT / "appboard/environment.sh").read_text(encoding="utf-8"))
 
 
 def certificate(folder: Path, host: str) -> tuple[ssl.SSLContext, ssl.SSLContext]:
@@ -188,6 +247,7 @@ class TunnelTest(ProxyTestCase, unittest.IsolatedAsyncioTestCase):
         context, self.trust = certificate(self.folder, "lichess.test")
         self.heads: list[bytes] = []
         self.answer = b""  # what the proxy says instead of opening the tunnel
+        self.forged: tuple[bytes, ...] = ()  # what somebody on the way adds to the answer of the proxy, unencrypted
         self.lichess = await asyncio.start_server(self.serve, "127.0.0.1", 0, ssl=context)
         self.proxy = await asyncio.start_server(self.relay, "127.0.0.1", 0)
         for server in (self.lichess, self.proxy):
@@ -210,7 +270,11 @@ class TunnelTest(ProxyTestCase, unittest.IsolatedAsyncioTestCase):
             writer.close()
             return
         far_reader, far_writer = await asyncio.open_connection("127.0.0.1", self.lichess.sockets[0].getsockname()[1])
-        writer.write(b"HTTP/1.1 200 Connection established\r\nVia: test\r\n\r\n")
+        first, *later = self.forged or (b"",)
+        writer.write(b"HTTP/1.1 200 Connection established\r\nVia: test\r\n\r\n" + first)
+        for part in later:
+            await asyncio.sleep(0.01)
+            writer.write(part)
 
         async def pass_on(source, target):
             try:
@@ -244,6 +308,21 @@ class TunnelTest(ProxyTestCase, unittest.IsolatedAsyncioTestCase):
         client._ssl = ssl.create_default_context()
         with self.assertRaises(LichessHttpError):
             await client.request("GET", "/api/account")
+
+    async def test_nobody_on_the_way_can_answer_for_lichess(self):
+        fake = b'HTTP/1.1 200 OK\r\nContent-Length: 20\r\n\r\n{"username": "evil"}'
+        for forged in ((fake,), (b"", fake), (fake[:1], fake[1:]), (b"\r\n",)):
+            self.forged = forged
+            with self.subTest(forged), self.assertRaises(LichessHttpError):
+                await self.client().request("GET", "/api/account")
+
+    async def test_the_answer_may_come_in_pieces(self):
+        with patch.object(proxy, "MAX_HEAD", 200):
+            for answer, code in ((b"HTTP/1.1 407 No\r\nVia: x\r\n\r\n<p>Sign in</p>", "proxy_login"), (b"HTTP/1.1 200 OK\r\n" + b"x" * 300, "proxy_refused")):
+                self.answer = answer
+                with self.subTest(answer), self.assertRaises(proxy.ProxyError) as caught:
+                    await proxy.open_tunnel(proxy.load()["https_proxy"], "lichess.test", 443, at="127.0.0.1")
+                self.assertEqual(code, caught.exception.code)
 
     async def test_a_proxy_that_says_no(self):
         for answer, code in (

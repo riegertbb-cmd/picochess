@@ -141,10 +141,17 @@ class Updater:
         return self.run([*GIT, "--git-dir", self.mirror, *arguments], code=code, **kwargs).strip()
 
     def use_proxy(self) -> None:
-        """Take over the proxy of the page /network. The file belongs to the user, so it is read as the user."""
+        """Take over the proxy of the page /network. The file belongs to the user, so it is read as the user.
+
+        A file that cannot be read is no reason to do without updates.
+        """
         path = self.repo / proxy.FILE.name
-        if path.is_file():
-            self.proxy = proxy.parse(self.run(["head", "-c", "8192", "--", path], code="internal", as_user=True, timeout=30))
+        try:
+            if path.is_file():
+                text = self.run(["head", "-c", str(proxy.MAX_FILE), "--", path], code="internal", as_user=True, timeout=30)
+                self.proxy = proxy.parse(text)
+        except (OSError, UpdateError) as exc:
+            logger.warning("cannot read the proxy: %s", exc)
 
     # -- telling how things stand ----------------------------------------------------------
 
