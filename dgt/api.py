@@ -52,6 +52,7 @@ class EventApi:
     LEVEL = "EVT_LEVEL"  # User sets engine level
     NEW_GAME = "EVT_NEW_GAME"  # User starts a new game
     DRAWRESIGN = "EVT_DRAWRESIGN"  # User declares a resignation or draw
+    OFFER_DRAW = "EVT_OFFER_DRAW"  # fork: user offers a draw on the main page, the opponent decides
     KEYBOARD_MOVE = "EVT_KEYBOARD_MOVE"  # Keyboard sends a move (to be transfered to a fen)
     REMOTE_MOVE = "EVT_REMOTE_MOVE"  # Remote player move
     LICHESS = "EVT_LICHESS"  # Lichess command from the web page (on, off, seek, resign, draw...)
@@ -369,7 +370,8 @@ class Event:
     FEN = ClassFactory(EventApi.FEN, ["fen"])
     # fork: "save" asks for picochess.ini to keep the level (chosen with a queen on the board)
     LEVEL = ClassFactory(EventApi.LEVEL, ["options", "level_text", "level_name", "save"])
-    NEW_GAME = ClassFactory(EventApi.NEW_GAME, ["pos960"])
+    NEW_GAME = ClassFactory(EventApi.NEW_GAME, ["pos960", "side"])  # fork: side, the colour the player wants
+    OFFER_DRAW = ClassFactory(EventApi.OFFER_DRAW, [])
     DRAWRESIGN = ClassFactory(EventApi.DRAWRESIGN, ["result"])
     LICHESS = ClassFactory(EventApi.LICHESS, ["action", "minutes", "increment", "rated", "from_clock"])
     APPBOARD = ClassFactory(EventApi.APPBOARD, ["action", "value", "from_clock"])

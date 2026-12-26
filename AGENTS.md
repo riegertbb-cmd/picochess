@@ -837,8 +837,9 @@ board (`WEB_BOARD_THEMES` in `server.py`) to `natural_wood`. The board
 pictures and `favicon.ico` are drawn by `build/make_boards.py`; change them there. A merge from
 upstream must not bring the old sets back (`tests/test_web_pieces.py`).
 
-The web pages have a second look, "Ivory and Black" (`WEB_LOOKS`, setting `web-look`), in files
-of its own. Its rules are in [`web/AGENTS.md`](web/AGENTS.md).
+The web pages have a look of their own, "Ivory and Black" (`WEB_LOOKS`, setting `web-look`), in files
+of its own. It is the default (`appliance.common.web_look()`, the only place that says so); `classic` is the page of
+the original program. As long as nobody has chosen, a board in natural wood is drawn in ivory (`picochess.py`). Its rules are in [`web/AGENTS.md`](web/AGENTS.md).
 
 ## Lichess Online Play (Fork Feature)
 
@@ -1151,8 +1152,9 @@ small, because upstream is merged into this fork by merge commit.
   the opponent moves while the question is open, and a resignation would lose the
   game. The page therefore sends `abort` after that question, and `abort()` never
   resigns.
-- During a Lichess game only the Lichess page and the Lichess menu of the clock
-  resign (`Event.LICHESS` with the action `resign`), both after a question.
+- During a Lichess game only `Event.LICHESS` with the action `resign` resigns. It comes from
+  the Lichess page, the Lichess menu of the clock and the key "Resign" of the main page
+  (`game-keys.js`), always after a question.
   `lichess_handle_drawresign()` refuses every win or loss
   declared through `Event.DRAWRESIGN` (kings in the middle of the board, the
   clock's game-end menu, the main page) and still passes a draw on as an offer.
@@ -1848,6 +1850,35 @@ the trainer will, too.
 - `HooksTest` in `tests/test_board_hints.py` checks the hooks in the upstream files. When
   one fails after a merge from upstream, put the hook back.
 
+## Starting And Ending A Game On The Page (Fork Feature)
+
+The main page has keys for a new game, a draw offer and resigning in both looks; guide:
+[`docs/look.md`](docs/look.md). `web/picoweb/static/js/game-keys.js` asks and sends,
+`gamekeys.py` holds what the main loop needs, called at four places there.
+
+- Whatever ends a game asks first, through `PicoAsk()`: no `confirm()` (the kiosk and the
+  look cannot draw it), the safe answer has the focus, and no answer counts in the first
+  half second. No other place of the page may send `new_game` or `resign_game`; a test checks it.
+- A new game always begins with White for the player. Black is reached by `Event.SWITCH_SIDES`
+  at the end of the `NEW_GAME` handler, and with an electronic board only once the pieces
+  stand ready: setting them up is a `NEW_GAME` of its own and would give White back.
+  `state.black_wish` carries the wish from one game to the next and ends with the first move.
+- `Event.OFFER_DRAW` is an offer, `Event.DRAWRESIGN` a result. The engine is not asked anew:
+  `takes_draw()` uses the evaluation of the search that chose its last move, and declines
+  without one. On Lichess the opponent decides; if that player has offered, the same event
+  accepts and ends the game, so the page has a question of its own for it. A question goes away
+  when its answer would mean something else now (`askToEnd()`, `condition`).
+- `game_over` in the system info (from `ModeInfo`, `_publish_game_over()`) locks what needs a
+  running game, and `Event.PAUSE_RESUME` does nothing after a result. Without both the clock
+  would start again and the ended game count as running.
+- Every page turns its board to the player's side when that changes (`followSide()`).
+  `black_comes` tells that Black was wanted while the game still begins with White. Taking
+  moves back by hand changes `play_mode` with every move, so the page waits then.
+- Without an electronic board PicoChess makes the engine's move itself half a second after
+  announcing it. `move_generation` in the `BEST_MOVE` handler keeps it out of a new game that
+  began meanwhile.
+- `OFFER_DRAW` is refused by default while an app or two players have the board. Keep it so.
+
 ## Third-Party Components (Fork Feature)
 
 `licenses/components.json` is the only list of third-party components. Whoever adds, updates
@@ -1891,6 +1922,8 @@ rights as `unclear`; do not guess a licence.
 - `boardview/`
   - shows on the display where pieces have to go, and the lamps of an app (fork
     feature)
+- `gamekeys.py`, `web/picoweb/static/js/game-keys.js`
+  - new game with a colour, draw offer, resigning on the main page (fork feature)
 
 - `mainloop.py`
   - tutor/engine routing policy

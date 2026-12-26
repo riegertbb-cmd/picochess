@@ -325,7 +325,7 @@ def handlers(base: Any, shared: Optional[dict], allowed: Callable, foreign: Call
                 self.render(
                     str(PAGE),
                     theme=(shared or {}).get("theme", "dark"),
-                    look=(shared or {}).get("web-look", "classic"),
+                    look=common.web_look((shared or {}).get("web-look")),
                     language=language(),
                 )
 

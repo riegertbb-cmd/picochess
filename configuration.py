@@ -529,8 +529,8 @@ class Configuration:
         self.parser.add_argument(
             "--web-look",
             type=str,
-            default="classic",
-            help='Look of the main web page: "classic" or "ivory" (big clocks and large keys), default is "classic"',
+            default="",
+            help='Look of the web pages: "ivory" (big clocks and large keys) or "classic", default is "ivory"',
         )
         self.parser.add_argument(
             "--board-hints",

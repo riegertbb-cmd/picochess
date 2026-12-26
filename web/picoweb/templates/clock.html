@@ -544,8 +544,15 @@
     <script type="text/javascript" src="/static/js/chess960.min.js"></script>
     <script type="text/javascript" src="/static/js/chessground.min.js"></script>
     <link rel="stylesheet" href="/static/css/boardview.css?v=1" />
+    <link rel="stylesheet" href="/static/css/game-keys.css?v=2" />
     {% if look == 'ivory' %}
-    <link rel="stylesheet" href="/static/css/ivory.css?v=2" />
+    <script>
+        // an old browser could not draw this look
+        if (!(window.CSS && CSS.supports && CSS.supports('height', '1dvh') && CSS.supports('selector(:has(a))'))) {
+            window.location.replace('/?look=classic');
+        }
+    </script>
+    <link rel="stylesheet" href="/static/css/ivory.css?v=4" />
     {% end %}
 </head>
 
@@ -676,6 +683,13 @@
                         </form>
                         <!-- Hidden: menuButtons div (JS scan toggle compatibility) -->
                         <div id="menuButtons" style="display:none;"></div>
+
+                        <!-- fork: start and end a game, see static/js/game-keys.js -->
+                        <div id="row-game-keys">
+                            <button type="button" id="newGameBtn" class="gk-key"><i class="fa fa-plus-square-o" aria-hidden="true"></i><span data-gk="game.new">New Game</span></button>
+                            <button type="button" id="drawBtn" class="gk-key" disabled><i class="fa fa-adjust" aria-hidden="true"></i><span data-gk="game.draw">Draw</span></button>
+                            <button type="button" id="resignBtn" class="gk-key" disabled><i class="fa fa-flag-o" aria-hidden="true"></i><span data-gk="game.resign">Resign</span></button>
+                        </div>
 
                         <!-- ── MOVE LIST ─────────────────────────────────── -->
                         <div class="row min-h-0" id="row-movelist">
@@ -841,8 +855,6 @@
 
                         <!-- Hidden: button IDs kept for inline JS handlers -->
                         <div id="row-remote" style="display:none" aria-hidden="true">
-                            <button id="newGameBtn"></button>
-                            <button id="resignBtn"></button>
                             <button id="scanBtn"></button>
                             <button id="replayBtn"></button>
                             <button id="saveGameBtn"></button>
@@ -864,11 +876,12 @@
             window.picoWebConfig.lichessLock = {{ "true" if lichess_lock else "false" }};
         </script>
         {% if look == 'ivory' %}
-        <script type="text/javascript" src="/static/js/ivory.js?v=2"></script>
+        <script type="text/javascript" src="/static/js/ivory.js?v=4"></script>
         {% end %}
         <script type="text/javascript" src="/static/js/boardview.js?v=1"></script>
         <script type="text/javascript" src="/static/js/board-hints.js?v=1"></script>
-        <script type="text/javascript" src="/static/js/app.js?v=31-board-hints"></script>
+        <script type="text/javascript" src="/static/js/game-keys.js?v=2"></script>
+        <script type="text/javascript" src="/static/js/app.js?v=32-game-keys"></script>
         <script>
             document.addEventListener('DOMContentLoaded', function () {
                 // Script del input de movimientos
@@ -951,42 +964,6 @@
                     }
                 }
 
-                // New Game button event handler
-                const newGameBtn = document.getElementById('newGameBtn');
-                if (newGameBtn) {
-                    newGameBtn.addEventListener('click', async function () {
-                        if (confirm('New Game ??')) {
-                            try {
-                                await fetch('/channel', {
-                                    method: 'POST',
-                                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                                    body: 'action=new_game'
-                                });
-                            } catch (error) {
-                                console.error('Error starting new game:', error);
-                            }
-                        }
-                    });
-                }
-
-                // Resign button event handler
-                const resignBtn = document.getElementById('resignBtn');
-                if (resignBtn) {
-                    resignBtn.addEventListener('click', async function () {
-                        if (confirm('Resign Game ??')) {
-                            try {
-                                await fetch('/channel', {
-                                    method: 'POST',
-                                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                                    body: 'action=resign_game'
-                                });
-                            } catch (error) {
-                                console.error('Error resigning game:', error);
-                            }
-                        }
-                    });
-                }
-
                 // Replay button event handler
                 const replayBtn = document.getElementById('replayBtn');
                 if (replayBtn) {
@@ -1048,6 +1025,7 @@
                         var pendingEngineMove = systemInfo.pending_engine_move === true;
                         var engineThinking = clockRunning && engineMode && hasUserColor && turnColor && turnColor !== userColor;
                         var running = clockRunning || pgnReplayRunning;
+                        window.PicoGame.refresh();  // fork
                         if (pauseBtn) {
                             var icon = pauseBtn.querySelector('.fa');
                             if (icon) {
@@ -1204,6 +1182,7 @@
                 if (!settings || !settings.menu_text) return;
                 menuTextMap = settings.menu_text;
                 menuCatalog = settings.menu_catalog || {};
+                window.PicoGame.setWords(menuCatalog);
                 translateStaticMenu();
             }
 
@@ -2149,12 +2128,12 @@
                 look: {  // fork: see static/js/ivory.js
                     label: 'Look',
                     items: [
-                        ['Classic',         'classic'],
-                        ['Ivory and Black', 'ivory']
+                        ['Ivory and Black', 'ivory'],
+                        ['Classic',         'classic']
                     ],
                     getCurrent: function() { return '{{ look }}'; },
                     apply: function(val) {
-                        if (val === '{{ look }}') return;
+                        if (val === '{{ look }}' && val === '{{ saved_look }}') return;
                         // the board that belongs to the look comes and goes with it
                         var entries = [{key:'web-look',value:val,enabled:true}];
                         var board = DISPLAY_CATS.board.getCurrent();
@@ -2164,7 +2143,7 @@
                         fetch('/settings/save', {method:'POST', headers:{'Content-Type':'application/json'},
                             body: JSON.stringify({entries:entries})})
                             .then(function(response) {
-                                if (response.ok) window.location.reload();
+                                if (response.ok) window.location.assign('/');  // without ?look=
                             }).catch(function(){});
                     }
                 },
@@ -2236,7 +2215,9 @@
                         }
                         var stored = val.replace(/-/g,'_');
                         fetch('/settings/save', {method:'POST', headers:{'Content-Type':'application/json'},
-                            body: JSON.stringify({entries:[{key:'web-board-theme',value:stored,enabled:true}]})}).catch(function(){});
+                            body: JSON.stringify({entries:[{key:'web-board-theme',value:stored,enabled:true},
+                                {key:'web-look',value:'{{ saved_look }}',enabled:true}]})  // fork: now both are chosen, see picochess.py
+                            }).catch(function(){});
                         var sub = document.getElementById('ovl-display-sub');
                         if (sub) sub.textContent = val.replace('-',' ').replace(/\b\w/g,function(c){return c.toUpperCase();});
                     }
@@ -2958,18 +2939,20 @@
             }
 
             /* ── game action picker ──────────────────── */
+            // fork: what a game needs comes first, everything on the first page
             var _gameItemDefs = [
                 { icon:'🆕', label:'New Game',    value:'new-game' },
-                { icon:'💡', label:'Hint',         value:'hint' },
+                { icon:'🏳️',label:'Resign',       value:'resign' },
+                { icon:'🤝', label:'Offer Draw',   value:'draw' },
                 { icon:'↩️', label:'Takeback',     value:'takeback' },
+                { icon:'💡', label:'Hint',         value:'hint' },
+                { icon:'🔄', label:'Switch Sides', value:'switchsides' },
                 { icon:'💾', label:'Save',          value:'save' },
                 { icon:'📂', label:'Read',          value:'read' },
-                { icon:'🏁', label:'End Game',     value:'end' },
+                { icon:'🏁', label:'Set Result',   value:'end' },
+                { icon:'⚡', label:'Move Now',     value:'move-now', needsEngTurn: true },
                 { icon:'↔️', label:'Alt Move',     value:'altmove' },
                 { icon:'▶️', label:'Cont Last',    value:'contlast' },
-                { icon:'🔄', label:'Switch Sides', value:'switchsides' },
-                { icon:'🏳️',label:'Resign',       value:'resign',   needsGame: true },
-                { icon:'⚡', label:'Move Now',     value:'move-now', needsEngTurn: true },
                 { icon:'👤', label:'Player',        value:'player' },
                 { icon:'📥', label:'Download PGN',  value:'download-pgn' },
                 { icon:'📤', label:'Upload PGN',    value:'upload-pgn' }
@@ -2980,7 +2963,8 @@
                 if (!gridEl) return;
                 var currentSettings = window._picoCurrentSettings || {};
                 var items = _gameItemDefs.map(function(def) {
-                    var disabled = (def.needsGame && !gameActive) ||
+                    var disabled = (def.value === 'resign' && !window.PicoGame.canEnd()) ||
+                                   (def.value === 'draw' && !window.PicoGame.canOfferDraw()) ||
                                    (def.needsEngTurn && !(gameActive && engineTurn));
                     var settingKey = def.value === 'contlast' ? 'continue_game'
                                    : (def.value === 'altmove' ? 'alt_move' : '');
@@ -2995,7 +2979,9 @@
             }
 
             function handleGameTileAction(value) {
-                if (value === 'new-game')     { if (!confirm(menuKey('game.start_confirm'))) return; post('action=new_game'); close(); return; }
+                if (value === 'new-game')      { window.PicoGame.newGame(); return; }  // fork: these three ask and close the menu
+                if (value === 'resign')        { window.PicoGame.resign(); return; }
+                if (value === 'draw')          { window.PicoGame.offerDraw(); return; }
                 if (value === 'hint')          { post('action=clockbutton&button=3'); close(); return; }
                 if (value === 'takeback')      { post('action=take_back'); close(); return; }
                 if (value === 'altmove' || value === 'contlast') {
@@ -3008,7 +2994,6 @@
                     return;
                 }
                 if (value === 'switchsides')   { post('action=clockbutton&button=64'); close(); return; }
-                if (value === 'resign')        { if (!gameActive) return; if (!confirm(menuKey('game.resign_confirm'))) return; post('action=resign_game'); close(); return; }
                 if (value === 'move-now')      { if (!(gameActive && engineTurn)) return; post('action=pause_resume'); close(); return; }
                 if (value === 'download-pgn')  { if (typeof download === 'function') download(); close(); return; }
                 if (value === 'upload-pgn')    { window.location.href = 'upload'; return; }
@@ -3086,6 +3071,8 @@
                 subContent.innerHTML = '';
                 var goItems = go.items.map(function(pair) { return { label: gameOptionText(pair[0]), value: pair[1] }; });
                 renderSubTileGrid(subContent, goItems, 0, undefined, function(item, btn, grid) {
+                    var setsResult = /^game_end&result=(.+)$/.exec(item.value);
+                    if (setsResult) { window.PicoGame.setResult(setsResult[1], item.label); return; }  // fork: asks first
                     grid.querySelectorAll('.pico-sub-tile').forEach(function(t) { t.classList.remove('selected'); });
                     btn.classList.add('selected');
                     post('action=' + item.value);
@@ -3135,11 +3122,13 @@
                 var grid = document.createElement('div');
                 grid.className = 'pico-sub-tile-grid';
 
+                var onePage  = '{{ look }}' === 'ivory' && items.length > 9;  // fork: four in a row, no pages
+                if (onePage) { grid.className += ' iv-many'; page = 0; }
                 var hasPrev  = page > 0;
                 var start    = hasPrev ? (8 + (page - 1) * 7) : 0;
                 // On page 0: if everything fits in 9 slots, use all 9 (no pagination)
                 var allFit   = !hasPrev && items.length <= 9;
-                var slots    = hasPrev ? 7 : (allFit ? 9 : 8);
+                var slots    = onePage ? items.length : hasPrev ? 7 : (allFit ? 9 : 8);
                 var end      = Math.min(start + slots, items.length);
                 var hasNext  = end < items.length;
                 var tileIdx  = 0;
@@ -3184,7 +3173,7 @@
                 }
 
                 // Pad up to slot 8
-                while (tileIdx < 8) {
+                while (tileIdx < 8 || (onePage && tileIdx % 4)) {
                     grid.appendChild(makeTile('pico-empty-tile', '', null));
                     tileIdx++;
                 }
@@ -3200,6 +3189,7 @@
                 }
 
                 container.appendChild(grid);
+                if (onePage) { scrollSelectedMenuItem(grid); }
             }
 
             function showPlayerOpts() {
@@ -3276,36 +3266,54 @@
                 if (s.audio_backend) a['audio_backend&backend=' + s.audio_backend] = true;
                 return a;
             }
+            // fork: the likely ones first; sound and retro computers have a page of their own
             var _sysCatItems = [
-                { label:(window.picoWebConfig.appliance ? '🔌' : '⏻') + ' Power', value:'power' },
-                { label:'ℹ️ Info',           value:'info'  },
-                { label:'📝 Picochess.ini',  value:'raw-settings' },
-                { label:'♞ Lichess',        value:'lichess' },
-                { label:'📱 App Board',      value:'appboard' },
-                { label:'⏱ Chess Clock',    value:'chessclock' },
-                { label:'⚖️ Licenses',       value:'licenses' },
-                { label:'📡 Network and System', value:'network' },
-                { label:'🔇 Phone Speaker',  value:'phone-speaker' },
-                { label:'🛠 Audio Backend',  value:'audio-backend' },
-                { label:'🔔 DGT Beep',       value:'sound' },
+                { label:'🔊 Sound',          value:'sound-group', tile:'ovl-sound' },
                 { label:'🌐 Language',       value:'lang'  },
-                { label:'🎙️ Comp Voice',    value:'comp-voice' },
-                { label:'👤 User Voice',     value:'user-voice' },
-                { label:'⏩ Voice Speed',    value:'voice-speed' },
-                { label:'🔊 Volume',         value:'voice-volume' },
-                { label:'🕹️ Retro Speed',   value:'rspeed' },
-                { label:'🔈 Retro Sound',   value:'rsound' },
-                { label:'🖼️ Retro Display', value:'rdisplay' },
-                { label:'🪟 Retro Window',  value:'rwindow' },
-                { label:'⚙️ Preferences',   value:'display' },
                 { label:'🎲 EBoard',         value:'eboard' },
-                { label:'📶 WiFi/BT',        value:'wifi'  }
+                { label:'📡 Network and System', value:'network', tile:'iv-tile-network' },
+                { label:'♞ Lichess',        value:'lichess', tile:'iv-tile-lichess' },
+                { label:'📱 App Board',      value:'appboard', tile:'iv-tile-appboard' },
+                { label:'⏱ Chess Clock',    value:'chessclock', tile:'iv-tile-clock' },
+                { label:(window.picoWebConfig.appliance ? '🔌' : '⏻') + ' Power', value:'power', tile:'ovl-power' },
+                { label:'⚙️ Preferences',   value:'display' },
+                { label:'🕹️ Retro Computers', value:'retro-group' },
+                { label:'📶 WiFi/BT',        value:'wifi'  },
+                { label:'📝 Picochess.ini',  value:'raw-settings' },
+                { label:'ℹ️ Info',           value:'info'  },
+                { label:'⚖️ Licenses',       value:'licenses' }
             ];
+            var _sysGroups = {
+                'sound-group': { path: 'Sound', items: [
+                    { label:'🔊 Volume',         value:'voice-volume' },
+                    { label:'🎙️ Comp Voice',    value:'comp-voice' },
+                    { label:'👤 User Voice',     value:'user-voice' },
+                    { label:'⏩ Voice Speed',    value:'voice-speed' },
+                    { label:'🔔 DGT Beep',       value:'sound' },
+                    { label:'🔇 Phone Speaker',  value:'phone-speaker' },
+                    { label:'🛠 Audio Backend',  value:'audio-backend' }
+                ] },
+                'retro-group': { path: 'Retro Computers', items: [
+                    { label:'🕹️ Retro Speed',   value:'rspeed' },
+                    { label:'🔈 Retro Sound',   value:'rsound' },
+                    { label:'🖼️ Retro Display', value:'rdisplay' },
+                    { label:'🪟 Retro Window',  value:'rwindow' }
+                ] }
+            };
 
-            function renderSysCatGrid() {
+            function showSysGroup(group) {
+                showSystem();
+                setOverlayPath((document.getElementById('ovl-sound') ? '' : 'System > ') + _sysGroups[group].path);
+                renderSysCatGrid(group);
+            }
+
+            function renderSysCatGrid(group) {
                 var gridEl = document.getElementById('ovl-sys-cat-grid');
                 if (!gridEl) return;
-                var items = _sysCatItems.map(function(it) {
+                var source = group ? _sysGroups[group].items : _sysCatItems.filter(function(it) {
+                    return !it.tile || !document.getElementById(it.tile);  // the look "Ivory and Black" has tiles for them
+                });
+                var items = source.map(function(it) {
                     if (it.value === 'phone-speaker') {
                         var on = getPhoneSpeakerEnabled();
                         return { label: (on ? '🔊' : '🔇') + ' Phone Speaker',
@@ -3318,7 +3326,11 @@
                         var next = !getPhoneSpeakerEnabled();
                         setPhoneSpeakerState(next);
                         post('action=phone_speaker&enabled=' + (next ? 'true' : 'false'));
-                        renderSysCatGrid();
+                        renderSysCatGrid(group);
+                        return;
+                    }
+                    if (_sysGroups[item.value]) {
+                        navigateTo(function() { showSysGroup(item.value); });
                         return;
                     }
                     if (item.value === 'raw-settings') {
@@ -3355,7 +3367,9 @@
                     'audio-backend': 'Audio Backend',
                     display: 'Preferences'
                 };
-                setOverlayPath('System > ' + (sysPathLabels[cat] || (SYS_OPT[cat] && SYS_OPT[cat].label) || cat));
+                var ownTile = cat === 'power' && document.querySelector('#ovl-power .pico-tile-label');  // fork
+                if (ownTile) { setOverlayPath(ownTile.textContent); }
+                else setOverlayPath('System > ' + (sysPathLabels[cat] || (SYS_OPT[cat] && SYS_OPT[cat].label) || cat));
                 // Hide cat grid, show sub-panel
                 var catGrid = document.getElementById('ovl-sys-cat-grid');
                 if (catGrid) catGrid.style.display = 'none';
@@ -3703,12 +3717,18 @@
                     .map(function(pair)    { return pair[1]; })[0];
                 renderSubTileGrid(listEl, _soItems, 0, _selectedAction, function(item) {
                     var action = item.value;
-                    if (action === 'sys_shutdown' && !confirm(menuKey('system.shutdown_confirm'))) return;
-                    if (action === 'sys_reboot'   && !confirm(menuKey('system.reboot_confirm'))) return;
                     if (action === 'sys_update'   && window.picoWebConfig.appliance) { window.location.href = '/update'; return; }
-                    setCurrentSettingFromAction(action);
-                    post('action=' + action);
-                    setTimeout(close, 180);
+                    var question = {sys_shutdown: 'system.shutdown_confirm', sys_reboot: 'system.reboot_confirm'}[action];
+                    var sure = !question ? Promise.resolve(true) : window.PicoAsk({  // fork: a dialog of the page
+                        title: menuKey(question),
+                        choices: [{word: menuKey('play.cancel')}, {word: item.label, value: 'yes', kind: 'danger'}]
+                    });
+                    sure.then(function(yes) {
+                        if (!yes) return;
+                        setCurrentSettingFromAction(action);
+                        post('action=' + action);
+                        setTimeout(close, 180);
+                    });
                 });
             }
 
@@ -3930,12 +3950,9 @@
                 switch (action) {
                     // GAME
                     case 'new-game':
-                        if (!confirm(menuKey('game.start_confirm'))) return;
-                        post('action=new_game'); close(); break;
+                        window.PicoGame.newGame(); break;
                     case 'resign':
-                        if (!gameActive) return;
-                        if (!confirm(menuKey('game.resign_confirm'))) return;
-                        post('action=resign_game'); close(); break;
+                        window.PicoGame.resign(); break;
                     case 'takeback':
                         if (!gameActive) return;
                         post('action=take_back'); close(); break;
@@ -4088,14 +4105,17 @@
             }
 
             /* ── event delegation ────────────────────── */
+            var tileViews = { 'ovl-mode': showMode, 'ovl-engine': showEngine, 'ovl-time': showTime,
+                              'ovl-book': showEngineBook, 'ovl-tutor': showTutor, 'ovl-position': showPosition,
+                              'ovl-game': showGame, 'ovl-system': showSystem, 'ovl-display': showDisplay,
+                              // fork: tiles of the look "Ivory and Black"
+                              'ovl-sound': function() { showSysGroup('sound-group'); },
+                              'ovl-power': function() { showSystem(); showSysCat('power'); } };
             // Tile grid: each tile opens its sub-panel
             tilesEl.addEventListener('click', function(e) {
                 var tile = e.target.closest('.pico-tile');
                 if (!tile) return;
-                var fns = { 'ovl-mode': showMode, 'ovl-engine': showEngine, 'ovl-time': showTime,
-                            'ovl-book': showEngineBook, 'ovl-tutor': showTutor, 'ovl-position': showPosition,
-                            'ovl-game': showGame, 'ovl-system': showSystem, 'ovl-display': showDisplay };
-                var fn = fns[tile.id];
+                var fn = tileViews[tile.id];
                 if (fn) navigateTo(fn);
             });
 
@@ -4252,6 +4272,12 @@
             window.picoOverlay = {
                 open: open,
                 close: close,
+                openAt: function(tileId) {  // fork: one page of the menu, without a way back to the tiles
+                    open();
+                    currentView = tileViews[tileId];
+                    currentView();
+                    updateOverlayBack();
+                },
                 showTiles: function() {
                     navStack = [];
                     showTiles();
