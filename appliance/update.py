@@ -43,7 +43,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterator, Optional, Sequence
 
-from appliance import common
+from appliance import common, proxy
 from appliance.common import Config
 
 logger = logging.getLogger("picochess-appliance")
@@ -94,6 +94,7 @@ class Updater:
         self.new_venv = self.repo / "venv.new"
         self.old_venv = self.repo / "venv.old"
         self.status: dict[str, Any] = common.read_status()
+        self.proxy: dict[str, str] = {}
 
     # -- running commands ----------------------------------------------------------------
 
@@ -109,6 +110,7 @@ class Updater:
         for name in ("https_proxy", "http_proxy", "no_proxy", "GIT_SSL_CAINFO"):
             if name in os.environ:
                 options["env"][name] = os.environ[name]
+        options["env"].update(self.proxy)
         if as_user:
             entry = pwd.getpwnam(self.config.user)
             options["cwd"] = str(self.repo)
@@ -125,7 +127,7 @@ class Updater:
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise UpdateError(code, str(exc)) from exc
         if result.returncode != 0:
-            output = (result.stderr.strip() or result.stdout.strip())[-1500:]
+            output = proxy.hide(result.stderr.strip() or result.stdout.strip(), self.proxy)[-1500:]
             logger.warning("exit code %d: %s", result.returncode, output)
             raise UpdateError(code, output.splitlines()[-1][:300] if output else f"exit code {result.returncode}")
         return result.stdout
@@ -137,6 +139,19 @@ class Updater:
     def mirror_git(self, *arguments: Any, code: str = "git", **kwargs) -> str:
         """Run Git in the mirror that belongs to root."""
         return self.run([*GIT, "--git-dir", self.mirror, *arguments], code=code, **kwargs).strip()
+
+    def use_proxy(self) -> None:
+        """Take over the proxy of the page /network. The file belongs to the user, so it is read as the user.
+
+        A file that cannot be read is no reason to do without updates.
+        """
+        path = self.repo / proxy.FILE.name
+        try:
+            if path.is_file():
+                text = self.run(["head", "-c", str(proxy.MAX_FILE), "--", path], code="internal", as_user=True, timeout=30)
+                self.proxy = proxy.parse(text)
+        except (OSError, UpdateError) as exc:
+            logger.warning("cannot read the proxy: %s", exc)
 
     # -- telling how things stand ----------------------------------------------------------
 
@@ -661,10 +676,12 @@ def main(arguments: Optional[Sequence[str]] = None) -> int:
     with updater.alone():
         try:
             updater.recover(running=action != "recover")
-            if action == "recover":
-                pass
-            elif action in ("check", "autocheck"):
+            if action != "recover":
+                updater.use_proxy()
+            if action in ("check", "autocheck"):
                 updater.check(quiet=action == "autocheck")
+            elif action == "recover":
+                pass
             elif action == "system":
                 updater.update_system()
             else:
