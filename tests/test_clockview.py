@@ -1275,8 +1275,15 @@ class PageTest(tornado.testing.AsyncHTTPTestCase):
 
     def test_the_edge_of_a_field_stays_a_press_of_the_clock(self):
         # Without a rule for being pressed, browsers move a touch at the edge onto the key beside it: "Pause".
-        style = (ROOT / "web/picoweb/static/css/ivory-clock.css").read_text(encoding="utf-8")
-        self.assertRegex(style, r"\.field:active, #app #wood \.half:active \{")
+        page = (ROOT / "clockview/chessclock.html").read_text(encoding="utf-8")
+        self.assertRegex(page, r"\.field:active, #wood \.half:active \{ [^ }]")
+
+    def test_the_sheets_end_above_the_keyboard_of_the_appliance(self):
+        page = (ROOT / "clockview/chessclock.html").read_text(encoding="utf-8")
+        self.assertRegex(page, r"\.sheet \{ position: fixed; inset: 0 0 var\(--pa-keys, 0px\);")
+        script = (ROOT / "appliance/appliance.js").read_text(encoding="utf-8")
+        self.assertIn("setProperty('--pa-keys', keys.offsetHeight + 'px')", script)
+        self.assertIn("removeProperty('--pa-keys')", script)
 
     def _connect(self, origin=None):
         url = f"ws://127.0.0.1:{self.get_http_port()}/chessclock/ws"

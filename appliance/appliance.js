@@ -267,6 +267,7 @@
         }
         drawKeys();
         document.body.style.paddingBottom = keys.offsetHeight + 'px';
+        document.documentElement.style.setProperty('--pa-keys', keys.offsetHeight + 'px');  // for what is fixed to the screen
         field.scrollIntoView({ block: 'center' });
     });
 
@@ -276,6 +277,7 @@
                 keys.remove();
                 keys = null;
                 document.body.style.paddingBottom = '';
+                document.documentElement.style.removeProperty('--pa-keys');
             }
         }, 0);
     });
