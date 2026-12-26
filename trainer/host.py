@@ -113,6 +113,8 @@ VERLASSEN_NACH = 600.0
 #: A page waits at most so long for news, in seconds, and so many pages wait at a time.
 WARTEN = 25.0
 MAX_WARTENDE = 32
+#: How often the driver is asked whether its board is still there, in seconds.
+BRETT_TAKT = 1.0
 
 
 class TrainerHost:
@@ -161,6 +163,7 @@ class TrainerHost:
         self._oeffnen = asyncio.Lock()
         self._arbeit: "Optional[asyncio.Queue[Awaitable[None]]]" = None
         self._wecker: Optional[asyncio.TimerHandle] = None
+        self._brettwache: Optional[asyncio.TimerHandle] = None
         self._tasks: "Set[asyncio.Task[Any]]" = set()
 
     # ------------------------------------------------------------ what is there
@@ -203,10 +206,12 @@ class TrainerHost:
         art = getattr(self.main, "board_type", EBoard.NOEBOARD)
         if art in WITHOUT_PIECES:
             return False
-        if art == EBoard.CERTABO:  # a Sentio knows occupied squares only
+        if art == EBoard.CERTABO:
+            # A Sentio is driven as a Certabo, but has no chips to read: it knows occupied squares only. The driver
+            # has found chips (piece_recognition), or it has taken a line without them (initial_position_received).
             protokoll = getattr(getattr(getattr(self.main, "dgtboard", None), "agent", None), "brd", None)
-            if getattr(protokoll, "sentio", None) is not None:
-                return False
+            if protokoll is not None and getattr(protokoll, "initial_position_received", False):
+                return bool(getattr(protokoll, "piece_recognition", True))
         return True
 
     def _ist_verbunden(self) -> bool:
@@ -616,6 +621,8 @@ class TrainerHost:
                 raise Abgelehnt("fehler") from None
         if self.mit_brett and self.steine is not None:
             sitzung.stellung(chess.BaseBoard(self.steine), time.monotonic())
+        if self._brettwache is None:
+            self._brettwache = asyncio.get_running_loop().call_later(BRETT_TAKT, self._beobachte_brett)
         self._nach(None if war_an else "an")
 
     async def _lasse_ruhen(self) -> None:
@@ -672,6 +679,9 @@ class TrainerHost:
         self.sitzung = None
         self.ziel = None
         self._stelle_wecker(None)
+        if self._brettwache is not None:
+            self._brettwache.cancel()
+            self._brettwache = None
         FairPlayLock.set_active(False)
         self._neu()
         logger.info("trainer: over, the game goes on")
@@ -737,6 +747,24 @@ class TrainerHost:
         if self.sitzung is not None:
             self.sitzung.verbunden(ist, time.monotonic())
         self._nach()
+
+    def _beobachte_brett(self) -> None:
+        """Ask the driver now and then whether its board is still there.
+
+        Only the driver of the DGT board tells with an event that the board is
+        gone. The others just know it, so their value is read: no call, nothing
+        that could wait.
+        """
+        self._brettwache = None
+        if not self.on:
+            return
+        try:
+            ist = getattr(getattr(self.main, "dgtboard", None), "connected", None)
+            if isinstance(ist, bool) and ist != self.verbunden:
+                self._verbindung(ist)
+        except Exception:  # the watch must go on
+            logger.exception("trainer: could not look after the board")
+        self._brettwache = asyncio.get_running_loop().call_later(BRETT_TAKT, self._beobachte_brett)
 
     async def takes_event(self, event: Any) -> bool:
         """An event for the main loop. True: it must not see it."""

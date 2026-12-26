@@ -16,6 +16,7 @@
 """The trainer inside PicoChess: it borrows the board and gives it back (trainer/host.py, gate.py, web.py)."""
 
 import asyncio
+import inspect
 import json
 import os
 import re
@@ -434,6 +435,50 @@ class BrettTest(Fall):
         self.assertFalse(await trainer_take_event(self.main, Event.BOARD_CONNECTION_RESTORED()))
         self.assertTrue(self.host.status()["brett"]["verbunden"])
 
+    async def test_a_driver_that_only_knows_that_its_board_is_gone(self):
+        """Chessnut, Millennium, Certabo and iChessOne fire no event for it; their value is read."""
+        self.main.dgtboard = types.SimpleNamespace(is_connected=lambda: True, connected=True)
+        with unittest.mock.patch("trainer.host.BRETT_TAKT", 0.01), unittest.mock.patch("trainer.host.time", time):
+            await self.starte(aufgabe="P1-04")
+            nr = self.host.nr
+            await asyncio.sleep(0.05)
+            self.assertEqual((self.host.verbunden, self.host.nr), (True, nr))  # nothing new, nobody is woken
+            self.main.dgtboard.connected = False
+            await asyncio.sleep(0.05)
+            self.assertEqual((self.host.verbunden, self.host.status()["brett"]["verbunden"]), (False, False))
+            self.assertEqual(self.host.status()["anweisung"], "Das Brett ist nicht verbunden.")
+            self.main.dgtboard.connected = True
+            await asyncio.sleep(0.05)
+            self.assertTrue(self.host.status()["brett"]["verbunden"])
+            self.main.dgtboard.connected = None  # a driver that says nothing changes nothing
+            await asyncio.sleep(0.05)
+            self.assertTrue(self.host.verbunden)
+            wache = self.host._brettwache
+            await self.starte(aufgabe="P1-05")  # a second lesson starts no second watch
+            self.assertIs(self.host._brettwache, wache)
+            await self.host.aktion({"aktion": "beenden", "ziel": "sofort"})
+            self.assertIsNone(self.host._brettwache)
+            self.main.dgtboard.connected = False
+            await asyncio.sleep(0.05)
+            self.assertEqual((self.host.verbunden, self.host._brettwache), (True, None))  # nobody looks any more
+
+    async def test_the_watch_goes_on_when_looking_fails(self):
+        class Treiber:
+            is_connected = staticmethod(lambda: True)
+            fragen = 0
+
+            @property
+            def connected(self):
+                Treiber.fragen += 1
+                raise OSError("gone")
+
+        self.main.dgtboard = Treiber()
+        with unittest.mock.patch("trainer.host.BRETT_TAKT", 0.01), self.assertLogs("trainer.host", "ERROR"):
+            await self.starte(aufgabe="P1-04")
+            await asyncio.sleep(0.08)
+        self.assertGreater(Treiber.fragen, 2)
+        await self.host.aktion({"aktion": "beenden", "ziel": "sofort"})
+
     async def test_a_board_that_is_not_connected_at_the_start(self):
         self.main.dgtboard = types.SimpleNamespace(is_connected=lambda: False)
         await self.starte(aufgabe="P1-04")
@@ -463,12 +508,28 @@ class OhneFigurenTest(Fall):
 
     async def test_a_sentio_knows_occupied_squares_only(self):
         self.main.board_type = EBoard.CERTABO
-        self.main.dgtboard = types.SimpleNamespace(agent=types.SimpleNamespace(brd=types.SimpleNamespace(sentio=object())))
+        treiber = types.SimpleNamespace(piece_recognition=False, initial_position_received=True, sentio=object())
+        self.main.dgtboard = types.SimpleNamespace(agent=types.SimpleNamespace(brd=treiber))
         self.assertFalse(self.host._hat_figuren())
-        self.main.dgtboard.agent.brd.sentio = None
+        # a Certabo with chips; the driver keeps an object "sentio" for every board, which says nothing
+        treiber.piece_recognition = True
+        self.assertTrue(self.host._hat_figuren())
+        treiber.initial_position_received = False  # it looks for unknown pieces in the starting position
+        self.assertTrue(self.host._hat_figuren())
+        treiber.piece_recognition = False  # nothing has come from the board yet
         self.assertTrue(self.host._hat_figuren())
         self.main.dgtboard = types.SimpleNamespace(agent=None)  # not connected yet
         self.assertTrue(self.host._hat_figuren())
+
+    async def test_the_driver_of_the_certabo_still_says_it_that_way(self):
+        """The trainer reads two values of the driver. They have to mean what it takes them for."""
+        from eboard.certabo.protocol import Protocol
+
+        self.assertIn("self.piece_recognition = False", inspect.getsource(Protocol.__init__))
+        self.assertIn("self.piece_recognition = True", inspect.getsource(Protocol.has_piece_recognition))
+        self.assertIn("self.initial_position_received = True", inspect.getsource(Protocol.occupied_squares))
+        self.assertIn("self.brd = Protocol(", inspect.getsource(__import__("eboard.certabo.certabo_agent", fromlist=["x"])))
+        self.assertIn("self.agent", inspect.getsource(__import__("eboard.certabo.board", fromlist=["x"])))
 
     async def test_every_other_board_tells_its_pieces(self):
         for art in (EBoard.DGT, EBoard.CHESSNUT, EBoard.CHESSLINK, EBoard.ICHESSONE, EBoard.CERTABO):
