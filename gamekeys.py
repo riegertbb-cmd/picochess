@@ -1,0 +1,174 @@
+# Copyright (C) 2026 riegertbb-cmd and PicoChess contributors
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/>.
+
+"""What the keys of the main page need from the main loop: a new game with Black, and an answer to a draw offer.
+
+The functions take the main loop as an argument; mainloop.py calls them at four places.
+See docs/look.md, "Starting and ending a game".
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from typing import Any
+
+import chess
+
+from dgt.api import Event, Message
+from dgt.util import EBoard, GameResult, Mode, PlayMode
+from lichess.host import lichess_online
+from server import EventHandler
+from utilities import DisplayMsg, Observable
+from web.game_texts import DRAW_REFUSED_TEXT_ID
+
+logger = logging.getLogger(__name__)
+
+#: The engine plays for one side here. In Mode.ENGINE_MATCH another engine plays for the other.
+AGAINST_ENGINE = (Mode.NORMAL, Mode.BRAIN, Mode.TRAINING)
+#: Both sides are moved by people, who agree with each other.
+AGREED = (Mode.ANALYSIS, Mode.KIBITZ, Mode.OBSERVE, Mode.REMOTE)
+
+#: So much worse, in hundredths of a pawn, the engine has to stand to be glad of a draw at any time.
+GLAD_BELOW = -150
+#: From this move on it also takes a draw when it is no better than this.
+LATE_MOVE = 30
+EVEN_BELOW = 15
+#: The search the answer rests on may be this many half-moves old.
+OPINION_PLIES = 4
+
+
+@dataclass(frozen=True)
+class Opinion:
+    """What the engine thought of the game when it last chose a move."""
+
+    generation: int  # of the game, see PicochessState.game_generation
+    ply: int
+    centipawns: int  # from the side of the engine
+
+
+@dataclass(frozen=True)
+class BlackWish:
+    """The player wants Black in the game that begins."""
+
+    generation: int
+    sides_changed: bool = False
+
+
+# ------------------------------------------------------------------- new game
+
+
+def note_new_game(main: Any, event: Any) -> bool:
+    """Remember which colour the player wants. Called first of all for every Event.NEW_GAME.
+
+    A new game always begins with White for the player. Black is reached by changing sides
+    afterwards, and with an electronic board only when the pieces stand in the starting position:
+    setting them up is a new game of its own, which would give White back.
+
+    Returns True when the player asked for a colour while having Black. Nothing may have been moved
+    then, but the engine is thinking, and that game has to be replaced all the same.
+    """
+    state = main.state
+    side = getattr(event, "side", "")
+    wish = getattr(state, "black_wish", None)
+    generation = state.game_generation  # already that of the new game
+    if side:
+        state.black_wish = BlackWish(generation) if side == "black" else None
+        return state.play_mode != PlayMode.USER_WHITE
+    if wish is None:
+        return False
+    still_wanted = (
+        wish.generation == generation - 1
+        and not state.game.move_stack
+        and (not wish.sides_changed or state.play_mode == PlayMode.USER_BLACK)
+    )
+    state.black_wish = BlackWish(generation) if still_wanted else None
+    return False
+
+
+async def give_black(main: Any, event_generation: int) -> None:
+    """Change sides if the player wants Black and the pieces are ready. Called at the end of Event.NEW_GAME."""
+    state = main.state
+    wish = getattr(state, "black_wish", None)
+    if wish is None or wish.sides_changed or not event_generation == wish.generation == state.game_generation:
+        return
+    if (
+        state.interaction_mode not in AGAINST_ENGINE
+        or state.game.move_stack
+        or main.online_mode()  # Lichess, too
+        or main.pgn_mode()
+    ):
+        state.black_wish = None
+        return
+    if main.board_type != EBoard.NOEBOARD and state.dgtmenu.get_dgt_fen() != state.game.board_fen():
+        logger.info("the player gets Black when the pieces are set up")
+        return
+    state.black_wish = BlackWish(wish.generation, sides_changed=True)
+    if state.play_mode == PlayMode.USER_WHITE:
+        await Observable.fire(Event.SWITCH_SIDES())
+
+
+# ----------------------------------------------------------------- draw offer
+
+
+def note_opinion(main: Any, info: Any, fen: str) -> None:
+    """Keep the evaluation of the search that has just chosen a move of the engine."""
+    state = main.state
+    state.engine_opinion = None
+    score = info.get("score") if info else None
+    if score is None or not fen:
+        return
+    fields = fen.split()
+    white = fields[1] == "w"
+    state.engine_opinion = Opinion(
+        generation=state.game_generation,
+        ply=2 * int(fields[5]) - (2 if white else 1),
+        centipawns=score.pov(chess.WHITE if white else chess.BLACK).score(mate_score=100000),
+    )
+
+
+def takes_draw(opinion: Opinion | None, generation: int, board: chess.Board) -> bool:
+    """Decide for the engine. Without a fresh evaluation, such as with a retro computer, it plays on."""
+    if opinion is None or opinion.generation != generation:
+        return False
+    if not 0 <= board.ply() - opinion.ply <= OPINION_PLIES:
+        return False
+    if opinion.centipawns <= GLAD_BELOW:
+        return True
+    return board.fullmove_number >= LATE_MOVE and opinion.centipawns <= EVEN_BELOW
+
+
+async def handle_draw_offer(main: Any) -> None:
+    """Answer a draw that was offered on the main page."""
+    state = main.state
+    if lichess_online(main):
+        await main.lichess_handle_drawresign(GameResult.DRAW)  # the opponent decides
+        return
+    if state.game_declared or not state.game_started or main.pgn_mode():
+        return
+    if state.interaction_mode in AGREED:
+        accepted = True
+    elif state.interaction_mode in AGAINST_ENGINE and not main.online_mode():
+        accepted = takes_draw(getattr(state, "engine_opinion", None), state.game_generation, state.game)
+    elif state.interaction_mode in (Mode.PONDER, Mode.PGNREPLAY):
+        return
+    else:
+        accepted = False
+    logger.info("draw offer %s: %s", "accepted" if accepted else "declined", getattr(state, "engine_opinion", None))
+    if accepted:
+        await Observable.fire(Event.DRAWRESIGN(result=GameResult.DRAW))
+        return
+    EventHandler.write_to_clients({"event": "DrawRefused"})
+    await DisplayMsg.show(Message.SHOW_TEXT(text_string=DRAW_REFUSED_TEXT_ID))

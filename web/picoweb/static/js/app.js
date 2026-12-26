@@ -4171,6 +4171,9 @@ $(function () {
                     case 'BoardView':  // fork: which pieces stand wrong, see board-hints.js
                         window.PicoBoardHints.show(data.msg);
                         break;
+                    case 'DrawRefused':  // fork: the engine wants to play on, see game-keys.js
+                        window.PicoGame.drawRefused();
+                        break;
                     case 'SystemInfo':
                         // Live update of interaction_mode / play_mode so the
                         // diagram immediately locks/unlocks when mode changes.

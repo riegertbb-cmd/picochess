@@ -454,6 +454,9 @@ async def main() -> None:
             theme = theme_resolver.resolve(args.theme)
         shared["theme"] = args.theme
         shared["pieces"] = args.pieces
+        if not args.web_look and args.web_board_theme == "natural_wood":
+            # fork: nobody has chosen the look, so its own board comes with it
+            args.web_board_theme = "ivory"
         shared["web-board-theme"] = args.web_board_theme
         shared["web-look"] = args.web_look
         shared["board-hints"] = args.board_hints

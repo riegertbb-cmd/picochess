@@ -1,6 +1,7 @@
 /*
   The look "Ivory and Black" of the main page: two big clocks, the last move in
-  words, large keys with a label, and the menu as a chess board.
+  words, large keys with a label, and the menu as a chess board. On a computer
+  with a mouse the menu stands at the side, and the moves are always there.
   Copyright (C) 2026 riegertbb-cmd and PicoChess contributors.
   This file is part of PicoChess and is licensed under the GNU General Public
   License, version 3 or (at your option) any later version. See LICENSE.
@@ -47,6 +48,11 @@
         display: 'M4 4h16v16H4zM4 12h16M12 4v16',
         phone: 'M7 3h10v18H7zM11 18h2',
         globe: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',
+        fresh: 'M12 8.5v7M8.5 12h7M4 4h16v16H4z',
+        draw: 'M3 9h18M3 15h18',
+        flag: 'M6 21V4M6 5h12l-3 4 3 4H6',
+        network: 'M3 9.5a13 13 0 0 1 18 0M6.5 13a8 8 0 0 1 11 0M10 16.5a3 3 0 0 1 4 0M12 19.5h.01',
+        power: 'M12 3v9M7 6.5a8 8 0 1 0 10 0',
         system: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 9.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM9 19.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z'
     };
 
@@ -64,6 +70,24 @@
         'ovl-mode': 'mode', 'ovl-engine': 'engine', 'ovl-time': 'clock', 'ovl-book': 'book', 'ovl-tutor': 'tutor',
         'ovl-position': 'sync', 'ovl-game': 'history', 'ovl-system': 'system', 'ovl-display': 'display'
     };
+    // The menu, four in a row on a display. On a computer it stands at the side in three groups.
+    var MENU = [
+        ['menu_play', {
+            'ovl-engine': 'tile.engine', 'ovl-time': 'tile.time', 'ovl-mode': 'tile.mode', 'ovl-book': 'tile.engine_book',
+            'ovl-tutor': 'tile.tutor', 'ovl-game': 'tile.game', 'ovl-position': 'tile.position'
+        }],
+        ['menu_other', {
+            'iv-tile-clock': 'system.chess_clock', 'iv-tile-lichess': 'lichess', 'iv-tile-appboard': 'system.app_board'
+        }],
+        ['menu_device', {
+            'ovl-sound': 'sound', 'ovl-display': 'tile.display', 'iv-tile-network': 'network', 'ovl-system': 'tile.system',
+            'iv-tile-manual': 'manual', 'ovl-power': 'power'
+        }]
+    ];
+    // The page of a computer with a mouse. The display of the chess computer itself is always for fingers, even if
+    // something passes for a mouse there.
+    var DESK = window.matchMedia('(min-width: 1100px) and (min-height: 560px) and (hover: hover) and (pointer: fine)');
+    var OWN_DISPLAY = Boolean((window.picoWebConfig || {}).appliance) && window.location.hostname === '127.0.0.1';
     var EMOJI = /^(?:[\p{Extended_Pictographic}\u2600-\u27bf\u23fb\u21b3][\ufe0f\u200d]*)+\s+/u;
 
     var words = {};          // the catalog of the menu in the chosen language
@@ -146,14 +170,11 @@
 
     /* -- the layout ------------------------------------------------------- */
 
-    function clock(parent, colour, pillName, drawing, word, press) {
+    function clock(parent, colour) {
         var box = make('section', 'iv-clock iv-' + colour, parent);
         var head = make('div', 'iv-head', box);
-        var pill = key(head, pillName, drawing, word, press);
-        pill.className = 'iv-pill';
         part[colour + 'Name'] = make('span', 'iv-name', head);
         part[colour + 'Tag'] = make('span', 'iv-tag', head);
-        head.appendChild(pill);
         var space = make('div', 'iv-space', box);
         part[colour + 'Time'] = make('div', 'iv-time', space);
         part[colour] = box;
@@ -185,7 +206,7 @@
         board.appendChild(byId('checkCounters'));
         coordinates(board);
 
-        clock(root, 'black', 'evaluation', 'chart', 'evaluation', pressing('clockEvalBtn'));
+        clock(root, 'black');
 
         var say = make('section', 'iv-say', root);
         say.setAttribute('role', 'status');
@@ -197,7 +218,7 @@
         part.toNow.dataset.iv = 'to_now';
         part.toNow.addEventListener('click', pressing('DgtSyncBtn'));
 
-        clock(root, 'white', 'sides', 'swap', 'sides', pressing('clockSwitchSidesBtn'));
+        clock(root, 'white');
         part.moves = make('div', 'iv-moves', root);
 
         var more = make('div', 'iv-more', root);
@@ -212,14 +233,22 @@
         key(steps, 'sound', 'silent', 'sound', pressing('btn-mute'));
         more.appendChild(byId('right-panel'));
 
+        // Two rows: the help while playing, and below it what begins and ends a game and leads elsewhere
         var keys = make('nav', 'iv-keys', root);
-        key(keys, 'hint', 'hint', 'hint', pressing('clockHintBtn'));
-        key(keys, 'pause', 'play', 'start', pressing('clockPauseResumeBtn'));
-        key(keys, 'takeback', 'undo', 'takeback', function () { send('take_back'); });
-        key(keys, 'history', 'history', 'history', function () {
+        var help = make('div', 'iv-key-row iv-help', keys);
+        key(help, 'takeback', 'undo', 'takeback', function () { send('take_back'); });
+        key(help, 'hint', 'hint', 'hint', pressing('clockHintBtn'));
+        key(help, 'evaluation', 'chart', 'evaluation', pressing('clockEvalBtn'));
+        key(help, 'sides', 'swap', 'sides', pressing('clockSwitchSidesBtn'));
+        key(help, 'pause', 'play', 'start', pressing('clockPauseResumeBtn'));
+        var game = make('div', 'iv-key-row', keys);
+        key(game, 'fresh', 'fresh', 'game.new', pressing('newGameBtn'));
+        key(game, 'draw', 'draw', 'game.draw', pressing('drawBtn'));
+        key(game, 'resign', 'flag', 'game.resign', pressing('resignBtn'));
+        key(game, 'history', 'history', 'history', function () {
             show(part.root.dataset.view === 'game' ? 'more' : 'game');
         });
-        key(keys, 'menu', 'menu', 'menu', pressing('picoMenuBtn'));
+        key(game, 'menu', 'menu', 'menu', pressing('picoMenuBtn'));
 
         // The same four steps as on a DGT 3000, while its menu is open
         var clockKeys = make('nav', 'iv-keys iv-clock-keys', root);
@@ -230,6 +259,15 @@
 
         document.body.insertBefore(root, document.body.firstChild);
         root.appendChild(byId('moveForm'));  // moves typed on a keyboard, must not be hidden
+        chooseLayout();
+        DESK.addEventListener('change', chooseLayout);
+    }
+
+    /** On a computer the lists are always there, and the menu stands at the side. */
+    function chooseLayout() {
+        var desk = DESK.matches && !OWN_DISPLAY;
+        document.documentElement.classList.toggle('iv-desk', desk);
+        show(desk ? 'more' : 'game');
     }
 
     function show(view) {
@@ -243,6 +281,7 @@
 
     /* -- the menu --------------------------------------------------------- */
 
+    /** A tile of the menu. Without an address clock.html knows what it opens. */
     function tile(id, drawing, word, sub, address) {
         var button = make('button', 'pico-tile', byId('overlay-tiles'));
         button.type = 'button';
@@ -250,8 +289,37 @@
         make('span', 'pico-tile-label', button).dataset.iv = word;
         part[id] = make('span', 'pico-tile-sub', button);
         if (sub) { part[id].dataset.iv = sub; }
-        button.addEventListener('click', function () { window.location.href = address; });
+        if (address) { button.addEventListener('click', function () { window.location.href = address; }); }
         TILES[id] = drawing;
+    }
+
+    /** Puts the tiles in order and makes the same menu for the side of the page. */
+    function buildRail() {
+        var rail = make('nav', 'iv-rail');
+        part.root.insertBefore(rail, part.root.firstChild);
+        MENU.forEach(function (group) {
+            make('h2', '', rail).dataset.iv = group[0];
+            Object.keys(group[1]).forEach(function (id) {
+                var original = byId(id);
+                byId('overlay-tiles').appendChild(original);
+                var button = make('button', 'iv-rail-key', rail);
+                button.type = 'button';
+                button.dataset.opens = id;
+                button.appendChild(icon(TILES[id]));
+                make('span', '', button).dataset.iv = group[1][id];
+                button.addEventListener('click', function () {
+                    if (id.indexOf('ovl-') === 0) { window.picoOverlay.openAt(id); } else { original.click(); }
+                    markRail(id);
+                });
+            });
+        });
+        part.rail = rail;
+    }
+
+    function markRail(id) {
+        part.rail.querySelectorAll('.iv-rail-key').forEach(function (button) {
+            button.classList.toggle('iv-open', button.dataset.opens === id && byId('pico-menu-overlay').classList.contains('open'));
+        });
     }
 
     function takeEmojiAway(node) {
@@ -268,7 +336,14 @@
         tile('iv-tile-clock', 'clock', 'system.chess_clock', 'for_two', '/chessclock');
         tile('iv-tile-lichess', 'globe', 'lichess', '', '/lichess');
         tile('iv-tile-appboard', 'phone', 'system.app_board', '', '/appboard');
-        byId('overlay-tiles').appendChild(byId('ovl-system'));  // stays the last one
+        tile('ovl-sound', 'sound', 'sound', '');
+        byId('ovl-sound').appendChild(byId('ovl-system-sub'));  // it speaks of the loudspeaker
+        tile('iv-tile-network', 'network', 'network', '', '/network');
+        tile('ovl-power', 'power', 'power', '');
+        var manual = byId('picoOverlayManual');
+        tile('iv-tile-manual', 'book', 'manual', '');
+        byId('iv-tile-manual').addEventListener('click', function () { manual.click(); });
+        buildRail();
         Object.keys(TILES).forEach(function (id) { byId(id).prepend(icon(TILES[id])); });
 
         var clockMenu = make('button', 'iv-clock-menu');
@@ -279,9 +354,7 @@
             show('game');
             byId('clockMenuForwardBtn').click();
         });
-        var manual = byId('picoOverlayManual');
         manual.before(clockMenu);
-        make('span', '', manual).dataset.iv = 'manual';
         var close = byId('picoOverlayClose');
         close.textContent = '';
         make('span', '', close).dataset.iv = 'to_game';
@@ -298,7 +371,10 @@
         }).observe(content, { childList: true, subtree: true, characterData: true });
         // The language may have changed in the menu
         new MutationObserver(function () {
-            if (!overlay.classList.contains('open')) { loadSettings(); }
+            if (!overlay.classList.contains('open')) {
+                loadSettings();
+                markRail('');
+            }
         }).observe(overlay, { attributes: true, attributeFilter: ['class'] });
     }
 
@@ -546,6 +622,10 @@
         var locked = window.lichessFairPlayLock();
         part.hint.disabled = part.evaluation.disabled = locked;
         part.takeback.disabled = locked || !live.move;
+        part.sides.disabled = locked;
+        part.draw.disabled = byId('drawBtn').disabled;
+        part.resign.disabled = byId('resignBtn').disabled;
+        part.fresh.classList.toggle('iv-attention', /^[01]/.test(runningGame().result || ''));  // the game is over
         part.sync.classList.toggle('iv-attention', byId('DgtSyncBtn').classList.contains('sync-attention'));
         ['download', 'sound'].forEach(function (name) {
             var original = name === 'sound' ? byId('btn-mute') : byId('clockPgnActions');

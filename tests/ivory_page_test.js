@@ -41,7 +41,7 @@ function open(fetch) {
         _picoSystemInfo: {}, analysis: false,
         localizeSanPieceLetters: (san) => san, analysisClockLanguage: () => 'en', isAnalysisClockMode: () => analysing,
         isCurrentPicoLivePosition: () => window.currentPosition === window.fenHash.last,
-        dispatchEvent: () => {}, PicoBoardHints: { words: '' },
+        dispatchEvent: () => {}, matchMedia: () => ({ matches: false, addEventListener: () => {} }), PicoBoardHints: { words: '' },
         loadGame(lines, options) {
             window.livePgnTreeActive = (options || {}).livePgnTree !== false;
             window.gameHistory = tree(lines.moves, lines.headers.Result);

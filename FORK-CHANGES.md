@@ -20,6 +20,35 @@ Die Änderungen dieses Forks stammen von Andreas Rieger (GitHub: `riegertbb-cmd`
 und Claude (KI von Anthropic). „riegertbb-cmd“ in den Dateiköpfen steht für
 Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 
+## 2026-12-26: Keys to start and end a game, a new menu, a layout for the PC
+
+New game (with the choice of the colour), draw offer and resigning are keys on the main page
+in both looks, and everything that ends a game asks first. The look "Ivory and Black" has a
+menu without second pages, a layout of its own for a PC with a mouse, and is now the default;
+`web-look = classic` brings the original look back. Guide: [`docs/look.md`](docs/look.md).
+
+New files (GPL-3.0-or-later):
+
+- `gamekeys.py`: the player's colour in a new game, the answer to a draw offer
+- `web/game_texts.py`: words in six languages, text of the clock
+- `web/picoweb/static/js/game-keys.js`, `web/picoweb/static/css/game-keys.css`
+- `tests/test_game_keys.py`, `tests/game_keys_test.js`
+
+Changed files:
+
+- `dgt/api.py`: `Event.OFFER_DRAW`, and the colour in `Event.NEW_GAME`; `dgt/translate.py`:
+  "no draw" on the clock; `picostate.py`, `mainloop.py`: calls of `gamekeys.py`
+- `server.py`: `new_game` with `side`, `offer_draw`, the default look, `/?look=classic`
+- `configuration.py`, `picochess.py`, `picochess.ini.example*`, `appliance/common.py`,
+  `appliance/kiosk.py`, `appliance/network.py`, `appliance/web.py`, `clockview/web.py`,
+  `web/picoweb/templates/settings.html`: "Ivory and Black" is the default
+- `web/picoweb/templates/clock.html`, `web/picoweb/static/js/app.js`: the keys, questions of
+  the page instead of the browser, order of the menu, sound and retro computers on pages of
+  their own
+- `web/picoweb/static/js/ivory.js`, `web/picoweb/static/css/ivory.css`, `web/ivory_texts.py`,
+  `web/menu_translate.py`: keys in two rows, menu, layout for the PC
+- tests; `README.md`, `docs/look.md`, `docs/lichess.md`, `AGENTS.md`, `web/AGENTS.md`
+
 ## 2026-12-26: The page shows which pieces stand wrong
 
 With an electronic board, the main page shows which pieces stand wrong and where they

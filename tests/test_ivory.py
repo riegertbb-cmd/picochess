@@ -58,7 +58,9 @@ BASE = read("web/picoweb/static/css/ivory-base.css")
 SHEETS = {name: read(f"web/picoweb/static/css/{name}.css") for name in ("ivory", "ivory-pages", "ivory-clock")}
 PAGE = read("web/picoweb/templates/clock.html")
 APP = read("web/picoweb/static/js/app.js")
-HINTS = read("web/picoweb/static/js/board-hints.js")
+HINTS = read("web/picoweb/static/js/board-hints.js") + read("web/picoweb/static/js/game-keys.js")
+MENU = SCRIPT[SCRIPT.index("var MENU = ["):].split("\n    ];")[0]
+MENU_WORDS = set(re.findall(r": '([a-z_.]+)'", MENU)) | set(re.findall(r"\['([a-z_]+)'", MENU))
 
 
 def draw(look: str) -> str:
@@ -102,15 +104,23 @@ class WordsTest(unittest.TestCase):
         used |= set(re.findall(r": '([a-z]+)'", re.search(r"var PIECES = \{(.*?)\};", SCRIPT).group(1)))
         for call in re.findall(r"(?:\bt|setText|key|changeKey|clock|tile)\((.*)", SCRIPT):
             used |= set(re.findall(r"'([a-z_.]+)'", call))
-        used |= set(re.findall(r"\.dataset\.iv = '([a-z_]+)'", SCRIPT))
+        used |= set(re.findall(r"\.dataset\.iv = '([a-z_]+)'", SCRIPT)) | MENU_WORDS
         ivory = {key.removeprefix("ivory.") for key in IVORY_TEXTS["en"] if key.startswith("ivory.")}
         self.assertEqual(set(), ivory - used, "words that nothing shows")
         named = set(re.findall(r"\bt\('([a-z_.]+)'", SCRIPT)) | set(re.findall(r"\.dataset\.iv = '([a-z_]+)'", SCRIPT))
-        named |= {words for words in re.findall(r"key\(\w+, '\w+', '\w+', '(\w+)'", SCRIPT)}
+        named |= {words for words in re.findall(r"key\(\w+, '\w+', '\w+', '([\w.]+)'", SCRIPT)}
         named |= {word for word in re.findall(r"changeKey\(part\.\w+, '\w+', '(\w+)'\)", SCRIPT)}
-        named |= set(re.findall(r": '([a-z_]+)'", block))
-        for word in named:
+        named |= set(re.findall(r": '([a-z_]+)'", block)) | MENU_WORDS
+        for word in named - {"lichess"}:  # a name, tile() writes it as it is
             self.assertTrue(f"ivory.{word}" in ENGLISH or word in ENGLISH, word)
+
+    def test_the_menu_has_every_tile_once(self):
+        # what is missing in the list MENU keeps its old place on a display and cannot be reached at the side
+        tiles = {name for name in Ids(PAGE).found if name in re.findall(r'class="pico-tile" id="([\w-]+)"', PAGE)}
+        tiles |= set(re.findall(r"\btile\('([\w-]+)'", SCRIPT))
+        listed = re.findall(r"'((?:ovl|iv-tile)-\w+)'", MENU)
+        self.assertEqual(sorted(tiles), sorted(listed))
+        self.assertEqual(16, len(listed), "four rows of four")
 
     def test_every_drawing_exists(self):
         drawings = set(re.findall(r"^        (\w+): '[Mm]", SCRIPT, re.M))
@@ -129,6 +139,7 @@ class HooksTest(unittest.TestCase):
         wanted = set(re.findall(r"(?:byId|pressing)\('([\w-]+)'\)", SCRIPT))
         wanted |= set(re.findall(r"'(ovl-\w+)':", SCRIPT))
         self.assertGreater(len(wanted), 30)
+        wanted -= set(re.findall(r"\btile\('([\w-]+)'", SCRIPT))  # made by the script itself
         self.assertEqual(set(), wanted - ids)
         for name in ("board-eval-wrapper", "pico-overlay-panel", "pico-overlay-content", "dgt-clock-menu-active"):
             self.assertTrue(name in PAGE + APP, name)
@@ -136,7 +147,7 @@ class HooksTest(unittest.TestCase):
     def test_every_function_of_the_page_exists(self):
         # A declared function or variable of app.js is a property of the window, "let" and "const" are not.
         used = set(re.findall(r"window\.(\w+)", SCRIPT)) | set(re.findall(r"after\('(\w+)'", SCRIPT))
-        used -= {"location", "dispatchEvent", "Chess"}  # of the browser and of chess960.min.js
+        used -= {"location", "dispatchEvent", "matchMedia", "Chess"}  # of the browser and of chess960.min.js
         for name in used:
             declared = rf"(?m)^(?:var|function) (?:\w+, )*{name}\b|window\.{name} ="
             self.assertTrue(re.search(declared, APP + PAGE + HINTS), name)
@@ -212,17 +223,31 @@ class PageTest(unittest.TestCase):
         self.assertLess(page.index("js/ivory.js?"), page.index("js/app.js"))
 
     def test_the_setting(self):
-        self.assertEqual(("classic", "ivory"), WEB_LOOKS)
-        self.assertEqual("classic", shown({})["look"])
-        self.assertEqual("classic", shown({"web-look": "old"})["look"])
+        self.assertEqual(("ivory", "classic"), WEB_LOOKS)
+        for setting in ({}, {"web-look": ""}, {"web-look": "old"}):
+            self.assertEqual("ivory", shown(setting)["look"], setting)
+        self.assertEqual("classic", shown({"web-look": "classic"})["look"])
+        self.assertEqual("classic", shown({"web-look": "ivory"}, look="classic")["look"], "an old browser")
         self.assertEqual(
             ("ivory", "light"), tuple(shown({"web-look": "ivory", "theme": "dark"})[k] for k in ("look", "theme"))
         )
         self.assertEqual("dark", json.loads(shown({"web-look": "ivory", "theme": "dark"})["theme_setting_json"]))
         self.assertEqual("dark", shown({"web-look": "classic", "theme": "dark"})["theme"])
-        self.assertIn('return ["classic", "ivory"];', read("web/picoweb/templates/settings.html"))
+        self.assertIn('return ["ivory", "classic"];', read("web/picoweb/templates/settings.html"))
         for example in ROOT.glob("picochess.ini.example*"):
-            self.assertIn("#web-look = classic", example.read_text(encoding="utf-8"), example.name)
+            self.assertIn("#web-look = ivory", example.read_text(encoding="utf-8"), example.name)
+
+    def test_the_board_comes_with_the_look_that_nobody_has_chosen(self):
+        start = read("picochess.py")
+        chosen = start.index('if not args.web_look and args.web_board_theme == "natural_wood":')
+        self.assertLess(chosen, start.index('shared["web-board-theme"] = args.web_board_theme'))
+        # and whoever chooses a board has chosen the look as well, or natural wood would be gone after the next start
+        save = PAGE[PAGE.index("{key:'web-board-theme',value:stored,enabled:true}"):]
+        self.assertIn("{key:'web-look',value:'{{ look }}',enabled:true}", save[:200])
+
+    def test_an_old_browser_goes_to_the_classic_look(self):
+        self.assertIn("'/?look=classic'", draw("ivory"))
+        self.assertNotIn("look=classic", draw("classic"))
 
 
 class OtherPagesTest(AsyncHTTPTestCase):
@@ -244,26 +269,26 @@ class OtherPagesTest(AsyncHTTPTestCase):
     def test_only_the_chosen_look_adds_its_style_sheet(self):
         for address in ("/lichess", "/appboard", "/licenses", "/licenses/text/GPL-3.0"):
             with self.subTest(address):
-                for look in (None, "classic", "old"):
+                self.shared["web-look"] = "classic"
+                self.assertNotIn(b"ivory-", self.fetch(address).body)
+                for look in (None, "", "ivory", "old"):
                     self.shared["web-look"] = look
-                    self.assertNotIn(b"ivory-", self.fetch(address).body)
-                self.shared["web-look"] = "ivory"
-                page = self.fetch(address).body.decode()
-                head = page[: page.index("</head>")]
-                # it has the last word
-                self.assertIn("/static/css/ivory-pages.css?v=", head[head.rindex("</style>"):])
+                    page = self.fetch(address).body.decode()
+                    head = page[: page.index("</head>")]
+                    # it has the last word
+                    self.assertIn("/static/css/ivory-pages.css?v=", head[head.rindex("</style>"):])
 
     def test_a_look_that_is_switched_off_in_the_settings_ends_at_once(self):
         # The file is read by the kiosk and the keyboard, so the pages may not wait for the next start.
         with tempfile.TemporaryDirectory() as folder, patch("server._require_auth_if_remote", return_value=True):
             ini = Path(folder) / "picochess.ini"
-            ini.write_text("web-look = ivory\n", encoding="utf-8")
-            self.shared["web-look"] = "ivory"
+            ini.write_text("web-look = classic\n", encoding="utf-8")
+            self.shared["web-look"] = "classic"
             with patch("server._load_ini_entries", side_effect=lambda: (ini, [ini.read_text(encoding="utf-8")], [], {})):
                 for entries, look in (
-                    ([], "ivory"),
-                    ([{"key": "web-look", "value": "ivory", "enabled": False}], "classic"),
-                    ([{"key": "web-look", "value": "ivory", "enabled": True}], "ivory"),
+                    ([], "classic"),
+                    ([{"key": "web-look", "value": "classic", "enabled": False}], ""),
+                    ([{"key": "web-look", "value": "classic", "enabled": True}], "classic"),
                 ):
                     answer = self.fetch("/settings/save", method="POST", body=json.dumps({"entries": entries}))
                     self.assertEqual((200, look), (answer.code, self.shared["web-look"]))

@@ -1244,7 +1244,11 @@ class ChannelHandler(ServerRequestHandler):
                 pos960 = int(self.get_argument("pos960", "518"))
             except (TypeError, ValueError):
                 pos960 = 518
-            await Observable.fire(Event.NEW_GAME(pos960=pos960))
+            side = self.get_argument("side", "")
+            if side in ("white", "black"):  # fork: the player has chosen, see gamekeys.py
+                await Observable.fire(Event.NEW_GAME(pos960=pos960, side=side))
+            else:
+                await Observable.fire(Event.NEW_GAME(pos960=pos960))
         elif action == "tutor_watch":
             active = self.get_argument("active", "false").lower() == "true"
             current = _tutor_settings_from_shared(self.shared)
@@ -1287,6 +1291,8 @@ class ChannelHandler(ServerRequestHandler):
             else:
                 result = GameResult.WIN_BLACK
             await Observable.fire(Event.DRAWRESIGN(result=result))
+        elif action == "offer_draw":  # fork
+            await Observable.fire(Event.OFFER_DRAW())
         elif action == "set_position":
             if mame_set_position_is_engine_turn(self.shared):
                 pending_engine_move = bool(
@@ -2429,12 +2435,11 @@ WEB_PIECE_SETS = ("cburnett", "chessnut", "fantasy", "merida")
 # fork: the boards that the web page can draw, see theme_<name>.css
 WEB_BOARD_THEMES = ("blue", "green", "metal", "natural_wood", "newspaper", "soft", "wood", "ivory")
 # fork: how the main page looks; "ivory" lies over the page, see static/js/ivory.js
-WEB_LOOKS = ("classic", "ivory")
+WEB_LOOKS = ("ivory", "classic")
 
 
 def _web_look(shared) -> str:
-    look = (shared or {}).get("web-look")
-    return look if look in WEB_LOOKS else "classic"
+    return appliance.web_look((shared or {}).get("web-look"))
 
 
 async def _resolve_web_theme(theme_setting, fallback_theme, theme_resolver):
@@ -2479,6 +2484,8 @@ class ChessBoardHandler(ServerRequestHandler):
         if board not in WEB_BOARD_THEMES:  # fork: without its style sheet the pieces stand on nothing
             board = "natural_wood"
         look = _web_look(self.shared)  # fork
+        if self.get_query_argument("look", "") == "classic":  # a browser that is too old for the other one asks for it
+            look = "classic"
         theme_setting = self.shared.get("theme", self.theme) if self.shared else self.theme
         theme = await _resolve_web_theme(theme_setting, self.theme, self.theme_resolver)
         theme_menu_setting = theme_setting if theme_setting in ("auto", "dark", "light", "time") else theme
@@ -2897,6 +2904,7 @@ APPBOARD_REFUSES = frozenset(
         "pause_resume",
         "restore_position_checkpoint",
         "resign_game",
+        "offer_draw",
         "set_position",
         "pgn_replay",
         "save_game",
@@ -3099,7 +3107,7 @@ class SettingsSaveHandler(ServerRequestHandler):
 
             look_entry = entries_by_key.get("web-look")  # fork
             if look_entry:
-                self.shared["web-look"] = look_entry["value"] if look_entry["enabled"] else "classic"
+                self.shared["web-look"] = look_entry["value"] if look_entry["enabled"] else ""
 
             hints_entry = entries_by_key.get("board-hints")  # fork
             if hints_entry and hints_entry["enabled"]:

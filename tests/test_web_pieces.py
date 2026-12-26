@@ -38,7 +38,7 @@ def read(path: str) -> str:
     return (ROOT / path).read_text(encoding="utf-8")
 
 
-def shown(shared: dict) -> dict:
+def shown(shared: dict, look: str = "") -> dict:
     """What the main page is drawn with for these settings."""
     handler = ChessBoardHandler.__new__(ChessBoardHandler)
     handler.theme, handler.pieces, handler.board = "dark", "merida", "natural_wood"
@@ -46,6 +46,7 @@ def shown(shared: dict) -> dict:
     with patch.multiple(
         ChessBoardHandler,
         set_header=DEFAULT,
+        get_query_argument=MagicMock(return_value=look),
         render=DEFAULT,
         _get_web_audio_backend_setting=MagicMock(return_value=False),
         _get_web_speech_setting=MagicMock(return_value=True),

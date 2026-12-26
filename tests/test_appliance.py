@@ -778,7 +778,7 @@ class KioskTest(ApplianceTestCase):
     def test_the_own_page_has_the_look_of_picochess(self):
         made = self.make_kiosk()
         for setting, root in (
-            ("", '<html lang="en">'),
+            ("", '<html lang="en" class="ivory">'),
             ("language = de\nweb-look = classic\n", '<html lang="de">'),
             ("language = de\nweb-look = ivory\n", '<html lang="de" class="ivory">'),
         ):
@@ -842,7 +842,7 @@ class KioskTest(ApplianceTestCase):
         connection = common.http.client.HTTPConnection("127.0.0.1", port, timeout=5)
         self.addCleanup(connection.close)
         connection.request("GET", "/")
-        self.assertIn('<html lang="de">', connection.getresponse().read().decode())
+        self.assertIn('<html lang="de" class="ivory">', connection.getresponse().read().decode())
         with patch.object(kiosk.subprocess, "run", return_value=Mock(returncode=0)) as run:
             self.assertEqual(403, post("http://127.0.0.1"))
             self.assertEqual(404, post(made.own_url, "/format"))
