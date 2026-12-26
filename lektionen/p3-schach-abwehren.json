@@ -8,7 +8,7 @@
   "urheber": "Andreas Rieger und Claude (KI von Anthropic)",
   "einleitung": {
     "standard": "Ein König steht im Schach, wenn eine gegnerische Figur ihn angreift. Das musst du sofort abwehren. Du kannst mit dem König wegziehen, den Angreifer schlagen oder eine Figur dazwischenstellen. Gegen Turm, Läufer und Dame geht Dazwischenstellen, wenn zwischen ihnen und dem König ein Feld frei ist. Geht gar nichts, ist es Schachmatt.",
-    "kinder": "Wird dein König angegriffen, heißt das Schach. Dann musst du ihn gleich retten. Du kannst weggehen, den Angreifer schlagen oder eine Figur dazwischenstellen. Geht nichts davon, ist es Schachmatt."
+    "kinder": "Wird dein König angegriffen, heißt das Schach. Dann musst du ihn gleich retten. Du kannst weggehen, den Angreifer schlagen oder eine Figur dazwischenstellen. Dazwischenstellen hilft nur gegen Turm, Läufer und Dame, und nur, wenn dazwischen ein Feld frei ist. Geht nichts davon, ist es Schachmatt."
   },
   "quellen": {
     "dufresne-1887": {
@@ -91,14 +91,14 @@
       "titel": "Darf der König zugreifen?",
       "fen": "k7/8/8/8/2b5/8/4r3/4K3 w - - 0 1",
       "aufgabe": "Der Turm auf e2 gibt Schach. Darf dein König ihn schlagen?",
-      "erklaerung": "Nein. Der Läufer auf c4 deckt den Turm. Der König darf sich nie ins Schach stellen.",
+      "erklaerung": "Nein. Der Läufer auf c4 deckt den Turm, das heißt: Er greift das Feld e2 an. Der König darf sich nie ins Schach stellen.",
       "zug": "e1e2",
       "loesung": false,
       "grund": "koenig_ins_schach",
       "hinweise": [
         {
           "stufe": "idee",
-          "text": "Prüfe, ob eine andere schwarze Figur den Turm deckt."
+          "text": "Stell dir vor, dein König steht auf e2. Greift ihn dort eine schwarze Figur an?"
         }
       ],
       "quelle": {
@@ -145,6 +145,7 @@
         "b6c5",
         "e3e2"
       ],
+      "letzter_zug": "c4c5",
       "hinweise": [
         {
           "stufe": "idee",
@@ -169,6 +170,7 @@
       "loesung": [
         "c3e4"
       ],
+      "letzter_zug": "c4e6",
       "hinweise": [
         {
           "stufe": "idee",
@@ -197,6 +199,7 @@
         "e4d5",
         "e4f3"
       ],
+      "letzter_zug": "c2h2",
       "hinweise": [
         {
           "stufe": "idee",
@@ -226,6 +229,7 @@
         "e4d5",
         "e4f3"
       ],
+      "letzter_zug": "c2e2",
       "hinweise": [
         {
           "stufe": "idee",
@@ -252,6 +256,7 @@
       "zug": "a3b1",
       "loesung": false,
       "grund": "doppelschach",
+      "letzter_zug": "c2c4",
       "hinweise": [
         {
           "stufe": "idee",
@@ -275,6 +280,7 @@
       "zug": "c6d5",
       "loesung": false,
       "grund": "koenig_ins_schach",
+      "letzter_zug": "f5d5",
       "hinweise": [
         {
           "stufe": "idee",

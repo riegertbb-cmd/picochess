@@ -7,8 +7,8 @@
   "lizenz": "CC-BY-SA-4.0",
   "urheber": "Andreas Rieger und Claude (KI von Anthropic)",
   "einleitung": {
-    "standard": "Bei der Rochade ziehen König und Turm in einem Zug. Der König geht zwei Felder zum Turm, dann springt der Turm über ihn und stellt sich daneben. Es geht nur, wenn beide noch nie gezogen haben und zwischen ihnen alles frei ist. Der König darf nicht im Schach stehen, nicht über ein angegriffenes Feld ziehen und nicht im Schach landen. Kurz heißt zum näheren Turm, lang zum weiter entfernten.",
-    "kinder": "Die Rochade ist ein besonderer Zug mit König und Turm. Zuerst geht der König zwei Felder zum Turm. Dann hüpft der Turm über ihn und stellt sich daneben. Das geht nur, wenn beide noch nie gezogen haben und nichts zwischen ihnen steht. Auf seinem ganzen Weg darf niemand den König angreifen, auch nicht am Anfang und am Ende."
+    "standard": "Bei der Rochade ziehen König und Turm in einem Zug. Der König geht zwei Felder zum Turm, dann springt der Turm ausnahmsweise über ihn und stellt sich daneben. Es geht nur, wenn beide noch nie gezogen haben und zwischen ihnen alles frei ist. Der König darf nicht im Schach stehen, nicht über ein angegriffenes Feld ziehen und nicht im Schach landen. Kurz heißt zum näheren Turm, lang zum weiter entfernten.",
+    "kinder": "Die Rochade ist ein besonderer Zug mit König und Turm. Zuerst geht der König zwei Felder zum Turm. Dann hüpft der Turm über ihn und stellt sich daneben. Das darf der Turm nur hier. Das geht nur, wenn beide noch nie gezogen haben und nichts zwischen ihnen steht. Auf seinem ganzen Weg darf niemand den König angreifen, auch nicht am Anfang und am Ende. Zum näheren Turm heißt die Rochade kurz, zum weiter entfernten heißt sie lang."
   },
   "quellen": {
     "dufresne-1887": {
@@ -238,7 +238,7 @@
       "hinweise": [
         {
           "stufe": "idee",
-          "text": "Steht dein König gerade im Schach?"
+          "text": "Welche Felder greift der schwarze Turm an?"
         }
       ],
       "quelle": {
@@ -302,7 +302,7 @@
       "hinweise": [
         {
           "stufe": "idee",
-          "text": "Auf welchem Feld würde der König landen? Wer greift es an?"
+          "text": "Auf welchem Feld würde der König landen? Ist er dort sicher?"
         }
       ],
       "quelle": {
@@ -345,7 +345,7 @@
       "hinweise": [
         {
           "stufe": "idee",
-          "text": "Auch eine weit entfernte Figur kann ein Feld angreifen."
+          "text": "Prüfe jedes Feld, das dein König betritt. Schau dabei über das ganze Brett."
         }
       ],
       "quelle": {

@@ -7,8 +7,8 @@
   "lizenz": "CC-BY-SA-4.0",
   "urheber": "Andreas Rieger und Claude (KI von Anthropic)",
   "einleitung": {
-    "standard": "En passant heißt „im Vorbeigehen“. Zieht ein Bauer zwei Felder vor und steht dann direkt neben einem gegnerischen Bauern, darf dieser ihn schlagen, als wäre er nur ein Feld gezogen. Das geht nur im Zug direkt danach.",
-    "kinder": "En passant spricht man ungefähr „ang passang“. Es heißt „im Vorbeigehen“. Läuft ein Bauer zwei Felder und landet neben deinem Bauern, darfst du ihn fangen, als wäre er nur ein Feld gegangen. Aber nur sofort, im nächsten Zug."
+    "standard": "En passant heißt „im Vorbeigehen“. Zieht ein Bauer zwei Felder vor (das ist ein Doppelschritt) und steht dann direkt neben einem gegnerischen Bauern, darf dieser ihn schlagen, als wäre er nur ein Feld gezogen. Das geht nur im Zug direkt danach.",
+    "kinder": "En passant spricht man ungefähr „ang passang“. Es heißt „im Vorbeigehen“. Läuft ein gegnerischer Bauer zwei Felder auf einmal, ist das ein Doppelschritt. Landet er dabei neben deinem Bauern, darf dein Bauer ihn schlagen, als wäre er nur ein Feld gegangen. Aber nur sofort, im nächsten Zug."
   },
   "quellen": {
     "dufresne-1887": {
@@ -77,6 +77,7 @@
       "loesung": [
         "e5d6"
       ],
+      "letzter_zug": "d7d5",
       "hinweise": [
         {
           "stufe": "idee",
@@ -98,6 +99,7 @@
       "loesung": [
         "d4c3"
       ],
+      "letzter_zug": "c2c4",
       "hinweise": [
         {
           "stufe": "idee",
@@ -124,6 +126,7 @@
       "zug": "e5d6",
       "loesung": false,
       "grund": "enpassant_nicht_sofort",
+      "letzter_zug": "d6d5",
       "hinweise": [
         {
           "stufe": "idee",
@@ -144,6 +147,7 @@
       "zug": "e5d6",
       "loesung": false,
       "grund": "enpassant_nicht_sofort",
+      "letzter_zug": "h7h6",
       "hinweise": [
         {
           "stufe": "idee",
@@ -167,6 +171,7 @@
         "b5c6",
         "d5c6"
       ],
+      "letzter_zug": "c7c5",
       "hinweise": [
         {
           "stufe": "idee",
@@ -188,6 +193,7 @@
       "loesung": [
         "e5f6"
       ],
+      "letzter_zug": "f7f5",
       "hinweise": [
         {
           "stufe": "idee",
@@ -209,6 +215,7 @@
       "loesung": [
         "b4c3"
       ],
+      "letzter_zug": "c2c4",
       "hinweise": [
         {
           "stufe": "idee",
@@ -232,6 +239,7 @@
       "zug": "e5d6",
       "loesung": false,
       "grund": "enpassant_deckt_koenig_auf",
+      "letzter_zug": "d7d5",
       "hinweise": [
         {
           "stufe": "idee",
