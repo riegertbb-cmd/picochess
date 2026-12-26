@@ -38,10 +38,13 @@
         .detail { font-size: .85rem; overflow-wrap: anywhere; }
         progress { width: 100%; height: .7rem; margin-top: .6rem; accent-color: var(--accent); }
     </style>
+    {% if look == 'ivory' %}
+    <link rel="stylesheet" href="/static/css/ivory-pages.css?v=1">
+    {% end %}
 </head>
 <body>
 <main>
-    <h1>Update</h1>
+    <h1><span>Update</span>{% if look == 'ivory' %} <a href="/">{{ 'Brett' if language == 'de' else 'Board' }}</a>{% end %}</h1>
     <section id="work" class="hidden">
         <h2 id="work-title"></h2>
         <div id="work-text" class="muted"></div>
@@ -52,13 +55,13 @@
         <div id="result-text" class="muted"></div>
         <div id="result-detail" class="muted detail"></div>
     </section>
-    <section>
+    <section class="pico">
         <h2>PicoChess</h2>
         <div id="pico-text" class="muted"></div>
         <ul id="pico-changes"></ul>
         <button id="pico" class="primary hidden"></button>
     </section>
-    <section>
+    <section class="system">
         <h2 id="system-title"></h2>
         <div id="system-text" class="muted"></div>
         <button id="system" class="primary hidden"></button>

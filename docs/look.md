@@ -1,12 +1,14 @@
 # Aussehen „Elfenbein und Schwarz“
 
 *English summary: the main web page has a second look with two big clocks, the last move in words, large keys with
-labels, and a menu that looks like a chess board. Choose it in the menu under Display > Look, or with
+labels, and a menu that looks like a chess board. The chess clock and the pages for Lichess, chess apps, updates
+and licences follow it. Choose it in the menu under Display > Look, or with
 `web-look = ivory` in `picochess.ini`. The original look stays the default. Needs a browser from 2024 or later.*
 
 Die Hauptseite von PicoChess gibt es in zwei Aussehen. „Klassisch“ ist das gewohnte und bleibt voreingestellt.
 „Elfenbein und Schwarz“ ist für das 7-Zoll-Display, das Handy und den PC neu gezeichnet: zwei große Uhren, der
-letzte Zug in Worten, große beschriftete Tasten.
+letzte Zug in Worten, große beschriftete Tasten. Die Schachuhr und die Seiten für Lichess, App-Brett, Updates und
+Lizenzen erscheinen im selben Aussehen.
 
 > **Stand der Prüfung:** Erprobt im Browser Chromium auf dem PC in acht Bildschirmgrößen und ohne elektronisches
 > Brett. Auf dem Touch Display 2, mit einem echten Brett und auf dem iPad ist es noch nicht gelaufen.
@@ -38,6 +40,19 @@ Uhren und der blaue Streifen bleiben klein darüber stehen. Dieselbe Taste heiß
 Alle Bereiche liegen als Felder eines Schachbretts nebeneinander, auch die Schachuhr für zwei, Lichess und das
 App-Brett. **Uhrmenü** öffnet das Menü der DGT-Uhr: Der Streifen zeigt dann den Eintrag, und statt der gewohnten
 Tasten stehen dort Zurück, Voriges, Nächstes und OK.
+
+## Schachuhr und die übrigen Seiten
+
+- **Schachuhr:** Die Hälfte von Weiß ist elfenbein, die von Schwarz schwarz, auch wenn die Seiten getauscht sind.
+  Wer am Zug ist, hat oben ein blaues Band und einen blauen Rahmen, bei der Uhr mit Zeigern einen blauen Ring und
+  ein blaues Schild. Bei der digitalen Uhr wird die Seite in den letzten zehn Sekunden und nach Ablauf rot, bei der
+  Uhr mit Zeigern erst nach Ablauf der Ring und das Schild (abschaltbar). „Pause“ steht in der Mitte unten; die
+  Hälften selbst sind zum Drücken da. Wie die Uhr rechnet, tickt und klingt, ändert das Aussehen nicht,
+  siehe [Schachuhr](chessclock.md).
+- **Lichess, App-Brett, Updates, Lizenzen:** Oben im blauen Streifen führt eine Taste zurück zum Brett. Darunter
+  steht auf Schwarz, was gerade ist, und auf Elfenbein, was du tun kannst.
+- Auf einem Gerät mit eigenem Display ([Appliance](appliance.md)) gehören dazu auch das Bild beim Start, die
+  Bildschirmtastatur und der Hinweis auf ein Update.
 
 ## Browser
 

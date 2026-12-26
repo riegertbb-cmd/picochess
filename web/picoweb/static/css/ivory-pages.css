@@ -1,0 +1,211 @@
+/*
+  The look "Ivory and Black" for Lichess, the board for chess apps, updates and licences.
+  Copyright (C) 2026 riegertbb-cmd and PicoChess contributors.
+  This file is part of PicoChess and is licensed under the GNU General Public
+  License, version 3 or (at your option) any later version. See LICENSE.
+
+  Loaded after the style sheet inside of each page and only when the look is chosen.
+  No blurring, shadows or gradients: a Raspberry Pi 4 draws these pages.
+*/
+@import url('ivory-base.css?v=1');  /* font and colours */
+
+:root {
+    --bg: var(--iv-ivory);
+    --card: var(--iv-ivory);
+    --text: var(--iv-black);
+    --muted: var(--iv-soft-on-ivory);
+    --line: #b7ad95;
+    --accent: var(--iv-blue);
+    --danger: #b92a1b;
+    --bad: #b92a1b;
+    --good: #0c7a3f;
+    --warn: #8a4b00;
+    --iv-strip: clamp(60px, 10.5dvh, 84px);
+    --iv-side: clamp(16px, 2.6vw, 36px);
+    color-scheme: light;
+    scroll-padding-top: var(--iv-strip);
+}
+.pa-home { display: none !important; }  /* the button of the appliance; the strip has its own */
+
+body {
+    max-width: none;
+    min-height: 100dvh;
+    margin: 0;
+    padding: 0;
+    background: var(--iv-ivory);
+    color: var(--iv-black);
+    font: 500 clamp(17px, 2.7dvh, 21px)/1.4 var(--iv-font);
+}
+main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    max-width: none;
+    min-height: 100dvh;
+    margin: 0;
+    padding: 0;
+}
+a, button, summary, label, input { touch-action: manipulation; }
+:is(a, button, summary, input):focus-visible { outline: 4px solid #6d93ff; outline-offset: -4px; }
+
+/* -- the blue strip on top: the way back, then the title ------------------ */
+
+main > h1, body > nav > a, body > h1 {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    height: var(--iv-strip);
+    margin: 0;
+    background: var(--iv-blue);
+    color: #fff;
+}
+main > h1, body > h1 {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    font-size: clamp(19px, 4.2dvh, 30px);
+    font-weight: 700;
+    line-height: 1.1;
+}
+main > h1 a, body > nav > a {
+    display: flex;
+    align-items: center;
+    height: 100%;
+    padding: 0 22px;
+    border: 0;
+    border-radius: 0;
+    color: #fff;
+    font-size: clamp(16px, 3dvh, 22px);
+    font-weight: 600;
+    line-height: 1.1;
+    text-decoration: none;
+}
+main > h1 a, body > nav > a:first-child { order: -1; border-right: 1px solid rgba(255, 255, 255, .3); }
+main > h1 a::before { content: "\2039"; margin: -.12em .4em 0 0; font-size: 1.5em; }
+main > h1 a:active, body > nav > a:active { background: rgba(0, 0, 0, .25); }
+main > h1 span, body > h1 { padding: 0 20px; }
+
+/* -- the parts of a page --------------------------------------------------- */
+
+section {
+    margin: 0;
+    padding: clamp(14px, 3dvh, 28px) var(--iv-side);
+    border: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+    background: none;
+}
+h1 + section { border-top: 0; }
+h2 { color: inherit; font-size: clamp(19px, 3.4dvh, 26px); font-weight: 700; }
+.state { font-size: clamp(24px, 5.4dvh, 42px); font-weight: 700; line-height: 1.15; }
+.error { font-weight: 700; }
+dl { gap: .4rem 1.2rem; }
+dd { font-weight: 700; }
+label { min-height: 48px; }
+input[type=checkbox] { width: 28px; height: 28px; accent-color: var(--iv-blue); }
+.row { gap: 10px; }
+
+button {
+    min-height: 60px;
+    min-width: 6rem;
+    padding: 6px 20px;
+    border: 0;
+    border-radius: 0;
+    background: var(--iv-black);
+    color: var(--iv-ivory);
+    font-weight: 600;
+    line-height: 1.15;
+}
+button:is(.primary, .chosen) { background: var(--iv-blue); color: #fff; }
+button.danger { background: var(--danger); color: #fff; }
+button:active { background: var(--iv-blue); color: #fff; }
+button:disabled, button.primary:disabled { opacity: 1; background: var(--iv-ivory-2); color: #857b66; }
+
+/* the first part of Lichess and of the app board is the black side: how things stand */
+.iv-black-side { background: var(--iv-black); color: var(--iv-ivory); --muted: var(--iv-soft-on-black); --danger: #ff9b8c; }
+.iv-black-side button { background: var(--iv-key); color: var(--iv-ivory); outline: 1px solid var(--iv-line); outline-offset: -1px; }
+.iv-black-side button:is(.primary, .chosen), .iv-black-side button:active { background: var(--iv-blue); color: #fff; }
+.iv-black-side button:disabled, .iv-black-side button.primary:disabled { background: none; color: #8b8373; }
+.iv-black-side button.chosen:disabled { background: var(--iv-blue); color: #fff; }
+
+@media (orientation: landscape) and (min-width: 800px) {
+    main:has(> .iv-black-side) {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        grid-template-rows: auto;
+    }
+    main:has(> .iv-black-side) > h1 { grid-column: 1 / -1; }
+    .iv-black-side { grid-column: 1; grid-row: 2 / span 20; min-height: calc(100dvh - var(--iv-strip)); }
+    .iv-black-side ~ section { grid-column: 2; }
+    /* nothing to say on the other side */
+    main:not(:has(> .iv-black-side ~ section:not(.hidden))) > .iv-black-side { grid-column: 1 / -1; }
+}
+
+/* -- Lichess --------------------------------------------------------------- */
+
+#presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(6.5rem, 1fr)); }
+#presets button { min-width: 0; padding: 6px; font-size: 1.15em; font-weight: 700; }
+#last-result { font-size: 1.3em; font-weight: 700; }
+
+/* -- the board for chess apps ---------------------------------------------- */
+
+#squares { max-width: max(280px, calc(100dvh - var(--iv-strip) - 250px)); border: 0; border-radius: 0; container-type: inline-size; grid-template-columns: repeat(8, minmax(0, 1fr)); }
+.square { font-size: 11cqw; }
+#differs + .row { margin-top: 14px; }
+.light { background: #e4dac2; }
+.dark { background: #9a917e; }
+.last::after { background: var(--iv-blue); opacity: .3; }
+summary { display: flex; align-items: center; min-height: 48px; font-weight: 600; }
+summary::before { content: "\203a"; width: 1em; font-size: 1.4em; line-height: 1; }
+details[open] > summary::before { transform: rotate(90deg) translateX(.1em); transform-origin: 30% 55%; }
+summary::-webkit-details-marker { display: none; }
+
+/* -- updates --------------------------------------------------------------- */
+
+#work { background: var(--iv-ivory-2); }
+#work .muted { color: var(--iv-black); }
+#result { color: #fff; --muted: #fff; border: 0; }
+#result.good { background: var(--good); }
+#result.bad { background: var(--bad); }
+.detail { font-size: .85em; }
+progress { height: 14px; }
+.pico { background: var(--iv-black); color: var(--iv-ivory); --muted: var(--iv-soft-on-black); }
+.pico button:disabled, .pico button.primary:disabled { background: var(--iv-key); color: #978f7e; }
+.pico h2, .system h2 { font-size: clamp(24px, 5dvh, 38px); }
+.pico button, .system button { margin-top: 1rem; }
+@media (orientation: landscape) and (min-width: 800px) {
+    main:has(> .pico) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto auto 1fr auto; }
+    main:has(> .pico) > * { grid-column: 1 / -1; }
+    #work { grid-row: 2; }
+    #result { grid-row: 3; }
+    main:has(> .pico) > .pico { grid-column: 1; grid-row: 4; }
+    main:has(> .pico) > .system { grid-column: 2; grid-row: 4; border-top: 0; }
+    .system ~ section { grid-row: 5; display: flex; align-items: center; justify-content: space-between; gap: 20px; padding-block: 14px; }
+    .system ~ section button { flex-shrink: 0; margin: 0; }
+}
+
+/* -- licences -------------------------------------------------------------- */
+
+body:has(> nav) { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-content: start; padding-bottom: 40px; }
+body > nav { display: contents; }
+body > nav > a { grid-row: 1; }
+body > nav > a:first-child { grid-column: 1; }
+body > nav > a:last-of-type { grid-column: 3; border-left: 1px solid rgba(255, 255, 255, .3); }
+body > h1 { grid-column: 2; grid-row: 1; min-width: 0; overflow-wrap: anywhere; }
+body:has(> nav) > :is(p, details, pre) { grid-column: 1 / -1; margin: 0; padding: 0 var(--iv-side); }
+body:has(> nav) > p { max-width: 62rem; padding-top: 14px; }
+body:has(> nav) > .notice { max-width: calc(62rem - 2 * var(--iv-side)); margin: 18px var(--iv-side); padding: 12px 20px; border: 0; background: var(--iv-ivory-2); }
+body > details { border-top: 1px solid var(--line); }
+body > details > summary { min-height: 60px; padding: 0; }
+body > details[open] > summary { margin: 0 calc(-1 * var(--iv-side)); padding: 0 var(--iv-side); background: var(--iv-black); color: var(--iv-ivory); }
+ul.parts > li { max-width: 62rem; padding: 14px 0; border-color: var(--line); }
+ul.parts > li:first-child { border-top: 0; }
+ul.parts strong { font-size: 1.15em; }
+.texts a { display: inline-flex; align-items: center; min-height: 48px; padding: 0 1rem 0 0; color: var(--iv-blue); font-weight: 600; }
+body:has(> nav) > pre { padding-top: 20px; font: 500 15px/1.5 var(--iv-font); }
+
+@media (max-width: 720px) {
+    main > h1 a, body > nav > a { padding: 0 13px; font-size: 16px; }
+    main > h1 span, body > h1 { padding: 0 12px; }
+    main > h1, body > h1 { font-size: 19px; }
+    .row > button { flex: 1 1 auto; }
+}

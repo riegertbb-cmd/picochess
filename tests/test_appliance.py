@@ -774,6 +774,18 @@ class KioskTest(ApplianceTestCase):
             ask.return_value = (8080, {})
             self.assertEqual("http://127.0.0.1:8080/", made.state()["url"])
 
+    def test_the_own_page_has_the_look_of_picochess(self):
+        made = self.make_kiosk()
+        for setting, root in (
+            ("", '<html lang="en">'),
+            ("language = de\nweb-look = classic\n", '<html lang="de">'),
+            ("language = de\nweb-look = ivory\n", '<html lang="de" class="ivory">'),
+        ):
+            (self.folder / "picochess.ini").write_text(setting, encoding="utf-8")
+            handler = Mock(spec=kiosk.Handler, kiosk=made, path="/")
+            kiosk.Handler.do_GET(handler)
+            self.assertIn(root, handler.answer.call_args.args[1].decode())
+
     def test_the_result_of_an_update_is_shown_once(self):
         made = self.make_kiosk()
         common.write_file(
@@ -966,6 +978,18 @@ class WebTest(ApplianceTestCase, tornado.testing.AsyncHTTPTestCase):
         self.assertEqual(200, self.fetch("/update/appliance.js").code)
         common.CONFIG_FILE.unlink()
         self.assertNotIn("appliance.js", self.fetch("/").body.decode())
+
+    def test_the_look_of_the_pages(self):
+        ini = self.folder / "picochess.ini"
+        for look in ("classic", "ivory"):
+            with self.subTest(look), patch.object(web, "repository", return_value=str(self.folder)):
+                ini.write_text(f"web-look = {look}\n", encoding="utf-8")
+                self.shared["web-look"] = look
+                self.assertIn(f"&quot;look&quot;: &quot;{look}&quot;", self.fetch("/").body.decode())
+                page = self.fetch("/update").body.decode()
+                head = page[: page.index("</head>")]
+                self.assertEqual(look == "ivory", "/static/css/ivory-pages.css?v=" in head[head.rindex("</style>"):])
+                self.assertEqual(look == "ivory", '<a href="/">Board</a>' in page)
 
     def test_the_update_page_knows_every_reason_and_step(self):
         page = self.fetch("/update").body.decode()
