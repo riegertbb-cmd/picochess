@@ -876,12 +876,12 @@
             window.picoWebConfig.lichessLock = {{ "true" if lichess_lock else "false" }};
         </script>
         {% if look == 'ivory' %}
-        <script type="text/javascript" src="/static/js/ivory.js?v=5"></script>
+        <script type="text/javascript" src="/static/js/ivory.js?v=6"></script>
         {% end %}
         <script type="text/javascript" src="/static/js/boardview.js?v=1"></script>
         <script type="text/javascript" src="/static/js/board-hints.js?v=1"></script>
         <script type="text/javascript" src="/static/js/game-keys.js?v=3"></script>
-        <script type="text/javascript" src="/static/js/app.js?v=32-game-keys"></script>
+        <script type="text/javascript" src="/static/js/app.js?v=32-language"></script>
         <script>
             document.addEventListener('DOMContentLoaded', function () {
                 // Script del input de movimientos
@@ -1185,6 +1185,22 @@
                 window.PicoGame.setWords(menuCatalog);
                 translateStaticMenu();
             }
+
+            // fork: the server says that the language has changed, here or on another device. The words that
+            // are on the page already have to follow, and so does the mark in the list of languages.
+            document.addEventListener('picolanguage', function() {
+                fetch('/info?action=get_current_settings')
+                    .then(function(r) { return r.json(); })
+                    .then(function(d) {
+                        window._picoCurrentSettings = Object.assign(window._picoCurrentSettings || {}, d);
+                        applyMenuText(d);
+                        if (currentView) currentView();
+                        updateTileStates();
+                        refreshWebGameHeader();
+                        document.dispatchEvent(new CustomEvent('picowords'));
+                    })
+                    .catch(function() {});
+            });
 
             new MutationObserver(function() {
                 if (Object.keys(menuTextMap).length) translateStaticMenu();
@@ -3732,8 +3748,13 @@
                     sure.then(function(yes) {
                         if (!yes) return;
                         setCurrentSettingFromAction(action);
-                        post('action=' + action);
-                        setTimeout(close, 180);
+                        var sent = post('action=' + action);
+                        // fork: on a PC the menu stays at the side, so it has to show the new choice
+                        if (document.documentElement.classList.contains('iv-desk')) {
+                            sent.then(function() { if (currentView) currentView(); });
+                        } else {
+                            setTimeout(close, 180);
+                        }
                     });
                 });
             }

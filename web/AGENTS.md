@@ -38,6 +38,13 @@ never as part of an HTML string. DataTables reads a cell without `render` as HTM
 web clock text is HTML (the times are markup): `server.py` escapes texts before they are
 sent (`display_text_on_clock`). `tests/test_web_escape.py` checks these places.
 
+## Language (Fork)
+
+The words that PicoChess itself writes into the PGN stay English there. The page shows them in the chosen
+language with `shownName()` and `headerWord()` in `app.js` (keys `header.*` in `web/game_texts.py`); a new such
+word needs both. The server announces a new language with `SystemInfo`; `picolanguage` and then `picowords`
+tell `clock.html` and `ivory.js` to load their words anew. `tests/test_web_language.py` checks this.
+
 ## Menu Model
 
 - The new overlay menu replaces the old web clock menu.
