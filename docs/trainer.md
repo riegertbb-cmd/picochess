@@ -3,16 +3,39 @@
 *English summary: the chess trainer runs lessons with small tasks. A task with at most eight pieces is set up and solved
 on the electronic board, the others on the display. While a lesson runs, the game of PicoChess rests untouched: no
 engine works, the clock stands, and nothing the pieces show is a move, a takeback or a new game. At the end the board
-view shows how to put the pieces back. This part has no page of its own yet; it is used through `/trainer/status`,
-`/trainer/lektionen` and `/trainer/action`, which the trainer page will be built on.*
+view shows how to put the pieces back. The page `/trainer` (menu > Trainer) picks or creates a player, lists the
+lessons and runs them, on the display of the device and in any browser.*
 
 Der Schachtrainer lässt Lektionen mit kleinen Aufgaben ablaufen: „Zieh den Turm in zwei Zügen nach h8", „Welche Felder
 erreicht der Springer?", „Setze matt". Die Lektionen liegen im Ordner `lektionen/`.
 
-> **Stand:** Dieser Teil ist das Innenleben. Er kennt die Lektionen, das Brett, die Uhr und die Stimme. **Eine eigene
-> Seite mit Spielerwahl gibt es noch nicht**, sie kommt als nächster Schritt und setzt auf die Schnittstelle unten auf.
-> Erprobt ist alles mit nachgebauten Brettern, also mit Programmen, die dieselben Daten schicken wie ein Brett. Mit
-> einem echten Brett ist es noch nicht gelaufen.
+> **Stand:** Erprobt ist alles mit nachgebauten Brettern, also mit Programmen, die dieselben Daten schicken wie ein
+> Brett. Mit einem echten Brett, einer echten Uhr und dem echten Display ist es noch nicht gelaufen. Ein Login für das
+> Handy eines Spielers gibt es noch nicht.
+
+## Die Seite
+
+Du findest sie im Menü unter **Trainer** oder unter der Adresse `/trainer`.
+
+- **Wer übt?** Tippe auf **Gast** oder auf deinen Namen. **Neu** legt einen Spieler an: Name, Bild und Stufe (Kinder,
+  Jugendliche oder Erwachsene). Die Stufe wählt die Texte der Lektionen. **Ändern** und **Löschen** stehen unter dem
+  gewählten Spieler.
+- **Welche Lektion?** **Anfangen** beginnt bei der ersten Aufgabe, **Weitermachen** bei der ersten ungelösten.
+  **Aufgaben** zeigt alle Aufgaben einzeln, die gelösten mit grünem Rand.
+- **Eine Aufgabe** zeigt das Brett, den Auftrag und die Tasten **Tipp**, **Lösung** und, nach einem Versuch,
+  **Nochmal**. Jeder Tipp verrät etwas mehr. Vor dem Zeigen der Lösung wird nachgefragt.
+- **× Beenden** führt aus dem Trainer. Sind Figuren zurückzustellen, fragt die Seite, ob zur Partie, zu einer neuen
+  Partie oder sofort. **Lektionen** zeigt die Liste, ohne die Lektion zu beenden.
+- Auf der Hauptseite steht während einer Lektion **Zum Trainer**. Neue Partie, Remis und Aufgeben sagen dann, warum nichts geschieht,
+  und führen ebenfalls zum Trainer.
+
+## Spieler löschen
+
+**In den Papierkorb** hebt den Spieler sieben Tage lang auf, dann wird er endgültig entfernt. Der Papierkorb wird nur
+geleert, wenn der Computer seine Uhr mit dem Netz abgeglichen hat: Ein Raspberry Pi hat keine eigene Uhr und könnte
+sonst zu früh löschen. **Sofort und für immer** lässt nichts zurück. Wer gerade übt, lässt sich nicht löschen.
+
+Wie viele Spieler es geben kann, steht in `picochess.ini` unter `trainer-max-players` (ab Werk 256, höchstens 1024).
 
 ## Was mit der laufenden Partie geschieht
 
@@ -113,6 +136,10 @@ Passwort der Weboberfläche, denn der Zustand nennt einen Spieler. Anfragen von 
 
 | Adresse | Zweck |
 | --- | --- |
+| `GET /trainer` | Die Seite. |
+| `GET /trainer/spieler` | Spieler, freie Bilder, Papierkorb. Ohne Lernstand. `bereit` ist falsch, solange gelesen wird. |
+| `POST /trainer/spieler` | `aktion`: `anlegen`, `aendern`, `loeschen` (mit `sofort`), `wiederherstellen`, `papierkorb_leeren`. |
+| `GET /trainer/lernstand?spieler=…` | Gelöste Aufgaben eines Spielers und wo er zuletzt war. |
 | `GET /trainer/lektionen` | Die Lektionen mit ihren Aufgaben. `?altersstufe=kinder` wählt die Fassung der Texte. |
 | `GET /trainer/status` | Der Zustand. Mit `?nr=<letzte Nummer>` wartet die Anfrage bis zu 25 Sekunden auf etwas Neues. |
 | `POST /trainer/action` | Ein Befehl als JSON, zum Beispiel `{"aktion": "tipp"}`. |
@@ -145,4 +172,5 @@ zur Partie und zur Grundstellung). Eine Lösung steht erst darin, wenn die Aufga
 
 Die Programmteile: `trainer/brett.py` liest aus zwei Stellungen einen Zug, `trainer/ablauf.py` führt durch eine
 Aufgabe, `trainer/sitzung.py` durch eine Lektion, `trainer/host.py` verbindet das mit PicoChess, `trainer/web.py` mit
-der Seite. Die Regeln für spätere Änderungen stehen in `AGENTS.md`, „Chess Trainer".
+der Seite (`web/picoweb/templates/trainer.html`, `static/js/trainer.js`,
+`static/css/trainer.css`). Die Regeln für spätere Änderungen stehen in `AGENTS.md`, „Chess Trainer".

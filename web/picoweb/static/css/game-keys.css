@@ -121,3 +121,24 @@
     .gk-side { min-height: 48px; }
     .gk-choices { margin-top: 10px; }
 }
+
+/* the way to the chess trainer while it has the board, over the clock that rests */
+.gk-trainer {
+    position: fixed;
+    top: 0;  /* above the digits of the clock that rests */
+    right: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    min-height: 60px;
+    padding: 0 20px;
+    border: 2px solid #fff;
+    background: #1f4fc0;
+    color: #fff !important;  /* the style of the classic look colours every link */
+    font: 700 20px/1.2 sans-serif;
+    text-decoration: none;
+}
+/* on a PC the clocks are small and on top: the link stands above the keys, in the list that rests */
+.iv-desk .gk-trainer { top: auto; bottom: 140px; }
+.gk-trainer.gk-inline { position: static; justify-content: center; margin: 0 0 8px; }
+.gk-trainer[hidden] { display: none; }

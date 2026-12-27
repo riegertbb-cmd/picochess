@@ -500,7 +500,7 @@ body > .scroll-portrait { display: none; }
 .pico-overlay-header .fa { display: none; }
 #picoOverlayBack { order: -1; margin-left: -24px; margin-right: 24px; border-left: 0; border-right: 1px solid rgba(255, 255, 255, .3); }
 #picoOverlayBack:not([style*="none"]) ~ .iv-clock-menu { display: none; }
-#picoOverlayManual { display: none !important; }  /* has a tile */
+#overlay-tiles #iv-tile-manual { display: none; }  /* a key on top instead, the trainer has its place */
 .pico-overlay-state {
     max-width: none;
     margin-right: 18px;

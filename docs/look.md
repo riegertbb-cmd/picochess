@@ -75,7 +75,8 @@ Finger, auch wenn eine Maus angeschlossen ist.
 ## Menü
 
 Alle Bereiche liegen als sechzehn Felder eines Schachbretts nebeneinander: was zur Partie gehört, die Schachuhr für
-zwei, Lichess und das App-Brett, dann Ton, Anzeige, Netzwerk, System, Handbuch und Ausschalten. Unterseiten mit bis zu
+zwei, der [Schachtrainer](trainer.md), Lichess und das App-Brett, dann Ton, Anzeige, Netzwerk, System und
+Ausschalten. Das Handbuch ist eine Taste oben, neben **Uhrmenü**. Unterseiten mit bis zu
 sechzehn Einträgen passen ohne Blättern auf das Display. **Uhrmenü** öffnet das Menü der DGT-Uhr: Der Streifen zeigt
 dann den Eintrag, und statt der gewohnten Tasten stehen dort Zurück, Voriges, Nächstes und OK.
 

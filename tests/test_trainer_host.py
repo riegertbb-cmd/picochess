@@ -40,6 +40,7 @@ from dgt.api import Dgt, Event, Message
 from dgt.util import EBoard, Mode, PlayMode, flip_board_fen
 from lichess.host import LichessHostMixin
 from board_position import compute_legal_fens
+from configuration import _player_limit
 from tests.test_trainer_ablauf import alle_aufgaben, lektionen
 from tests.test_twoplayers import SECOND, Players
 from tests.trainer_tisch import Tisch
@@ -56,8 +57,10 @@ from trainer.host import (
     VERLASSEN_NACH,
     TrainerHost,
     install,
+    uhr_gestellt,
 )
-from trainer.spieler import Spielerverzeichnis
+from trainer.lernstand import StandFehler
+from trainer.spieler import SpielerFehler, Spielerverzeichnis
 from trainer.web import handlers, holds
 from twoplayers.host import TwoPlayersHost, two_players_take_message
 from twoplayers.table import Stage
@@ -1528,6 +1531,189 @@ class SpielerTest(Fall):
         self.assertNotIn(kennung, self.host._verzeichnis._offen)
 
 
+class SpielerSeiteTest(Fall):
+    """What the page of the trainer asks about the players, and the bin that is emptied by itself."""
+
+    def setUp(self):
+        super().setUp()
+        ordner = tempfile.TemporaryDirectory()
+        self.addCleanup(ordner.cleanup)
+        self.ordner = Path(ordner.name) / "spieler"
+        self.host.spieler_ordner = self.ordner
+        self.clients = []
+        patcher = unittest.mock.patch("server.EventHandler.write_to_clients", self.clients.append)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    async def liste(self):
+        await self.host.verzeichnis()
+        return await self.host.spielerliste()
+
+    async def anlegen(self, name="Ada", **mehr):
+        await self.host.spieler_aktion({"aktion": "anlegen", "name": name, **mehr})
+        return next(einer["kennung"] for einer in (await self.liste())["spieler"] if einer["name"] == name)
+
+    async def test_the_players_are_read_in_the_background(self):
+        self.assertEqual(await self.host.spielerliste(), {"bereit": False})
+        for _ in range(200):
+            liste = await self.host.spielerliste()
+            if liste["bereit"]:
+                break
+            await asyncio.sleep(0.01)
+        self.assertEqual((liste["spieler"], liste["papierkorb"], liste["grenze"]), ([], [], 256))
+        self.assertTrue(liste["frei"])
+
+    async def test_the_limit_of_the_settings_is_used(self):
+        self.host.grenze = 1
+        await self.anlegen()
+        with self.assertRaises(SpielerFehler) as gefangen:
+            await self.host.spieler_aktion({"aktion": "anlegen", "name": "Bob"})
+        self.assertEqual(gefangen.exception.art, "voll")
+
+    async def test_a_player_is_made_changed_deleted_and_brought_back(self):
+        kennung = await self.anlegen(altersstufe="kinder")
+        einer = (await self.liste())["spieler"][0]
+        self.assertEqual((einer["name"], einer["altersstufe"]), ("Ada", "kinder"))
+        bild = (await self.liste())["frei"][0]
+        await self.host.spieler_aktion({"aktion": "aendern", "kennung": kennung, "name": "Eva", "bild": bild})
+        einer = (await self.liste())["spieler"][0]
+        self.assertEqual((einer["name"], einer["bild"], einer["altersstufe"]), ("Eva", bild, "kinder"))
+        await self.host.spieler_aktion({"aktion": "loeschen", "kennung": kennung})
+        liste = await self.liste()
+        self.assertEqual((liste["spieler"], [weg["name"] for weg in liste["papierkorb"]]), ([], ["Eva"]))
+        await self.host.spieler_aktion({"aktion": "wiederherstellen", "kennung": kennung})
+        self.assertEqual([da["name"] for da in (await self.liste())["spieler"]], ["Eva"])
+        await self.host.spieler_aktion({"aktion": "loeschen", "kennung": kennung})
+        await self.host.spieler_aktion({"aktion": "papierkorb_leeren"})
+        self.assertEqual((await self.liste())["papierkorb"], [])
+
+    async def test_nothing_of_a_player_is_left_after_deleting_at_once(self):
+        kennung = await self.anlegen()
+        await self.host.spieler_aktion({"aktion": "loeschen", "kennung": kennung, "sofort": True})
+        liste = await self.liste()
+        self.assertEqual((liste["spieler"], liste["papierkorb"]), ([], []))
+        self.assertEqual([datei for datei in self.ordner.rglob("*") if datei.is_file()], [])
+
+    async def test_what_cannot_be_done_with_a_player(self):
+        await self.anlegen()
+        for daten, art in (
+            ({"aktion": "anlegen", "name": ""}, "name"),
+            ({"aktion": "anlegen", "name": 7}, "name"),
+            ({"aktion": "anlegen", "name": "Bob", "altersstufe": ["x"]}, "wert"),
+            ({"aktion": "anlegen", "name": "Bob", "bild": "rot"}, "wert"),
+            ({"aktion": "anlegen", "name": "Bob", "bild": {"symbol": [1]}}, "wert"),
+            ({"aktion": "aendern", "kennung": None}, "unbekannt"),
+            ({"aktion": "aendern", "kennung": "../../etc", "name": "Bob"}, "unbekannt"),
+            ({"aktion": "loeschen", "kennung": "00000000"}, "unbekannt"),
+            ({"aktion": "formatieren"}, "unbekannt_befehl"),
+            ({}, "unbekannt_befehl"),
+        ):
+            with self.subTest(daten=daten):
+                with self.assertRaises((SpielerFehler, StandFehler)) as gefangen:
+                    await self.host.spieler_aktion(daten)
+                if isinstance(gefangen.exception, SpielerFehler):
+                    self.assertEqual(gefangen.exception.art, art)
+        self.assertEqual([da["name"] for da in (await self.liste())["spieler"]], ["Ada"])
+
+    async def test_who_is_practising_cannot_be_deleted(self):
+        kennung = await self.anlegen()
+        await self.starte(aufgabe="P1-04", spieler=kennung)
+        with self.assertRaises(SpielerFehler) as gefangen:
+            await self.host.spieler_aktion({"aktion": "loeschen", "kennung": kennung})
+        self.assertEqual(gefangen.exception.art, "uebt")
+        await self.host.aktion({"aktion": "beenden", "ziel": "sofort"})
+        await self.host.spieler_aktion({"aktion": "loeschen", "kennung": kennung})
+        self.assertEqual((await self.liste())["spieler"], [])
+
+    async def test_the_progress_names_the_solved_tasks(self):
+        kennung = await self.anlegen()
+        self.assertEqual(await self.host.lernstand(kennung), {"geloest": [], "zuletzt": None})
+        verzeichnis = await self.host.verzeichnis()
+        self.assertNotIn(kennung, verzeichnis._offen)  # only looked at
+        await self.host._verbuche(kennung, "P.1", "P1-04", "richtig", 0, 0)
+        stand = await self.host.lernstand(kennung)
+        self.assertEqual(stand["geloest"], ["P1-04"])
+        self.assertEqual(stand["zuletzt"], {"lektion": "P.1", "aufgabe": "P1-04"})
+        with self.assertRaises(SpielerFehler):
+            await self.host.lernstand("00000000")
+
+    async def test_the_bin_waits_for_a_set_clock(self):
+        kennung = await self.anlegen()
+        await self.host.spieler_aktion({"aktion": "loeschen", "kennung": kennung})
+        verzeichnis = await self.host.verzeichnis()
+        with unittest.mock.patch.object(verzeichnis, "raeume_papierkorb", return_value=[]) as raeumen:
+            with unittest.mock.patch("trainer.host.uhr_gestellt", unittest.mock.AsyncMock(return_value=False)):
+                await self.host.raeume()
+            raeumen.assert_not_called()
+            with unittest.mock.patch("trainer.host.uhr_gestellt", unittest.mock.AsyncMock(return_value=True)):
+                await self.host.raeume()
+                await self.host.raeume()  # once a day
+            raeumen.assert_called_once()
+
+    async def test_nothing_gets_out_of_the_care_for_the_bin(self):
+        laeufe = []
+
+        async def raeume():
+            laeufe.append(1)
+            raise RuntimeError("broken")
+
+        self.host.raeume = raeume
+        with unittest.mock.patch("trainer.host.PFLEGE_NACH", 0.0), unittest.mock.patch("trainer.host.PFLEGE_TAKT", 0.0):
+            with self.assertLogs("trainer.host", "ERROR"):
+                task = asyncio.create_task(self.host.pflege())
+                for _ in range(300):
+                    if len(laeufe) >= 2:
+                        break
+                    await asyncio.sleep(0.01)
+        self.assertFalse(task.done())
+        task.cancel()
+        self.assertGreaterEqual(len(laeufe), 2)
+
+    async def test_the_pages_hear_that_the_trainer_has_the_board(self):
+        await self.starte(aufgabe="P1-04")
+        self.assertEqual(self.main.shared["system_info"]["trainer"], {"enabled": True})
+        await self.host.aktion({"aktion": "am_display"})
+        await self.host.aktion({"aktion": "beenden", "ziel": "sofort"})
+        await self.ruhe()
+        self.assertEqual(self.main.shared["system_info"]["trainer"], {"enabled": False})
+        self.assertEqual(
+            [client["msg"]["trainer"]["enabled"] for client in self.clients if client["event"] == "SystemInfo"],
+            [True, False],
+        )
+
+
+class UhrGestelltTest(unittest.IsolatedAsyncioTestCase):
+    async def antwort(self, befehl):
+        echt = asyncio.create_subprocess_exec
+
+        async def statt(*args, **kwargs):
+            self.assertEqual(args[0], "timedatectl")
+            return await echt(*befehl, **kwargs)
+
+        with unittest.mock.patch("trainer.host.asyncio.create_subprocess_exec", statt):
+            return await uhr_gestellt()
+
+    async def test_only_yes_counts(self):
+        self.assertTrue(await self.antwort(["echo", "yes"]))
+        self.assertFalse(await self.antwort(["echo", "no"]))
+        self.assertFalse(await self.antwort(["false"]))
+
+    async def test_a_computer_that_does_not_answer(self):
+        with unittest.mock.patch("trainer.host.UHR_FRIST", 0.05):
+            self.assertFalse(await self.antwort(["sleep", "30"]))
+
+    async def test_a_computer_without_that_program(self):
+        fehlt = unittest.mock.AsyncMock(side_effect=FileNotFoundError())
+        with unittest.mock.patch("trainer.host.asyncio.create_subprocess_exec", fehlt):
+            self.assertFalse(await uhr_gestellt())
+
+
+class GrenzeTest(unittest.TestCase):
+    def test_the_setting_for_the_limit(self):
+        for wert, grenze in (("256", 256), ("10", 10), ("0", 1), ("99999", 1024), ("viele", 256), (None, 256)):
+            self.assertEqual(_player_limit(wert), grenze, wert)
+
+
 class InstallTest(unittest.IsolatedAsyncioTestCase):
     async def test_the_lessons_are_read_in_the_background(self):
         self.addCleanup(gate.set_host, None)
@@ -1653,6 +1839,60 @@ class WebTest(tornado.testing.AsyncHTTPTestCase):
             self.assertEqual(antwort.code, 401)
         self.assertEqual(self.aktionen, [])
         self.host.status.assert_not_called()  # the state names a player
+
+    def post(self, daten, pfad="/trainer/spieler"):
+        return self.fetch(pfad, method="POST", body=json.dumps(daten))
+
+    def test_the_players(self):
+        gesagt = []
+
+        async def spielerliste():
+            return {"bereit": True, "spieler": [{"name": "<b>Ada</b>"}]}
+
+        async def spieler_aktion(daten):
+            gesagt.append(daten)
+            if daten.get("aktion") == "nein":
+                raise SpielerFehler("voll", "Es ist voll.")
+
+        async def lernstand(kennung):
+            gesagt.append(kennung)
+            if kennung != "ab":
+                raise SpielerFehler("unbekannt", "Diesen Spieler gibt es nicht.")
+            return {"geloest": [], "zuletzt": None}
+
+        self.host.spielerliste, self.host.spieler_aktion, self.host.lernstand = spielerliste, spieler_aktion, lernstand
+        antwort = self.fetch("/trainer/spieler")
+        self.assertEqual(self.json(antwort)["spieler"], [{"name": "<b>Ada</b>"}])
+        self.assertNotIn(b"<", antwort.body)
+        self.assertEqual(self.json(self.post({"aktion": "anlegen"}))["bereit"], True)
+        antwort = self.post({"aktion": "nein"})
+        self.assertEqual((antwort.code, self.json(antwort)), (409, {"grund": "voll", "text": "Es ist voll."}))
+        self.assertEqual(self.fetch("/trainer/spieler", method="POST", body="[").code, 400)
+        self.assertEqual(self.json(self.fetch("/trainer/lernstand?spieler=ab")), {"geloest": [], "zuletzt": None})
+        self.assertEqual(self.fetch("/trainer/lernstand?spieler=cd").code, 409)
+        self.assertEqual(gesagt, [{"aktion": "anlegen"}, {"aktion": "nein"}, "ab", "cd"])
+
+    def test_the_players_are_guarded(self):
+        self.host.spielerliste.side_effect = AssertionError("not asked")
+        for fremd, erlaubt, code in ((True, True, 403), (False, False, 401)):
+            self.fremd, self.erlaubt = fremd, erlaubt
+            for antwort in (
+                self.fetch("/trainer/spieler"),
+                self.post({"aktion": "papierkorb_leeren"}),
+                self.fetch("/trainer/lernstand?spieler=ab"),
+            ):
+                self.assertEqual(antwort.code, code)
+        self.host.spieler_aktion.assert_not_called()
+        self.host.lernstand.assert_not_called()
+
+    def test_the_page(self):
+        antwort = self.fetch("/trainer")
+        self.assertEqual(antwort.code, 200)
+        seite = antwort.body.decode()
+        for teil in ("/static/js/trainer.js?v=", "/static/css/trainer.css?v=", 'data-pieces="merida"'):
+            self.assertIn(teil, seite)
+        self.erlaubt = False
+        self.assertEqual(self.fetch("/trainer").code, 401)
 
     def test_without_a_trainer(self):
         self.shared.clear()

@@ -1830,11 +1830,19 @@ There is no page of its own yet. Its words are German (`regeln`, `lektion`,
 - Commands of pages run one after the other (`_turn`), what is said and saved in
   the order it came up (`_spaeter()`). A command may name the `schritt` its page
   showed; a tap that comes late is refused instead of counting for the next task.
-- `/trainer/status`, `/trainer/lektionen` and `/trainer/action` are the whole
-  interface for a page. The state never holds a solution before the task is
+- The page `/trainer` (`trainer.html`, `trainer.js`, `trainer.css`) uses
+  `/trainer/status`, `/trainer/lektionen`, `/trainer/spieler`,
+  `/trainer/lernstand` and `/trainer/action`, and nothing else. It knows no
+  chess beyond reading a FEN; the server judges every move. The state never holds a solution before the task is
   over. From another device they need the password, for reading as well: the
   state names a player. A lesson in use holds back updates of the appliance
   (`in_use()`), one that was left behind for `VERLASSEN_NACH` does not.
+- While the trainer is on, `system_info["trainer"]` says so (`_melde_seiten()`).
+  The main page then shows "To the trainer" (`game-keys.js`), and its keys for a
+  new game, a draw and resigning stay alive and lead there.
+- `pflege()` runs for as long as PicoChess does: it reads the players and empties
+  their bin once a day, only when `uhr_gestellt()` says the clock was set from the
+  network. Nothing of it may raise.
 - `HooksTest` in `tests/test_trainer_host.py` checks the hooks in the upstream
   files. When one fails after a merge from upstream, put the hook back.
 - The players (`spieler.py`, `lernstand.py`) are often children. Store nothing

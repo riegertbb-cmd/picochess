@@ -310,6 +310,32 @@ const tests = {
         assert.deepStrictEqual(page.sent, []);
     },
 
+    async 'the trainer has the board for itself'() {
+        const page = open(playing({ trainer: { enabled: true } }));
+        const link = page.document.getElementById('gk-trainer');
+        assert.deepStrictEqual([link.href, link.hidden], ['/trainer', false]);
+        page.ids.newGameBtn.click();
+        await page.press('play.to_trainer');
+        assert.strictEqual(page.window.location.href, '/trainer');
+        assert.deepStrictEqual(page.sent, []);
+        for (const key of [page.ids.drawBtn, page.ids.resignBtn]) {
+            assert(!key.disabled);
+            page.window.location.href = '';
+            key.click();
+            assert(page.words().includes('play.trainer_on'));
+            await page.press('play.to_trainer');
+            assert.strictEqual(page.window.location.href, '/trainer');
+        }
+        assert.deepStrictEqual(page.sent, []);
+        page.tell({ trainer: { enabled: false } });
+        assert(link.hidden && !page.ids.drawBtn.disabled);
+    },
+
+    'without the trainer there is no way to it on the page'() {
+        const page = open(playing());
+        assert.strictEqual(page.document.getElementById('gk-trainer'), null);
+    },
+
     'the keys work only when there is something to end'() {
         const cases = [
             [{}, false, false], [playing(), true, true], [playing({ game_started: false }), false, false],

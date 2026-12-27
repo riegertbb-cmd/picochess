@@ -52,6 +52,7 @@
         draw: 'M3 9h18M3 15h18',
         flag: 'M6 21V4M6 5h12l-3 4 3 4H6',
         network: 'M3 9.5a13 13 0 0 1 18 0M6.5 13a8 8 0 0 1 11 0M10 16.5a3 3 0 0 1 4 0M12 19.5h.01',
+        cap: 'M2 9l10-5 10 5-10 5zM6 11.5V17c3.5 2.500 8.500 2.500 12 0v-5.500M22 9v6',
         power: 'M12 3v9M7 6.5a8 8 0 1 0 10 0',
         system: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 9.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5zM9 19.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z'
     };
@@ -77,11 +78,12 @@
             'ovl-tutor': 'tile.tutor', 'ovl-game': 'tile.game', 'ovl-position': 'tile.position'
         }],
         ['menu_other', {
-            'iv-tile-clock': 'system.chess_clock', 'iv-tile-lichess': 'lichess', 'iv-tile-appboard': 'system.app_board'
+            'iv-tile-trainer': 'trainer', 'iv-tile-clock': 'system.chess_clock', 'iv-tile-lichess': 'lichess',
+            'iv-tile-appboard': 'system.app_board'
         }],
         ['menu_device', {
             'ovl-sound': 'sound', 'ovl-display': 'tile.display', 'iv-tile-network': 'network', 'ovl-system': 'tile.system',
-            'iv-tile-manual': 'manual', 'ovl-power': 'power'
+            'iv-tile-manual': 'manual', 'ovl-power': 'power'  // on a display the manual is a key on top, see ivory.css
         }]
     ];
     // The page of a computer with a mouse. The display of the chess computer itself is always for fingers, even if
@@ -342,6 +344,7 @@
 
     function buildMenu() {
         var overlay = byId('pico-menu-overlay');
+        tile('iv-tile-trainer', 'cap', 'trainer', '', '/trainer');
         tile('iv-tile-clock', 'clock', 'system.chess_clock', 'for_two', '/chessclock');
         tile('iv-tile-lichess', 'globe', 'lichess', '', '/lichess');
         tile('iv-tile-appboard', 'phone', 'system.app_board', '', '/appboard');
@@ -353,6 +356,8 @@
         tile('iv-tile-manual', 'book', 'manual', '');
         byId('iv-tile-manual').addEventListener('click', function () { manual.click(); });
         buildRail();
+        // Sixteen tiles make the board: the manual is hidden, and comes last so that the colours of the others stay.
+        byId('overlay-tiles').appendChild(byId('iv-tile-manual'));
         Object.keys(TILES).forEach(function (id) { byId(id).prepend(icon(TILES[id])); });
 
         var clockMenu = make('button', 'iv-clock-menu');
@@ -364,6 +369,8 @@
             byId('clockMenuForwardBtn').click();
         });
         manual.before(clockMenu);
+        manual.textContent = '';
+        make('span', '', manual).dataset.iv = 'manual';
         var close = byId('picoOverlayClose');
         close.textContent = '';
         make('span', '', close).dataset.iv = 'to_game';
@@ -649,6 +656,7 @@
         });
         changeKey(part.sound, byId('btn-mute').classList.contains('is-muted') ? 'silent' : 'sound', 'sound');
         part.root.classList.toggle('iv-in-clock-menu', !!document.querySelector('.dgt-clock-menu-active'));
+        setText(part['iv-tile-trainer'], t((system.trainer || {}).enabled ? 'on' : 'off'));
         setText(part['iv-tile-lichess'], t((system.lichess || {}).enabled ? 'on' : 'off'));
         setText(part['iv-tile-appboard'], t((system.appboard || {}).enabled ? 'on' : 'off'));
     }

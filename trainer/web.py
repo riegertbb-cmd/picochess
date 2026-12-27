@@ -21,6 +21,11 @@ one, at most ``host.WARTEN`` seconds, so that a page needs no timer of its own.
 
 ``GET /trainer/lektionen`` lists the lessons and their tasks.
 
+``GET /trainer`` is the page. ``GET /trainer/spieler`` lists the players (no
+progress), ``GET /trainer/lernstand?spieler=...`` says which tasks one of them
+has solved, and ``POST /trainer/spieler`` takes ``anlegen``, ``aendern``,
+``loeschen``, ``wiederherstellen`` or ``papierkorb_leeren``.
+
 ``POST /trainer/action`` takes one action as a JSON object: ``aktion`` is
 ``start`` (with ``lektion``, and if wanted ``aufgabe``, ``spieler``,
 ``altersstufe``), ``beenden`` (with ``ziel``: ``partie``, ``neu`` or
@@ -30,8 +35,8 @@ instead of counting for the next task. The answer has the new state. What
 cannot be done is answered with 409, ``grund`` (a key of ``texte.ABSAGEN``)
 and ``text``.
 
-There is no page here yet. All texts in the answers are plain text, those of a
-lesson and the name of a player included: a page has to escape them.
+All texts in the answers are plain text, those of a lesson and the name of a
+player included: a page has to escape them.
 
 The computer itself is never asked for a password. Another device is, as for
 the settings of PicoChess, because the state names a player; a login of its own
@@ -42,16 +47,22 @@ from __future__ import annotations
 
 import json
 import logging
+from pathlib import Path
 from typing import Any, Callable, Optional
 
+from appliance import common as appliance
 from trainer import texte
 from trainer.ablauf import Abgelehnt
-from trainer.lernstand import ALTERSSTUFEN
+from trainer.lernstand import ALTERSSTUFEN, StandFehler
+from trainer.spieler import SpielerFehler
 
 logger = logging.getLogger(__name__)
 
 #: An action is small; anything longer is not read.
 MAX_MESSAGE = 4000
+FOLDER = Path(__file__).resolve().parent.parent
+#: The piece sets the page can draw, like the main page (``server.WEB_PIECE_SETS``).
+PIECE_SETS = ("cburnett", "chessnut", "fantasy", "merida")
 
 
 def holds(shared: Optional[dict]) -> bool:
@@ -74,6 +85,23 @@ def handlers(base: Any, shared: Optional[dict], allowed: Callable, foreign: Call
             self.set_header("Cache-Control", "no-store")
             self.set_header("Content-Type", "application/json; charset=UTF-8")
             self.finish(json.dumps(daten, ensure_ascii=False).replace("<", "\\u003c"))
+
+        def lies_auftrag(self) -> Optional[dict]:
+            """Return the JSON object of a POST, or None after the request was answered."""
+            try:
+                if len(self.request.body) > MAX_MESSAGE:
+                    raise ValueError("too long")
+                daten = json.loads(self.request.body)
+                if not isinstance(daten, dict):
+                    raise ValueError("no object")
+            except (ValueError, RecursionError):
+                self.antworte({"grund": "unbekannt", "text": texte.ABSAGEN["unbekannt"]}, 400)
+                return None
+            return daten
+
+        def absage(self, fehler: Exception, status: int = 409) -> None:
+            grund = fehler.art if isinstance(fehler, SpielerFehler) else "wert"
+            self.antworte({"grund": grund, "text": str(fehler)}, status)
 
         def trainer(self) -> Any:
             """Return the trainer, or None after the request was answered."""
@@ -118,14 +146,8 @@ def handlers(base: Any, shared: Optional[dict], allowed: Callable, foreign: Call
             trainer = self.trainer()
             if trainer is None:
                 return
-            try:
-                if len(self.request.body) > MAX_MESSAGE:
-                    raise ValueError("too long")
-                daten = json.loads(self.request.body)
-                if not isinstance(daten, dict):
-                    raise ValueError("no object")
-            except (ValueError, RecursionError):
-                self.antworte({"grund": "unbekannt", "text": texte.ABSAGEN["unbekannt"]}, 400)
+            daten = self.lies_auftrag()
+            if daten is None:
                 return
             try:
                 await trainer.aktion(daten)
@@ -134,4 +156,61 @@ def handlers(base: Any, shared: Optional[dict], allowed: Callable, foreign: Call
                 return
             self.antworte({"grund": "", "text": "", "status": trainer.status()})
 
-    return [(r"/trainer/status", StatusHandler), (r"/trainer/lektionen", LessonsHandler), (r"/trainer/action", ActionHandler)]
+    class PageHandler(base):
+        """The page itself. Another device is asked for the password here, so that the browser has it for the rest."""
+
+        def get(self):
+            if not allowed(self, "Trainer"):
+                return
+            values = shared or {}
+            language = appliance.ini_setting(FOLDER, "language", "en")
+            pieces = values.get("pieces")
+            self.set_header("Cache-Control", "no-store")
+            # The page has one look only, "Ivory and Black", whatever web-look says.
+            self.render(
+                str(FOLDER / "web/picoweb/templates/trainer.html"),
+                language="de" if language == "de" else "en",
+                pieces=pieces if pieces in PIECE_SETS else "merida",
+            )
+
+    class PlayersHandler(Handler):
+        async def get(self):
+            trainer = self.trainer()
+            if trainer is None:
+                return
+            try:
+                self.antworte(await trainer.spielerliste())
+            except SpielerFehler as fehler:
+                self.absage(fehler)
+
+        async def post(self):
+            trainer = self.trainer()
+            if trainer is None:
+                return
+            daten = self.lies_auftrag()
+            if daten is None:
+                return
+            try:
+                await trainer.spieler_aktion(daten)
+                self.antworte(await trainer.spielerliste())
+            except (SpielerFehler, StandFehler) as fehler:
+                self.absage(fehler)
+
+    class ProgressHandler(Handler):
+        async def get(self):
+            trainer = self.trainer()
+            if trainer is None:
+                return
+            try:
+                self.antworte(await trainer.lernstand(self.get_argument("spieler", "")))
+            except SpielerFehler as fehler:
+                self.absage(fehler)
+
+    return [
+        (r"/trainer", PageHandler),
+        (r"/trainer/status", StatusHandler),
+        (r"/trainer/lektionen", LessonsHandler),
+        (r"/trainer/spieler", PlayersHandler),
+        (r"/trainer/lernstand", ProgressHandler),
+        (r"/trainer/action", ActionHandler),
+    ]

@@ -120,7 +120,9 @@ class WordsTest(unittest.TestCase):
         tiles |= set(re.findall(r"\btile\('([\w-]+)'", SCRIPT))
         listed = re.findall(r"'((?:ovl|iv-tile)-\w+)'", MENU)
         self.assertEqual(sorted(tiles), sorted(listed))
-        self.assertEqual(16, len(listed), "four rows of four")
+        # the manual is listed for the menu at the side only; on a display it is a key above the tiles
+        self.assertIn("#overlay-tiles #iv-tile-manual { display: none; }", STYLE)
+        self.assertEqual(16, len(listed) - 1, "four rows of four")
 
     def test_every_drawing_exists(self):
         drawings = set(re.findall(r"^        (\w+): '[Mm]", SCRIPT, re.M))
