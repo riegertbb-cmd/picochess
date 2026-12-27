@@ -38,9 +38,10 @@ and ``text``.
 All texts in the answers are plain text, those of a lesson and the name of a
 player included: a page has to escape them.
 
-The computer itself is never asked for a password. Another device is, as for
-the settings of PicoChess, because the state names a player; a login of its own
-for phones comes later. A page of another web site is refused.
+The computer itself is never asked for a password. On another device a user signs
+in, see docs/accounts.md. Who is no administrator is limited to the player they are
+(``only``): they see and change nobody else, and somebody else's lesson only shows
+as a reason why none can begin. A page of another web site is refused.
 """
 
 from __future__ import annotations
@@ -71,10 +72,23 @@ def holds(shared: Optional[dict]) -> bool:
     return trainer is not None and trainer.on
 
 
-def handlers(base: Any, shared: Optional[dict], allowed: Callable, foreign: Callable) -> list:
+def _nobody(_handler: Any) -> Optional[str]:
+    return None
+
+
+def handlers(
+    base: Any,
+    shared: Optional[dict],
+    allowed: Callable,
+    foreign: Callable,
+    only: Callable[[Any], Optional[str]] = _nobody,
+    me: Callable[[Any], Optional[str]] = _nobody,
+) -> list:
     """The routes, for ``WebServer.make_app``. ``base`` is the request handler
-    of PicoChess, ``allowed`` asks another device for the password, ``foreign``
-    finds requests of other web sites."""
+    of PicoChess, ``allowed`` lets another device in only when a user has signed
+    in, ``foreign`` finds requests of other web sites. ``only`` returns the player
+    to whom a device is limited, None for one that may see and do everything, ``me``
+    the player who has signed in, None on the computer itself."""
 
     def host() -> Any:
         return (shared or {}).get("trainer")
@@ -114,6 +128,14 @@ def handlers(base: Any, shared: Optional[dict], allowed: Callable, foreign: Call
                 return trainer
             return None
 
+        def zeige(self, liste: dict) -> dict:
+            """Leave out of the list of the players whom this device may not see."""
+            nur, ich = only(self), me(self)
+            if nur is None:
+                return {**liste, "ich": ich} if ich else liste
+            eigene = [eintrag for eintrag in liste.get("spieler", ()) if eintrag["kennung"] == nur]
+            return {**liste, "nur": nur, "spieler": eigene, "defekte": [], "papierkorb": []}
+
     class StatusHandler(Handler):
         async def get(self):
             trainer = self.trainer()
@@ -125,7 +147,9 @@ def handlers(base: Any, shared: Optional[dict], allowed: Callable, foreign: Call
                     await trainer.warte(int(nr))
                 except ValueError:
                     pass
-            self.antworte(trainer.status())
+                if not allowed(self, "Trainer"):  # signed out while the answer waited
+                    return
+            self.antworte(trainer.status(only(self)))
 
     class LessonsHandler(Handler):
         def get(self):
@@ -149,12 +173,13 @@ def handlers(base: Any, shared: Optional[dict], allowed: Callable, foreign: Call
             daten = self.lies_auftrag()
             if daten is None:
                 return
+            nur = only(self)
             try:
-                await trainer.aktion(daten)
+                await trainer.aktion(daten, nur)
             except Abgelehnt as absage:
-                self.antworte({"grund": absage.grund, "text": str(absage), "status": trainer.status()}, 409)
+                self.antworte({"grund": absage.grund, "text": str(absage), "status": trainer.status(nur)}, 409)
                 return
-            self.antworte({"grund": "", "text": "", "status": trainer.status()})
+            self.antworte({"grund": "", "text": "", "status": trainer.status(nur)})
 
     class PageHandler(base):
         """The page itself. Another device is asked for the password here, so that the browser has it for the rest."""
@@ -179,7 +204,7 @@ def handlers(base: Any, shared: Optional[dict], allowed: Callable, foreign: Call
             if trainer is None:
                 return
             try:
-                self.antworte(await trainer.spielerliste())
+                self.antworte(self.zeige(await trainer.spielerliste()))
             except SpielerFehler as fehler:
                 self.absage(fehler)
 
@@ -190,9 +215,13 @@ def handlers(base: Any, shared: Optional[dict], allowed: Callable, foreign: Call
             daten = self.lies_auftrag()
             if daten is None:
                 return
+            nur = only(self)
+            if nur is not None and not (daten.get("aktion") == "aendern" and daten.get("kennung") == nur):
+                self.antworte({"grund": "nur_eigener", "text": texte.ABSAGEN["nur_eigener"]}, 403)
+                return
             try:
-                await trainer.spieler_aktion(daten)
-                self.antworte(await trainer.spielerliste())
+                await trainer.spieler_aktion(daten, nur)
+                self.antworte(self.zeige(await trainer.spielerliste()))
             except (SpielerFehler, StandFehler) as fehler:
                 self.absage(fehler)
 
@@ -201,8 +230,12 @@ def handlers(base: Any, shared: Optional[dict], allowed: Callable, foreign: Call
             trainer = self.trainer()
             if trainer is None:
                 return
+            wer = self.get_argument("spieler", "")
+            if only(self) not in (None, wer):
+                self.antworte({"grund": "nur_eigener", "text": texte.ABSAGEN["nur_eigener"]}, 403)
+                return
             try:
-                self.antworte(await trainer.lernstand(self.get_argument("spieler", "")))
+                self.antworte(await trainer.lernstand(wer))
             except SpielerFehler as fehler:
                 self.absage(fehler)
 

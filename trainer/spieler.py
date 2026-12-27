@@ -30,7 +30,7 @@ typed.
 
 Use one ``Spielerverzeichnis`` for a folder. Its methods may be called from
 several threads and wait for the disk: never call them in the event loop, use
-``asyncio.to_thread``.
+``asyncio.to_thread``. Only ``gibt_es`` does not wait.
 """
 
 from __future__ import annotations
@@ -242,6 +242,10 @@ class Spielerverzeichnis:
     def liste(self) -> List[Eintrag]:
         """Return all players, by name."""
         return sorted(self._eintraege.values(), key=lambda eintrag: (eintrag.name.casefold(), eintrag.kennung))
+
+    def gibt_es(self, kennung: str) -> bool:
+        """Return whether there is this player. The one method that never waits, for the event loop."""
+        return kennung in self._eintraege
 
     @_gesperrt_halten
     def defekte(self) -> List[str]:

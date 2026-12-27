@@ -20,8 +20,10 @@ PicoChess
 > Aufgeben auf einen Griff; das ursprüngliche Aussehen bleibt wählbar, siehe [docs/look.md](docs/look.md).
 > **Aufstellhilfe:** Steht eine Figur auf dem elektronischen Brett falsch, zeigt die Webseite, wohin sie gehört, siehe
 > [docs/board-hints.md](docs/board-hints.md).
-> **Schachtrainer:** Lektionen mit kleinen Aufgaben laufen am Brett und am Display ab, bisher ohne eigene Seite, siehe
+> **Schachtrainer:** Lektionen mit kleinen Aufgaben laufen am Brett und am Display ab, mit eigener Seite, siehe
 > [docs/trainer.md](docs/trainer.md).
+> **Anmelden:** Handy, Tablet und PC melden sich mit den Benutzern des Trainers an, nicht mehr mit dem Benutzer des
+> Raspberry Pi. Ein einmaliger Code legt den ersten Verwalter an, siehe [docs/accounts.md](docs/accounts.md).
 > Alle Änderungen des Forks stehen wie PicoChess selbst unter der GPL-3.0-or-later und sind in
 > [FORK-CHANGES.md](FORK-CHANGES.md) vermerkt.
 
@@ -139,15 +141,15 @@ If your Pi boots without Wi‑Fi configured, you can set it from the web UI:
 2) Open the web UI and go to Settings → Wi‑Fi.
 3) Run `sudo ./enable-wifi-setup.sh` once on the Pi to allow Wi‑Fi changes.
 4) Enter your Wi‑Fi SSID/password and click Connect.
-5) After onboarding, you can tighten access by setting `allow-onboard-without-auth = false` in `picochess.ini`.
+5) After onboarding, make the first administrator ([docs/accounts.md](docs/accounts.md)): from then on other devices have to sign in for this.
 On a chess computer with display (`install-appliance.sh`) none of this is needed: use System → Network and System there, see [docs/appliance.md](docs/appliance.md#wlan).
 Tip: for first‑time setup, the simplest path is to start your phone hotspot, then use System → Wi‑Fi → Hotspot on the clock to connect and get the Pi’s IP on the display.
 
 Cybersecurity notes
 -------------------
 - The Wi‑Fi onboarding page is open to private network clients by default to simplify first‑boot setup.
-- After onboarding, set `allow-onboard-without-auth = false` in `picochess.ini` to require authentication.
-- The Settings page always requires authentication.
+- It closes for other devices as soon as PicoChess has an administrator ([docs/accounts.md](docs/accounts.md)), or at once with `allow-onboard-without-auth = false` in `picochess.ini`.
+- On other devices the Settings page always requires an administrator, and so does the menu of the clock.
 
 Bluetooth pairing (experimental)
 --------------------------------
@@ -178,7 +180,7 @@ refreshed from the repository and its previous contents are saved as
 
 How to analyse a PGN game using Picotutor?
 ------------------------------------------
-You can upload a PGN game. Go to `localhost/upload` and choose a PGN file to upload to Picochess. It will ask you for your pi user password. It will load the PGN game into the starting position. Now you can step through the PGN game in Picochess by using the play-pause button. Finally save the game from the menu if you want to store the evaluations. Uploads are written to `/opt/picochess/games/upload`. Games are saved in `/opt/picochess/games`.
+You can upload a PGN game. Go to `localhost/upload` and choose a PGN file to upload to Picochess. On another device you have to sign in as an administrator, see [docs/accounts.md](docs/accounts.md). It will load the PGN game into the starting position. Now you can step through the PGN game in Picochess by using the play-pause button. Finally save the game from the menu if you want to store the evaluations. Uploads are written to `/opt/picochess/games/upload`. Games are saved in `/opt/picochess/games`.
 To upload a game from your mobile phone to Picochess you need to know the IP address of your Pi computer and replace `localhost` above with the IP address. You also need to be on the same network as your Pi computer.
 If you want to load the last game choose "PGN Replay" mode. For more analysis modes, continue reading below.
 

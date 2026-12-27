@@ -38,7 +38,7 @@
             delete_title: '„{name}“ löschen?', delete_text: 'Aus dem Papierkorb lässt sich der Spieler 7 Tage lang zurückholen.',
             to_bin: 'In den Papierkorb', forever: 'Sofort und für immer', restore: 'Zurückholen', empty_bin: 'Papierkorb leeren',
             empty_title: 'Papierkorb leeren?', empty_text: 'Alle gelöschten Spieler sind dann für immer weg.', empty: 'Leeren',
-            close: 'Schließen', password: 'PicoChess verlangt das Passwort der Weboberfläche.',
+            close: 'Schließen', password: 'Bitte melde dich an.', users: 'Benutzer und Passwörter', account: 'Mein Zugang',
             newer: 'Der Lernstand stammt von einer neueren Version und wird nicht geändert.', collected: 'Geschlagen: {n} von {all}',
             found: 'Gefunden: {n} von {all}', solution_moves: 'Der Weg: {list}', lesson_over: 'Durchgesehen',
             forever_title: '„{name}“ für immer löschen?', forever_text: 'Der Spieler und sein Lernstand lassen sich nicht zurückholen.', moves: 'Züge: {n}', mistakes: 'Fehler: {n}'
@@ -64,7 +64,7 @@
             delete_title: 'Delete “{name}”?', delete_text: 'From the bin the player can be brought back for 7 days.',
             to_bin: 'Into the bin', forever: 'At once and for good', restore: 'Bring back', empty_bin: 'Empty the bin',
             empty_title: 'Empty the bin?', empty_text: 'All deleted players are gone for good.', empty: 'Empty', close: 'Close',
-            password: 'PicoChess asks for the password of the web interface.',
+            password: 'Please sign in.', users: 'Users and passwords', account: 'My account',
             newer: 'This record was made by a newer version and is not changed.', collected: 'Captured: {n} of {all}',
             found: 'Found: {n} of {all}', solution_moves: 'The way: {list}', lesson_over: 'Gone through',
             forever_title: 'Delete “{name}” for good?', forever_text: 'The player and the record cannot be brought back.', moves: 'Moves: {n}', mistakes: 'Mistakes: {n}'
@@ -363,6 +363,11 @@
 
     /** The player chosen in this browser may have been deleted on another device. */
     function checkChosen() {
+        if (players.nur) {  // signed in on another device as one player: nobody else can be chosen, see docs/accounts.md
+            if (chosen !== players.nur) { choose(players.nur); } else { loadProgress(); loadLessons(); }
+            return;
+        }
+        if (stored('trainer-player') === null && playerById(players.ich)) { choose(players.ich); return; }  // who has signed in
         if (chosen !== 'gast' && !playerById(chosen)) { choose('gast'); } else { loadProgress(); loadLessons(); }
     }
 
@@ -446,9 +451,9 @@
         if (!players || !players.bereit) { el('p', 'soft', t('reading'), box); return; }
         if (players.fehler) { el('p', 'error', t('no_players') + ' ' + players.fehler, box); }
         var grid = el('div', 'player-grid', null, box);
-        playerTile(grid, 'gast', t('guest'), null);
+        if (!players.nur) { playerTile(grid, 'gast', t('guest'), null); }
         players.spieler.forEach(function (player) { playerTile(grid, player.kennung, player.name, player); });
-        if (!players.fehler) {
+        if (!players.fehler && !players.nur) {
             var add = button(grid, 'player new', '', function () { playerForm(null); });
             el('span', 'plus', '+', add);
             el('span', '', t('add'), add);
@@ -457,9 +462,9 @@
         if (player) {
             var row = el('div', 'row', null, box);
             button(row, 'key', t('edit'), function () { playerForm(player); });
-            button(row, 'key', t('remove'), function () { askToDelete(player); });
+            if (!players.nur) { button(row, 'key', t('remove'), function () { askToDelete(player); }); }
             if (player.hinweis) { el('p', 'error', t(player.hinweis === 'neuer_stand' ? 'newer' : 'no_players'), box); }
-        } else {
+        } else if (!players.nur) {
             el('p', 'soft', t('guest_note'), box);
             el('h3', '', t('age'), box);
             ages(box, guestAge, function (age) { guestAge = age; store('trainer-age', age); loadLessons(); render(); });
@@ -478,6 +483,7 @@
         if (players.papierkorb && players.papierkorb.length) {
             button(box, 'key bin', t('bin', { n: players.papierkorb.length }), showBin);
         }
+        el('a', 'users-link', t(players.nur ? 'account' : 'users'), box).href = '/users';
     }
 
     function playerTile(grid, kennung, name, player) {

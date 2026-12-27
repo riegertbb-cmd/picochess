@@ -417,5 +417,10 @@ if as_user sudo -k -n true 2>/dev/null; then
     say "Achtung: $INSTALL_USER darf mit sudo alles ohne Passwort. Die engen Rechte des Kiosks sind dann keine Grenze (docs/appliance.md, Abschnitt Rechte)." \
         "Note: $INSTALL_USER may do everything with sudo without a password. The narrow rights of the kiosk are no limit then (docs/appliance.md, section on rights)."
 fi
+# The code with which another device makes the first administrator, docs/accounts.md. It goes to the terminal
+# only: the log is no place for it. The display shows it as well.
+(cd / && as_user "$REPO_DIR/venv/bin/python3" -m accounts code --first > /dev/tty) 2>/dev/null ||
+    say "Für die Anmeldung auf anderen Geräten zeigt dieser Befehl einen Code: cd $REPO_DIR && venv/bin/python3 -m accounts code" \
+        "To sign in on other devices this command shows a code: cd $REPO_DIR && venv/bin/python3 -m accounts code"
 say "FERTIG. Nach einem Neustart erscheint PicoChess auf dem Display: sudo reboot" \
     "DONE. After a restart PicoChess appears on the display: sudo reboot"

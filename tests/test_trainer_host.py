@@ -1740,6 +1740,83 @@ class SpielerSeiteTest(Fall):
         await self.host.spieler_aktion({"aktion": "loeschen", "kennung": kennung})
         self.assertEqual((await self.liste())["spieler"], [])
 
+    async def test_a_deleted_player_can_sign_in_no_more(self):
+        self.host.konten = konten = unittest.mock.AsyncMock()
+        verwalter = True
+
+        async def loesche(kennung, auftrag):
+            if not verwalter:
+                await asyncio.to_thread(auftrag)
+            return not verwalter
+
+        konten.delete = loesche
+        kennung = await self.anlegen()
+        with self.assertRaises(SpielerFehler) as gefangen:
+            await self.host.spieler_aktion({"aktion": "loeschen", "kennung": kennung})
+        self.assertEqual((gefangen.exception.art, len((await self.liste())["spieler"])), ("verwalter", 1))
+        konten.went.assert_not_called()
+        verwalter = False
+        konten.went.side_effect = OSError("the disk is full")  # the player is gone all the same
+        await self.host.spieler_aktion({"aktion": "loeschen", "kennung": kennung})
+        await self.host.spieler_aktion({"aktion": "papierkorb_leeren"})
+        andere = await self.anlegen("Bob")
+        await self.host.spieler_aktion({"aktion": "loeschen", "kennung": andere, "sofort": True})
+        self.assertEqual([ruf.args for ruf in konten.went.call_args_list], [(kennung, False), (kennung, True), (andere, True)])
+        konten.went.reset_mock()
+        with unittest.mock.patch.object(await self.host.verzeichnis(), "raeume_papierkorb", return_value=[kennung]):
+            with unittest.mock.patch("trainer.host.uhr_gestellt", unittest.mock.AsyncMock(return_value=True)):
+                await self.host.raeume()
+        konten.went.assert_called_once_with(kennung, True)
+
+    async def test_nobody_takes_the_name_of_another_player(self):
+        ada, bob = await self.anlegen("Ada"), await self.anlegen("Jürgen  B")
+        for name in ("Ada", "ada", " ADA ", "\uff21da"):
+            with self.assertRaises(SpielerFehler) as gefangen:
+                await self.host.spieler_aktion({"aktion": "aendern", "kennung": bob, "name": name}, bob)
+            self.assertEqual(gefangen.exception.art, "name_vergeben", name)
+        with self.assertRaises(SpielerFehler) as gefangen:
+            await self.host.spieler_aktion({"aktion": "aendern", "kennung": ada, "name": "Ju\u0308rgen B"}, ada)
+        self.assertEqual(gefangen.exception.art, "name_vergeben")
+        for name in ("jürgen B", "Eva", None):  # the own one, a free one, and only another age
+            await self.host.spieler_aktion({"aktion": "aendern", "kennung": bob, "name": name, "altersstufe": "kinder"}, bob)
+        for name, art in ((7, "name"), ("", "name")):
+            with self.assertRaises(SpielerFehler) as gefangen:
+                await self.host.spieler_aktion({"aktion": "aendern", "kennung": bob, "name": name}, bob)
+            self.assertEqual(gefangen.exception.art, art)
+        await self.host.spieler_aktion({"aktion": "aendern", "kennung": bob, "name": "Ada"})  # an administrator may
+        await self.host.spieler_aktion({"aktion": "aendern", "kennung": bob, "name": "Ada", "altersstufe": "kinder"}, bob)
+        self.assertEqual([einer["name"] for einer in (await self.liste())["spieler"]], ["Ada", "Ada"])
+
+    async def test_of_two_who_want_a_name_only_one_gets_it(self):
+        ada, bob = await self.anlegen("Ada"), await self.anlegen("Bob")
+        antworten = await asyncio.gather(
+            *(self.host.spieler_aktion({"aktion": "aendern", "kennung": wer, "name": "Eva"}, wer) for wer in (ada, bob)),
+            return_exceptions=True,
+        )
+        self.assertEqual([getattr(antwort, "art", None) for antwort in antworten], [None, "name_vergeben"])
+
+    async def test_a_device_of_one_player(self):
+        ada, bob = await self.anlegen("Ada"), await self.anlegen("Bob")
+        start = {"aktion": "start", "lektion": "P.1", "aufgabe": "P1-04"}
+        for spieler in ({"spieler": bob}, {}, {"spieler": "gast"}):
+            with self.assertRaises(Abgelehnt) as gefangen:
+                await self.host.aktion({**start, **spieler}, ada)
+            self.assertEqual(gefangen.exception.grund, "kein_spieler")
+        self.assertNotIn("besetzt", str(self.host.status(ada)))
+        await self.host.aktion({**start, "spieler": ada}, ada)
+        self.assertEqual(self.host.status(ada), self.host.status())
+        fremd = self.host.status(bob)  # nothing of the lesson, and not who practises
+        self.assertEqual((fremd["an"], fremd["sperre"]["grund"], fremd["nr"]), (False, "besetzt", self.host.nr))
+        self.assertNotIn("Ada", str(fremd))
+        for aktion in ({"aktion": "beenden", "ziel": "sofort"}, {"aktion": "tipp"}, {**start, "spieler": bob}):
+            with self.assertRaises(Abgelehnt) as gefangen:
+                await self.host.aktion(aktion, bob)
+            self.assertEqual(gefangen.exception.grund, "besetzt")
+        self.assertTrue(self.host.on)
+        await self.host.aktion({"aktion": "beenden", "ziel": "sofort"}, ada)
+        await self.host.aktion(start)  # a guest on the display
+        self.assertEqual(self.host.status(ada)["sperre"]["grund"], "besetzt")
+
     async def test_the_progress_names_the_solved_tasks(self):
         kennung = await self.anlegen()
         self.assertEqual(await self.host.lernstand(kennung), {"geloest": [], "zuletzt": None})
@@ -1916,12 +1993,14 @@ class WebTest(tornado.testing.AsyncHTTPTestCase):
         async def warte(nr):
             self.gewartet.append(nr)
 
-        async def aktion(daten):
+        async def aktion(daten, nur=None):
             self.aktionen.append(daten)
+            self.nur_gefragt.append(nur)
             if daten.get("aktion") == "nein":
                 raise Abgelehnt("jetzt_nicht")
 
-        self.gewartet, self.aktionen = [], []
+        self.gewartet, self.aktionen, self.nur_gefragt = [], [], []
+        self.nur = None
         self.host.warte = warte
         self.host.aktion = aktion
         self.shared = {"trainer": self.host}
@@ -1932,7 +2011,9 @@ class WebTest(tornado.testing.AsyncHTTPTestCase):
                 handler.finish("Authentication required")
             return self.erlaubt
 
-        return tornado.web.Application(handlers(tornado.web.RequestHandler, self.shared, allowed, lambda request: self.fremd))
+        return tornado.web.Application(
+            handlers(tornado.web.RequestHandler, self.shared, allowed, lambda request: self.fremd, lambda handler: self.nur)
+        )
 
     def json(self, antwort):
         self.assertEqual(antwort.headers["Content-Type"], "application/json; charset=UTF-8")
@@ -2008,7 +2089,7 @@ class WebTest(tornado.testing.AsyncHTTPTestCase):
         async def spielerliste():
             return {"bereit": True, "spieler": [{"name": "<b>Ada</b>"}]}
 
-        async def spieler_aktion(daten):
+        async def spieler_aktion(daten, nur=None):
             gesagt.append(daten)
             if daten.get("aktion") == "nein":
                 raise SpielerFehler("voll", "Es ist voll.")
@@ -2030,6 +2111,49 @@ class WebTest(tornado.testing.AsyncHTTPTestCase):
         self.assertEqual(self.json(self.fetch("/trainer/lernstand?spieler=ab")), {"geloest": [], "zuletzt": None})
         self.assertEqual(self.fetch("/trainer/lernstand?spieler=cd").code, 409)
         self.assertEqual(gesagt, [{"aktion": "anlegen"}, {"aktion": "nein"}, "ab", "cd"])
+
+    def test_a_player_on_another_device_sees_only_themselves(self):
+        gesagt = []
+        ada, ben = {"kennung": "ada", "name": "Ada"}, {"kennung": "ben", "name": "Ben"}
+
+        async def spielerliste():
+            return {"bereit": True, "spieler": [ada, ben], "defekte": ["x"], "papierkorb": [{"name": "Weg"}]}
+
+        async def spieler_aktion(daten, nur=None):
+            gesagt.append((daten, nur))
+
+        async def lernstand(kennung):
+            gesagt.append(kennung)
+            return {"geloest": []}
+
+        self.host.spielerliste, self.host.spieler_aktion, self.host.lernstand = spielerliste, spieler_aktion, lernstand
+        self.nur = "ada"
+        nur_ada = {"bereit": True, "nur": "ada", "spieler": [ada], "defekte": [], "papierkorb": []}
+        self.assertEqual(self.json(self.fetch("/trainer/spieler")), nur_ada)
+        for daten in (
+            {"aktion": "aendern", "kennung": "ben"}, {"aktion": "loeschen", "kennung": "ada"}, {"aktion": "anlegen", "name": "C"},
+            {"aktion": "papierkorb_leeren"}, {"aktion": "wiederherstellen", "kennung": "ada"}, {"aktion": "aendern"},
+        ):
+            antwort = self.post(daten)
+            self.assertEqual((antwort.code, self.json(antwort)["grund"]), (403, "nur_eigener"), daten)
+        for wer in ("ben", "", "-"):
+            self.assertEqual(self.fetch("/trainer/lernstand?spieler=" + wer).code, 403)
+        self.assertEqual(gesagt, [])
+        self.assertEqual(self.json(self.post({"aktion": "aendern", "kennung": "ada"})), nur_ada)
+        self.assertEqual(self.fetch("/trainer/lernstand?spieler=ada").code, 200)
+        self.assertEqual(gesagt, [({"aktion": "aendern", "kennung": "ada"}, "ada"), "ada"])
+        self.fetch("/trainer/status")
+        self.host.status.assert_called_with("ada")
+        self.post({"aktion": "tipp"}, "/trainer/action")
+        self.assertEqual(self.nur_gefragt, ["ada"])
+
+    def test_who_signs_out_while_the_state_waits_gets_none(self):
+        async def warte(nr):
+            self.erlaubt = False
+
+        self.host.warte = warte
+        self.assertEqual(self.fetch("/trainer/status?nr=3").code, 401)
+        self.host.status.assert_not_called()
 
     def test_the_players_are_guarded(self):
         self.host.spielerliste.side_effect = AssertionError("not asked")
@@ -2152,7 +2276,7 @@ class HooksTest(unittest.TestCase):
     def test_the_pages(self):
         source = self._has(
             "server.py",
-            "trainer_handlers(ServerRequestHandler, shared, _require_auth_if_remote, _request_from_another_site)",
+            "trainer_handlers(ServerRequestHandler, shared, guard.user, _request_from_another_site, guard.only, guard.me)",
             "if action in APPBOARD_REFUSES and trainer_holds(self.shared):",
         )
         refused = source.index("trainer_holds(self.shared)")

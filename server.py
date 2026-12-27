@@ -56,8 +56,10 @@ from utilities import (
     version as pico_version,
 )
 from audio_volume import set_system_volume
+from accounts.web import Guard, LoginTransform, handlers as account_handlers  # fork: see docs/accounts.md
 from appliance import common as appliance
 import licenses
+import pairing_ipc
 from appliance.web import ApplianceTransform, handlers as appliance_handlers, start_update as start_appliance_update
 from boardview.picture import way_of_hints  # fork: which pieces stand wrong
 from clockview.web import handlers as chess_clock_handlers  # fork: chess clock, see docs/chessclock.md
@@ -228,6 +230,9 @@ CHANNEL_REMOTE_AUTH_ACTIONS = frozenset(
         "audio_backend",
     }
 )
+
+# fork: what the clock is for while playing: last move, evaluation, pause, hint and the lever
+CLOCK_BUTTONS_OF_THE_GAME = frozenset({0, 1, 2, 3, 0x40, -0x40})
 
 LINUX_ONLY_CHANNEL_ACTIONS = frozenset(
     {
@@ -997,33 +1002,40 @@ def _channel_action_requires_remote_auth(action: str) -> bool:
 
 
 def _require_auth_if_remote(handler, realm: str) -> bool:
-    if _is_local_request(handler.request):
+    """Fork: another device needs an administrator of PicoChess, see docs/accounts.md."""
+    if appliance.is_here(handler.request):
         return True
+    return handler.application.settings["guard"].admin(handler, realm)
+
+
+def _leads_beyond_the_game(handler, action: str) -> bool:
+    """Fork: a clock button or command that anybody may send, except where it opens settings or switches the computer off.
+
+    The menu of the clock leads everywhere, the buttons 0x11 and 0x20 restart and switch off, and a
+    position can be a command as well (two queens on an empty board switch the computer off).
+    """
+    if action == "clockbutton":
+        try:
+            button = int(handler.get_argument("button"))
+        except ValueError:
+            return True
+        if pairing_ipc.is_active() or button not in CLOCK_BUTTONS_OF_THE_GAME:
+            return True
+        dgtmenu = handler.shared.get("dgtmenu") if handler.shared else None
+        in_menu = dgtmenu and (_clock_menu_active(handler.shared) or dgtmenu.inside_picochess_time("web"))
+        return bool(in_menu) and abs(button) != 0x40  # the lever only leaves the menu
+    return action == "command" and handler.get_argument("command").lower().startswith(("fen:", "go"))
+
+
+def _system_login(auth_header: str) -> bool:
+    """Return whether an Authorization header names a user of the operating system, as the original program asks for."""
     if pam is None:
-        handler.set_status(503)
-        handler.finish("Remote authentication is unavailable on this platform")
-        return False
-    auth_header = handler.request.headers.get("Authorization")
-    if not auth_header or not auth_header.startswith("Basic "):
-        handler.set_status(401)
-        handler.set_header("WWW-Authenticate", f'Basic realm="{realm}"')
-        handler.finish("Authentication required")
         return False
     try:
-        auth_decoded = base64.b64decode(auth_header[6:]).decode("utf-8")
-        username, password = auth_decoded.split(":", 1)
-    except Exception:
-        handler.set_status(401)
-        handler.set_header("WWW-Authenticate", f'Basic realm="{realm}"')
-        handler.finish("Authentication required")
+        username, password = base64.b64decode(auth_header[6:]).decode("utf-8").split(":", 1)
+    except ValueError:
         return False
-    if not pam.pam().authenticate(username, password):
-        handler.set_status(401)
-        handler.set_header("WWW-Authenticate", f'Basic realm="{realm}"')
-        handler.finish("Authentication required")
-        return False
-    handler.current_user = username
-    return True
+    return bool(pam.pam().authenticate(username, password))
 
 
 def _parse_ini_entries(lines):
@@ -1068,6 +1080,15 @@ def _load_ini_entries():
     entries_map = _parse_ini_entries(lines)
     entries = sorted(entries_map.values(), key=lambda entry: entry["line_index"])
     return ini_path, lines, entries, entries_map
+
+
+def _onboard_is_open(handler) -> bool:
+    """Fork: only until somebody can sign in, a device in the home network may set up the Wi-Fi without that."""
+    return (
+        _allow_onboard_without_auth()
+        and _is_private_request(handler.request)
+        and handler.application.settings["guard"].nobody_yet
+    )
 
 
 def _allow_onboard_without_auth() -> bool:
@@ -1183,7 +1204,7 @@ class ChannelHandler(ServerRequestHandler):
         logger.info(f"POST recibido con action: {action}")
         dgttranslate = self.shared.get("dgttranslate") if self.shared else None
         dgtmenu = self.shared.get("dgtmenu") if self.shared else None
-        if _channel_action_requires_remote_auth(action):
+        if _channel_action_requires_remote_auth(action) or _leads_beyond_the_game(self, action):
             if not _require_auth_if_remote(self, "Control"):
                 return
         if action in LINUX_ONLY_CHANNEL_ACTIONS and not _supports_linux_host_integration():
@@ -2987,6 +3008,8 @@ class AppBoardActionHandler(ServerRequestHandler):
 
 class UploadPageHandler(tornado.web.RequestHandler):
     def get(self):
+        if not _require_auth_if_remote(self, "Upload Area"):  # fork: before a file is chosen, not after
+            return
         self.render("web/picoweb/templates/upload.html")
 
 
@@ -3151,8 +3174,7 @@ class WifiSetupPageHandler(tornado.web.RequestHandler):
         if appliance.installed():
             self.redirect("/network")  # fork, see appliance/network.py
             return
-        allow_unauth = _allow_onboard_without_auth()
-        if not allow_unauth or not _is_private_request(self.request):
+        if not _onboard_is_open(self):
             if not _require_auth_if_remote(self, "WiFi Setup"):
                 return
         self.render("web/picoweb/templates/onboard.html")
@@ -3164,8 +3186,7 @@ class WifiSetupHandler(ServerRequestHandler):
             self.set_status(403)
             self.write({"error": "Please use the page /network"})
             return
-        allow_unauth = _allow_onboard_without_auth()
-        if not allow_unauth or not _is_private_request(self.request):
+        if not _onboard_is_open(self):
             if not _require_auth_if_remote(self, "WiFi Setup"):
                 return
         try:
@@ -3233,12 +3254,7 @@ class SettingsActionHandler(ServerRequestHandler):
             self.set_status(403)
             self.write({"error": "Please use the page /network"})
             return
-        allow_unauth = _allow_onboard_without_auth()
-        if action == "wifi-hotspot":
-            if not allow_unauth or not _is_private_request(self.request):
-                if not _require_auth_if_remote(self, "Settings"):
-                    return
-        else:
+        if action != "wifi-hotspot" or not _onboard_is_open(self):
             if not _require_auth_if_remote(self, "Settings"):
                 return
         if action not in ("wifi-hotspot", "bt-pair", "bt-fix", "bt-reconnect"):
@@ -3283,6 +3299,8 @@ class WebServer:
     ) -> tornado.web.Application:
         """define web pages and their handlers"""
         wsgi_app = tornado.wsgi.WSGIContainer(pw)
+        system_login = _system_login if (shared or {}).get("web-system-login") else None
+        guard = Guard(shared, _request_from_another_site, system_login)  # fork: who may do what, see docs/accounts.md
         handlers: list[Any] = [
             (
                 r"/",
@@ -3342,10 +3360,11 @@ class WebServer:
             chess_clock_handlers(ServerRequestHandler, shared, _require_auth_if_remote, _request_from_another_site)
         )
         handlers.extend(
-            trainer_handlers(ServerRequestHandler, shared, _require_auth_if_remote, _request_from_another_site)
+            trainer_handlers(ServerRequestHandler, shared, guard.user, _request_from_another_site, guard.only, guard.me)
         )
+        handlers.extend(account_handlers(ServerRequestHandler, shared, guard, _request_from_another_site))
         handlers.append((r".*", tornado.web.FallbackHandler, {"fallback": wsgi_app}))
-        return tornado.web.Application(handlers, transforms=[ApplianceTransform])
+        return tornado.web.Application(handlers, transforms=[ApplianceTransform, LoginTransform], guard=guard)
 
 
 class WebVr(DgtIface):

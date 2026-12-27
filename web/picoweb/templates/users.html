@@ -1,0 +1,27 @@
+<!doctype html>
+<!--
+  PicoChess: the users and their passwords.
+  Copyright (C) 2026 Andreas Rieger and Claude (AI by Anthropic)
+  This file is part of PicoChess and is licensed under the GNU General Public
+  License, version 3 or (at your option) any later version. See LICENSE.
+
+  Everything on the page is made by static/js/accounts.js, see docs/accounts.md.
+-->
+<html lang="{{ language }}">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>PicoChess</title>
+    <link rel="shortcut icon" type="image/x-icon" href="/static/img/favicon.ico">
+    <link rel="stylesheet" href="/static/css/ivory-base.css?v=1">
+    <link rel="stylesheet" href="/static/css/trainer.css?v=3">
+    <link rel="stylesheet" href="/static/css/accounts.css?v=1">
+</head>
+<body data-page="users" data-language="{{ language }}">
+    <header id="strip"></header>
+    <main id="page"></main>
+    <div id="toast" role="status" hidden></div>
+    <noscript>PicoChess needs JavaScript.</noscript>
+    <script src="/static/js/accounts.js?v=2"></script>
+</body>
+</html>

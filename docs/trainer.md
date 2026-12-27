@@ -10,12 +10,12 @@ Der Schachtrainer lässt Lektionen mit kleinen Aufgaben ablaufen: „Zieh den Tu
 erreicht der Springer?", „Setze matt". Die Lektionen liegen im Ordner `lektionen/`.
 
 > **Stand:** Erprobt ist alles mit nachgebauten Brettern, also mit Programmen, die dieselben Daten schicken wie ein
-> Brett. Mit einem echten Brett, einer echten Uhr und dem echten Display ist es noch nicht gelaufen. Ein Login für das
-> Handy eines Spielers gibt es noch nicht.
+> Brett. Mit einem echten Brett, einer echten Uhr und dem echten Display ist es noch nicht gelaufen.
 
 ## Die Seite
 
-Du findest sie im Menü unter **Trainer** oder unter der Adresse `/trainer`.
+Du findest sie im Menü unter **Trainer** oder unter der Adresse `/trainer`. Auf einem Handy oder PC meldest du dich dafür mit
+deinem Namen und Passwort an, siehe [accounts.md](accounts.md).
 
 - **Wer übt?** Tippe auf **Gast** oder auf deinen Namen. **Neu** legt einen Spieler an: Name, Bild und Stufe (Kinder,
   Jugendliche oder Erwachsene). Die Stufe wählt die Texte der Lektionen. **Ändern** und **Löschen** stehen unter dem
@@ -136,8 +136,9 @@ verlassen. Sie bleibt offen, hält aber kein Update mehr auf.
 
 ## Für die Seite: die Schnittstelle
 
-Alle Antworten sind JSON. Vom Gerät selbst geht alles ohne Anmeldung, von einem anderen Gerät im Netz nur mit dem
-Passwort der Weboberfläche, denn der Zustand nennt einen Spieler. Anfragen von fremden Webseiten werden abgelehnt.
+Alle Antworten sind JSON. Vom Gerät selbst geht alles ohne Anmeldung, von einem anderen Gerät im Netz nur
+angemeldet. Ein Benutzer, der kein Verwalter ist, sieht und ändert nur sich selbst (`nur` in `/trainer/spieler`), und die
+Lektion eines anderen erscheint nur als Grund `besetzt`. Anfragen von fremden Webseiten werden abgelehnt.
 **Alle Texte sind reiner Text**, auch die aus den Lektionen und der Name des Spielers: Eine Seite muss sie maskieren.
 
 | Adresse | Zweck |

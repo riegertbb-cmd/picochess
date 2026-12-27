@@ -48,6 +48,10 @@ START_SYSTEM_UPDATE = ("/usr/bin/systemctl", "start", "--no-block", SYSTEM_UPDAT
 WIFI = ("/usr/bin/python3", "-I", "/usr/local/lib/picochess-appliance/appliance/wifi.py")
 COMMANDS = (SHUTDOWN, REBOOT, START_CHECK, START_UPDATE, START_SYSTEM_UPDATE, WIFI)
 
+# how the display of this computer reaches PicoChess, see is_here()
+LOCAL = ("127.0.0.1", "::1")
+LOCAL_NAMES = ("127.0.0.1", "localhost", "[::1]")
+
 # states of the updater in which it is at work
 BUSY = ("checking", "preparing", "switching")
 
@@ -80,6 +84,15 @@ class Config:
         lines = ["# Settings of the PicoChess appliance, see docs/appliance.md", "[appliance]"]
         lines += [f"{key} = {getattr(self, key)}" for key in self.__dataclass_fields__]
         write_file(path or CONFIG_FILE, "\n".join(lines) + "\n")
+
+
+def is_here(request: Any) -> bool:
+    """Return whether a request comes from the display of this computer, where nobody has to sign in.
+
+    A web site can let its name lead to 127.0.0.1 and then send requests from a browser on this
+    computer (DNS rebinding). The browser names that site as the host, so the host counts as well.
+    """
+    return request.remote_ip in LOCAL and request.host_name in LOCAL_NAMES
 
 
 def installed() -> bool:

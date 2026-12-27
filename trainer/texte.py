@@ -156,6 +156,10 @@ ABSAGEN = {
     "am_brett": "Zieh die Figur auf dem Brett.",
     "fehler": "Der Trainer konnte nicht starten.",
     "uebt": "Dieser Spieler übt gerade. Beende zuerst die Lektion.",
+    "besetzt": "Gerade übt jemand anders.",
+    "verwalter": "Das ist ein Verwalter. Nimm ihm das zuerst auf der Seite „Benutzer“ ab.",
+    "name_vergeben": "So heißt schon jemand. Nimm bitte einen anderen Namen.",
+    "nur_eigener": "Das geht nur am Schachcomputer oder als Verwalter.",
 }
 
 #: What the clock on the table shows: (English, German), each for the web clock,

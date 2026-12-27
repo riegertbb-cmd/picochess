@@ -128,6 +128,7 @@ section { padding: clamp(14px, 3dvh, 24px) clamp(14px, 2.6vw, 30px); }
 .ages { margin-bottom: 8px; }
 .ages .key { flex: 1 1 auto; min-width: 0; padding-left: 8px; padding-right: 8px; }
 .bin { margin-top: 12px; }
+.users-link { display: block; width: max-content; max-width: 100%; margin-top: 12px; padding: 14px 0; color: #a9c0ff; }
 .blocked { margin: 0 0 12px; padding: 12px 16px; background: var(--iv-black); color: var(--iv-ivory); font-weight: 700; }
 .lesson { padding: 14px 0; border-top: 1px solid #b7ad95; }
 .lesson:first-of-type { border-top: 0; }
@@ -208,7 +209,7 @@ section { padding: clamp(14px, 3dvh, 24px) clamp(14px, 2.6vw, 30px); }
 .wide { width: 100%; }
 .next { font-size: 1.2em; }
 
-@media (orientation: landscape) and (min-width: 700px) {
+@media (orientation: landscape) and (min-width: 560px) {
     .task-screen { grid-template-columns: auto minmax(0, 1fr); height: calc(100dvh - var(--strip)); }
     .board-place { width: min(calc(100dvh - var(--strip)), 56vw); max-width: none; align-self: start; }
     .panel { height: calc(100dvh - var(--strip)); }
@@ -217,7 +218,7 @@ section { padding: clamp(14px, 3dvh, 24px) clamp(14px, 2.6vw, 30px); }
 }
 
 /* A phone held upright: the words above the board, and the board takes the room that they and the keys leave. */
-@media not all and (orientation: landscape) and (min-width: 700px) {
+@media not all and (orientation: landscape) and (min-width: 560px) {
     .task-screen { display: flex; flex-direction: column; height: calc(100dvh - var(--strip)); }
     .panel { display: contents; }
     .task-head { order: 0; flex: none; }

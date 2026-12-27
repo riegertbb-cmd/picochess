@@ -1018,7 +1018,7 @@ class HooksTest(unittest.TestCase):
         self.assert_in_file(
             "server.py",
             "appliance_handlers(ServerRequestHandler, shared, _require_auth_if_remote, _request_from_another_site)",
-            "transforms=[ApplianceTransform]",
+            "transforms=[ApplianceTransform, ",
             "appliance=appliance.installed()",
             'elif action == "sys_update" and appliance.installed():',
         )

@@ -291,6 +291,7 @@
                     })
                     .catch(() => {
                         connection.textContent = 'Control unavailable';
+                        refreshMenuState();  // fork: a refused button has opened no menu
                         return false;
                     });
             };

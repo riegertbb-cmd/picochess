@@ -176,7 +176,7 @@ smtp-port = 587
 ## Optional hotspot credentials to auto-connect after PAN failure.
 #hotspot-ssid = YourPhoneHotspot
 #hotspot-pass = yourpassword
-## Allow Wi-Fi onboarding without auth on private IPs.
+## Allow Wi-Fi onboarding without auth on private IPs, until PicoChess has an administrator (docs/accounts.md).
 allow-onboard-without-auth = true
 
 ## log-file points to a file that is used to write the log information.
@@ -434,6 +434,10 @@ web-board-theme = natural_wood
 
 ## How many players the chess trainer keeps, 1 to 1024 (docs/trainer.md)
 #trainer-max-players = 256
+
+## Let programs on other devices also sign in with a user of the operating system (HTTP Basic). Leave it off unless you
+## have such a program: whoever guesses there guesses the password for SSH as well (docs/accounts.md). Default is False.
+#web-system-login = False
 
 ## Retro-Artwork setting for MAME engines: default artwork display is off. If you want to enable it, set rdisplay = True.
 ## Only use with a Raspberry Pi 4B hardware or better. NOTE: PicoChess will crash if no desktop GUI is installed and this setting

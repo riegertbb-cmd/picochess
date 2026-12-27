@@ -1224,7 +1224,7 @@ class WebTest(unittest.IsolatedAsyncioTestCase):
     async def _post(self, handler_class, arguments: dict, headers: dict | None = None, shared: dict | None = None):
         handler = Mock()
         handler.request.headers = headers or {"Host": "picochess.local", "Origin": "http://picochess.local"}
-        handler.request.remote_ip = "127.0.0.1"
+        handler.request.remote_ip = handler.request.host_name = "127.0.0.1"
         handler.get_argument.side_effect = lambda name, default="": arguments.get(name, default)
         handler.shared = shared or {}
         with patch("server.Observable.fire", new_callable=AsyncMock) as fire, patch(

@@ -20,7 +20,6 @@ root. A password goes there and nowhere else: not into an answer, the log or the
 """
 
 import asyncio
-import hashlib
 import json
 import logging
 import os
@@ -35,12 +34,10 @@ from appliance import common, proxy, wifi
 logger = logging.getLogger(__name__)
 
 PAGE = Path(__file__).parent / "network.html"
-LOCAL = ("127.0.0.1", "::1")
 MAX_BODY = 4096
 PARTS = ("action", "ssid", "security", "password", "hidden", "uuid", "in_use", "country", "host", "port", "user", "exceptions")
 FRESH_SECONDS = 2.0  # several open pages share one look at the network
 READ_SECONDS = 15
-SIGNED_IN_SECONDS = 60.0  # checking a password holds up PicoChess, and an open page asks every few seconds
 ADDRESS_PARTS = ("IP4.ADDRESS", "IP4.GATEWAY", "IP4.DNS")
 RESULT_SECONDS = 600  # how long the page tells how the last change ended
 SERVICES = {"updates": "github.com", "lichess": "lichess.org"}  # what PicoChess needs the internet for
@@ -293,31 +290,9 @@ def country_known() -> bool:
         return False
 
 
-def remembering(allowed: Callable) -> Callable[[Any, str], bool]:
-    """Return ``allowed`` for what an open page asks every few seconds: a password that was right counts for a while."""
-    salt = os.urandom(32)
-    signed_in: dict[bytes, float] = {}  # until when; hashes of the logins that were right, not the logins themselves
-
-    def may_look(handler: Any, realm: str) -> bool:
-        login = handler.request.headers.get("Authorization", "")
-        who = hashlib.blake2b(f"{handler.request.remote_ip} {login}".encode(), key=salt).digest()
-        for known in [known for known, until in signed_in.items() if until <= time.monotonic()]:
-            del signed_in[known]
-        if login and who in signed_in:
-            return True
-        if not allowed(handler, realm):
-            return False
-        if login:  # the display needs none
-            signed_in[who] = time.monotonic() + SIGNED_IN_SECONDS
-        return True
-
-    return may_look
-
-
 def handlers(base: Any, shared: Optional[dict], allowed: Callable, foreign: Callable, language: Callable[[], str]) -> list[tuple]:
     """Return the pages. ``allowed`` asks others for a password, ``foreign`` finds other sites."""
     network = Network()
-    may_look = remembering(allowed)
 
     class NetworkPageHandler(base):
         def get(self):
@@ -331,10 +306,10 @@ def handlers(base: Any, shared: Optional[dict], allowed: Callable, foreign: Call
 
     class NetworkStatusHandler(base):
         async def get(self):
-            if not may_look(self, "Settings"):
+            if not allowed(self, "Settings"):
                 return
             self.set_header("Cache-Control", "no-store")
-            here = self.request.remote_ip in LOCAL
+            here = common.is_here(self.request)
             state = await network.state()
             countries = [] if state["on"] or country_known() else wifi.countries()
             self.write(
@@ -362,7 +337,7 @@ def handlers(base: Any, shared: Optional[dict], allowed: Callable, foreign: Call
                 return "update"
             if request["action"] == "proxy":
                 return await self.set_proxy(request)
-            if self.request.remote_ip not in LOCAL:
+            if not common.is_here(self.request):
                 request.pop("in_use", None)  # it would cut off whoever asks, and maybe leave no way back
             return "" if network.start(request, name_of(request)) else "busy"
 
