@@ -206,7 +206,7 @@ def handlers(base: Any, shared: Optional[dict], guard: Guard, foreign: Callable[
 
         def failed(self, exc: Exception) -> None:
             if isinstance(exc, SpielerFehler):  # says itself in German what is wrong with a name
-                self.answer({"error": exc.art, "text": str(exc)}, 409)
+                self.answer({"error": exc.art, "text": words.from_german(str(exc), language())}, 409)
             else:
                 assert isinstance(exc, AccountError)
                 status = {"too_often": 429, "wrong": 401, "code": 401, "admin_only": 403}.get(exc.reason, 409)

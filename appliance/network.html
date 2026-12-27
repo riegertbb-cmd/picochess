@@ -580,7 +580,7 @@
             option.value = country.code;
             return option;
         }));
-        element('country').value = german ? 'DE' : 'GB';
+        element('country').value = { de: 'DE', nl: 'NL', fr: 'FR', es: 'ES', it: 'IT' }[LANG] || 'GB';
     }
 
     element('title').textContent = document.title = t('Netzwerk und System', 'Network and system');

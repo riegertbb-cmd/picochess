@@ -36,6 +36,7 @@ FOLDER = Path(__file__).resolve().parent
 LANGUAGES = ("de", "en", "nl", "fr", "es", "it")
 CATALOGS = ("ui", "trainer", "lektionen")
 PLACEHOLDER = re.compile(r"\{[^{}]*\}")
+NUMBERS = ("{n}", "{all}")  # these stand for a number only, or "{n} moves" would take any text that ends that way
 # A German sentence in the data of the trainer may be several of the catalog in a row
 SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 # Where the data of the trainer holds sentences. Everything else is a code or a name that somebody has typed.
@@ -52,7 +53,7 @@ def rows() -> Tuple[Dict[str, str], ...]:
     found: List[Dict[str, str]] = []
     for catalog in CATALOGS:
         data = json.loads((FOLDER / f"{catalog}.json").read_text(encoding="utf-8"))
-        found += [dict(zip(data["languages"], words)) for words in data["words"]]
+        found += [dict(zip(data["languages"], words), catalog=catalog) for words in data["words"]]
     return tuple(found)
 
 
@@ -61,7 +62,8 @@ def table(source: str, target: str) -> Tuple[Dict[str, str], Tuple[Tuple[re.Patt
     """Return the sentences from ``source`` into ``target``: whole ones, and those with filled in parts."""
     exact: Dict[str, str] = {}
     patterns: List[Tuple[int, re.Pattern, List[str], str]] = []
-    for row in rows():
+    # "Weiß" is a word of the pages and one of the sentences of the trainer; a German text comes from the trainer
+    for row in sorted(rows(), key=lambda row: source == "de" and row["catalog"] == "ui"):
         given, wanted = row[source], row[target]
         if not given:
             continue
@@ -72,7 +74,8 @@ def table(source: str, target: str) -> Tuple[Dict[str, str], Tuple[Tuple[re.Patt
         literal = PLACEHOLDER.split(given)
         length = len("".join(literal).strip())
         if length:  # a placeholder alone would take every sentence
-            pattern = re.compile(r"([\s\S]*?)".join(re.escape(part) for part in literal))
+            parts = [r"(\d+|\{n\}|\{all\})" if name in NUMBERS else r"([\s\S]*?)" for name in names] + [""]
+            pattern = re.compile("".join(re.escape(part) + gap for part, gap in zip(literal, parts)))
             patterns.append((length, pattern, names, wanted))
     patterns.sort(key=lambda entry: -entry[0])
     return exact, tuple((pattern, names, wanted) for _, pattern, names, wanted in patterns)
@@ -88,7 +91,9 @@ def find(text: str, target: str, source: str = "en") -> Optional[str]:
     for pattern, names, wanted in patterns:
         match = pattern.fullmatch(text)
         if match:
-            filled = dict(zip(names, (exact.get(value, value) for value in match.groups())))
+            # what is filled in may be a sentence with a part of its own: "Done in {zuege}." with "3 moves"
+            values = (find(value, target, source) for value in match.groups())
+            filled = {name: old if new is None else new for name, new, old in zip(names, values, match.groups())}
             return PLACEHOLDER.sub(lambda name: filled.get(name.group(0), name.group(0)), wanted)
     return None
 

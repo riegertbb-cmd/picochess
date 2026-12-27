@@ -2792,7 +2792,7 @@ body {
   margin: 0 auto;
   padding: 40px 28px 72px;
 }
-h1 { font-size: 2.25rem; line-height: 1.15; margin: 0 0 0.4em; }
+h1 { font-size: 2.25rem; line-height: 1.15; margin: 0 0 0.4em; overflow-wrap: break-word; hyphens: auto; }
 h2 { font-size: 1.55rem; margin: 2.2em 0 0.55em; border-top: 1px solid #ddd; padding-top: 0.9em; }
 h3 { font-size: 1.15rem; margin: 1.55em 0 0.25em; }
 p { margin: 0.55em 0 0.9em; }

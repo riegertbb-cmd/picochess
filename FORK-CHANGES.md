@@ -31,6 +31,10 @@ the translated user manuals `manual/user-manual-{de,nl,fr,es,it}.md` (GPL-3.0-or
 the words in `web/words/ui.json` and `web/words/trainer.json` (GPL-3.0-or-later) and the words of the lessons in
 `web/words/lektionen.json` (CC BY-SA 4.0, like the lessons).
 
+Found in the final review and repaired: numbers of moves and squares, and what is wrong with the name of a player, stayed
+German in the other languages; the notices of the appliance and the offer to sign in kept the old language on the open
+main page.
+
 Modified files of this fork: `accounts/login.js`, `accounts/texts.py`, `accounts/web.py`, `appliance/appliance.js`,
 `appliance/kiosk.py`, `appliance/network.html`, `appliance/update.html`, `appliance/waiting.html`, `appliance/web.py`,
 `chessclock/presets.py`, `clockview/chessclock.html`, `clockview/controller.py`, `trainer/web.py`,

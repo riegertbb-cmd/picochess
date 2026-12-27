@@ -13,12 +13,12 @@
 
     var HEADER = 'X-PicoChess-Login';
     var german = document.currentScript && document.currentScript.dataset.language === 'de';
-    var words = german ? {
+    var GERMAN = {
         user: 'Dafür musst du dich anmelden.', admin: 'Das darf nur ein Verwalter.', go: 'Anmelden', no: 'Abbrechen'
-    } : {
+    };
+    var ENGLISH = {
         user: 'Please sign in to do this.', admin: 'Only an administrator may do this.', go: 'Sign in', no: 'Cancel'
     };
-    if (!german && window.picoWords) { words = window.picoWords.dict(words); }  // fork: web/words
     var box = null;
 
     function key(label, blue, action) {
@@ -32,6 +32,9 @@
 
     function offer(who) {
         if (box) { return; }
+        // fork: web/words; the language may have changed while the main page was open
+        var pages = window.picoWords;
+        var words = (pages ? pages.lang === 'de' : german) ? GERMAN : pages ? pages.dict(ENGLISH) : ENGLISH;
         box = document.createElement('div');
         box.setAttribute('role', 'alertdialog');
         box.setAttribute('aria-label', words[who]);

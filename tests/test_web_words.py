@@ -112,6 +112,32 @@ class CompleteTest(unittest.TestCase):
         found = [(name, text) for name in names for text in strings(getattr(texte, name))]
         self.assertEqual(self.missing(found, self.german), [])
 
+    def test_no_german_is_left_in_what_the_trainer_fills_in(self):
+        said = [texte.sage("weiter_folge", farbe=farbe) for farbe in texte.FARBEN.values()]
+        for number in (1, 3):
+            moves = texte.anzahl(number, "Zug", "Zügen")
+            said.append(texte.sage("geloest_zuege", zuege=moves))
+            said.append(texte.sage("umweg", zuege=texte.anzahl(number + 1, "Zug", "Zügen"), zuege_min=moves))
+            said.append(texte.sage("noch", zuege=texte.anzahl(number, "weiteren Zug", "weitere Züge")))
+        for squares in ("Es fehlt noch 1 Feld", "Es fehlen noch 3 Felder"):
+            said.append(texte.sage("fehlen", felder=squares))
+        for language in words.LANGUAGES[1:]:
+            for text in said:
+                shown = words.from_german(text, language)
+                self.assertIsNone(re.search(r"Zug|Züg|Feld|Weiß|Schwarz", shown), shown)
+        self.assertEqual(words.from_german(said[0], "fr"), "Bravo ! Maintenant, les Blancs jouent.")
+
+    def test_what_can_go_wrong_with_a_player(self):
+        source = (ROOT / "trainer/spieler.py").read_text(encoding="utf-8")
+        source += (ROOT / "trainer/host.py").read_text(encoding="utf-8")
+        found = re.findall(r'SpielerFehler\([^,()]+, f?"([^"]+)"\)', source)
+        self.assertGreater(len(found), 12)
+        found += ["Ein Name ist ein Text.", "Ein Name hat 1 bis 20 Zeichen."]
+        found.append("Ein Name besteht aus einzelnen sichtbaren Zeichen.")
+        for text in found:
+            text = re.sub(r"\{(?!fehler)[^{}]*\}", "7", text)
+            self.assertIsNotNone(words.find(text, "it", "de"), text)
+
     def test_the_lessons_that_come_with_picochess(self):
         def texts(value, key=""):
             if isinstance(value, dict):
@@ -154,6 +180,8 @@ class LookUpTest(unittest.TestCase):
         self.assertEqual(words.say("x", "Too many wrong attempts. Please wait 7 seconds.", "fr").count("7"), 1)
         self.assertEqual(words.say("nichts", "no such sentence", "es"), "no such sentence")
         self.assertEqual(words.say("Ja", "Yes", "xx"), "Yes")
+        # a number stands for a number only
+        self.assertIsNone(words.find("Setze matt in zwei Zügen", "es", "de"))
 
     def test_the_data_of_the_trainer_keeps_codes_and_names(self):
         data = {"grund": "unbekannt", "spieler": {"name": "Weiß"}, "text": "Weiß"}
@@ -164,7 +192,8 @@ class LookUpTest(unittest.TestCase):
 
     @unittest.skipUnless(shutil.which("node"), "needs node")
     def test_the_browser_finds_the_same(self):
-        asked = ["Too many wrong attempts. Please wait 7 seconds.", "Cancel", "no such sentence"]
+        asked = ["Too many wrong attempts. Please wait 7 seconds.", "Cancel", "no such sentence", "Show legal moves"]
+        asked += ["Done in 3 moves. But it can be done in 1 move.", "{n} of {all}", "3 of 5", "one of them"]
         program = "var window = {}, document = {currentScript: null};\n" + words.script("it")
         program += "console.log(JSON.stringify(%s.map(window.picoWords.tr)));" % json.dumps(asked)
         done = subprocess.run(["node", "-e", program], capture_output=True, text=True, check=True, timeout=30)

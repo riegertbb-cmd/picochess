@@ -44,7 +44,7 @@
 </head>
 <body>
 <main>
-    <h1><span>Update</span>{% if look == 'ivory' %} <a href="/">{{ {'de': 'Brett', 'nl': 'Bord', 'fr': 'Échiquier', 'es': 'Tablero', 'it': 'Scacchiera'}.get(language, 'Board') }}</a>{% end %}</h1>
+    <h1><span>{{ {'fr': 'Mise à jour', 'es': 'Actualización', 'it': 'Aggiornamento'}.get(language, 'Update') }}</span>{% if look == 'ivory' %} <a href="/">{{ {'de': 'Brett', 'nl': 'Bord', 'fr': 'Échiquier', 'es': 'Tablero', 'it': 'Scacchiera'}.get(language, 'Board') }}</a>{% end %}</h1>
     <section id="work" class="hidden">
         <h2 id="work-title"></h2>
         <div id="work-text" class="muted"></div>

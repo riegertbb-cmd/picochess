@@ -22,10 +22,12 @@
     var PLACEHOLDER = /\{[^{}]*\}/g;
     var has = Object.prototype.hasOwnProperty;
     var patterns = data.patterns.map(function (pair) {
-        var parts = pair[0].split(PLACEHOLDER).map(function (part) {
-            return part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        var names = pair[0].match(PLACEHOLDER);
+        var parts = pair[0].split(PLACEHOLDER).map(function (part, at) {
+            var gap = at === names.length ? '' : /^\{(n|all)\}$/.test(names[at]) ? '(\\d+|\\{n\\}|\\{all\\})' : '([\\s\\S]*?)';
+            return part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + gap;
         });
-        return { pattern: new RegExp('^' + parts.join('([\\s\\S]*?)') + '$'), names: pair[0].match(PLACEHOLDER), words: pair[1] };
+        return { pattern: new RegExp('^' + parts.join('') + '$'), names: names, words: pair[1] };
     });
 
     function exact(text) { return has.call(data.exact, text) ? data.exact[text] : null; }
@@ -38,8 +40,8 @@
             if (match) {
                 var filled = {};
                 patterns[i].names.forEach(function (name, at) {
-                    var value = match[at + 1];
-                    filled[name] = exact(value) === null ? value : exact(value);
+                    var value = match[at + 1], known = find(value);
+                    filled[name] = known === null ? value : known;
                 });
                 return patterns[i].words.replace(PLACEHOLDER, function (name) { return has.call(filled, name) ? filled[name] : name; });
             }
@@ -63,6 +65,20 @@
 
     window.picoWords = { lang: data.lang, tr: tr, dict: dict };
 
+    // Another language was chosen on the main page (app.js), which is not loaded anew then: fetch its words.
+    // 'picopagewords' tells the scripts that have written something already (appliance.js).
+    if (!window.picoWordsFollow && document.addEventListener) {
+        window.picoWordsFollow = true;
+        document.addEventListener('picolanguage', function () {
+            var language = (window._picoSystemInfo || {}).language;
+            if (!language || language === window.picoWords.lang) { return; }
+            var fresh = document.createElement('script');
+            fresh.src = '/words.js?lang=' + encodeURIComponent(language);
+            fresh.onload = function () { document.dispatchEvent(new CustomEvent('picopagewords')); };
+            document.head.appendChild(fresh);
+        });
+    }
+
     var script = document.currentScript;
     if (data.lang === 'en' || !script || !script.hasAttribute('data-dom')) { return; }
 
@@ -85,7 +101,8 @@
             }
             return;
         }
-        if (node.nodeType !== 1 || /^(SCRIPT|STYLE|TEXTAREA|CODE|PRE)$/.test(node.tagName)) { return; }
+        // an OPTION of these pages shows a value of picochess.ini as it is written there
+        if (node.nodeType !== 1 || /^(SCRIPT|STYLE|TEXTAREA|CODE|PRE|OPTION)$/.test(node.tagName)) { return; }
         var button = node.tagName === 'INPUT' && /^(submit|button)$/.test(node.type);
         ['title', 'placeholder', 'aria-label', 'alt', button ? 'value' : 'alt'].forEach(function (name) {
             var value = node.getAttribute(name);
