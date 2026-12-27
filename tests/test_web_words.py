@@ -137,6 +137,18 @@ class CompleteTest(unittest.TestCase):
                 self.assertEqual(set(entries), set(table["en"]), language)
 
 
+class ManualTest(unittest.TestCase):
+    def test_every_language_has_the_manual_with_every_heading(self):
+        def headings(name: str) -> list:
+            text = (words.FOLDER.parents[1] / "manual" / f"user-manual-{name}.md").read_text(encoding="utf-8")
+            return [line.split()[0] for line in text.splitlines() if line.startswith("#")]
+
+        english = headings("en-GB")
+        for language in words.LANGUAGES:
+            if language != "en":
+                self.assertEqual(headings(language), english, language)
+
+
 class LookUpTest(unittest.TestCase):
     def test_parts_that_are_filled_in(self):
         self.assertEqual(words.say("x", "Too many wrong attempts. Please wait 7 seconds.", "fr").count("7"), 1)

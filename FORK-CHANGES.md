@@ -27,6 +27,7 @@ licences, settings, help, upload, first setup, user manual) follow the language 
 French, Spanish or Italian. The translations were made with Claude; no native speaker has read them.
 
 New files with a GPL-3.0-or-later header: `web/words/__init__.py`, `web/words/words.js`, `tests/test_web_words.py`;
+the translated user manuals `manual/user-manual-{de,nl,fr,es,it}.md` (GPL-3.0-or-later, noted in each);
 the words in `web/words/ui.json` and `web/words/trainer.json` (GPL-3.0-or-later) and the words of the lessons in
 `web/words/lektionen.json` (CC BY-SA 4.0, like the lessons).
 
