@@ -20,6 +20,18 @@ Die Änderungen dieses Forks stammen von Andreas Rieger (GitHub: `riegertbb-cmd`
 und Claude (KI von Anthropic). „riegertbb-cmd“ in den Dateiköpfen steht für
 Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 
+## 2026-12-27: Without a board the chess trainer leaves the driver of the DGT board asleep
+
+Found on the Raspberry Pi: without an electronic board (`board-type = noeboard`) PicoChess
+looked for a DGT board from the first lesson on. The main page said "no DGT e-Board" in place of
+the time, and the search went into Bluetooth and ended only with a restart. PicoChess keeps a
+driver of the DGT board also where no board is set and never starts it; the trainer asked it
+whether a board is connected, and that question starts the search. The trainer now reads the
+value that the driver keeps and never asks it, and reads nothing at all where no board is set.
+
+Modified files of this fork: `trainer/host.py`, `tests/test_trainer_host.py`, `AGENTS.md`. No
+file of the original program was changed.
+
 ## 2026-12-27: A new game asked for before a lesson still begins after it
 
 A new game with Black, asked for on the main page while the pieces were not set up yet, was

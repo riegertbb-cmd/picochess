@@ -1817,6 +1817,13 @@ Its page is `/trainer`. Its words are German (`regeln`, `lektion`,
 - Only the driver of the DGT board fires an event when its board is gone. While
   the trainer is on, it reads `connected` of the driver once a second
   (`_beobachte_brett()`): a value, no call, nothing that could wait.
+- The trainer never calls `is_connected()` of a driver, at the start of a lesson
+  either (`_treiber_weiss()`). The driver of the DGT board takes a line that is
+  not open for a lost board and then looks for one, in Bluetooth as well, until
+  PicoChess is started again. PicoChess keeps that driver where no board is set
+  and never starts it there. With `NOEBOARD` nothing of the driver is read: no
+  board is not a board that has gone. No other code of this fork may call
+  `is_connected()` on `dgtboard` without knowing that the driver was started.
 - Both of these were found by running the real program with emulated boards
   (all eight kinds, a game under way, a lesson, the way back). The stubs of the
   unit tests had been written from what the code expected. These scripts are not

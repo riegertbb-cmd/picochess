@@ -481,9 +481,10 @@ class BrettTest(Fall):
             self.main.dgtboard.connected = True
             await asyncio.sleep(0.05)
             self.assertTrue(self.host.status()["brett"]["verbunden"])
-            self.main.dgtboard.connected = None  # a driver that says nothing changes nothing
-            await asyncio.sleep(0.05)
-            self.assertTrue(self.host.verbunden)
+            for nichts in (None, 0, lambda: False):  # a driver that says nothing in a value changes nothing
+                self.main.dgtboard.connected = nichts
+                await asyncio.sleep(0.05)
+                self.assertIs(self.host.verbunden, True)
             wache = self.host._brettwache
             await self.starte(aufgabe="P1-05")  # a second lesson starts no second watch
             self.assertIs(self.host._brettwache, wache)
@@ -495,7 +496,6 @@ class BrettTest(Fall):
 
     async def test_the_watch_goes_on_when_looking_fails(self):
         class Treiber:
-            is_connected = staticmethod(lambda: True)
             fragen = 0
 
             @property
@@ -511,17 +511,90 @@ class BrettTest(Fall):
         await self.host.aktion({"aktion": "beenden", "ziel": "sofort"})
 
     async def test_a_board_that_is_not_connected_at_the_start(self):
-        self.main.dgtboard = types.SimpleNamespace(is_connected=lambda: False)
+        self.main.dgtboard = types.SimpleNamespace(connected=False)
         await self.starte(aufgabe="P1-04")
         self.assertEqual(self.host.sitzung.lauf.ort, "display")
-        self.main.dgtboard.is_connected = lambda: 1 / 0  # a driver in trouble
         await self.host.aktion({"aktion": "beenden", "ziel": "sofort"})
+
+        class InNot:  # a driver in trouble
+            @property
+            def connected(self):
+                raise OSError("gone")
+
+        self.main.dgtboard = InNot()
         await self.starte(aufgabe="P1-04")
         self.assertEqual(self.host.sitzung.lauf.ort, "brett")
+
+    async def test_the_driver_is_never_asked_only_read(self):
+        """``is_connected()`` of the DGT driver starts its search for a board; ``connected`` is a value."""
+        gefragt = []
+        for art in (EBoard.DGT, EBoard.CHESSNUT, EBoard.CHESSLINK, EBoard.ICHESSONE, EBoard.CERTABO, EBoard.CITRINE):
+            self.main.board_type = art
+            self.main.dgtboard = types.SimpleNamespace(is_connected=lambda: gefragt.append(art), connected=True)
+            with unittest.mock.patch("trainer.host.BRETT_TAKT", 0.01), unittest.mock.patch("trainer.host.time", time):
+                await self.starte(aufgabe="P1-04")
+                await asyncio.sleep(0.05)  # the watch has looked several times
+                self.assertTrue(self.host.verbunden, art)
+                await self.host.aktion({"aktion": "beenden", "ziel": "sofort"})
+        self.assertEqual(gefragt, [])
+
+    async def test_a_driver_that_was_never_started_is_not_woken(self):
+        """PicoChess puts the driver of the DGT board in the place of a Citrine or OSA driver that cannot be loaded.
+
+        The real driver is used here: what wakes it is its own business, and a stand-in would only know
+        what this test expects of it.
+        """
+        from dgt.board import DgtBoard
+
+        treiber = DgtBoard("/dev/none-such", False, False, False, asyncio.get_running_loop())
+        self.addCleanup(treiber.version_timer.stop)
+        self.main.board_type, self.main.dgtboard = EBoard.CITRINE, treiber
+        with unittest.mock.patch("trainer.host.BRETT_TAKT", 0.01), unittest.mock.patch("trainer.host.time", time):
+            await self.starte(aufgabe="P1-04")
+            await asyncio.sleep(0.05)
+            self.assertEqual((treiber.version_timer.is_running(), treiber.handshake_pending), (False, False))
+            self.assertEqual((self.host.verbunden, self.host.sitzung.lauf.ort), (False, "display"))
+            await self.host.aktion({"aktion": "beenden", "ziel": "sofort"})
+        self.assertEqual((treiber.version_timer.is_running(), treiber.handshake_pending), (False, False))
 
 
 class OhneFigurenTest(Fall):
     board_type = EBoard.NOEBOARD
+
+    async def test_without_a_board_the_driver_of_the_dgt_board_stays_asleep(self):
+        """PicoChess keeps a driver of the DGT board also where no board is set, and never starts it there.
+
+        Asked whether a board is connected, that driver takes its line for lost and looks for a board from
+        then on, in Bluetooth as well: the page says "no DGT e-Board" in place of the time until PicoChess
+        is started again. Found on the Raspberry Pi on 2026-12-27; the stand-ins of these tests had not
+        shown it, so this one uses the real driver.
+        """
+        from dgt.board import DgtBoard
+
+        treiber = DgtBoard("", False, False, False, asyncio.get_running_loop())
+        self.addCleanup(treiber.version_timer.stop)
+        self.main.dgtboard = treiber
+        with unittest.mock.patch("trainer.host.BRETT_TAKT", 0.01), unittest.mock.patch("trainer.host.time", time):
+            for _ in range(2):  # a second lesson as well
+                await self.starte(aufgabe="P1-04")
+                await asyncio.sleep(0.05)  # the watch has looked several times
+                self.assertEqual((treiber.version_timer.is_running(), treiber.handshake_pending), (False, False))
+                # No board is not a board that has gone.
+                self.assertEqual((self.host.verbunden, self.host.status()["brett"]["verbunden"]), (True, True))
+                self.assertTrue(self.host.sitzung.brett_verbunden)
+                await self.host.aktion({"aktion": "beenden", "ziel": "sofort"})
+        self.assertEqual((treiber.version_timer.is_running(), treiber.handshake_pending), (False, False))
+
+    async def test_the_dgt_driver_still_wakes_when_it_is_asked(self):
+        """The reason for the test above. If this fails, the driver has changed: look at what the trainer reads."""
+        from dgt.board import DgtBoard
+
+        treiber = DgtBoard("", False, False, False, asyncio.get_running_loop())
+        self.assertIs(treiber.connected, False)
+        with unittest.mock.patch.object(treiber.version_timer, "start") as start:
+            self.assertFalse(treiber.is_connected())
+        start.assert_called_once_with()
+        self.assertTrue(treiber.handshake_pending)
 
     async def test_without_a_board_everything_is_solved_on_the_display(self):
         for art in (EBoard.NOEBOARD, EBoard.CITRINE, EBoard.OSA):
