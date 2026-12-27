@@ -1778,7 +1778,10 @@ There is no page of its own yet. Its words are German (`regeln`, `lektion`,
   engine thinks or while its move is not made on the board yet (`warum_nicht()`).
 - At the end the pieces go back first (`RUECKBAU`), and only then PicoChess looks
   at them: once, as when the app board ends (`_gib_frei()`). Nothing is fired on
-  the way. Pieces that show the game again fire nothing at all. The clock is not
+  the way. Pieces that show the game again fire nothing at all, with one exception:
+  the starting position, if the display had not seen it before the lesson (`_davor`).
+  A new game asked for on the page waits for it, and so does the wish for Black
+  (`gamekeys.py`). The clock is not
   started again; the player does that. `_gib_frei()` switches the trainer off
   before it waits for anything; what the board reports from then on goes to
   PicoChess itself, so afterwards it fires its position only if that is still the
