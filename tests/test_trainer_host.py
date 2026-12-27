@@ -16,6 +16,7 @@
 """The trainer inside PicoChess: it borrows the board and gives it back (trainer/host.py, gate.py, web.py)."""
 
 import asyncio
+import datetime
 import inspect
 import json
 import os
@@ -1722,6 +1723,48 @@ class SpielerSeiteTest(Fall):
             [True, False],
         )
 
+    async def test_a_folder_that_cannot_be_used_is_said_and_tried_again_only_now_and_then(self):
+        self.ordner.write_text("in the way", encoding="utf-8")  # a file where the folder should be
+        with self.assertLogs("trainer.host", "WARNING"):
+            self.assertEqual(await self.host.spielerliste(), {"bereit": False})
+            for _ in range(200):
+                liste = await self.host.spielerliste()
+                if liste["bereit"]:
+                    break
+                await asyncio.sleep(0.01)
+        self.assertEqual((liste["spieler"], liste["papierkorb"], liste["frei"]), ([], [], []))
+        self.assertTrue(liste["fehler"])
+        with unittest.mock.patch.object(self.host, "_do") as starten:
+            await self.host.spielerliste()
+        starten.assert_not_called()
+        self.ordner.unlink()
+        with unittest.mock.patch("trainer.host.NEUER_VERSUCH", 0.0):
+            for _ in range(200):
+                liste = await self.host.spielerliste()
+                if "fehler" not in liste and liste["bereit"]:
+                    break
+                await asyncio.sleep(0.01)
+        self.assertEqual(liste["spieler"], [])
+        self.assertNotIn("fehler", liste)
+
+    async def test_the_bin_takes_the_date_after_the_clock_was_asked(self):
+        verzeichnis = await self.host.verzeichnis()
+        tage = [datetime.date(2030, 1, 1), datetime.date(2026, 1, 1)]  # before and after the clock is set
+
+        class Datum(datetime.date):
+            @classmethod
+            def today(cls):
+                return tage[0]
+
+        async def gestellt():
+            tage.pop(0)
+            return True
+
+        with unittest.mock.patch.object(verzeichnis, "raeume_papierkorb", return_value=[]) as raeumen:
+            with unittest.mock.patch("trainer.host.datetime.date", Datum), unittest.mock.patch("trainer.host.uhr_gestellt", gestellt):
+                await self.host.raeume()
+        raeumen.assert_called_once_with(datetime.date(2026, 1, 1))
+
 
 class UhrGestelltTest(unittest.IsolatedAsyncioTestCase):
     async def antwort(self, befehl):
@@ -1761,6 +1804,8 @@ class InstallTest(unittest.IsolatedAsyncioTestCase):
         main = types.SimpleNamespace(shared={}, non_main_tasks=set(), state=None)
         host = install(main)
         self.assertIs(main.shared["trainer"], host)
+        # a page that was open before PicoChess started again hears at once that the board is free
+        self.assertEqual(main.shared["system_info"]["trainer"], {"enabled": False})
         self.assertIsNone(host.lektionen)
         self.assertEqual(host.warum_nicht(), "liest")
         self.assertFalse(trainer_on(main))

@@ -23,7 +23,8 @@ Du findest sie im Menü unter **Trainer** oder unter der Adresse `/trainer`.
 - **Welche Lektion?** **Anfangen** beginnt bei der ersten Aufgabe, **Weitermachen** bei der ersten ungelösten.
   **Aufgaben** zeigt alle Aufgaben einzeln, die gelösten mit grünem Rand.
 - **Eine Aufgabe** zeigt das Brett, den Auftrag und die Tasten **Tipp**, **Lösung** und, nach einem Versuch,
-  **Nochmal**. Jeder Tipp verrät etwas mehr. Vor dem Zeigen der Lösung wird nachgefragt.
+  **Nochmal**. Jeder Tipp verrät etwas mehr. Vor dem Zeigen der Lösung wird nachgefragt. Braucht sie
+  mehrere Züge, steht der Weg der Reihe nach unter dem Auftrag.
 - **× Beenden** führt aus dem Trainer. Sind Figuren zurückzustellen, fragt die Seite, ob zur Partie, zu einer neuen
   Partie oder sofort. **Lektionen** zeigt die Liste, ohne die Lektion zu beenden.
 - Auf der Hauptseite steht während einer Lektion **Zum Trainer**. Neue Partie, Remis und Aufgeben sagen dann, warum nichts geschieht,
@@ -33,7 +34,8 @@ Du findest sie im Menü unter **Trainer** oder unter der Adresse `/trainer`.
 
 **In den Papierkorb** hebt den Spieler sieben Tage lang auf, dann wird er endgültig entfernt. Der Papierkorb wird nur
 geleert, wenn der Computer seine Uhr mit dem Netz abgeglichen hat: Ein Raspberry Pi hat keine eigene Uhr und könnte
-sonst zu früh löschen. **Sofort und für immer** lässt nichts zurück. Wer gerade übt, lässt sich nicht löschen.
+sonst zu früh löschen. **Sofort und für immer** fragt noch einmal nach und lässt dann nichts
+zurück. Wer gerade übt, lässt sich nicht löschen.
 
 Wie viele Spieler es geben kann, steht in `picochess.ini` unter `trainer-max-players` (ab Werk 256, höchstens 1024).
 

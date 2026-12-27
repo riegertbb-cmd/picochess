@@ -1691,7 +1691,7 @@ display and writes the game down; see [`docs/chessclock.md`](docs/chessclock.md)
 The package `trainer/` is the chess trainer: it knows chess, the lessons and the
 players, and lets a lesson run on the board and the display; the lessons are the
 JSON files in `lektionen/`. The guide is [`docs/trainer.md`](docs/trainer.md).
-There is no page of its own yet. Its words are German (`regeln`, `lektion`,
+Its page is `/trainer`. Its words are German (`regeln`, `lektion`,
 `pruefe_zug`) because the lesson files are; comments and docstrings are English.
 
 - Lessons use positions that no game can reach: one rook, no kings. Whoever needs

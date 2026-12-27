@@ -120,7 +120,8 @@ section { padding: clamp(14px, 3dvh, 24px) clamp(14px, 2.6vw, 30px); }
     background: var(--iv-key);
     color: var(--iv-ivory);
 }
-.player span:last-child { max-width: 100%; overflow-wrap: anywhere; line-height: 1.1; }
+.player span:last-child { max-width: 100%; overflow-wrap: break-word; line-height: 1.1; }
+.player span.long { font-size: .82em; }
 .player.chosen { border-color: #fff; background: var(--iv-blue); }
 .player .avatar, .picture .avatar { width: 56px; height: 56px; }
 .player .plus { font-size: 44px; line-height: 56px; }
@@ -159,7 +160,7 @@ section { padding: clamp(14px, 3dvh, 24px) clamp(14px, 2.6vw, 30px); }
 
 .task-screen { display: grid; grid-template-columns: minmax(0, 1fr); }
 .board-place { container-type: inline-size; width: 100%; max-width: 640px; justify-self: center; }
-.board { width: 100%; aspect-ratio: 1; }
+.board { width: 100%; aspect-ratio: 1; margin: 0 auto; container-type: inline-size; }
 .board:not(.view) { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); grid-template-rows: repeat(8, minmax(0, 1fr)); user-select: none; }
 .square { position: relative; display: block; width: 100%; height: 100%; min-width: 0; min-height: 0; padding: 0; border: 0; }
 .square.light { background: #efe8d7; }
@@ -172,13 +173,13 @@ section { padding: clamp(14px, 3dvh, 24px) clamp(14px, 2.6vw, 30px); }
 .square.sm-last { background-image: linear-gradient(rgba(31, 79, 192, .28), rgba(31, 79, 192, .28)); }
 .square.sm-asked { background-image: linear-gradient(rgba(255, 176, 0, .5), rgba(255, 176, 0, .5)); }
 .square::after { content: ""; position: absolute; inset: 0; pointer-events: none; }
+.square.sm-picked::after { border: 1cqw solid var(--iv-blue); background: rgba(31, 79, 192, .35); content: "\25cf"; display: flex; align-items: center; justify-content: center; font: 700 5cqw/1 var(--iv-font); color: #fff; }
 .square.sm-figure::after { border: .6cqw solid var(--iv-blue); }
 .square.sm-goal::after { border: 1cqw dashed var(--good); }
 .square.sm-tip::after { border: 1.3cqw double var(--iv-blue); }
 .square.sm-cause::after { border: 1cqw dashed var(--warn); }
 .square.sm-wrong::after { border: 1cqw solid var(--bad); content: "\00d7"; display: flex; align-items: center; justify-content: center; font: 700 9cqw/1 var(--iv-font); color: var(--bad); }
 .square.sm-right::after { border: 1cqw solid var(--good); content: "\2713"; display: flex; align-items: flex-start; justify-content: flex-end; font: 700 4cqw/1 var(--iv-font); color: var(--good); }
-.square.sm-picked::after { border: 1cqw solid var(--iv-blue); background: rgba(31, 79, 192, .35); content: "\25cf"; display: flex; align-items: center; justify-content: center; font: 700 5cqw/1 var(--iv-font); color: #fff; }
 .square.sm-from::after { border: 1.4cqw solid #ffb000; }
 .board-place .bv { --bv-light: #efe8d7; --bv-dark: #a0957f; }
 
@@ -213,6 +214,47 @@ section { padding: clamp(14px, 3dvh, 24px) clamp(14px, 2.6vw, 30px); }
     .panel { height: calc(100dvh - var(--strip)); }
     .task-body { overflow-y: auto; min-height: 0; }
     .keys { position: static; }
+}
+
+/* A phone held upright: the words above the board, and the board takes the room that they and the keys leave. */
+@media not all and (orientation: landscape) and (min-width: 700px) {
+    .task-screen { display: flex; flex-direction: column; height: calc(100dvh - var(--strip)); }
+    .panel { display: contents; }
+    .task-head { order: 0; flex: none; }
+    .task-body { order: 1; flex: 0 1 auto; min-height: 96px; overflow-y: auto; padding-top: 6px; padding-bottom: 6px; }
+    .board-place { order: 2; flex: 1 1 0; min-height: 232px; max-width: none; container-type: size; }
+    .board { width: min(100cqw, 100cqh); }
+    /* all keys in one row where they fit, so that the words above keep their room */
+    .keys { order: 3; position: static; flex: none; flex-direction: row; flex-wrap: wrap; }
+    .keys > .row { display: contents; }
+    .keys .key { flex: 1 1 4rem; width: auto; min-width: 0; padding-left: 6px; padding-right: 6px; }
+    /* with pieces on a real board this one is only looked at, so it may be smaller than one to tap on */
+    .board-place:has(.board.view) { min-height: 190px; }
+}
+@media (max-width: 520px) {
+    .task-head { gap: 2px 10px; padding: 4px 10px; }
+    .dot { width: 18px; height: 28px; }
+    .dot::before { width: 12px; height: 12px; }
+    .dot.now::before { outline-width: 2px; outline-offset: 1px; }
+    .task-body h2 { margin-bottom: .2rem; font-size: 18px; }
+    .task-body p { margin: .3rem 0; }
+    .task-text { font-size: 1.05em; }
+    .tip, .message, .question { padding: 6px 10px; }
+    .keys { gap: 6px; padding: 6px 8px; }
+}
+/* A phone on its side: little height, so smaller words and keys beside the board. */
+@media (orientation: landscape) and (max-height: 500px) {
+    body { font-size: 16px; }
+    .task-head { gap: 0 10px; padding: 2px 10px; }
+    .dot { width: 22px; height: 28px; }
+    .task-body { padding-top: 4px; padding-bottom: 4px; }
+    .task-body h2 { margin-bottom: .1rem; font-size: 17px; }
+    .task-body p { margin: .25rem 0; }
+    .task-text { font-size: 1.05em; }
+    .tip, .message, .question { padding: 4px 10px; }
+    .keys { flex-direction: row; flex-wrap: wrap; gap: 4px; padding: 4px 8px; }
+    .keys > .row { display: contents; }
+    .keys .key { flex: 1 1 5rem; width: auto; min-height: 52px; min-width: 0; padding: 4px 6px; }
 }
 
 /* -- dialogs ------------------------------------------------------------------ */

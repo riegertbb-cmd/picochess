@@ -40,7 +40,8 @@
             empty_title: 'Papierkorb leeren?', empty_text: 'Alle gelöschten Spieler sind dann für immer weg.', empty: 'Leeren',
             close: 'Schließen', password: 'PicoChess verlangt das Passwort der Weboberfläche.',
             newer: 'Der Lernstand stammt von einer neueren Version und wird nicht geändert.', collected: 'Geschlagen: {n} von {all}',
-            found: 'Gefunden: {n} von {all}', moves: 'Züge: {n}', mistakes: 'Fehler: {n}'
+            found: 'Gefunden: {n} von {all}', solution_moves: 'Der Weg: {list}', lesson_over: 'Durchgesehen',
+            forever_title: '„{name}“ für immer löschen?', forever_text: 'Der Spieler und sein Lernstand lassen sich nicht zurückholen.', moves: 'Züge: {n}', mistakes: 'Fehler: {n}'
         },
         en: {
             back: 'To the game', title: 'Trainer', end: 'End', lessons: 'Lessons', to_lesson: 'To the lesson',
@@ -65,7 +66,8 @@
             empty_title: 'Empty the bin?', empty_text: 'All deleted players are gone for good.', empty: 'Empty', close: 'Close',
             password: 'PicoChess asks for the password of the web interface.',
             newer: 'This record was made by a newer version and is not changed.', collected: 'Captured: {n} of {all}',
-            found: 'Found: {n} of {all}', moves: 'Moves: {n}', mistakes: 'Mistakes: {n}'
+            found: 'Found: {n} of {all}', solution_moves: 'The way: {list}', lesson_over: 'Gone through',
+            forever_title: 'Delete “{name}” for good?', forever_text: 'The player and the record cannot be brought back.', moves: 'Moves: {n}', mistakes: 'Mistakes: {n}'
         }
     };
     var AGES = ['kinder', 'jugendliche', 'erwachsene'];
@@ -130,6 +132,9 @@
     var busy = false;           // a command is on its way
     var toastTimer = null;
     var openDialog = null;
+    var sending = {};           // commands about players that have no answer yet
+    var playersTimer = null;
+    var told = '';              // the hint, message and question that have been scrolled into view
 
     /* -- small things ----------------------------------------------------- */
 
@@ -169,6 +174,12 @@
         toastLine.hidden = false;
         clearTimeout(toastTimer);
         toastTimer = setTimeout(function () { toastLine.hidden = true; }, 5000);
+    }
+
+    /** A date of the server (year-month-day) in the way the language writes it. */
+    function day(date) {
+        var parts = String(date || '').split('-');
+        return document.body.dataset.language === 'de' && parts.length === 3 ? parts[2] + '.' + parts[1] + '.' + parts[0] : date;
     }
 
     /** A picture of a player as SVG. */
@@ -272,7 +283,7 @@
         status = news;
         online = true;
         if (!news.an) { browsing = false; }
-        if (wasOn && !news.an) { loadProgress(); }
+        if (wasOn && !news.an) { loadProgress(); loadPlayers(); }
         render();
     }
 
@@ -336,12 +347,14 @@
     }
 
     function loadPlayers() {
+        clearTimeout(playersTimer);
         api('/trainer/spieler').then(function (answer) {
             players = answer.ok ? answer.data : { bereit: true, fehler: answer.data.text, spieler: [], defekte: [], papierkorb: [], frei: [] };
-            if (!players.bereit) { setTimeout(loadPlayers, 1000); }
+            if (!players.bereit) { playersTimer = setTimeout(loadPlayers, 1000); }
             else if (!players.fehler) { checkChosen(); }
+            else { chosen = 'gast'; playersTimer = setTimeout(loadPlayers, 30000); }
             render();
-        }).catch(function () { setTimeout(loadPlayers, 3000); });
+        }).catch(function () { playersTimer = setTimeout(loadPlayers, 3000); });
     }
 
     function playerById(kennung) {
@@ -380,13 +393,17 @@
     }
 
     function playerAction(body, done) {
+        var sent = JSON.stringify(body);
+        if (sending[sent]) { return; }  // a double tap: the first one is on its way
+        sending[sent] = true;
         api('/trainer/spieler', body).then(function (answer) {
+            delete sending[sent];
             if (!answer.ok) { toast(answer.data.text); return; }
             players = answer.data;
             if (done) { done(); }
             checkChosen();
             render();
-        }).catch(function () { toast(t('no_link')); });
+        }).catch(function () { delete sending[sent]; toast(t('no_link')); });
     }
 
     /* -- the strip on top --------------------------------------------------- */
@@ -427,7 +444,7 @@
     function renderPlayers(box) {
         el('h2', '', t('who'), box);
         if (!players || !players.bereit) { el('p', 'soft', t('reading'), box); return; }
-        if (players.fehler) { el('p', 'error', players.fehler, box); }
+        if (players.fehler) { el('p', 'error', t('no_players') + ' ' + players.fehler, box); }
         var grid = el('div', 'player-grid', null, box);
         playerTile(grid, 'gast', t('guest'), null);
         players.spieler.forEach(function (player) { playerTile(grid, player.kennung, player.name, player); });
@@ -467,7 +484,7 @@
         var tile = button(grid, 'player' + (chosen === kennung ? ' chosen' : ''), '', function () { choose(kennung); });
         tile.setAttribute('aria-pressed', String(chosen === kennung));
         tile.appendChild(avatar(player && player.bild));
-        el('span', '', name, tile);
+        el('span', name.split(/\s+/).some(function (word) { return word.length > 10; }) ? 'long' : '', name, tile);
     }
 
     function ages(parent, value, pick) {
@@ -535,7 +552,14 @@
         question(t('delete_title', { name: player.name }), t('delete_text'), [
             { label: t('cancel') },
             { label: t('to_bin'), action: function () { playerAction({ aktion: 'loeschen', kennung: player.kennung }); } },
-            { label: t('forever'), kind: 'danger', action: function () { playerAction({ aktion: 'loeschen', kennung: player.kennung, sofort: true }); } }
+            { label: t('forever'), kind: 'danger', action: function () {
+                question(t('forever_title', { name: player.name }), t('forever_text'), [
+                    { label: t('cancel') },
+                    { label: t('forever'), kind: 'danger', action: function () {
+                        playerAction({ aktion: 'loeschen', kennung: player.kennung, sofort: true });
+                    } }
+                ]);
+            } }
         ]);
     }
 
@@ -545,7 +569,7 @@
             players.papierkorb.forEach(function (player) {
                 var item = el('li', '', null, list);
                 item.appendChild(avatar(player.bild));
-                el('span', '', player.name + ' (' + player.am + ')', item);
+                el('span', '', player.name + ' (' + day(player.am) + ')', item);
                 button(item, 'key', t('restore'), function () {
                     playerAction({ aktion: 'wiederherstellen', kennung: player.kennung }, close);
                 });
@@ -781,6 +805,11 @@
         if (status.tipp) { el('p', 'tip', status.tipp.text, body); }
         if (status.meldung) { el('p', 'message ' + status.meldung.art, status.meldung.text, body); }
         if (status.loesung && status.loesung.text) { el('p', 'tip', status.loesung.text, body); }
+        if (status.loesung && (status.loesung.zuege || []).length > 1) {
+            el('p', 'order', t('solution_moves', { list: status.loesung.zuege.map(function (uci, index) {
+                return (index + 1) + '. ' + uci.slice(0, 2) + '\u2013' + uci.slice(2, 4);
+            }).join(', ') }), body);
+        }
         if (status.loesung && status.loesung.grund) { el('p', 'soft', status.loesung.grund, body); }
         if (status.erklaerung) { el('p', 'soft', status.erklaerung, body); }
         if (status.nicht_gespeichert) { el('p', 'error', status.nicht_gespeichert, body); }
@@ -855,8 +884,8 @@
     function renderSummary(panel) {
         var solved = status.lektion.aufgaben.filter(function (task) { return task.ergebnis === 'richtig' || task.ergebnis === 'umweg'; }).length;
         var body = el('div', 'task-body summary', null, panel);
-        el('h2', '', t('lesson_done'), body);
-        el('p', 'task-text', status.anweisung, body);
+        el('h2', '', t(solved ? 'lesson_done' : 'lesson_over'), body);
+        if (solved) { el('p', 'task-text', status.anweisung, body); }
         el('p', 'counter', t('lesson_result', { n: solved, all: status.lektion.anzahl }), body);
         var keys = el('div', 'keys', null, panel);
         var row = el('div', 'row main-keys', null, keys);
@@ -904,6 +933,8 @@
 
     function render() {
         var scrolled = page.scrollTop, windowY = window.scrollY;
+        var parts = ['.home > .players', '.home > .lessons', '.task-body'];  // what scrolls by itself
+        var places = parts.map(function (selector) { var node = page.querySelector(selector); return node ? node.scrollTop : 0; });
         renderStrip();
         var focused = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.square : null;
         empty(page);
@@ -914,11 +945,28 @@
         else { view = viewPlace = null; renderHome(); }
         page.scrollTop = scrolled;
         window.scrollTo(0, windowY);
+        parts.forEach(function (selector, index) {
+            var node = page.querySelector(selector);
+            if (node) { node.scrollTop = places[index]; }
+        });
+        showNews();
         if (focused) {
             var again = page.querySelector('[data-square="' + focused + '"]');
             if (again) { again.focus({ preventScroll: true }); }
         }
     }
+
+    /** A new hint, message or question comes into view where the words of a task are longer than their room. */
+    function showNews() {
+        var news = page.querySelectorAll('.task-body .tip, .task-body .message, .task-body .question');
+        var said = Array.prototype.map.call(news, function (node) { return node.textContent; });
+        var fresh = Array.prototype.filter.call(news, function (node) { return told.indexOf('|' + node.textContent + '|') < 0; });
+        told = '|' + said.join('|') + '|';
+        if (fresh.length) { fresh[fresh.length - 1].scrollIntoView({ block: 'nearest' }); }
+    }
+
+    // players may have been added on another device meanwhile
+    window.addEventListener('focus', function () { if (players && players.bereit) { loadPlayers(); } });
 
     render();
     loadPlayers();

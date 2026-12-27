@@ -121,6 +121,8 @@ WARTEN = 25.0
 MAX_WARTENDE = 32
 #: Seconds after the start of PicoChess before the bin of the players is looked at first, and between two looks.
 PFLEGE_NACH, PFLEGE_TAKT = 60.0, 3600.0
+#: seconds before the folder of the players is tried again when it could not be used
+NEUER_VERSUCH = 60.0
 #: Seconds the computer gets to say whether its clock is set.
 UHR_FRIST = 10.0
 #: How often the driver is asked whether its board is still there, in seconds.
@@ -142,7 +144,9 @@ class TrainerHost:
         #: the day on which the bin of the players was last looked at
         self._geraeumt: Optional[datetime.date] = None
         #: what the pages of PicoChess were told last: whether the trainer has the board
-        self._gemeldet = False
+        self._gemeldet: Optional[bool] = None
+        #: why the players cannot be used and when that was found out, None as long as they can
+        self._spieler_fehler: Optional[Tuple[str, float]] = None
         self.ordner = Path(ordner)
         self.spieler_ordner = spieler_ordner
         #: the lessons, None until they are read
@@ -234,6 +238,7 @@ class TrainerHost:
             if self._verzeichnis is None:
                 verzeichnis = Spielerverzeichnis(self.spieler_ordner, self.grenze)
                 await asyncio.to_thread(verzeichnis.oeffne)
+                self._spieler_fehler = None
                 self._verzeichnis = verzeichnis
             return self._verzeichnis
 
@@ -243,12 +248,17 @@ class TrainerHost:
         """Return who can practise, for the page. No progress is in it.
 
         Reading the players takes seconds where there are many, so until it is
-        done the answer only says so (``bereit``) and the reading goes on.
+        done the answer only says so (``bereit``) and the reading goes on. Where
+        their folder cannot be used, the answer says why (``fehler``), so that the
+        page offers the guest; another try is made only now and then.
         """
         if self._verzeichnis is None:
-            if not self._oeffnen.locked():
+            fehler = self._spieler_fehler
+            if not self._oeffnen.locked() and (fehler is None or time.monotonic() - fehler[1] >= NEUER_VERSUCH):
                 self._do(self._oeffne_leise())
-            return {"bereit": False}
+            if fehler is None:
+                return {"bereit": False}
+            return {"bereit": True, "fehler": fehler[0], "spieler": [], "defekte": [], "papierkorb": [], "frei": []}
         verzeichnis = self._verzeichnis
 
         def lies() -> Dict[str, Any]:
@@ -268,8 +278,10 @@ class TrainerHost:
             await self.verzeichnis()
         except SpielerFehler as fehler:
             logger.warning("trainer: the players cannot be used (%s)", fehler.art)
+            self._spieler_fehler = (str(fehler), time.monotonic())
         except Exception:  # nothing may get out of the tasks of PicoChess: that would end it
             logger.exception("trainer: the players could not be read")
+            self._spieler_fehler = (texte.ABSAGEN["fehler"], time.monotonic())
 
     @staticmethod
     def _zeige_eintrag(eintrag: Eintrag) -> Dict[str, Any]:
@@ -362,9 +374,9 @@ class TrainerHost:
         A Raspberry Pi has no clock of its own: before it has asked the network it
         may be days ahead, and one look then could delete a player too early.
         """
-        heute = datetime.date.today()
-        if self._geraeumt == heute or not await uhr_gestellt():
+        if self._geraeumt == datetime.date.today() or not await uhr_gestellt():
             return
+        heute = datetime.date.today()  # only now: the clock may have been set while we asked
         verzeichnis = await self.verzeichnis()
         weg = await asyncio.to_thread(verzeichnis.raeume_papierkorb, heute)
         self._geraeumt = heute
@@ -1075,5 +1087,6 @@ def install(main: Any) -> TrainerHost:
     host = TrainerHost(main)
     gate.set_host(host)
     main.shared["trainer"] = host
+    host._melde_seiten()  # a page that was open before a restart must not stay locked
     main.non_main_tasks.add(asyncio.get_running_loop().create_task(host.lies_lektionen()))
     return host
