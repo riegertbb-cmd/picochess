@@ -373,7 +373,7 @@ class Event:
     NEW_GAME = ClassFactory(EventApi.NEW_GAME, ["pos960", "side"])  # fork: side, the colour the player wants
     OFFER_DRAW = ClassFactory(EventApi.OFFER_DRAW, [])
     DRAWRESIGN = ClassFactory(EventApi.DRAWRESIGN, ["result"])
-    LICHESS = ClassFactory(EventApi.LICHESS, ["action", "minutes", "increment", "rated", "from_clock"])
+    LICHESS = ClassFactory(EventApi.LICHESS, ["action", "minutes", "increment", "rated", "from_clock", "player"])
     APPBOARD = ClassFactory(EventApi.APPBOARD, ["action", "value", "from_clock"])
     KEYBOARD_MOVE = ClassFactory(EventApi.KEYBOARD_MOVE, ["move"])
     REMOTE_MOVE = ClassFactory(EventApi.REMOTE_MOVE, ["move", "fen"])

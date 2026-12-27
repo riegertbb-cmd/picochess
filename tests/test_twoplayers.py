@@ -33,7 +33,7 @@ from chessclock.settings import NS_PER_SECOND, ClockSettings, Method, Period, Si
 from dgt.api import Event, Message
 from dgt.util import EBoard, Mode
 from lichess.host import LichessHostMixin
-from lichess.texts import PAGE_MESSAGES_DE
+from lichess.page_texts import REASONS as LICHESS_REASONS
 from twoplayers import follow
 from twoplayers.feed import Feed, feed
 from twoplayers.follow import Kind
@@ -1718,7 +1718,7 @@ class HostTest(unittest.IsolatedAsyncioTestCase):
         self.main.state.variant = "chess"
         reason = await LichessHostMixin.lichess_enable(self.main)
         self.assertIn("two players", reason)
-        self.assertIn(reason, PAGE_MESSAGES_DE)
+        self.assertIn(reason, LICHESS_REASONS)
 
 
 class HooksTest(unittest.TestCase):

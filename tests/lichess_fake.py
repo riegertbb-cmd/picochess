@@ -24,6 +24,8 @@ checked. Run it directly to try PicoChess against a random-moving opponent:
 """
 
 import asyncio
+import base64
+import hashlib
 import json
 import random
 import sys
@@ -171,6 +173,8 @@ class FakeLichess:
         self.event_listeners: list[asyncio.Queue] = []
         self.requests: list[tuple[str, str]] = []
         self.rejected_tokens = 0
+        self.tokens: dict[str, tuple[dict, str]] = {TOKEN: (ACCOUNT, "board:play")}  # token -> account, scopes
+        self.codes: dict[str, tuple[dict, dict]] = {}  # code -> what the first request asked for, account
         self.active_seeks = 0
         self.next_user_color = chess.WHITE
         self.opponent_script: list[str] = []  # moves the automatic opponent plays first
@@ -320,7 +324,15 @@ class FakeLichess:
                 body = await reader.readexactly(int(headers["content-length"]))
             form = {key: values[0] for key, values in parse_qs(body.decode("ascii")).items()}
             self.requests.append((method, path))
-            if headers.get("authorization") != f"Bearer {TOKEN}":
+            if path == "/api/token/test" and method == "POST":  # answers for any token, without one of its own
+                tested = body.decode("ascii").split(",")
+                await self._json(writer, 200, {token: self._known(token) for token in tested})
+                return
+            if path == "/api/token" and method == "POST":
+                await self._give_token(writer, form)
+                return
+            token = headers.get("authorization", "").removeprefix("Bearer ")
+            if token not in self.tokens:
                 self.rejected_tokens += 1
                 await self._json(writer, 401, {"error": "No such token"})
                 return
@@ -341,6 +353,14 @@ class FakeLichess:
                     await self._route(method, path, form, reader, writer)
                 await reader.read()  # until the client gives up
                 return
+            if path == "/api/account" and method == "GET":
+                await self._json(writer, 200, self.tokens[token][0])
+                return
+            if path == "/api/token" and method == "DELETE":
+                del self.tokens[token]
+                writer.write(b"HTTP/1.1 204 No Content\r\n\r\n")
+                await writer.drain()
+                return
             await self._route(method, path, form, reader, writer)
         except (ConnectionError, asyncio.IncompleteReadError):
             pass
@@ -349,6 +369,34 @@ class FakeLichess:
                 writer.close()
             except Exception:
                 pass
+
+    def _known(self, token: str) -> "dict | None":
+        found = self.tokens.get(token)
+        return {"userId": found[0]["id"], "scopes": found[1], "expires": None} if found else None
+
+    def allow(self, address: str, account: "dict | None" = None) -> dict:
+        """The user has signed in at the page ``address`` and says yes. Returns what the browser takes back."""
+        asked = {key: values[0] for key, values in parse_qs(address.partition("?")[2]).items()}
+        code = f"liu_code{len(self.codes)}"
+        self.codes[code] = (asked, account or ACCOUNT)
+        return {"code": code, "state": asked["state"]}
+
+    async def _give_token(self, writer: asyncio.StreamWriter, form: dict) -> None:
+        """Exchange a code like Lichess: once, and only with what fits the first request (PKCE)."""
+        asked, account = self.codes.pop(form.get("code", ""), ({}, {}))
+        digest = hashlib.sha256(form.get("code_verifier", "").encode()).digest()
+        challenge = base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
+        if (
+            form.get("grant_type") != "authorization_code"
+            or asked.get("code_challenge_method") != "S256"
+            or (asked["code_challenge"], asked["redirect_uri"], asked["client_id"])
+            != (challenge, form.get("redirect_uri"), form.get("client_id"))
+        ):
+            await self._json(writer, 400, {"error": "invalid_grant", "error_description": "hash of code_verifier"})
+            return
+        token = f"lio_{account['id']}{len(self.tokens)}"
+        self.tokens[token] = (account, asked["scope"])
+        await self._json(writer, 200, {"token_type": "Bearer", "access_token": token, "expires_in": 31536000})
 
     async def _json(self, writer: asyncio.StreamWriter, status: int, data: dict) -> None:
         raw = json.dumps(data).encode()
@@ -389,9 +437,7 @@ class FakeLichess:
 
     async def _route(self, method, path, form, reader, writer) -> None:
         parts = path.strip("/").split("/")
-        if method == "GET" and path == "/api/account":
-            await self._json(writer, 200, ACCOUNT)
-        elif method == "GET" and path == "/api/stream/event":
+        if method == "GET" and path == "/api/stream/event":
             queue: asyncio.Queue = asyncio.Queue()
             for event in self.odd_events:
                 queue.put_nowait(event)

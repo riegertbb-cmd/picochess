@@ -56,6 +56,7 @@ from utilities import (
     version as pico_version,
 )
 from audio_volume import set_system_volume
+from lichess.web import handlers as lichess_handlers, may_play as may_play_on_lichess  # fork: see docs/lichess.md
 from accounts.web import Guard, LoginTransform, handlers as account_handlers  # fork: see docs/accounts.md
 from appliance import common as appliance
 import licenses
@@ -1207,6 +1208,8 @@ class ChannelHandler(ServerRequestHandler):
         if _channel_action_requires_remote_auth(action) or _leads_beyond_the_game(self, action):
             if not _require_auth_if_remote(self, "Control"):
                 return
+        if action in LICHESS_PLAYERS_ONLY and not may_play_on_lichess(self, self.shared):  # fork
+            return
         if action in LINUX_ONLY_CHANNEL_ACTIONS and not _supports_linux_host_integration():
             self.set_status(501)
             self.write({"success": False, "error": "This system action is available only on Linux"})
@@ -2833,50 +2836,6 @@ def _lichess_fair_play_lock(shared: dict | None) -> bool:
     return bool(_lichess_status(shared).get("enabled") or _appboard_status(shared).get("enabled"))
 
 
-LICHESS_ACTIONS = (
-    "on",
-    "off",
-    "seek",
-    "cancel_seek",
-    "resign",
-    "abort",
-    "draw",
-    "draw_no",
-    "takeback_yes",
-    "takeback_no",
-    "challenge_yes",
-    "challenge_no",
-)
-
-
-class LichessPageHandler(ServerRequestHandler):
-    """The Lichess control page for the phone browser."""
-
-    def initialize(self, theme="dark", shared=None):
-        self.theme = theme
-        self.shared = shared
-
-    def get(self):
-        from lichess import SEEK_PRESETS
-        from lichess.texts import PAGE_MESSAGES_DE
-
-        self.render(
-            "web/picoweb/templates/lichess.html",
-            theme=self.theme,
-            look=_web_look(self.shared),
-            presets=[{"label": label, "minutes": minutes, "increment": increment} for label, minutes, increment in SEEK_PRESETS],
-            # as a script value: nothing in it may end the script element
-            messages_de=json.dumps(PAGE_MESSAGES_DE, ensure_ascii=False).replace("<", "\\u003c"),
-        )
-
-
-class LichessStatusHandler(ServerRequestHandler):
-    def get(self):
-        self.set_header("Content-Type", "application/json")
-        self.set_header("Cache-Control", "no-store")
-        self.write(_lichess_status(self.shared))
-
-
 def _request_from_another_site(request) -> bool:
     """Return whether a browser sent this request from a page of another web site.
 
@@ -2889,29 +2848,6 @@ def _request_from_another_site(request) -> bool:
         return False
     host = str(request.headers.get("Host") or "").strip().lower()
     return urlsplit(origin).netloc.lower() != host or not host
-
-
-class LichessActionHandler(ServerRequestHandler):
-    async def post(self):
-        if _request_from_another_site(self.request):
-            self.set_status(403)
-            self.write({"success": False, "error": "request from another web site"})
-            return
-        action = self.get_argument("action", "")
-        if action not in LICHESS_ACTIONS:
-            self.set_status(400)
-            self.write({"success": False, "error": "unknown action"})
-            return
-        try:
-            minutes = int(self.get_argument("minutes", "0"))
-            increment = int(self.get_argument("increment", "0"))
-        except ValueError:
-            self.set_status(400)
-            self.write({"success": False, "error": "invalid clock"})
-            return
-        rated = _truthy_web_arg(self.get_argument("rated", "false"))
-        await Observable.fire(Event.LICHESS(action=action, minutes=minutes, increment=increment, rated=rated))
-        self.write({"success": True})
 
 
 def _appboard_status(shared: dict | None) -> dict:
@@ -2953,6 +2889,10 @@ APPBOARD_REFUSES = frozenset(
         "rwindow",
     }
 )
+
+
+# Fork: on Lichess these belong to the user whose account plays, see lichess/web.py
+LICHESS_PLAYERS_ONLY = APPBOARD_REFUSES | {"promotion", "clockbutton", "command"}
 
 
 class AppBoardPageHandler(ServerRequestHandler):
@@ -3327,9 +3267,6 @@ class WebServer:
             (r"/appboard", AppBoardPageHandler, dict(theme=theme, shared=shared)),
             (r"/appboard/status", AppBoardStatusHandler, dict(shared=shared)),
             (r"/appboard/action", AppBoardActionHandler, dict(shared=shared)),
-            (r"/lichess", LichessPageHandler, dict(theme=theme, shared=shared)),
-            (r"/lichess/status", LichessStatusHandler, dict(shared=shared)),
-            (r"/lichess/action", LichessActionHandler, dict(shared=shared)),
         ]
         if UploadHandler is not None:
             handlers.extend(
@@ -3363,6 +3300,9 @@ class WebServer:
             trainer_handlers(ServerRequestHandler, shared, guard.user, _request_from_another_site, guard.only, guard.me)
         )
         handlers.extend(account_handlers(ServerRequestHandler, shared, guard, _request_from_another_site))
+        handlers.extend(
+            lichess_handlers(ServerRequestHandler, shared, guard, _request_from_another_site, _web_look, theme)
+        )
         handlers.append((r".*", tornado.web.FallbackHandler, {"fallback": wsgi_app}))
         return tornado.web.Application(handlers, transforms=[ApplianceTransform, LoginTransform], guard=guard)
 

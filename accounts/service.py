@@ -113,6 +113,8 @@ class Accounts:
         self.trainer = trainer
         self._store = store
         self._now = now
+        #: the Lichess accounts of the users (lichess/links.py), None where there are none
+        self.links: Any = None
         self._players: Optional[Spielerverzeichnis] = None
         self._devices = Brake(WRONG_BEFORE_WAIT, FIRST_WAIT, LONGEST_WAIT, now)
         self._names = Brake(WRONG_FOR_NAME, NAME_WAIT, NAME_WAIT, now)
@@ -260,6 +262,8 @@ class Accounts:
             if len(same) > 1:
                 raise AccountError("name_twice")
             kennung = same[0].kennung if same else (await self._add(players, name)).kennung
+            if store.account(kennung) is not None:
+                await self._drop_link(kennung)
             await asyncio.to_thread(store.set_password, kennung, password, True)
             await asyncio.to_thread(store.use_up_code)
             logger.info("accounts: an administrator was set up")
@@ -328,6 +332,10 @@ class Accounts:
                 self._keep_an_admin(store, players, kennung)
             if (own and action == "password") or action == "admin" or (about_admin and action in ("password", "remove")):
                 await self._ask_again(store, visitor, wish.get("old"), address)
+            if not own and action in ("password", "remove") and store.account(kennung) is not None:
+                if action == "password":
+                    check_password(wish.get("password"), about_admin)  # nothing goes for one that is refused
+                await self._drop_link(kennung)
             if action == "password":
                 await asyncio.to_thread(store.set_password, kennung, wish.get("password"), about_admin)
             elif action == "sign_out_all":
@@ -341,6 +349,36 @@ class Accounts:
                 await asyncio.to_thread(store.forget, kennung)
             else:
                 raise AccountError("request")
+
+    async def _drop_link(self, kennung: str) -> None:
+        """Somebody else sets the password of this user: that must not open their Lichess account as well."""
+        if self.links is not None:
+            try:
+                await self.links.drop(kennung)
+            except OSError as exc:
+                raise AccountError("disk") from exc
+
+    def has_password(self, kennung: str) -> bool:
+        return self._store is not None and self._store.account(kennung) is not None
+
+    async def check(self, kennung: str, password: Any, address: str) -> None:
+        """Ask for the password of a user at the display, where nobody signs in. Raises AccountError.
+
+        A user without a password is let through: they have chosen that.
+        """
+        store, players = await self.open()
+        if not players.gibt_es(kennung):
+            raise AccountError("unknown")
+        if store.newer:
+            raise AccountError("newer")
+        account = store.account(kennung)
+        if account is None:
+            return
+        if not isinstance(password, str) or not password or len(password) > 1000:
+            raise AccountError("password_wrong")
+        typed, stored = password.encode("utf-8", "replace").decode("utf-8"), account.password
+        if not await self._guess(address, f"own:{kennung}", lambda: matches(typed, stored)):
+            raise AccountError("password_wrong")
 
     async def _ask_again(self, store: Store, visitor: Visitor, old: Any, address: str) -> None:
         """Ask for the password of whoever is signed in. Raises AccountError if it is wrong.
@@ -385,7 +423,10 @@ class Accounts:
     async def went(self, kennung: str, for_good: bool) -> None:
         """A player was deleted: their devices are signed out, and their password goes when they cannot come back."""
         store, _ = await self.open()
-        await asyncio.to_thread(store.forget if for_good else store.sign_out_all, kennung)
+        try:
+            await asyncio.to_thread(store.forget if for_good else store.sign_out_all, kennung)
+        finally:
+            await self._drop_link(kennung)
 
 
 def install(main: Any) -> Accounts:

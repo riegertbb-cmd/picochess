@@ -39,7 +39,7 @@ from board_position import boards_match_position_and_history, compute_legal_fens
 from dgt.api import Event, Message
 from dgt.util import EBoard, GameResult, Mode, PicoCoach, PicoComment, PlayMode, TimeMode
 from lichess.http import LichessHttp
-from lichess.session import LichessGame, LichessSession, read_token_file
+from lichess.session import LichessGame, LichessSession
 from lichess.texts import (
     NOTICE_TEXT_IDS,
     expect_correction,
@@ -83,7 +83,7 @@ NOTICE_MESSAGES = {
 
 
 def lichess_token_path(args: Any) -> str:
-    """Return the configured token file (default: lichess.token beside picochess.py)."""
+    """Return the file with the token of the time before each user had one (default: lichess.token beside picochess.py)."""
     configured = str(getattr(args, "lichess_token_file", "") or "").strip()
     if configured:
         return os.path.expanduser(configured)
@@ -316,10 +316,14 @@ class LichessHostMixin:
             }
         return self.lichess.status()
 
-    async def lichess_enable(self) -> str:
-        """Switch Lichess on. Returns "" or a short reason why not."""
+    async def lichess_enable(self, player: str = "") -> str:
+        """Switch Lichess on for a user. Returns "" or a short reason why not.
+
+        lichess/web.py has made sure that ``player`` is who asks. Without one (the clock on
+        the table, the start of PicoChess) it is who allows that without a password.
+        """
         if self.lichess_online():
-            return ""
+            return "somebody else plays on Lichess" if player and self.shared["lichess_links"].playing != player else ""
         if appboard_on(self):
             return "switch the app board off first"
         if self.state.interaction_mode != Mode.NORMAL:
@@ -336,18 +340,20 @@ class LichessHostMixin:
             or self.legacy_online_engine()  # type: ignore[attr-defined]
         ):
             return "select a normal chess engine first"
-        token, problem = read_token_file(lichess_token_path(self.args))
-        if not token:
-            return problem
+        links = self.shared["lichess_links"]  # the accounts of the users, see links.py
+        player = player or links.clock_player()
+        link = links.get(player)
+        if link is None:
+            return "no Lichess account is connected" if player else "choose who plays"
         base_url = str(getattr(self.args, "lichess_url", "") or "https://lichess.org")
         try:
-            http = LichessHttp(token, base_url)
+            http = LichessHttp(link.token, base_url)
         except ValueError as exc:
             return str(exc)
-        token = ""
 
         # From here on no engine may run, whatever else happens.
         FairPlayLock.set_active(True)
+        links.playing = player
         self._invalidate_engine_search_results()  # type: ignore[attr-defined]
         await self.stop_search_and_clock()  # type: ignore[attr-defined]
         if self.state.picotutor is not None:
@@ -379,6 +385,7 @@ class LichessHostMixin:
         # online_mode() is true from here on: this stops a still running analysis at once
         await self._start_or_stop_analysis_as_needed()  # type: ignore[attr-defined]
         logger.info("lichess switched on; all engines are locked")
+        await links.note_playing(player)
         return ""
 
     async def lichess_disable(self) -> str:
@@ -395,6 +402,7 @@ class LichessHostMixin:
         await self._lichess_close_open_end()
         await session.stop()
         self.lichess = None
+        self.shared["lichess_links"].playing = ""
         self._lichess_set_headers(None)
         self._lichess_board_game = ""
         self.state.server_clock_provider = None
@@ -425,7 +433,7 @@ class LichessHostMixin:
             session.seek_error = ""  # with the next command the last search is old news
         error = ""
         if action == "on":
-            error = await self.lichess_enable()
+            error = await self.lichess_enable(str(getattr(event, "player", "") or ""))
         elif action == "off":
             error = await self.lichess_disable()
         elif session is None or not session.enabled:
@@ -932,8 +940,6 @@ class LichessHostMixin:
         if status["state"] != self._lichess_message_state:
             self._lichess_message = ""  # old news: the connection is back, or the game is over
         status["message"] = self._lichess_message or status.get("seek_error", "")
-        # while Lichess is on, the token was found; do not read the secret again for every move
-        status["token_problem"] = "" if self.lichess_online() else read_token_file(lichess_token_path(self.args))[1]
         set_menu_context(status)
         menu = getattr(self.state, "dgtmenu", None)
         if status.get("enabled") and menu is not None:

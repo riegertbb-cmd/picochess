@@ -14,7 +14,6 @@
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 import asyncio
-import json
 import logging
 import os
 import pathlib
@@ -45,13 +44,15 @@ from lichess.host import (
     lichess_blocks_event,
     lichess_online,
 )
+from lichess.links import Link, Links
+from lichess.page_texts import REASONS
 from lichess.session import GAME_LEFT_TO_THE_APP
+from lichess.web import ACTIONS
 from lichess.texts import (
     CLOCK_MENU_ITEMS,
     CLOCK_TEXTS,
     CORRECTION_MEMORY,
     NOTICE_TEXT_IDS,
-    PAGE_MESSAGES_DE,
     clock_is_corrected,
     clock_text,
     expect_correction,
@@ -68,10 +69,7 @@ from picostate import PicochessState
 from mainloop import MainLoop
 from picotalker import PicoTalkerDisplay
 from server import (
-    LICHESS_ACTIONS,
     BookHandler,
-    LichessActionHandler,
-    LichessPageHandler,
     WebDisplay,
     _lichess_fair_play_lock,
 )
@@ -464,7 +462,8 @@ class LichessSessionTest(unittest.IsolatedAsyncioTestCase):
         self.assertIn("chal0002", self.fake.challenges)
 
     async def test_a_bot_account_is_turned_away(self):
-        with patch("tests.lichess_fake.ACCOUNT", {"id": "boardplayer", "username": "BoardPlayer", "title": "BOT"}):
+        bot = {"id": "boardplayer", "username": "BoardPlayer", "title": "BOT"}
+        with patch.dict(self.fake.tokens, {TOKEN: (bot, "board:play")}):
             with self.assertLogs("lichess.session", level=logging.ERROR):
                 self.session.start()
                 await wait_for(lambda: self.session.error == "bot account")
@@ -1534,27 +1533,31 @@ class LichessTokenTest(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(("", "the Lichess token file cannot be read"), read_token_file(path))
             self.assertIn(path, "".join(logs.output))
 
-    async def test_program_starts_with_a_faulty_token_file(self):
-        """The page is told about the token file before the main loop runs: nothing in it may stop PicoChess."""
-        host = _host_stub({}, types.SimpleNamespace(dgtmenu=None, interaction_mode=Mode.NORMAL, variant="chess"))
+    async def test_lichess_without_a_player_stays_off(self):
+        """On the clock and at the start of PicoChess nobody says who plays."""
+        links = Links(pathlib.Path("/nonexistent"))
+        links._links = {PLAYER: Link(TOKEN, "BoardPlayer"), "0000000b": Link("other", "Other")}
+        host = LichessHostMixin()
+        host.shared = {"lichess_links": links}
+        host.state = types.SimpleNamespace(dgtmenu=None, variant="chess", interaction_mode=Mode.NORMAL)
+        host.args = types.SimpleNamespace()
         host.lichess = None
         host.pgn_mode = host.emulation_mode = host.legacy_online_engine = lambda: False
-        with tempfile.NamedTemporaryFile() as handle, patch("server.EventHandler.write_to_clients"):
-            handle.write("example-token-ABC123\r\n".encode("utf-16"))
-            handle.flush()
-            host.args = types.SimpleNamespace(lichess_token_file=handle.name)
-            with self.assertLogs(level=logging.ERROR):
-                host.lichess_status_changed()
-                reason = await host.lichess_enable()
-        self.assertEqual("the Lichess token file holds no valid token", reason)
-        self.assertEqual(reason, host.shared["system_info"]["lichess"]["token_problem"])
+        self.assertEqual("choose who plays", await host.lichess_enable())
+        self.assertEqual("no Lichess account is connected", await host.lichess_enable("0000000c"))
         self.assertFalse(FairPlayLock.active())
+        self.assertEqual("", links.playing)
+
+
+PLAYER = "0000000a"  # a user of PicoChess with a Lichess account
 
 
 def _host_stub(shared: dict, state=None):
     """A LichessHostMixin with only what the tested method touches."""
     host = LichessHostMixin()
     host.shared = shared
+    links = shared["lichess_links"] = Links(pathlib.Path("/nonexistent"))
+    links._links = {PLAYER: Link(TOKEN, "BoardPlayer", here=True)}
     host.state = state
     host.lichess = types.SimpleNamespace(enabled=True, game_in_progress=False, game=None)  # type: ignore[assignment]
     return host
@@ -1781,7 +1784,7 @@ class LichessDrawResignTest(unittest.IsolatedAsyncioTestCase):
             "challenge_yes": ("answer_challenge", (True,)),
             "challenge_no": ("answer_challenge", (False,)),
         }
-        self.assertEqual(set(LICHESS_ACTIONS), {"on", "off", *commands})
+        self.assertEqual(set(ACTIONS), {"on", "off", *commands})
         names = {name for name, _arguments in commands.values()}
         for action, (method, arguments) in commands.items():
             host = self._host()
@@ -2278,8 +2281,8 @@ class LichessBoardSetupTest(unittest.IsolatedAsyncioTestCase):
             host.lichess = None
             host.pgn_mode = host.emulation_mode = host.legacy_online_engine = lambda: False
             setattr({"host": host, "state": host.state, "args": host.args}[owner], name, value)
-            with patch("lichess.host.read_token_file", return_value=(TOKEN, "")):
-                self.assertEqual(reason, await host.lichess_enable())
+            self.assertEqual(reason, await host.lichess_enable())
+            self.assertEqual("", host.shared["lichess_links"].playing)
             self.assertFalse(FairPlayLock.active())
             self.assertFalse(host.lichess_online())
 
@@ -2298,7 +2301,7 @@ class LichessBoardSetupTest(unittest.IsolatedAsyncioTestCase):
         state = host.state
         state.best_sent_depth, state.dgtmenu = Mock(), Mock()
         tutor = state.picotutor = types.SimpleNamespace(board=chess.Board(), set_analysis_enabled=AsyncMock())
-        with patch("lichess.host.read_token_file", return_value=(TOKEN, "")), patch("lichess.host.LichessSession") as new:
+        with patch("lichess.host.LichessSession") as new, patch("lichess.links.write_file") as saved:
             new.return_value.game_in_progress, new.return_value.game = False, None
             new.return_value.stop = AsyncMock()
             # the connection may stand within a moment and has to find "login..." shown, or that stays
@@ -2312,6 +2315,11 @@ class LichessBoardSetupTest(unittest.IsolatedAsyncioTestCase):
                 [Message.SHOW_TEXT, Message.ONLINE_LOGIN, Message.EXIT_MENU], [type(message) for message in self.shown[-3:]]
             )
             self.assertEqual("", await host.lichess_enable())  # twice is no error
+            self.assertEqual("", await host.lichess_enable(PLAYER))
+            # one board, one game: somebody else has to wait
+            self.assertEqual("somebody else plays on Lichess", await host.lichess_enable("0000000b"))
+        self.assertEqual(PLAYER.encode(), saved.call_args.args[1])  # who plays the next time on the clock
+        self.assertEqual(PLAYER, host.shared["lichess_links"].playing)
         new.assert_called_once()
         self.assertEqual([True] * 4, locked)  # the lock comes first, before anything is stopped
         self.assertTrue(FairPlayLock.active())
@@ -2323,8 +2331,10 @@ class LichessBoardSetupTest(unittest.IsolatedAsyncioTestCase):
         host.lichess.game_in_progress = True
         self.assertEqual("finish the Lichess game first", await host.lichess_disable())
         self.assertTrue(FairPlayLock.active())
+        self.assertEqual(PLAYER, host.shared["lichess_links"].playing)
         host.lichess.game_in_progress = False
         self.assertEqual("", await host.lichess_disable())
+        self.assertEqual("", host.shared["lichess_links"].playing)
         self.assertFalse(FairPlayLock.active())
         self.assertFalse(ModeInfo.get_online_mode())
         self.assertIsNone(state.server_clock_provider)
@@ -2397,8 +2407,7 @@ class LichessBoardSetupTest(unittest.IsolatedAsyncioTestCase):
         state.brain_hint_clock_paused = True
         self.addCleanup(FairPlayLock.set_active, False)
         self.addCleanup(ModeInfo.set_online_mode, mode=False)
-        found = patch("lichess.host.read_token_file", return_value=(TOKEN, ""))
-        with found, patch("lichess.host.LichessSession") as session:
+        with patch("lichess.links.write_file"), patch("lichess.host.LichessSession") as session:
             self.assertEqual("", await host.lichess_enable())
         session.return_value.start.assert_called_once_with()
         self.assertFalse(state.brain_hint_clock_paused)
@@ -3236,56 +3245,7 @@ class TakebackVoiceTest(unittest.TestCase):
         talker.talk.assert_any_await(["newgame.ogg"])
 
 
-class LichessPageCommandTest(unittest.IsolatedAsyncioTestCase):
-    """Only the Lichess page of this PicoChess may send commands, not a page from elsewhere."""
-
-    async def _post(self, headers: dict, arguments: dict | None = None):
-        handler = Mock()
-        handler.request.headers = headers
-        given = {"action": "resign"} if arguments is None else arguments
-        handler.get_argument.side_effect = lambda name, default="": given.get(name, default)
-        with patch("server.Observable.fire", new_callable=AsyncMock) as fire:
-            await LichessActionHandler.post(handler)
-        return handler, fire
-
-    async def test_command_from_another_web_site_is_refused(self):
-        for origin in ("http://evil.example", "https://picochess.local.evil.example", "null"):
-            handler, fire = await self._post({"Host": "picochess.local", "Origin": origin})
-            fire.assert_not_awaited()
-            handler.set_status.assert_called_once_with(403)
-            self.assertIs(False, handler.write.call_args.args[0]["success"])
-        handler, fire = await self._post({"Origin": "null"})  # neither side says who it is
-        fire.assert_not_awaited()
-
-    async def test_page_hears_why_a_command_was_not_taken(self):
-        for arguments, status, error in (
-            ({"action": "surrender"}, 400, "unknown action"),
-            ({}, 400, "unknown action"),
-            ({"action": "seek", "minutes": "ten"}, 400, "invalid clock"),
-            ({"action": "seek", "minutes": "10", "increment": ""}, 400, "invalid clock"),
-        ):
-            handler, fire = await self._post({"Host": "picochess.local"}, arguments)
-            fire.assert_not_awaited()
-            handler.set_status.assert_called_once_with(status)
-            handler.write.assert_called_once_with({"success": False, "error": error})
-        handler, fire = await self._post(
-            {"Host": "picochess.local"}, {"action": "seek", "minutes": "15", "increment": "10", "rated": "true"}
-        )
-        handler.write.assert_called_once_with({"success": True})
-        event = fire.await_args.args[0]
-        self.assertEqual(("seek", 15, 10, True), (event.action, event.minutes, event.increment, event.rated))
-
-    def test_page_gets_its_texts_and_the_choice_of_clocks(self):
-        handler = types.SimpleNamespace(theme="dark", shared={}, render=Mock())
-        LichessPageHandler.get(handler)
-        values = handler.render.call_args.kwargs
-        self.assertEqual(PAGE_MESSAGES_DE, json.loads(values["messages_de"]))
-        self.assertNotIn("<", values["messages_de"])  # nothing may end the script element
-        self.assertEqual(
-            [(preset["minutes"], preset["increment"]) for preset in values["presets"]],
-            [(item[3], item[4]) for item in CLOCK_MENU_ITEMS if item[0] == "seek"],
-        )
-
+class LichessBookTest(unittest.IsolatedAsyncioTestCase):
     async def test_opening_book_is_closed_during_lichess(self):
         books = [{"index": 0, "file": "books/a.bin", "label": "A"}]
         for lichess_on, looked_up in ((True, 0), (False, 1)):
@@ -3316,24 +3276,12 @@ class LichessPageCommandTest(unittest.IsolatedAsyncioTestCase):
             display._build_game_header(game)
             self.assertIs(headers is not None, names.items() <= dict(game.headers).items())
 
-    async def test_own_page_and_plain_clients_are_served(self):
-        for headers in (
-            {"Host": "picochess.local", "Origin": "http://picochess.local"},
-            {"Host": "192.168.1.20:8080", "Origin": "http://192.168.1.20:8080"},
-            {"Host": "PicoChess.local", "Origin": "http://picochess.local"},
-            {"Host": "picochess.local"},  # curl, the MCP server: no browser, no Origin
-        ):
-            handler, fire = await self._post(headers)
-            fire.assert_awaited_once()
-            handler.set_status.assert_not_called()
-            self.assertEqual("resign", fire.await_args.args[0].action)
-
     def test_page_that_asked_about_aborting_never_resigns(self):
         root = pathlib.Path(__file__).parents[1]
-        page = (root / "web/picoweb/templates/lichess.html").read_text(encoding="utf-8")
+        page = (root / "web/picoweb/static/js/lichess.js").read_text(encoding="utf-8")
         self.assertIn("if (abortable) { action = 'abort'; }", page)
         self.assertLess(page.index("action = 'abort'"), page.index("t('confirm_' + action)"))
-        self.assertIn("abort", LICHESS_ACTIONS)
+        self.assertIn("abort", ACTIONS)
 
     def test_main_page_knows_of_the_lock_before_it_looks_anything_up(self):
         root = pathlib.Path(__file__).parents[1]
@@ -3573,19 +3521,18 @@ class LichessRulesTest(unittest.TestCase):
         self.assertFalse(host.lichess_filter_event(Event.NEW_GAME(pos960=518)))  # a local game after it
         self.assertNotIn("lichess_headers", shared)
 
-    def test_page_knows_every_reason_in_german(self):
+    def test_page_knows_every_reason(self):
         source = "".join(
             pathlib.Path(lichess_package.__file__).with_name(name).read_text(encoding="utf-8")
-            for name in ("host.py", "session.py")
+            for name in ("host.py", "session.py", "links.py", "web.py")
         )
         reasons = set(re.findall(r'(?:return|return "",|error =) "([^"]*[A-Za-z][^"]*)"', source))
+        reasons.update(re.findall(r'(?:LinkError|self\.refuse)\("([^"]*)"', source), re.findall(r'"(Lichess does not answer)"', source))
         reasons.update(GAME_LEFT_TO_THE_APP.values())
         self.assertIn("finish the Lichess game first", reasons)
         self.assertIn("the Lichess token file cannot be read", reasons)
-        self.assertEqual(set(), reasons - set(PAGE_MESSAGES_DE))
-        repo = pathlib.Path(lichess_package.__file__).parent.parent
-        page = (repo / "web/picoweb/templates/lichess.html").read_text(encoding="utf-8")
-        self.assertIn("{% raw messages_de %}", page)
+        self.assertIn("wrong password", reasons)
+        self.assertEqual(set(), reasons - set(REASONS))
 
     def test_lichess_online_tolerates_objects_without_a_session(self):
         self.assertFalse(lichess_online(object()))
