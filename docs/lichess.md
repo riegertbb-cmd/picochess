@@ -1,10 +1,10 @@
 # Lichess direkt in PicoChess spielen
 
 *English summary: this fork can play games on lichess.org straight from the
-electronic board through the Lichess Board API. Put a personal API token with
-the single scope `board:play` into `/opt/picochess/lichess.token`, open
-`http://<your-pi>/lichess` and switch Lichess on. While it is on, every engine
-in PicoChess is locked.*
+electronic board through the Lichess Board API. Every user of PicoChess plays with
+their own account: open `http://<your-pi>/lichess` on a phone, sign in, tap "Connect
+with Lichess" (or type in a personal token with the single scope `board:play`) and
+switch Lichess on. While it is on, every engine in PicoChess is locked.*
 
 Mit dieser Erweiterung spielst du auf [lichess.org](https://lichess.org) gegen
 Menschen, direkt vom Brett aus. Es braucht dafür weder DGT LiveChess noch einen
@@ -22,46 +22,77 @@ Lichess-Server.
 - Ein normales Lichess-Konto. PicoChess benutzt die Board-Schnittstelle für
   elektronische Bretter. Die Bot-Schnittstelle wird nie angesprochen; ein
   Bot-Konto lehnt PicoChess ab.
-- Ein persönliches Zugangs-Token von Lichess (einmalig, siehe unten).
+- Einen Benutzer in PicoChess (Menü > System > Benutzer, siehe [accounts.md](accounts.md)).
+  Vom Handy aus braucht er ein Passwort.
 
-## Einmalig: Token anlegen und auf dem Pi ablegen
+## Einmalig: Lichess-Konto verbinden
 
-1. Am Rechner oder Handy bei Lichess anmelden und diese Seite öffnen:
-   <https://lichess.org/account/oauth/token/create?scopes[]=board:play&description=PicoChess>
-2. Es darf nur **ein** Recht angehakt sein: „Partien mit der Brett-API spielen"
-   (`board:play`). Token erzeugen. Lichess zeigt es nur dieses eine Mal an.
-3. Auf dem Pi anmelden (per SSH, als der Benutzer, mit dem PicoChess
-   installiert wurde) und das Token in eine eigene Datei schreiben:
+Jeder Benutzer von PicoChess verbindet sein eigenes Lichess-Konto und spielt nur damit.
 
-   ```sh
-   cd /opt/picochess
-   nano lichess.token      # Token einfügen, mit Strg+O speichern, mit Strg+X beenden
-   chmod 600 lichess.token
-   ```
+1. Am Handy oder PC `http://<Name-oder-Adresse-des-Pi>/lichess` öffnen und als der Benutzer
+   anmelden, der spielen will.
+2. **Mit Lichess verbinden** tippen. Lichess fragt, ob PicoChess Partien am Brett spielen darf
+   (nur dieses eine Recht, `board:play`). Erlauben, und das Konto ist verbunden.
 
-Kann PicoChess mit der Datei nichts anfangen, sagt die Lichess-Seite, warum. Darf
-es sie nicht lesen, gehört sie einem anderen Benutzer, zum Beispiel nach
-`sudo nano`; dann hilft `sudo chown $USER lichess.token`. In der Datei darf nur
-das Token stehen, als einfacher Text.
+Lichess weist dabei vielleicht darauf hin, dass die Verbindung zurück nicht gesichert ist. Das
+stimmt: Die Seite von PicoChess ist im Heimnetz unverschlüsselt. Auf diesem Weg kommt aber nur ein
+Code zurück, mit dem niemand sonst etwas anfangen kann (OAuth mit PKCE). Das Token selbst holt
+sich der Pi verschlüsselt bei Lichess. Es gilt ein Jahr, danach einmal neu verbinden.
 
-Das Token ist ein Passwort für dein Konto. Es gehört nur in diese Datei, nicht
-in `picochess.ini`, nicht in ein Git-Repository und nicht in einen Chat.
-PicoChess schreibt es in kein Protokoll und zeigt es auf keiner Seite an. Die
-Datei steht in `.gitignore` und bleibt bei Updates erhalten. Wenn das Token in
-falsche Hände geraten sein könnte, lösche es bei Lichess unter
-<https://lichess.org/account/oauth/token> und lege ein neues an.
+Das Display eines Geräts mit [Kiosk](appliance.md) kann lichess.org nicht öffnen. Es zeigt deshalb
+die Adresse für das Handy.
 
-Ein anderer Ablageort geht mit `lichess-token-file = /pfad/zur/datei` in
-`picochess.ini`.
+**Oder ein Token eintippen:** Unter „Stattdessen ein Token eingeben" geht auch ein persönliches
+Zugangs-Token, auch am Display. Anlegen bei Lichess auf dieser Seite, mit nur dem Recht „Partien mit
+der Brett-API spielen":
+<https://lichess.org/account/oauth/token/create?scopes[]=board:play&description=PicoChess>
+Vom Handy aus geht das Token dabei unverschlüsselt durch das Heimnetz. Der Weg über „Mit Lichess
+verbinden" ist deshalb besser.
+
+PicoChess prüft jedes Token bei Lichess, bevor es gespeichert wird: ob es gilt, ob es am Brett
+spielen darf und zu welchem Konto es gehört. Danach zeigt es das Token nirgends mehr an, auch nicht
+im Protokoll.
+
+**Das bisherige gemeinsame Token:** Lag bisher ein Token in `/opt/picochess/lichess.token`, geht es
+nicht verloren. Die Lichess-Seite fragt am Display oder einen Verwalter, wem es gehört. Ein Tipp gibt es
+diesem Benutzer; bis dahin spielt niemand damit. Danach geht es an der Uhr und nach einem Neustart
+weiter wie bisher. (Ein anderer Ort dieser Datei: `lichess-token-file` in `picochess.ini`.)
+
+**Konto trennen** geht auf derselben Seite. Eine Erlaubnis aus „Mit Lichess verbinden" zieht
+PicoChess dabei auch bei Lichess zurück. Ein eingetipptes Token löschst du selbst unter
+<https://lichess.org/account/oauth/token>.
+
+## Wer spielt
+
+- **Am Handy oder PC** spielt, wer angemeldet ist, mit seinem eigenen Konto. Auch ein Verwalter
+  spielt nicht für andere.
+- **Am Display** meldet sich niemand an. Dort wählst du unter „Wer spielt?" den Benutzer und gibst
+  sein Passwort ein. Wer keins hat, spielt ohne.
+- **„Am Schachcomputer ohne mein Passwort":** Mit diesem Haken verzichtet ein Benutzer dort auf die
+  Frage. Nur ein solcher Benutzer kann Lichess auch über die Uhr oder beim Start von PicoChess
+  einschalten. Sind es mehrere, spielt, wer zuletzt gespielt hat.
+- **Ein Brett, eine Partie:** Solange Lichess eingeschaltet ist, gehört es dem, der es eingeschaltet
+  hat. Nur er und das Display dürfen ziehen, aufgeben, Remis anbieten oder suchen, auch auf der
+  Hauptseite. Andere Geräte sehen nur, dass jemand spielt. Ein Verwalter kann Lichess zwischen zwei
+  Partien ausschalten.
+- **An- oder Abmelden** ändert an einer laufenden Partie nichts.
+- **Neues Passwort durch jemand anderen:** Setzt ein Verwalter oder das Display das Passwort eines
+  Benutzers neu, wird dessen Lichess-Konto getrennt. Sonst käme man auf diesem Weg an das Konto.
+  Ändert er es selbst, bleibt es verbunden. Wird ein Benutzer gelöscht, geht sein Token mit.
+
+Die Token liegen auf dem Pi unter `~/.local/share/picochess-lichess/`, je Benutzer in einer Datei,
+die nur der Benutzer von PicoChess lesen darf. Verschlüsselt sind sie dort nicht: Wer die
+Speicherkarte in die Hand bekommt, kann sie lesen.
 
 ## Einschalten
 
-- **An der Uhr:** Menü, dann „Partie", dann „Lichess", dann „Lichess ein".
+- **An der Uhr:** Menü, dann „Partie", dann „Lichess", dann „Lichess ein" (für einen Benutzer mit
+  dem Haken „ohne mein Passwort", sonst zeigt die Uhr „geht nicht").
 - **Am Handy:** im Browser `http://<Name-oder-Adresse-des-Pi>/lichess` öffnen
   und „Einschalten" tippen. Die Seite ist auch über das Menü der Weboberfläche
   erreichbar (System, dann „Lichess").
 - Oder dauerhaft: `lichess = true` in `picochess.ini`. Dann ist Lichess nach
-  jedem Start eingeschaltet, und eine laufende Partie wird nach einem Neustart
+  jedem Start für diesen Benutzer eingeschaltet, und eine laufende Partie wird nach einem Neustart
   wieder aufgenommen.
 
 Einschalten geht nur im normalen Spielmodus mit einer gewöhnlichen
@@ -269,9 +300,9 @@ Die Sperre gilt ab dem Einschalten, auch wenn gerade keine Partie läuft.
   Uhr); andere bleiben für die App liegen.
 - Den Sieg beanspruchen, wenn der Gegner die Partie verlassen hat, geht nur in
   der Lichess-App. Ohne das endet die Partie, wenn seine Zeit abgelaufen ist.
-- Die Seite `/lichess` ist wie die übrige Weboberfläche von PicoChess für alle
-  Geräte im Heimnetz ohne Anmeldung bedienbar. Befehle, die ein Browser von
-  einer fremden Webseite aus schickt, nimmt sie nicht an.
+- Wer am Display steht, darf in eine laufende Partie eingreifen, auch in die eines anderen.
+- Das Anmelden bei Lichess ist gegen einen nachgebauten Server geprüft, noch nicht gegen
+  lichess.org selbst.
 - Geprüft wurde mit einem nachgebauten DGT-Brett samt DGT 3000, das dieselben
   Daten schickt wie die Geräte über das Kabel, gegen einen nachgebauten Server
   und gegen die echte Lichess-Server-Software auf einem eigenen Rechner. Am
@@ -284,11 +315,12 @@ Die Sperre gilt ab dem Einschalten, auch wenn gerade keine Partie läuft.
 
 | Anzeige | Bedeutung |
 | --- | --- |
-| „kein Lichess-Token hinterlegt" (Seite) | Die Datei `lichess.token` fehlt. |
-| „darf die Datei mit dem Lichess-Token nicht lesen" (Seite) | Sie gehört einem anderen Benutzer: `sudo chown $USER lichess.token`. |
-| „kein gültiges Token" (Seite) | Die Datei ist leer, enthält noch etwas anderes oder ist nicht als einfacher Text gespeichert. Das Token neu hineinschreiben. |
+| „Wähle zuerst auf der Lichess-Seite, wer spielt" | An der Uhr oder beim Start: Kein Benutzer erlaubt es am Schachcomputer ohne Passwort. |
+| „Lichess kennt dieses Token nicht" (Seite) | Es wurde bei Lichess gelöscht oder nicht ganz eingetippt. |
+| „darf nicht am Brett spielen" (Seite) | Dem Token fehlt das Recht `board:play`. Ein neues anlegen. |
+| „Das hat zu lange gedauert" (Seite) | Zwischen „Mit Lichess verbinden" und der Erlaubnis lagen mehr als 15 Minuten, oder PicoChess wurde neu gestartet. Noch einmal beginnen. |
 | „login..." bleibt stehen (Uhr) / „Verbinde…" (Seite) | Der Pi erreicht Lichess nicht. WLAN und Internet prüfen; er versucht es von selbst weiter. |
-| „login error" (Uhr) / „Lichess lehnt das Token ab" (Seite) | Neues Token mit dem Recht `board:play` anlegen. |
+| „login error" (Uhr) / „lässt PicoChess mit diesem Konto nicht mehr spielen" (Seite) | Das Konto trennen und neu verbinden. |
 | „zu schnell" | Die Partie ist für die Brett-Schnittstelle zu schnell (Blitz oder Bullet). |
 | „nur Standard" | Keine Standardpartie aus der Grundstellung mit Uhr. Oft ist es die Bedenkzeit „Unbegrenzt", die Lichess gegen den Computer und gegen Freunde vorschlägt. |
 | „Zug Fehler" | Lichess hat einen Zug abgelehnt; PicoChess stellt die Stellung des Servers wieder her. |
@@ -296,8 +328,7 @@ Die Sperre gilt ab dem Einschalten, auch wenn gerade keine Partie läuft.
 | „Ausschalten geht erst, wenn die Lichess-Partie beendet ist" (Seite) | Lichess lässt sich während einer Partie nicht ausschalten. |
 | „Partie abgebrochen" gleich zu Beginn | Lichess hat die Partie beendet, weil ein erster Zug zu spät kam (siehe „Der erste Zug eilt"). |
 
-Die Seite nennt die Gründe auf Deutsch, wenn der Browser auf Deutsch
-eingestellt ist. Antworten des Lichess-Servers selbst erscheinen auf Englisch,
+Die Seite spricht die Sprache von PicoChess (`language` in `picochess.ini`), auch bei den Gründen. Antworten des Lichess-Servers selbst erscheinen auf Englisch,
 bis auf die wichtigsten (Spielsperre, zu viele Anfragen).
 
 Bei Verbindungsabbrüchen versucht PicoChess es von selbst erneut, während

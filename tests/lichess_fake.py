@@ -30,7 +30,7 @@ import json
 import random
 import sys
 import time
-from urllib.parse import parse_qs
+from urllib.parse import parse_qs, urlencode
 
 import chess
 
@@ -327,6 +327,12 @@ class FakeLichess:
             if path == "/api/token/test" and method == "POST":  # answers for any token, without one of its own
                 tested = body.decode("ascii").split(",")
                 await self._json(writer, 200, {token: self._known(token) for token in tested})
+                return
+            if path.startswith("/oauth?") and method == "GET":  # the page where the user says yes, without the page
+                back = self.allow(path)
+                asked = self.codes[back["code"]][0]
+                writer.write(f"HTTP/1.1 302 X\r\nLocation: {asked['redirect_uri']}?{urlencode(back)}\r\nContent-Length: 0\r\n\r\n".encode())
+                await writer.drain()
                 return
             if path == "/api/token" and method == "POST":
                 await self._give_token(writer, form)

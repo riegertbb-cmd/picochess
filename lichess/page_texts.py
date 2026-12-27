@@ -130,7 +130,7 @@ PAGE: Dict[str, Tuple[str, str, str, str, str, str]] = {
     ),
     "password_of": ("Password of {user}", "Passwort von {user}", "Wachtwoord van {user}", "Mot de passe de {user}", "Contraseña de {user}", "Password di {user}"),
     "go_on": ("Continue", "Weiter", "Verder", "Continuer", "Continuar", "Continua"),
-    "cancel_box": ("Cancel", "Abbrechen", "Annuleren", "Annuler", "Cancelar", "Annulla"),
+    "cancel_box": ("Back", "Zurück", "Terug", "Retour", "Volver", "Indietro"),
     "connected": (
         "The Lichess account is connected.",
         "Das Lichess-Konto ist verbunden.",

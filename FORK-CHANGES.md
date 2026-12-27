@@ -20,6 +20,22 @@ Die Änderungen dieses Forks stammen von Andreas Rieger (GitHub: `riegertbb-cmd`
 und Claude (KI von Anthropic). „riegertbb-cmd“ in den Dateiköpfen steht für
 Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 
+## 2026-12-27: Every user plays on Lichess with their own account
+
+One token file on the computer served everybody in the home network. Now each user of PicoChess connects
+their own Lichess account on the page `/lichess`: over the page of Lichess (OAuth with PKCE), or by typing in
+a token. Other devices have to sign in and play with the account of who has signed in; the display asks who
+plays. A game belongs to who has switched Lichess on. A token that was there before is given to one of
+the users with a tap. The page speaks the six languages of PicoChess. Guide: `docs/lichess.md`.
+
+New files (GPL-3.0-or-later): `lichess/links.py`, `lichess/page_texts.py`, `lichess/web.py`,
+`web/picoweb/static/js/lichess.js`, `tests/test_lichess_links.py`.
+
+Changed: `lichess/host.py`, `lichess/http.py`, `lichess/session.py`, `lichess/texts.py`, `accounts/service.py`,
+`accounts/texts.py`, `server.py`, `picochess.py`, `dgt/api.py`, `configuration.py`,
+`web/picoweb/templates/lichess.html`, `tests/lichess_fake.py`, `tests/test_lichess.py`, `tests/test_ivory.py`,
+`tests/test_twoplayers.py`, `docs/lichess.md`, `docs/accounts.md`, `AGENTS.md`.
+
 ## 2026-12-27: Other devices sign in with the users of the chess trainer
 
 Settings, network, updates and the trainer asked a phone or PC for the user and password of the

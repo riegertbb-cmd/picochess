@@ -14,6 +14,7 @@
     var WORDS = window.PicoLichessWords;
     var now = null;         // the last status
     var chosen = '';        // the user this page is about
+    var good = '';          // words about something that has worked
     var said = '';          // the answer to the last command here, already in the language of the page
     var sending = false;
     var abortable = false;
@@ -56,9 +57,10 @@
         show('switch', true);
     }
 
-    // done(password) is called when the user goes on
-    function question(text, wantsPassword, done) {
+    // done(password) is called when the user goes on; the key says what it does
+    function question(text, key, wantsPassword, done) {
         byId('ask-text').textContent = text;
+        byId('ask-yes').textContent = t(key);
         show('ask-password-box', wantsPassword);
         byId('ask-password').value = '';
         byId('ask-yes').className = wantsPassword ? 'primary' : 'danger';
@@ -73,7 +75,7 @@
     function withPassword(needed, done) {
         var one = user();
         if (!now || !now.at_device || !needed || !one || !one.password) { done(''); return; }
-        question(t('password_of', {user: one.name}), true, done);
+        question(t('password_of', {user: one.name}), 'go_on', true, done);
     }
 
     /* -- commands -- */
@@ -81,6 +83,7 @@
     function send(url, options, done) {
         if (sending) { return; }
         sending = true;
+        good = '';
         options.method = 'POST';
         fetch(url, options).then(function (response) {
             return response.json().catch(function () { return {}; }).then(function (data) {
@@ -158,8 +161,10 @@
         renderAccount(status);
         byId('state').textContent = t('s_' + state) + (state === 'seeking' && status.seeking ? ' ' + status.seeking : '');
         byId('account').textContent = status.account || '';
-        var message = said || ownWords(status.message || status.error || '');
+        var problem = said || ownWords(status.message || status.error || '');
+        var message = problem || good;
         byId('message').textContent = message;
+        byId('message').classList.toggle('good', !problem);
         show('message', Boolean(message));
         byId('btn-on').disabled = Boolean(status.enabled) || !user() || !user().account;
         byId('btn-off').disabled = !status.enabled || playing || !status.may_switch_off;
@@ -214,7 +219,7 @@
         var action = button.getAttribute('data-action');
         if (action === 'resign') {
             if (abortable) { action = 'abort'; }    // a move that comes in meanwhile must not turn it into a resignation
-            question(t('confirm_' + action), false, function () { play(action); });
+            question(t('confirm_' + action), action, false, function () { play(action); });
         } else if (action === 'on') {
             withPassword(!(user() || {}).here, function (password) { play('on', {player: chosen, password: password}); });
         } else if (action === 'seek') {
@@ -254,7 +259,7 @@
     });
     byId('here').addEventListener('change', function () { change('here', {on: byId('here').checked}); });
     byId('btn-remove').addEventListener('click', function () {
-        question(t('confirm_remove', {account: (user() || {}).account || ''}), false, function () { change('remove'); });
+        question(t('confirm_remove', {account: (user() || {}).account || ''}), 'remove', false, function () { change('remove'); });
     });
     byId('btn-device').addEventListener('click', function () { change('device'); });
 
@@ -265,7 +270,7 @@
     // back from Lichess; the address may come from anywhere, so only known words are shown
     var back = new URLSearchParams(window.location.search).get('said');
     if (back !== null) {
-        said = back === 'connected' ? t('connected') : WORDS.reasons[back] || WORDS.reasons['Lichess was not allowed'];
+        if (back === 'connected') { good = t('connected'); } else { said = WORDS.reasons[back] || WORDS.reasons['Lichess was not allowed']; }
         window.history.replaceState(null, '', '/lichess');
     }
 
