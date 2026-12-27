@@ -36,6 +36,19 @@ Changed: `lichess/host.py`, `lichess/http.py`, `lichess/session.py`, `lichess/te
 `web/picoweb/templates/lichess.html`, `tests/lichess_fake.py`, `tests/test_lichess.py`, `tests/test_ivory.py`,
 `tests/test_twoplayers.py`, `docs/lichess.md`, `docs/accounts.md`, `AGENTS.md`.
 
+## 2026-12-27: Change of language, and English words on a German page
+
+After another language was chosen, the menu at the side of a PC kept the old words and the old mark in the list of
+languages. The page now takes over a new language at once, also one chosen on another device. The header of the game
+and the names at the clocks no longer show the program's own English words ("Player", "vs", "PicoChess game",
+"5s move", "full speed") in the other languages. The saved PGN keeps them, and names of people are not touched.
+
+Modified files of this fork: `web/game_texts.py`, `web/picoweb/static/js/ivory.js`, `web/AGENTS.md`;
+new test `tests/test_web_language.py` with a GPL-3.0-or-later header; `tests/test_web_history.py` and
+`tests/web_escape_test.js` load the two new functions.
+
+Modified files of the original program: `web/picoweb/static/js/app.js`, `web/picoweb/templates/clock.html`.
+
 ## 2026-12-27: Other devices sign in with the users of the chess trainer
 
 Settings, network, updates and the trainer asked a phone or PC for the user and password of the

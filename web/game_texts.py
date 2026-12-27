@@ -14,6 +14,8 @@
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 """The words around starting and ending a game on the main page, see static/js/game-keys.js.
+The "header." words show the program's own English words of the game header and the names, see shownName()
+in static/js/app.js. The PGN itself keeps them in English.
 
 They join the catalogs in web/menu_translate.py. Every language has every key; a test checks it.
 """
@@ -27,6 +29,13 @@ CLOCK_TEXTS = (
 
 GAME_TEXTS: dict[str, dict[str, str]] = {
     "en": {
+        "header.player": "Player",
+        "header.remote_player": "Remote Player",
+        "header.vs": "vs",
+        "header.game": "PicoChess game",
+        "header.board_game": "Board game",
+        "header.full_speed": "full speed",
+        "header.per_move": "{time}/move",
         "play.offer_draw": "Offer Draw",
         "play.cancel": "Cancel",
         "play.start": "Start game",
@@ -62,6 +71,13 @@ GAME_TEXTS: dict[str, dict[str, str]] = {
         "system.retro_group": "Retro Computers",
     },
     "de": {
+        "header.player": "Spieler",
+        "header.remote_player": "Gegenspieler",
+        "header.vs": "gegen",
+        "header.game": "PicoChess-Partie",
+        "header.board_game": "Brettpartie",
+        "header.full_speed": "volle Geschwindigkeit",
+        "header.per_move": "{time}/Zug",
         "play.offer_draw": "Remis anbieten",
         "play.cancel": "Abbrechen",
         "play.start": "Partie starten",
@@ -97,6 +113,13 @@ GAME_TEXTS: dict[str, dict[str, str]] = {
         "system.retro_group": "Retro-Computer",
     },
     "nl": {
+        "header.player": "Speler",
+        "header.remote_player": "Speler op afstand",
+        "header.vs": "tegen",
+        "header.game": "PicoChess-partij",
+        "header.board_game": "Bordpartij",
+        "header.full_speed": "volle snelheid",
+        "header.per_move": "{time}/zet",
         "play.offer_draw": "Remise aanbieden",
         "play.cancel": "Annuleren",
         "play.start": "Partij starten",
@@ -132,6 +155,13 @@ GAME_TEXTS: dict[str, dict[str, str]] = {
         "system.retro_group": "Retro",
     },
     "fr": {
+        "header.player": "Joueur",
+        "header.remote_player": "Joueur à distance",
+        "header.vs": "contre",
+        "header.game": "Partie PicoChess",
+        "header.board_game": "Partie sur échiquier",
+        "header.full_speed": "vitesse maximale",
+        "header.per_move": "{time}/coup",
         "play.offer_draw": "Proposer nulle",
         "play.cancel": "Annuler",
         "play.start": "Commencer",
@@ -167,6 +197,13 @@ GAME_TEXTS: dict[str, dict[str, str]] = {
         "system.retro_group": "Rétro",
     },
     "es": {
+        "header.player": "Jugador",
+        "header.remote_player": "Jugador remoto",
+        "header.vs": "contra",
+        "header.game": "Partida de PicoChess",
+        "header.board_game": "Partida de tablero",
+        "header.full_speed": "velocidad máxima",
+        "header.per_move": "{time}/jugada",
         "play.offer_draw": "Ofrecer tablas",
         "play.cancel": "Cancelar",
         "play.start": "Empezar",
@@ -202,6 +239,13 @@ GAME_TEXTS: dict[str, dict[str, str]] = {
         "system.retro_group": "Retro",
     },
     "it": {
+        "header.player": "Giocatore",
+        "header.remote_player": "Giocatore remoto",
+        "header.vs": "contro",
+        "header.game": "Partita PicoChess",
+        "header.board_game": "Partita su scacchiera",
+        "header.full_speed": "velocità massima",
+        "header.per_move": "{time}/mossa",
         "play.offer_draw": "Offri patta",
         "play.cancel": "Annulla",
         "play.start": "Inizia",
