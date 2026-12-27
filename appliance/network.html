@@ -151,12 +151,15 @@
         </form>
     </section>
 </main>
+<script src="/words.js?lang={{ language }}"></script>
 <script>
 (function () {
     'use strict';
     var german = {{ "true" if language == "de" else "false" }};
-    function t(de, en) { return german ? de : en; }
-    document.documentElement.lang = german ? 'de' : 'en';
+    // fork: German and English stand here, the other languages in web/words
+    var LANG = window.picoWords.lang;
+    function t(de, en) { return german ? de : window.picoWords.tr(en); }
+    document.documentElement.lang = LANG;
 
     var PROBLEMS = {
         password: t('Das Passwort stimmt nicht.', 'The password is wrong.'),
@@ -197,7 +200,7 @@
     var searched = false;
     var timer = 0;
 
-    function quoted(name) { return german ? '„' + name + '“' : '“' + name + '”'; }
+    function quoted(name) { return german ? '„' + name + '“' : /fr|es|it/.test(LANG) ? '«' + name + '»' : '“' + name + '”'; }
 
     function make(tag, className, text) {
         var node = document.createElement(tag);
@@ -458,7 +461,7 @@
 
     function size(bytes) {
         var big = bytes >= 1e9;
-        return (bytes / (big ? 1e9 : 1e6)).toLocaleString(german ? 'de' : 'en', { maximumFractionDigits: big ? 1 : 0 }) + (big ? ' GB' : ' MB');
+        return (bytes / (big ? 1e9 : 1e6)).toLocaleString(LANG, { maximumFractionDigits: big ? 1 : 0 }) + (big ? ' GB' : ' MB');
     }
 
     function space(value) { return value.total ? size(value.free) + t(' frei von ', ' free of ') + size(value.total) : ''; }
@@ -569,7 +572,7 @@
     }
 
     function listCountries(codes) {
-        var names = window.Intl && Intl.DisplayNames ? new Intl.DisplayNames([german ? 'de' : 'en'], { type: 'region' }) : null;
+        var names = window.Intl && Intl.DisplayNames ? new Intl.DisplayNames([LANG], { type: 'region' }) : null;
         var list = codes.map(function (code) { return { code: code, name: names ? names.of(code) : code }; });
         list.sort(function (a, b) { return a.name.localeCompare(b.name); });
         element('country').replaceChildren.apply(element('country'), list.map(function (country) {
@@ -577,7 +580,7 @@
             option.value = country.code;
             return option;
         }));
-        element('country').value = german ? 'DE' : 'GB';
+        element('country').value = { de: 'DE', nl: 'NL', fr: 'FR', es: 'ES', it: 'IT' }[LANG] || 'GB';
     }
 
     element('title').textContent = document.title = t('Netzwerk und System', 'Network and system');

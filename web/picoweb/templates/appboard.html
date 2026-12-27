@@ -5,7 +5,7 @@
   This file is part of PicoChess and is licensed under the GNU General Public
   License, version 3 or (at your option) any later version. See LICENSE.
 -->
-<html lang="en">
+<html lang="{{ language }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -112,6 +112,7 @@
         </details>
     </section>
 </main>
+<script src="/words.js?lang={{ language }}"></script>
 <script>
 (function () {
     'use strict';
@@ -150,15 +151,19 @@
     // reasons and answers of PicoChess: English form or key -> [English, German] (appboard/texts.py)
     var MESSAGES = {% raw messages %};
     var PIECES = { k: '\u265A', q: '\u265B', r: '\u265C', b: '\u265D', n: '\u265E', p: '\u265F' };
-    var german = (navigator.language || 'en').toLowerCase().indexOf('de') === 0;
+    var german = window.picoWords.lang === 'de';  // fork: the language of PicoChess, not of the browser
     var status = {}, from = null, turned = false;
     var ANSWER_SHOWN = 15000, answerUntil = 0;  // milliseconds; after that, the reason may no longer be true
 
-    function t(key) { return TEXT[german ? 'de' : 'en'][key] || key; }
+    var OWN = german ? TEXT.de : window.picoWords.dict(TEXT.en);
+    function t(key) { return OWN[key] || key; }
     function byId(id) { return document.getElementById(id); }
     function show(node, visible) { node.classList.toggle('hidden', !visible); }
     function all(selector) { return Array.prototype.slice.call(document.querySelectorAll(selector)); }
-    function words(message) { return MESSAGES[message] ? MESSAGES[message][german ? 1 : 0] : message; }
+    function words(message) {
+        if (!MESSAGES[message]) { return message; }
+        return german ? MESSAGES[message][1] : window.picoWords.tr(MESSAGES[message][0]);
+    }
 
     all('[data-t]').forEach(function (node) { node.textContent = t(node.getAttribute('data-t')); });
 

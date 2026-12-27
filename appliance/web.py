@@ -32,6 +32,7 @@ from typing import Any, Callable, Optional, Sequence
 import tornado.web  # type: ignore
 
 from appliance import common, health, network
+from web import words
 
 logger = logging.getLogger(__name__)
 
@@ -202,7 +203,11 @@ class ApplianceTransform(tornado.web.OutputTransform):
                     "look": common.web_look(common.ini_setting(folder, "web-look")),
                 }
             )
-            tag = f'<script src="/update/appliance.js" data-settings="{html.escape(settings)}" defer></script>'
+            language = words.language(common.ini_setting(folder, "language", "en"))
+            tag = (
+                f'<script src="/words.js?lang={language}" defer></script>'
+                f'<script src="/update/appliance.js" data-settings="{html.escape(settings)}" defer></script>'
+            )
             chunk = chunk[:end] + tag.encode() + chunk[end:]
             if "Content-Length" in headers:
                 headers["Content-Length"] = str(len(chunk))

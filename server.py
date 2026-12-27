@@ -88,6 +88,7 @@ from dgt.iface import DgtIface
 from eboard.eboard import EBoard as EBoardProtocol
 from pgn import ModeInfo, add_picotutor_variations_to_game, game_with_legal_pending_move, replay_variant_board
 import picotutor_constants as picotutor_c
+from web import words as page_words
 
 
 def _supports_linux_host_integration(system_name: str | None = None) -> bool:
@@ -2589,6 +2590,21 @@ class HelpHandler(ServerRequestHandler):
         self.render("web/picoweb/templates/help.html", theme=self.theme)
 
 
+def _pick(pair, language: str) -> str:
+    """A (German, English) pair of the licence pages in the language of the page."""
+    return page_words.say(pair[0], pair[1], language)
+
+
+def _note(note: dict, language: str) -> str:
+    return page_words.say(note["de"], note["en"], language)
+
+
+def _notice(language: str) -> str:
+    if language in ("de", "en"):
+        return licenses.notice(language)
+    return page_words.say(licenses.notice("de"), licenses.notice("en"), language)
+
+
 class _LicensesHandler(ServerRequestHandler):
     """What the pages about licences share: the theme, the look and the language."""
 
@@ -2598,14 +2614,14 @@ class _LicensesHandler(ServerRequestHandler):
 
     def language(self) -> str:
         language = self.get_query_argument("lang", "") or appliance.ini_setting(Path(__file__).parent, "language", "en")
-        return "de" if language == "de" else "en"
+        return page_words.language(language)
 
     def words(self, language: str) -> dict:
         return dict(
             theme=self.theme,
             look=_web_look(self.shared),
             language=language,
-            text=lambda key: licenses.pick(licenses.PAGE[key], language),
+            text=lambda key: _pick(licenses.PAGE[key], language),
         )
 
     def render_plain(self, language: str, heading: str, content: str) -> None:
@@ -2613,6 +2629,16 @@ class _LicensesHandler(ServerRequestHandler):
         self.render(
             "web/picoweb/templates/licenses_text.html", heading=heading, content=content, **self.words(language)
         )
+
+
+class WordsHandler(tornado.web.RequestHandler):
+    """The words of the sub pages in the language of PicoChess, see web/words."""
+
+    def get(self):
+        setting = self.get_query_argument("lang", "") or appliance.ini_setting(Path(__file__).parent, "language", "en")
+        self.set_header("Content-Type", "text/javascript; charset=utf-8")
+        self.set_header("Cache-Control", "no-cache")
+        self.write(page_words.script(page_words.language(setting)))
 
 
 class LicensesPageHandler(_LicensesHandler):
@@ -2623,18 +2649,19 @@ class LicensesPageHandler(_LicensesHandler):
         try:
             page = self.render_string(
                 "web/picoweb/templates/licenses.html",
-                pick=licenses.pick,
+                pick=_pick,
+                note=_note,
                 names=licenses.SECTIONS,
                 statuses=licenses.STATUS,
                 sections=licenses.sections(),
-                notice=licenses.notice(language),
+                notice=_notice(language),
                 all_texts=licenses.text_names(),
                 **self.words(language),
             )
         except (OSError, ValueError, KeyError, TypeError) as error:  # a damaged or missing list
             logger.warning("the list of licences cannot be shown: %r", error)
-            broken = licenses.pick(licenses.PAGE["broken"], language)
-            self.render_plain(language, licenses.pick(licenses.PAGE["title"], language), broken)
+            broken = _pick(licenses.PAGE["broken"], language)
+            self.render_plain(language, _pick(licenses.PAGE["title"], language), broken)
             return
         self.finish(page)
 
@@ -2729,7 +2756,13 @@ def _render_manual_markdown(markdown_text: str) -> str:
 
 class ManualHandler(ServerRequestHandler):
     def get(self):
-        manual_path = os.path.join(os.path.dirname(__file__), "manual", "user-manual-en-GB.md")
+        # fork: the manual in the language of PicoChess, where there is one; English otherwise
+        setting = appliance.ini_setting(Path(__file__).parent, "language", "en")
+        language = page_words.language(setting)
+        manual_path = os.path.join(os.path.dirname(__file__), "manual", f"user-manual-{language}.md")
+        if not os.path.isfile(manual_path):
+            language = "en-GB"
+            manual_path = os.path.join(os.path.dirname(__file__), "manual", "user-manual-en-GB.md")
         try:
             with open(manual_path, "r", encoding="utf-8") as manual_file:
                 manual_markdown = manual_file.read()
@@ -2740,8 +2773,9 @@ class ManualHandler(ServerRequestHandler):
 
         self.set_header("Content-Type", "text/html; charset=utf-8")
         self.write(
-            """<!doctype html>
-<html lang="en-GB">
+            f"""<!doctype html>
+<html lang="{language}">"""
+            """
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -2758,7 +2792,7 @@ body {
   margin: 0 auto;
   padding: 40px 28px 72px;
 }
-h1 { font-size: 2.25rem; line-height: 1.15; margin: 0 0 0.4em; }
+h1 { font-size: 2.25rem; line-height: 1.15; margin: 0 0 0.4em; overflow-wrap: break-word; hyphens: auto; }
 h2 { font-size: 1.55rem; margin: 2.2em 0 0.55em; border-top: 1px solid #ddd; padding-top: 0.9em; }
 h3 { font-size: 1.15rem; margin: 1.55em 0 0.25em; }
 p { margin: 0.55em 0 0.9em; }
@@ -2811,7 +2845,9 @@ function closeManual() {
 </head>
 <body>
 <div class="manual-topbar">
-<button class="manual-close" type="button" onclick="closeManual()">Close manual</button>
+<button class="manual-close" type="button" onclick="closeManual()">"""
+            + page_words.say("Anleitung schließen", "Close manual", setting)
+            + """</button>
 </div>
 """
             + _render_manual_markdown(manual_markdown)
@@ -2969,8 +3005,10 @@ class AppBoardPageHandler(ServerRequestHandler):
         messages = {message: (message, german) for message, german in PAGE_MESSAGES_DE.items()} | REASONS
         if appliance.installed():
             messages["no helper"] = NO_HELPER_YET
+        setting = appliance.ini_setting(Path(__file__).parent, "language", "en")
         self.render(
             "web/picoweb/templates/appboard.html",
+            language=page_words.language(setting),
             theme=self.theme,
             look=_web_look(self.shared),
             boards=[{"key": key, "label": board.label} for key, board in BOARDS.items()],
@@ -3318,6 +3356,7 @@ class WebServer:
             (r"/dgt", DGTHandler, dict(shared=shared)),
             (r"/info", InfoHandler, dict(shared=shared)),
             (r"/book", BookHandler, dict(shared=shared)),
+            (r"/words.js", WordsHandler),
             (r"/help", HelpHandler, dict(theme=theme)),
             (r"/licenses", LicensesPageHandler, dict(theme=theme, shared=shared)),
             (r"/licenses/text/([A-Za-z0-9._-]+)", LicenseTextHandler, dict(theme=theme, shared=shared)),
