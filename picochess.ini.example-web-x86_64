@@ -432,6 +432,9 @@ web-board-theme = natural_wood
 ## 'blink', 'steady' (without blinking) or 'off'. Default is 'blink'.
 #board-hints = blink
 
+## How many players the chess trainer keeps, 1 to 1024 (docs/trainer.md)
+#trainer-max-players = 256
+
 ## Retro-Artwork setting for MAME engines: default artwork display is off. If you want to enable it, set rdisplay = True.
 ## Only use with a Raspberry Pi 4B hardware or better. NOTE: PicoChess will crash if no desktop GUI is installed and this setting
 ## is enabled. If it does, this file will need to be manually edited to reset rdisplay to False below.

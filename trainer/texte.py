@@ -155,6 +155,7 @@ ABSAGEN = {
     "kein_zug": "Das ist kein Zug.",
     "am_brett": "Zieh die Figur auf dem Brett.",
     "fehler": "Der Trainer konnte nicht starten.",
+    "uebt": "Dieser Spieler übt gerade. Beende zuerst die Lektion.",
 }
 
 #: What the clock on the table shows: (English, German), each for the web clock,

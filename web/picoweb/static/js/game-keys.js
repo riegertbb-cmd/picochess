@@ -138,12 +138,13 @@
     function lichess() { return info().lichess || {}; }
     function lichessGame() { return lichess().game && !lichess().game.finished ? lichess().game : null; }
     function appHasBoard() { return Boolean((info().appboard || {}).enabled); }
+    function trainerHasBoard() { return Boolean((info().trainer || {}).enabled); }  // the game rests
 
     /** The result is known. The game goes on only when a move is taken back. */
     function isOver() { return Boolean(info().game_over) && WITHOUT_RESULT.indexOf(mode()) < 0; }
 
     function canEnd() {
-        if (appHasBoard()) { return false; }
+        if (appHasBoard() || trainerHasBoard()) { return false; }
         if (lichess().enabled) { return Boolean(lichessGame()); }
         return Boolean(info().game_started) && !isOver() && WITHOUT_RESULT.indexOf(mode()) < 0;
     }
@@ -188,9 +189,9 @@
 
     /* -- the commands ------------------------------------------------------ */
 
-    function goElsewhere(text, word, address) {
+    function goElsewhere(text, word, address, title) {
         return ask({
-            title: t('game.new'), text: t(text),
+            title: t(title || 'game.new'), text: t(text),
             choices: [{ word: t('play.cancel') }, { word: t(word), value: 'go', kind: 'main' }]
         }).then(function (value) { if (value) { window.location.href = address; } });
     }
@@ -207,6 +208,7 @@
 
     function newGame() {
         if (appHasBoard()) { return goElsewhere('play.app_on', 'play.to_app', '/appboard'); }
+        if (trainerHasBoard()) { return toTrainer(); }
         if (lichess().enabled) { return goElsewhere('play.lichess_on', 'play.to_lichess', '/lichess'); }
         var side = '';
         var body = make('div', 'gk-new');
@@ -238,7 +240,11 @@
         });
     }
 
+    /** While the trainer has the board, these keys stay alive and say why nothing else happens. */
+    function toTrainer(title) { return goElsewhere('play.trainer_on', 'play.to_trainer', '/trainer', title); }
+
     function resign() {
+        if (trainerHasBoard()) { return toTrainer('game.resign'); }
         if (!canEnd()) { return; }
         if (onlyAborts()) {
             return askToEnd({
@@ -268,6 +274,7 @@
     }
 
     function offerDraw() {
+        if (trainerHasBoard()) { return toTrainer('game.draw'); }
         if (!canOfferDraw()) { return; }
         if (drawIsOffered()) {
             return askToEnd({
@@ -335,10 +342,33 @@
 
     /* -- the page ---------------------------------------------------------- */
 
+    /** In the classic look the link has a row of its own above "New game", so that it covers no other key. */
+    function placeTrainerLink(link) {
+        var row = byId('newGameBtn').parentNode;
+        if (byId('ivory') || !row || !row.parentNode) { return; }
+        row.parentNode.insertBefore(link, row);
+        link.classList.toggle('gk-inline', true);
+    }
+
+    /** While the trainer has the board, this page leads there: a lesson cannot be seen or ended here. */
+    function showTrainer() {
+        var link = byId('gk-trainer');
+        if (!link && !trainerHasBoard()) { return; }
+        if (!link) {
+            link = make('a', 'gk-trainer', document.body);
+            link.id = 'gk-trainer';
+            link.href = '/trainer';
+            placeTrainerLink(link);
+        }
+        link.textContent = t('play.to_trainer') + ' ›';
+        link.hidden = !trainerHasBoard();
+    }
+
     function refresh() {
-        byId('drawBtn').disabled = !canOfferDraw();
+        showTrainer();
+        byId('drawBtn').disabled = !trainerHasBoard() && !canOfferDraw();
         byId('drawBtn').classList.toggle('gk-attention', drawIsOffered());
-        byId('resignBtn').disabled = !canEnd();
+        byId('resignBtn').disabled = !trainerHasBoard() && !canEnd();
         byId('clockPauseResumeBtn').disabled = isOver();
         if (open && open.still && !open.still()) { open.end(''); }
         followSide();
@@ -347,6 +377,7 @@
     function setWords(words) {
         catalog = words || {};
         document.querySelectorAll('[data-gk]').forEach(function (element) { element.textContent = t(element.dataset.gk); });
+        showTrainer();
     }
 
     byId('newGameBtn').addEventListener('click', newGame);

@@ -939,3 +939,20 @@ Modified files of this fork: `appliance/network.py`, `appliance/network.html`, `
 `docs/appliance.md`, `AGENTS.md`.
 
 Modified files of the original program: `picochess.py` (one call at the start), `.gitignore`.
+
+## 2026-12-27: Trainerseite / the page of the chess trainer
+
+The page `/trainer` picks or creates players and runs the lessons of the chess trainer, in the look "Ivory and Black".
+The menu has a tile for it; the manual became a key in the header of the menu. The bin of the players is emptied by
+itself once the clock of the computer is set. New setting `trainer-max-players`.
+
+New files with a GPL-3.0-or-later header: `web/picoweb/templates/trainer.html`, `web/picoweb/static/js/trainer.js`,
+`web/picoweb/static/css/trainer.css`. The 32 drawings for the pictures of the players are our own.
+
+Modified files of this fork: `trainer/host.py`, `trainer/web.py`, `trainer/texte.py`, `web/ivory_texts.py`,
+`web/game_texts.py`, `web/picoweb/static/js/ivory.js`, `web/picoweb/static/css/ivory.css`,
+`web/picoweb/static/js/game-keys.js`, `web/picoweb/static/css/game-keys.css`, `tests/test_trainer_host.py`,
+`tests/test_ivory.py`, `tests/game_keys_test.js`, `docs/trainer.md`, `docs/look.md`, `AGENTS.md`, `web/AGENTS.md`.
+
+Modified files of the original program: `picochess.py` (the player limit and the care for the players),
+`configuration.py` (the setting), `web/picoweb/templates/clock.html` (menu entry), the five `picochess.ini.example-*`.

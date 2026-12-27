@@ -18,6 +18,15 @@ def str_to_bool(value: str) -> bool:
     raise configargparse.ArgumentTypeError("Boolean value expected.")
 
 
+def _player_limit(value: str) -> int:
+    """How many players the chess trainer keeps. A wrong value must not keep PicoChess from starting."""
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return 256
+    return min(max(number, 1), 1024)
+
+
 class Configuration:
     def __init__(self):
         # Command line argument parsing
@@ -537,6 +546,12 @@ class Configuration:
             type=str,
             default="blink",
             help='Show on the web page which pieces stand wrong on the electronic board: "blink", "steady" (without blinking) or "off", default is "blink"',
+        )
+        self.parser.add_argument(
+            "--trainer-max-players",
+            type=_player_limit,
+            default=256,
+            help="How many players the chess trainer keeps (1 to 1024), default is 256",
         )
         self.parser.add_argument(
             "-rspeed",

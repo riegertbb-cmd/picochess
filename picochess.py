@@ -553,7 +553,9 @@ async def main() -> None:
     shared["game_running"] = functools.partial(appliance_game_running, my_main)  # fork: no word of updates then
     install_two_players(my_main, chess_clock)
     install_board_help(my_main)
-    install_trainer(my_main)
+    trainer = install_trainer(my_main)
+    trainer.grenze = args.trainer_max_players  # before the players are read
+    non_main_tasks.add(main_loop.create_task(trainer.pflege()))  # fork: reads the players, empties their bin
     my_main.lichess_status_changed()  # tell the web page whether a Lichess token is installed
     if getattr(args, "lichess", False):
         await Observable.fire(Event.LICHESS(action="on"))

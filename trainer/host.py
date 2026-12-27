@@ -34,6 +34,7 @@ the players waits in a worker thread.
 from __future__ import annotations
 
 import asyncio
+import datetime
 import logging
 import time
 from pathlib import Path
@@ -50,9 +51,9 @@ from dgt.util import BeepLevel, EBoard, Mode, flip_board_fen
 from lichess.host import lichess_online
 from trainer import brett, gate, lektion as lektionen, texte
 from trainer.ablauf import AUFSTELLEN, ZIEHEN, ZURUECK, Abgelehnt
-from trainer.lernstand import ALTERSSTUFEN
+from trainer.lernstand import ALTERSSTUFEN, Bild
 from trainer.sitzung import Sitzung
-from trainer.spieler import GAST, SpielerFehler, Spielerverzeichnis
+from trainer.spieler import GAST, GRENZE, Eintrag, SpielerFehler, Spielerverzeichnis
 from twoplayers.host import two_players_hold, two_players_let_go
 from uci.engine import FairPlayLock
 from utilities import DispatchDgt, DisplayMsg, Observable
@@ -118,6 +119,12 @@ VERLASSEN_NACH = 600.0
 #: A page waits at most so long for news, in seconds, and so many pages wait at a time.
 WARTEN = 25.0
 MAX_WARTENDE = 32
+#: Seconds after the start of PicoChess before the bin of the players is looked at first, and between two looks.
+PFLEGE_NACH, PFLEGE_TAKT = 60.0, 3600.0
+#: seconds before the folder of the players is tried again when it could not be used
+NEUER_VERSUCH = 60.0
+#: Seconds the computer gets to say whether its clock is set.
+UHR_FRIST = 10.0
 #: How often the driver is asked whether its board is still there, in seconds.
 BRETT_TAKT = 1.0
 
@@ -130,8 +137,16 @@ class TrainerHost:
         main: Any,
         ordner: Union[str, Path] = lektionen.ORDNER,
         spieler_ordner: Union[str, Path, None] = None,
+        grenze: int = GRENZE,
     ) -> None:
         self.main = main
+        self.grenze = grenze
+        #: the day on which the bin of the players was last looked at
+        self._geraeumt: Optional[datetime.date] = None
+        #: what the pages of PicoChess were told last: whether the trainer has the board
+        self._gemeldet: Optional[bool] = None
+        #: why the players cannot be used and when that was found out, None as long as they can
+        self._spieler_fehler: Optional[Tuple[str, float]] = None
         self.ordner = Path(ordner)
         self.spieler_ordner = spieler_ordner
         #: the lessons, None until they are read
@@ -221,10 +236,152 @@ class TrainerHost:
         """Return the players, read on the first call. Raises SpielerFehler if their folder cannot be used."""
         async with self._oeffnen:
             if self._verzeichnis is None:
-                verzeichnis = Spielerverzeichnis(self.spieler_ordner)
+                verzeichnis = Spielerverzeichnis(self.spieler_ordner, self.grenze)
                 await asyncio.to_thread(verzeichnis.oeffne)
+                self._spieler_fehler = None
                 self._verzeichnis = verzeichnis
             return self._verzeichnis
+
+    # ------------------------------------------------------------ the players
+
+    async def spielerliste(self) -> Dict[str, Any]:
+        """Return who can practise, for the page. No progress is in it.
+
+        Reading the players takes seconds where there are many, so until it is
+        done the answer only says so (``bereit``) and the reading goes on. Where
+        their folder cannot be used, the answer says why (``fehler``), so that the
+        page offers the guest; another try is made only now and then.
+        """
+        if self._verzeichnis is None:
+            fehler = self._spieler_fehler
+            if not self._oeffnen.locked() and (fehler is None or time.monotonic() - fehler[1] >= NEUER_VERSUCH):
+                self._do(self._oeffne_leise())
+            if fehler is None:
+                return {"bereit": False}
+            return {"bereit": True, "fehler": fehler[0], "spieler": [], "defekte": [], "papierkorb": [], "frei": []}
+        verzeichnis = self._verzeichnis
+
+        def lies() -> Dict[str, Any]:
+            return {
+                "bereit": True,
+                "spieler": [self._zeige_eintrag(eintrag) for eintrag in verzeichnis.liste()],
+                "defekte": verzeichnis.defekte(),
+                "papierkorb": [{**self._zeige_eintrag(eintrag), "am": am} for eintrag, am in verzeichnis.papierkorb()],
+                "frei": [{"symbol": b.symbol, "farbe": b.farbe, "rahmen": b.rahmen} for b in verzeichnis.freie_bilder()],
+                "grenze": verzeichnis.grenze,
+            }
+
+        return await asyncio.to_thread(lies)
+
+    async def _oeffne_leise(self) -> None:
+        try:
+            await self.verzeichnis()
+        except SpielerFehler as fehler:
+            logger.warning("trainer: the players cannot be used (%s)", fehler.art)
+            self._spieler_fehler = (str(fehler), time.monotonic())
+        except Exception:  # nothing may get out of the tasks of PicoChess: that would end it
+            logger.exception("trainer: the players could not be read")
+            self._spieler_fehler = (texte.ABSAGEN["fehler"], time.monotonic())
+
+    @staticmethod
+    def _zeige_eintrag(eintrag: Eintrag) -> Dict[str, Any]:
+        return {
+            "kennung": eintrag.kennung,
+            "name": eintrag.name,
+            "bild": {"symbol": eintrag.bild.symbol, "farbe": eintrag.bild.farbe, "rahmen": eintrag.bild.rahmen},
+            "altersstufe": eintrag.altersstufe,
+            "zuletzt_am": eintrag.zuletzt_am,
+            "hinweis": eintrag.hinweis,
+        }
+
+    async def lernstand(self, kennung: str) -> Dict[str, Any]:
+        """Return which tasks a player has solved, and where they were last. Raises SpielerFehler."""
+        verzeichnis = await self.verzeichnis()
+        stand = await asyncio.to_thread(verzeichnis.lies, kennung)
+        if not (self.stufe == LEKTION and self.spieler == kennung):
+            await asyncio.to_thread(self._vergiss, verzeichnis, kennung)  # only looked at: not held in memory
+        return {
+            "geloest": [name for name, aufgabe in stand.aufgaben.items() if aufgabe.geloest],
+            "zuletzt": None if stand.zuletzt is None else {"lektion": stand.zuletzt.lektion, "aufgabe": stand.zuletzt.aufgabe},
+        }
+
+    @staticmethod
+    def _vergiss(verzeichnis: Spielerverzeichnis, kennung: str) -> None:
+        if kennung != GAST:
+            try:
+                verzeichnis.schliesse(kennung)
+            except KeyError:  # deleted meanwhile
+                pass
+
+    async def spieler_aktion(self, daten: Mapping[str, Any]) -> None:
+        """Add, change, delete or bring back a player. Raises SpielerFehler."""
+        name = daten.get("aktion")
+        verzeichnis = await self.verzeichnis()
+        kennung = daten.get("kennung")
+        if name in ("aendern", "loeschen", "wiederherstellen") and not isinstance(kennung, str):
+            raise SpielerFehler("unbekannt", "Diesen Spieler gibt es nicht.")
+        wer = str(kennung)  # checked above wherever it is used
+        if name == "anlegen":
+            await asyncio.to_thread(
+                verzeichnis.anlegen,
+                daten.get("name"),  # type: ignore[arg-type]
+                self._bild_von(daten),
+                daten.get("altersstufe") or "erwachsene",
+            )
+        elif name == "aendern":
+            await asyncio.to_thread(
+                verzeichnis.aendern, wer, daten.get("name"), self._bild_von(daten), daten.get("altersstufe")
+            )
+        elif name == "loeschen":
+            # Under the lock of the actions, so that no lesson for this player begins meanwhile.
+            async with self._turn:
+                if self.stufe == LEKTION and self.spieler == kennung:
+                    raise SpielerFehler("uebt", texte.ABSAGEN["uebt"])
+                await asyncio.to_thread(verzeichnis.loeschen, wer, daten.get("sofort") is True)
+        elif name == "wiederherstellen":
+            await asyncio.to_thread(verzeichnis.wiederherstellen, wer)
+        elif name == "papierkorb_leeren":
+            await asyncio.to_thread(verzeichnis.leere_papierkorb)
+        else:
+            raise SpielerFehler("unbekannt_befehl", texte.ABSAGEN["unbekannt"])
+
+    @staticmethod
+    def _bild_von(daten: Mapping[str, Any]) -> Optional[Bild]:
+        bild = daten.get("bild")
+        if bild is None:
+            return None
+        if not isinstance(bild, dict):
+            raise SpielerFehler("wert", "Das ist kein Bild.")
+        return Bild(bild.get("symbol"), bild.get("farbe"), bild.get("rahmen", 0))  # type: ignore[arg-type]
+
+    # --- the bin of the players
+
+    async def pflege(self) -> None:
+        """Remove about once a day who has been in the bin for long enough; runs as long as PicoChess does."""
+        await self._oeffne_leise()
+        warten = PFLEGE_NACH
+        while True:
+            await asyncio.sleep(warten)
+            warten = PFLEGE_TAKT
+            try:
+                await self.raeume()
+            except Exception:  # the trainer must never end PicoChess
+                logger.exception("trainer: the bin could not be looked at")
+
+    async def raeume(self) -> None:
+        """Look at the bin once a day, and only when the clock of the computer is set.
+
+        A Raspberry Pi has no clock of its own: before it has asked the network it
+        may be days ahead, and one look then could delete a player too early.
+        """
+        if self._geraeumt == datetime.date.today() or not await uhr_gestellt():
+            return
+        heute = datetime.date.today()  # only now: the clock may have been set while we asked
+        verzeichnis = await self.verzeichnis()
+        weg = await asyncio.to_thread(verzeichnis.raeume_papierkorb, heute)
+        self._geraeumt = heute
+        if weg:
+            logger.info("trainer: %d deleted players removed for good", len(weg))
 
     def _hat_figuren(self) -> bool:
         """Return whether the board tells which piece stands where."""
@@ -253,8 +410,20 @@ class TrainerHost:
 
     # ---------------------------------------------------------------- the pages
 
+    def _melde_seiten(self) -> None:
+        """Tell the pages of PicoChess whether the trainer has the board, so that they offer the way to it."""
+        if self._gemeldet == self.on:
+            return
+        self._gemeldet = self.on
+        from server import EventHandler  # local import: server imports the handlers of the trainer
+
+        status = {"enabled": self.on}
+        self.main.shared.setdefault("system_info", {})["trainer"] = status
+        EventHandler.write_to_clients({"event": "SystemInfo", "msg": {"trainer": status}})
+
     def _neu(self) -> None:
         """Something that a page shows has changed."""
+        self._melde_seiten()
         self.nr += 1
         wartende, self._wartende = self._wartende, set()
         for einer in wartende:
@@ -890,10 +1059,34 @@ class TrainerHost:
         return True
 
 
+async def uhr_gestellt() -> bool:
+    """Return whether the computer says that its clock has been set from the network."""
+    try:
+        frage = await asyncio.create_subprocess_exec(
+            "timedatectl",
+            "show",
+            "--property=NTPSynchronized",
+            "--value",
+            stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+    except OSError:  # no such program: Windows, a Mac
+        return False
+    try:
+        antwort, _ = await asyncio.wait_for(frage.communicate(), UHR_FRIST)
+    except asyncio.TimeoutError:
+        frage.kill()
+        await frage.wait()
+        return False
+    return antwort.strip() == b"yes"
+
+
 def install(main: Any) -> TrainerHost:
     """Make the trainer of this main loop and read its lessons in the background. Needs the running loop."""
     host = TrainerHost(main)
     gate.set_host(host)
     main.shared["trainer"] = host
+    host._melde_seiten()  # a page that was open before a restart must not stay locked
     main.non_main_tasks.add(asyncio.get_running_loop().create_task(host.lies_lektionen()))
     return host

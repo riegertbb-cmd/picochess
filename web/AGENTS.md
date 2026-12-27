@@ -450,7 +450,9 @@ work on the other one.
   setting is kept for the classic look. The board `ivory` comes and goes with it.
 - A new menu entry gets here by itself. A new tile of the first menu page needs a
   drawing in `TILES` and a place in `MENU`; the page is a board of four times four squares
-  and full. The menu at the side (`buildRail()`) is made from the same list.
+  and full. The menu at the side (`buildRail()`) is made from the same list. The
+  manual is a key in the header of the menu; its tile is hidden so that the trainer
+  has a place.
 - There are two layouts for a wide screen: for fingers, and `iv-desk` for a PC with a mouse,
   where the menu and the lists are always there. `chooseLayout()` decides; the display of an
   appliance always gets the one for fingers.

@@ -544,7 +544,7 @@
     <script type="text/javascript" src="/static/js/chess960.min.js"></script>
     <script type="text/javascript" src="/static/js/chessground.min.js"></script>
     <link rel="stylesheet" href="/static/css/boardview.css?v=1" />
-    <link rel="stylesheet" href="/static/css/game-keys.css?v=2" />
+    <link rel="stylesheet" href="/static/css/game-keys.css?v=3" />
     {% if look == 'ivory' %}
     <script>
         // an old browser could not draw this look
@@ -552,7 +552,7 @@
             window.location.replace('/?look=classic');
         }
     </script>
-    <link rel="stylesheet" href="/static/css/ivory.css?v=4" />
+    <link rel="stylesheet" href="/static/css/ivory.css?v=5" />
     {% end %}
 </head>
 
@@ -876,11 +876,11 @@
             window.picoWebConfig.lichessLock = {{ "true" if lichess_lock else "false" }};
         </script>
         {% if look == 'ivory' %}
-        <script type="text/javascript" src="/static/js/ivory.js?v=4"></script>
+        <script type="text/javascript" src="/static/js/ivory.js?v=5"></script>
         {% end %}
         <script type="text/javascript" src="/static/js/boardview.js?v=1"></script>
         <script type="text/javascript" src="/static/js/board-hints.js?v=1"></script>
-        <script type="text/javascript" src="/static/js/game-keys.js?v=2"></script>
+        <script type="text/javascript" src="/static/js/game-keys.js?v=3"></script>
         <script type="text/javascript" src="/static/js/app.js?v=32-game-keys"></script>
         <script>
             document.addEventListener('DOMContentLoaded', function () {
@@ -3275,6 +3275,7 @@
                 { label:'♞ Lichess',        value:'lichess', tile:'iv-tile-lichess' },
                 { label:'📱 App Board',      value:'appboard', tile:'iv-tile-appboard' },
                 { label:'⏱ Chess Clock',    value:'chessclock', tile:'iv-tile-clock' },
+                { label:'🎓 Trainer',       value:'trainer', tile:'iv-tile-trainer' },  // fork: docs/trainer.md
                 { label:(window.picoWebConfig.appliance ? '🔌' : '⏻') + ' Power', value:'power', tile:'ovl-power' },
                 { label:'⚙️ Preferences',   value:'display' },
                 { label:'🕹️ Retro Computers', value:'retro-group' },
@@ -3339,6 +3340,10 @@
                     }
                     if (item.value === 'lichess' || item.value === 'appboard' || item.value === 'network') {
                         window.location.href = '/' + item.value;
+                        return;
+                    }
+                    if (item.value === 'trainer') {
+                        window.location.href = '/trainer';
                         return;
                     }
                     if (item.value === 'chessclock') {
