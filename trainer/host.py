@@ -396,12 +396,23 @@ class TrainerHost:
                 return bool(getattr(protokoll, "piece_recognition", True))
         return True
 
+    def _treiber_weiss(self) -> Optional[bool]:
+        """Return what the driver knows of its board: it is there, it is gone, or None where nothing tells.
+
+        A value is read; the driver is never asked. Its question, ``is_connected()``, is not harmless: the
+        driver of the DGT board takes a line that is not open for a board it has lost and begins to look for
+        one, in Bluetooth as well, until PicoChess is started again. PicoChess keeps that driver also where no
+        board is set and never starts it there. So without a board nothing is read either: a driver that was
+        never started knows of none, and that is not a board that has gone.
+        """
+        if getattr(self.main, "board_type", EBoard.NOEBOARD) == EBoard.NOEBOARD:
+            return None
+        ist = getattr(getattr(self.main, "dgtboard", None), "connected", None)
+        return ist if isinstance(ist, bool) else None
+
     def _ist_verbunden(self) -> bool:
-        frage = getattr(getattr(self.main, "dgtboard", None), "is_connected", None)
-        if not callable(frage):
-            return True
         try:
-            return bool(frage())
+            return self._treiber_weiss() is not False
         except Exception:  # a driver in trouble must not keep the trainer from starting
             return True
 
@@ -1017,8 +1028,8 @@ class TrainerHost:
         if not self.on:
             return
         try:
-            ist = getattr(getattr(self.main, "dgtboard", None), "connected", None)
-            if isinstance(ist, bool) and ist != self.verbunden:
+            ist = self._treiber_weiss()
+            if ist is not None and ist != self.verbunden:
                 self._verbindung(ist)
         except Exception:  # the watch must go on
             logger.exception("trainer: could not look after the board")
