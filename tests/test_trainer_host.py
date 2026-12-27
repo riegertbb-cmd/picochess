@@ -847,6 +847,43 @@ class EndeTest(Fall):
         self.assertEqual(self.host.stufe, AUS)
         self.assertEqual([(type(event), event.pos960) for event in self.fired], [(Event.NEW_GAME, 518)])
 
+    async def _zur_partie_die_noch_nicht_steht(self, partie, ziel):
+        """The game of PicoChess is ``partie``, the pieces show another position, and a lesson comes in between."""
+        self.main.state.game = partie
+        await self.spiele()
+        await self.beende(ziel)
+        self.assertEqual((self.host.stufe, self.host.ziel), (RUECKBAU, partie.board_fen()))
+        self.tisch.baue(chess.BaseBoard(partie.board_fen()))
+        await self.ruhe()
+        self.assertEqual((self.host.stufe, FairPlayLock.active()), (AUS, False))
+
+    async def test_a_new_game_that_waited_for_the_pieces_hears_that_they_stand(self):
+        """Asked for on the page, with the colour: PicoChess gives Black when the board reports the start."""
+        await self._zur_partie_die_noch_nicht_steht(chess.Board(), None)
+        self.assertEqual([(type(event), event.pos960) for event in self.fired], [(Event.NEW_GAME, 518)])
+
+    async def test_a_new_game_that_waited_for_the_pieces_and_the_way_to_a_new_game(self):
+        await self._zur_partie_die_noch_nicht_steht(chess.Board(), "neu")
+        self.assertEqual([(type(event), event.pos960) for event in self.fired], [(Event.NEW_GAME, 518)])
+
+    async def test_another_position_of_the_game_that_the_pieces_did_not_show_before(self):
+        """A move taken back on the page: the game goes on where it was, and no clock starts by itself."""
+        davor = "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR"
+        await self._zur_partie_die_noch_nicht_steht(chess.Board(davor + " w KQkq - 0 2"), None)
+        self.assertEqual(self.fired, [])
+
+    async def test_a_new_game_whose_pieces_stood_before_the_lesson(self):
+        """PicoChess has seen them there: nothing begins anew."""
+        self.main.state.game = chess.Board()
+        self.main.state.dgtmenu.dgt_fen = START
+        self.tisch.steine = chess.BaseBoard()
+        await self.spiele()
+        await self.beende()
+        self.assertEqual((self.host.stufe, self.host.ziel), (RUECKBAU, START))
+        self.tisch.baue(chess.BaseBoard())
+        await self.ruhe()
+        self.assertEqual((self.host.stufe, self.fired), (AUS, []))
+
     async def test_pieces_that_differed_before_the_lesson_and_were_not_touched(self):
         """The board has said nothing since the trainer began: PicoChess knows all there is to know."""
         self.main.state.dgtmenu.dgt_fen = "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKB1R"  # the knight is in the hand
@@ -1054,10 +1091,13 @@ class ZugKommtTest(Fall):
 
     async def test_the_move_gets_into_the_game_after_the_lesson_has_begun(self):
         """The way back leads to the game as it rests, not as it was when somebody asked for the lesson."""
+        self.main.state.interaction_mode = Mode.ANALYSIS  # nobody answers there, so nothing holds the lesson back
+        self.gemeldet(self.NACH_E4)
         await self.starte(aufgabe="P1-04")
-        self.assertEqual(self.host.status()["rueckweg"]["partie"], 0)
-        self.main.state.game.push_san("e4")  # the main loop was still at it
         self.assertEqual(self.host.status()["rueckweg"]["partie"], 1)
+        self.main.state.game.push_san("e4")  # the main loop was still at it
+        self.assertEqual(self.host.status()["rueckweg"]["partie"], 0)
+        self.tisch.steine = chess.BaseBoard(self.NACH_E4)
         self.tisch.baue(self.host.sitzung.lauf.aufgabe.brett())
         await self.host.aktion({"aktion": "beenden"})
         await self.ruhe()
@@ -1068,6 +1108,7 @@ class ZugKommtTest(Fall):
         self.assertEqual(self.host.stufe, RUECKBAU)
         self.tisch.baue(chess.BaseBoard(self.NACH_E4))
         await self.ruhe()
+        # PicoChess has seen these pieces and made its move of them: there is nothing to tell it.
         self.assertEqual((self.host.stufe, self.fired), (AUS, []))
 
     async def test_a_clock_that_was_started_all_the_same_is_stopped(self):

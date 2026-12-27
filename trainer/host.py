@@ -161,6 +161,7 @@ class TrainerHost:
         self.steine: Optional[str] = None
         #: the same as the board itself has reported them last, None if it has said nothing since the trainer began
         self._roh: Optional[str] = None
+        self._davor: Optional[str] = None  # the pieces as the display knew them when the lesson began
         self.verbunden = True
         #: how the trainer is being left (one of ``ZIELE``), None while nobody has asked for that
         self._weg: Optional[str] = None
@@ -793,7 +794,7 @@ class TrainerHost:
             menue = self.main.state.dgtmenu
             self.mit_brett = self._hat_figuren()
             self.verbunden = self._ist_verbunden()
-            self.steine = menue.get_dgt_fen() or None
+            self.steine = self._davor = menue.get_dgt_fen() or None
             self._roh = None
             # The pieces of a game of two players that is over: its table lets them go, or it
             # would keep every position to itself. PicoChess has never seen them.
@@ -888,7 +889,7 @@ class TrainerHost:
     async def _gib_frei(self) -> None:
         """Give the board back and let PicoChess look at the pieces once."""
         main = self.main
-        steine, roh = self.steine, self._roh
+        steine, roh, davor = self.steine, self._roh, self._davor
         self.stufe = AUS
         self.sitzung = None
         self._weg = None
@@ -904,11 +905,16 @@ class TrainerHost:
         if tutor is not None:
             await tutor.set_analysis_enabled(main.tutor_analysis_enabled_for_current_mode())
         await main._start_or_stop_analysis_as_needed()
-        if roh is None or steine is None or steine == main.state.game.board_fen():
-            return  # no piece was touched, or the pieces show the game: it goes on where it was
+        if roh is None or steine is None:
+            return  # no piece was touched
+        start = chess.STARTING_BOARD_FEN
+        if steine == main.state.game.board_fen() and (steine != start or steine == davor):
+            # The pieces show the game: it goes on where it was. Only of the starting position
+            # PicoChess has to hear when it has not seen it there before the lesson: a new game
+            # that was asked for on the page waits for the pieces, and so does the wish for Black.
+            return
         if self.on or main.state.dgtmenu.get_dgt_fen() != steine:
             return  # the board has told PicoChess something newer meanwhile, or a new lesson has begun
-        start = chess.STARTING_BOARD_FEN
         if steine == start:
             await Observable.fire(Event.NEW_GAME(pos960=518))
         elif flip_board_fen(steine) == start:

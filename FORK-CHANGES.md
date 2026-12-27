@@ -20,6 +20,16 @@ Die Änderungen dieses Forks stammen von Andreas Rieger (GitHub: `riegertbb-cmd`
 und Claude (KI von Anthropic). „riegertbb-cmd“ in den Dateiköpfen steht für
 Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 
+## 2026-12-27: A new game asked for before a lesson still begins after it
+
+A new game with Black, asked for on the main page while the pieces were not set up yet, was
+lost when a lesson of the chess trainer came in between: the player got White. When the pieces
+reach the starting position at the end of a lesson and PicoChess had not seen them there before
+it, it is now told so, as the board would have told it.
+
+Modified files of this fork: `trainer/host.py`, `tests/test_trainer_host.py`, `docs/trainer.md`,
+`AGENTS.md`. No file of the original program is changed.
+
 ## 2026-12-26: Chess trainer, lessons run on the board
 
 Package 7C-2: a lesson of the chess trainer now runs inside PicoChess. A task

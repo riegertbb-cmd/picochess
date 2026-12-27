@@ -116,6 +116,10 @@ Am Ende gibt es drei Wege:
 
 Hat niemand eine Figur angefasst, geht die Partie ohne Umweg weiter.
 
+Hast du vor der Lektion auf der Seite eine neue Partie verlangt und die Figuren noch nicht aufgebaut, dann gilt das
+nach der Lektion weiter: Sobald die Grundstellung steht, beginnt die Partie, auch mit Schwarz, wenn du es so gewählt
+hast.
+
 ## Spieler und Lernstand
 
 Eine Lektion läuft für einen Gast oder für einen Spieler aus dem Spielerverzeichnis. Für einen Spieler wird jedes
