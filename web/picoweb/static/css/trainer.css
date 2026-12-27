@@ -208,7 +208,7 @@ section { padding: clamp(14px, 3dvh, 24px) clamp(14px, 2.6vw, 30px); }
 .wide { width: 100%; }
 .next { font-size: 1.2em; }
 
-@media (orientation: landscape) and (min-width: 700px) {
+@media (orientation: landscape) and (min-width: 560px) {
     .task-screen { grid-template-columns: auto minmax(0, 1fr); height: calc(100dvh - var(--strip)); }
     .board-place { width: min(calc(100dvh - var(--strip)), 56vw); max-width: none; align-self: start; }
     .panel { height: calc(100dvh - var(--strip)); }
@@ -217,7 +217,7 @@ section { padding: clamp(14px, 3dvh, 24px) clamp(14px, 2.6vw, 30px); }
 }
 
 /* A phone held upright: the words above the board, and the board takes the room that they and the keys leave. */
-@media not all and (orientation: landscape) and (min-width: 700px) {
+@media not all and (orientation: landscape) and (min-width: 560px) {
     .task-screen { display: flex; flex-direction: column; height: calc(100dvh - var(--strip)); }
     .panel { display: contents; }
     .task-head { order: 0; flex: none; }
