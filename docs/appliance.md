@@ -161,7 +161,7 @@ Schachcomputer verbunden ist, und die Netze in Reichweite. Ein Netz antippen, Pa
   vom Handy aus aussperrt.
 - **`Anderes Netz …`** ist für Netze, die ihren Namen verstecken.
 - **WLAN aus:** Ein Raspberry Pi schaltet das WLAN erst ein, wenn er das Land kennt. Die Seite fragt dann danach.
-- **Vom Handy aus** braucht die Seite Name und Passwort eines Benutzers des Pi. Wechselt der Schachcomputer das Netz,
+- **Vom Handy aus** muss ein Verwalter angemeldet sein, siehe [accounts.md](accounts.md). Wechselt der Schachcomputer das Netz,
   muss auch das Handy dorthin wechseln. Ein WLAN-Passwort, das du am Handy eintippst, geht unverschlüsselt durch das
   Heimnetz; am Display bleibt es im Gerät.
 
@@ -311,8 +311,8 @@ liegt in `/usr/local/lib/picochess-appliance` und gehört root; der Quelltext da
 eigenen Abbild des Forks in `/var/lib/picochess-appliance`, nicht aus dem Ordner des
 Benutzers. Gestartet werden kann ein Update von jedem Gerät im Heimnetz, das auch die
 Oberfläche von PicoChess bedienen kann, aber nie von einer fremden Webseite aus. Am Display
-und auf demselben Computer geht das ohne Passwort, von einem anderen Gerät aus nur mit Namen
-und Passwort eines Benutzers des Pi. Das Passwort geht dabei unverschlüsselt durch das
+und auf demselben Computer geht das ohne Passwort, von einem anderen Gerät aus nur
+als angemeldeter Verwalter, siehe [accounts.md](accounts.md). Das Passwort geht dabei unverschlüsselt durch das
 Heimnetz, wie bei den übrigen Einstellungen von PicoChess.
 
 Diese Grenze schützt davor, dass ein Fehler in PicoChess oder ein manipulierter Aufruf mehr

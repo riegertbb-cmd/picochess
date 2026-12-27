@@ -344,7 +344,7 @@ nav.behind { visibility: hidden; }
               l_denied: 'PicoChess may not use the pins (group "gpio").', l_busy: 'Another program uses the pins.',
               l_noise: 'A fast signal at the pins: switched off. Check the wiring.',
               l_failed: 'The pins cannot be read. The log says why.',
-              password: 'From another device this needs the password of the computer.',
+              password: 'On another device only an administrator who has signed in may do this.',
               hands: 'Set hands', remaining: 'remaining', equal: 'Both like', oneperiod: 'Set by hand there is one time only, without further periods.',
               setask: 'Change the hands of the game in progress?', look: 'Look', f_digital: 'Digital', f_analog: 'Classic clock with hands',
               analognote: 'The clock with hands is chosen: here are the times without bonus or delay. For the others choose Digital under "Sound & look".',
@@ -384,7 +384,7 @@ nav.behind { visibility: hidden; }
               l_denied: 'PicoChess darf die Anschl\u00fcsse nicht benutzen (Gruppe \u201egpio\u201c).', l_busy: 'Ein anderes Programm benutzt die Anschl\u00fcsse.',
               l_noise: 'Dauersignal an den Anschl\u00fcssen: abgeschaltet. Verdrahtung pr\u00fcfen.',
               l_failed: 'Die Anschl\u00fcsse lassen sich nicht lesen. Der Grund steht im Protokoll.',
-              password: 'Von einem anderen Ger\u00e4t aus braucht das die Anmeldung am Schachcomputer.',
+              password: 'Auf einem anderen Ger\u00e4t darf das nur ein angemeldeter Verwalter.',
               hands: 'Zeiger stellen', remaining: 'noch', equal: 'Beide wie', oneperiod: 'Von Hand gestellt gilt eine Bedenkzeit ohne weitere Phasen.',
               setask: 'Die Zeiger der laufenden Partie verstellen?', look: 'Aussehen', f_digital: 'Digital', f_analog: 'Klassische Analoguhr',
               analognote: 'Die Analoguhr ist gew\u00e4hlt: Hier stehen die Bedenkzeiten ohne Zuschlag und Aufschub. F\u00fcr die anderen unter \u201eTon & Aussehen\u201c auf Digital wechseln.',
@@ -435,7 +435,7 @@ nav.behind { visibility: hidden; }
             return;
         }
         fetch('/chessclock/command', { method: 'POST', body: JSON.stringify(message) }).then(function (answer) {
-            if (answer.status === 401 || answer.status === 503) { tell(t('password')); }
+            if (answer.status === 401 || answer.status === 403 || answer.status === 503) { tell(t('password')); }
             else if (answer.ok && then) { then(); }
         }).catch(function () {});  // "No connection" shows by itself
     }

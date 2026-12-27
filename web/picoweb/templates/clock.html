@@ -3282,6 +3282,7 @@
                 { label:'📶 WiFi/BT',        value:'wifi'  },
                 { label:'📝 Picochess.ini',  value:'raw-settings' },
                 { label:'ℹ️ Info',           value:'info'  },
+                { label:'👥 Users',          value:'users' },  // fork: docs/accounts.md
                 { label:'⚖️ Licenses',       value:'licenses' }
             ];
             var _sysGroups = {
@@ -3350,8 +3351,8 @@
                         window.location.href = '/chessclock';
                         return;
                     }
-                    if (item.value === 'licenses') {
-                        window.location.href = '/licenses';
+                    if (item.value === 'licenses' || item.value === 'users') {
+                        window.location.href = '/' + item.value;
                         return;
                     }
                     navigateTo(function() { showSysCat(item.value); });

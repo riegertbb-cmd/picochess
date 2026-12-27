@@ -926,4 +926,11 @@ if [ "$ENGINE_VARIANT" = "large" ] && [ -f "$REPO_DIR/licenses/notice.en.txt" ];
     cat "$REPO_DIR/licenses/notice.en.txt"
 fi
 
+# Fork: the code with which another device makes the first administrator, see docs/accounts.md.
+# Nothing is shown when there is one already, and nothing here may stop the installation.
+echo " ------- "
+# The code is for the eyes at the terminal, not for a log file.
+{ [ -t 1 ] && (cd "$REPO_DIR" && sudo -H -u "$INSTALL_USER" "$REPO_DIR/venv/bin/python3" -m accounts code --first); } || \
+    echo "To sign in on other devices run: cd $REPO_DIR && venv/bin/python3 -m accounts code" >&2
+
 exit 0

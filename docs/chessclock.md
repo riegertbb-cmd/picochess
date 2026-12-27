@@ -30,8 +30,9 @@ board belongs to the two players while their game is under way, see "The
 electronic board".
 
 From another device a press, Start, Pause and Continue need no password.
-Everything else (time control, corrections, a new game, sound) asks for the
-user name and password of the computer, like the settings of PicoChess. On the
+Everything else (time control, corrections, a new game, sound) needs an
+administrator who has signed in, like the settings of PicoChess, see
+[accounts.md](accounts.md). On the
 computer itself nothing is asked.
 
 - **Before the start** choose the time control. Black taps their own side; this
@@ -111,7 +112,7 @@ At the end:
 - **The pieces set up again** while the clock runs: it stops and asks for the
   result. What looked like moves on the way home is taken out of the record.
 - **Result and names** are entered in the sheet "Game", names from a device with
-  a keyboard. Another device needs the password for that.
+  a keyboard. On another device only an administrator may do that.
 - **The record**: `games/last_clock_game.pgn` is the last game,
   `games/clock_games.pgn` all of them. A game goes to the collection when the
   next one is prepared, with `[%clk]` (time left) and `[%emt]` (time used) of
@@ -260,7 +261,7 @@ phase and number of moves). When this has changed since, the tap is left out: a
 second tap by mistake, held up in the network, would count as the next move.
 
 `/chessclock/ws` takes the commands of playing (`PLAYING` in `controller.py`),
-`/chessclock/command` (POST) takes all, with the password from other devices.
+`/chessclock/command` (POST) takes all, from other devices only for an administrator.
 While the clock stands the page asks every second whether the connection lives
 (`here`). After 5 s without an answer, or 3 s without news of a running clock,
 it says "No connection" and connects anew. With `here` it also says whether the
@@ -277,7 +278,7 @@ Two Hall sensors report which end of the lever is down. Switch it on once in the
 sheet "Sound & look" (German: "Ton & Aussehen"), under "Lever of the case". The
 sheet then shows live which end is down, or why the lever cannot be read. It is
 off from the factory, because on a computer without a lever the pins may serve something
-else. Another device needs the password to switch it.
+else. On another device only an administrator may switch it.
 
 The lever works the clock with figures and the one with hands alike. Its end
 stays down, so the clock of the end that is up runs next:

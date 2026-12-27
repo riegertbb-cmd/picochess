@@ -56,6 +56,7 @@ from utilities import (
     version as pico_version,
 )
 from audio_volume import set_system_volume
+from accounts.web import Guard, LoginTransform, handlers as account_handlers  # fork: see docs/accounts.md
 from appliance import common as appliance
 import licenses
 from appliance.web import ApplianceTransform, handlers as appliance_handlers, start_update as start_appliance_update
@@ -997,33 +998,21 @@ def _channel_action_requires_remote_auth(action: str) -> bool:
 
 
 def _require_auth_if_remote(handler, realm: str) -> bool:
+    """Fork: another device needs an administrator of PicoChess, see docs/accounts.md."""
     if _is_local_request(handler.request):
         return True
+    return handler.application.settings["guard"].admin(handler, realm)
+
+
+def _system_login(auth_header: str) -> bool:
+    """Return whether an Authorization header names a user of the operating system, as the original program asks for."""
     if pam is None:
-        handler.set_status(503)
-        handler.finish("Remote authentication is unavailable on this platform")
-        return False
-    auth_header = handler.request.headers.get("Authorization")
-    if not auth_header or not auth_header.startswith("Basic "):
-        handler.set_status(401)
-        handler.set_header("WWW-Authenticate", f'Basic realm="{realm}"')
-        handler.finish("Authentication required")
         return False
     try:
-        auth_decoded = base64.b64decode(auth_header[6:]).decode("utf-8")
-        username, password = auth_decoded.split(":", 1)
-    except Exception:
-        handler.set_status(401)
-        handler.set_header("WWW-Authenticate", f'Basic realm="{realm}"')
-        handler.finish("Authentication required")
+        username, password = base64.b64decode(auth_header[6:]).decode("utf-8").split(":", 1)
+    except ValueError:
         return False
-    if not pam.pam().authenticate(username, password):
-        handler.set_status(401)
-        handler.set_header("WWW-Authenticate", f'Basic realm="{realm}"')
-        handler.finish("Authentication required")
-        return False
-    handler.current_user = username
-    return True
+    return bool(pam.pam().authenticate(username, password))
 
 
 def _parse_ini_entries(lines):
@@ -2987,6 +2976,8 @@ class AppBoardActionHandler(ServerRequestHandler):
 
 class UploadPageHandler(tornado.web.RequestHandler):
     def get(self):
+        if not _require_auth_if_remote(self, "Upload Area"):  # fork: before a file is chosen, not after
+            return
         self.render("web/picoweb/templates/upload.html")
 
 
@@ -3283,6 +3274,7 @@ class WebServer:
     ) -> tornado.web.Application:
         """define web pages and their handlers"""
         wsgi_app = tornado.wsgi.WSGIContainer(pw)
+        guard = Guard(shared, _request_from_another_site, _system_login)  # fork: who may do what, see docs/accounts.md
         handlers: list[Any] = [
             (
                 r"/",
@@ -3342,10 +3334,11 @@ class WebServer:
             chess_clock_handlers(ServerRequestHandler, shared, _require_auth_if_remote, _request_from_another_site)
         )
         handlers.extend(
-            trainer_handlers(ServerRequestHandler, shared, _require_auth_if_remote, _request_from_another_site)
+            trainer_handlers(ServerRequestHandler, shared, guard.user, _request_from_another_site, guard.only, guard.me)
         )
+        handlers.extend(account_handlers(ServerRequestHandler, shared, guard, _request_from_another_site))
         handlers.append((r".*", tornado.web.FallbackHandler, {"fallback": wsgi_app}))
-        return tornado.web.Application(handlers, transforms=[ApplianceTransform])
+        return tornado.web.Application(handlers, transforms=[ApplianceTransform, LoginTransform], guard=guard)
 
 
 class WebVr(DgtIface):

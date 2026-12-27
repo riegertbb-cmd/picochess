@@ -1458,7 +1458,7 @@ that a computer without the appliance behaves as upstream does.
   what a link points to. A saved password is not sent to another proxy. A new connection of PicoChess that does not use
   `urllib` has to ask `proxy_for()`. What comes after the answer to `CONNECT` and before TLS must not get into the reader of
   the encrypted connection: `encrypt()` makes a new one.
-- The page `/network` needs a password from other devices, for reading as well. On an appliance the open page `/onboard`
+- The page `/network` needs an administrator on other devices, for reading as well. On an appliance the open page `/onboard`
   of the original program is closed (`_allow_onboard_without_auth()`), and `/onboard/wifi` and `wifi-hotspot` refuse.
 - Updates are looked for by a timer and only announced. Nothing is installed without a
   tap, and neither a notice nor an installation may come during a game.
@@ -1585,7 +1585,7 @@ it yet.
   by one task at a time.
 - Without a password another device may only play (`PLAYING` in
   `clockview/controller.py`). A new command that sets something stays out of
-  that list; it then goes to `/chessclock/command`, which asks for the password.
+  that list; it then goes to `/chessclock/command`, which needs an administrator.
 - A tap names what its page showed (`seen`). Keep it: a tap held up in the
   network would otherwise count as the next move.
 - The clock page gives no chess knowledge. A game on it (`in_use()`) holds back
@@ -1844,8 +1844,9 @@ Its page is `/trainer`. Its words are German (`regeln`, `lektion`,
   `/trainer/status`, `/trainer/lektionen`, `/trainer/spieler`,
   `/trainer/lernstand` and `/trainer/action`, and nothing else. It knows no
   chess beyond reading a FEN; the server judges every move. The state never holds a solution before the task is
-  over. From another device they need the password, for reading as well: the
-  state names a player. A lesson in use holds back updates of the appliance
+  over. On another device a user has to sign in, for reading as well: the
+  state names a player. Who is no administrator is limited to themselves (`nur`); a new
+  command or answer of the trainer has to respect that. A lesson in use holds back updates of the appliance
   (`in_use()`), one that was left behind for `VERLASSEN_NACH` does not.
 - While the trainer is on, `system_info["trainer"]` says so (`_melde_seiten()`).
   The main page then shows "To the trainer" (`game-keys.js`), and its keys for a
@@ -1882,6 +1883,35 @@ Its page is `/trainer`. Its words are German (`regeln`, `lektion`,
   is still reading (`liste()` waits meanwhile).
 - The limit is 256 players as delivered and 1024 at most; a lower limit keeps
   everybody who is there.
+
+## Signing In On Other Devices (Fork Feature)
+
+The package `accounts/` decides who may do what from another device; the guide is
+[`docs/accounts.md`](docs/accounts.md). The users are the players of the trainer.
+
+- `Guard` in `accounts/web.py` is the only gate. `_require_auth_if_remote()` asks it for
+  an administrator, the trainer for any user. A new page that is not for everybody calls
+  one of them in every method, after a wait once more. A merge from upstream must not bring
+  back `WWW-Authenticate`: the browser would ask for the user of the Raspberry Pi again.
+- 127.0.0.1 and ::1 are the display and may do everything. Whatever would put a proxy on
+  the computer in front of PicoChess gives everybody these rights.
+- `Guard` never waits: `who()` reads memory only. Passwords are compared in a thread, one
+  at a time, and only through `Accounts._guess()`, which holds up who guesses. Compare no
+  password or code anywhere else.
+- The setup code opens everything. It is shown on the display (`/users/status` for a local
+  request only) and on the terminal, never in a log, a URL or an answer to another device.
+  Without an administrator it counts without limit, else for `CODE_SECONDS`.
+- Only an existing player counts as administrator. The last one cannot be deleted, demoted
+  or lose the password: the way in with a code would be open again. Whoever deletes
+  players tells `Accounts.went()`.
+- `Store` writes a new state as a whole, keeps the file of before and never writes over one
+  of a later version. A new field needs a new `VERSION`. `python -m accounts` runs beside
+  PicoChess and touches the code file only.
+- Names are put into pages with `textContent`. `after_login()` keeps `/login?next=` from
+  leading to another web site. A changing request needs the same origin.
+- Every reason of `AccountError` has its words in `accounts/texts.py`; a test compares them.
+- `HooksTest` in `tests/test_accounts.py` checks the hooks in the upstream files. When one
+  fails after a merge from upstream, put the hook back.
 
 ## Board View (Fork Feature)
 
@@ -2015,6 +2045,8 @@ rights as `unclear`; do not guess a licence.
 - `trainer/`, `lektionen/`
   - chess trainer: rules with reasons, lesson format, the lessons, players and
     their progress, lessons on the board and the display (fork feature)
+- `accounts/`
+  - signing in on other devices, users, setup code (fork feature)
 - `boardview/`
   - shows on the display where pieces have to go, and the lamps of an app (fork
     feature)

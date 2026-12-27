@@ -20,6 +20,31 @@ Die Änderungen dieses Forks stammen von Andreas Rieger (GitHub: `riegertbb-cmd`
 und Claude (KI von Anthropic). „riegertbb-cmd“ in den Dateiköpfen steht für
 Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 
+## 2026-12-27: Other devices sign in with the users of the chess trainer
+
+Settings, network, updates and the trainer asked a phone or PC for the user and password of the
+Raspberry Pi. Now the players of the chess trainer are the users: a player with a password signs in
+on the new page `/login` and only reaches the trainer, as themselves. An administrator may do
+everything, also give passwords to others on the new page `/users`. A setup code makes the first
+one; the display shows it, the installers print it, and `python -m accounts code` gives a new one.
+On the computer itself nothing is asked, as before. Guide: `docs/accounts.md`.
+
+A phone held sideways that is narrower than 700 pixels now gets the board of a lesson beside the
+words, so that the keys are in sight.
+
+New files: `accounts/`, `web/picoweb/templates/login.html`, `web/picoweb/templates/users.html`,
+`web/picoweb/static/js/accounts.js`, `web/picoweb/static/css/accounts.css`, `docs/accounts.md`,
+`tests/test_accounts.py`.
+
+Modified files of the original program: `server.py`, `upload_pgn.py`, `picochess.py`,
+`install-picochess.sh`, `web/menu_translate.py`, `web/picoweb/templates/clock.html`, `README.md`.
+
+Modified files of this fork: `trainer/host.py`, `trainer/spieler.py`, `trainer/texte.py`,
+`trainer/web.py`, `web/picoweb/templates/trainer.html`, `web/picoweb/static/js/trainer.js`,
+`web/picoweb/static/css/trainer.css`, `clockview/chessclock.html`, `install-appliance.sh`,
+`tests/test_trainer_host.py`, `tests/test_appliance.py`, `docs/trainer.md`, `docs/appliance.md`,
+`docs/chessclock.md`, `AGENTS.md`.
+
 ## 2026-12-27: Without a board the chess trainer leaves the driver of the DGT board asleep
 
 Found on the Raspberry Pi: without an electronic board (`board-type = noeboard`) PicoChess

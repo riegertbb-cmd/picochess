@@ -1,0 +1,371 @@
+# Copyright (C) 2026 Andreas Rieger and Claude (AI by Anthropic)
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/>.
+
+"""The accounts inside PicoChess: they belong to the players of the chess trainer.
+
+Two kinds of users: an administrator may do everything that needs a password, any
+other user only reaches the trainer, as the player that they are. The computer
+itself is never asked: whoever stands at its display may do everything.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import ipaddress
+import logging
+import math
+import time
+from dataclasses import dataclass
+from typing import Any, Callable, Dict, List, Mapping, Optional, Set, Tuple
+
+from accounts.store import AccountError, Store, check_password, matches
+from trainer.spieler import Eintrag, SpielerFehler, Spielerverzeichnis
+
+logger = logging.getLogger(__name__)
+
+#: Wrong passwords or codes after which a device has to wait, for how long, and at most when it goes on.
+WRONG_BEFORE_WAIT, FIRST_WAIT, LONGEST_WAIT = 5, 60.0, 900.0
+#: The same for one name, whoever asks: it slows down somebody with many devices.
+WRONG_FOR_NAME, NAME_WAIT = 20, 60.0
+#: Seconds after which wrong attempts are forgotten, and how many devices and names are remembered.
+FORGET_AFTER, MAX_REMEMBERED = 3600.0, 2000
+#: Passwords that may wait to be compared. Each takes some tenths of a second and 32 MiB.
+MAX_WAITING = 6
+#: users with the same name whose passwords are tried
+MAX_SAME_NAME = 4
+
+
+@dataclass(frozen=True)
+class Visitor:
+    """Who sends a request."""
+
+    #: the player, or nothing for the display of the computer and for a user of the operating system
+    kennung: str
+    admin: bool
+
+
+@dataclass
+class _Attempts:
+    wrong: int = 0
+    last: float = 0.0
+    until: float = 0.0
+
+
+class Brake:
+    """Counts wrong attempts and says how long somebody has to wait."""
+
+    def __init__(self, before: int, first: float, longest: float, now: Callable[[], float]) -> None:
+        self._before, self._first, self._longest, self._now = before, first, longest, now
+        self._attempts: Dict[str, _Attempts] = {}
+
+    def seconds(self, who: str) -> int:
+        """Return the seconds that are left to wait, 0 for none."""
+        attempts = self._attempts.get(who)
+        return max(0, math.ceil(attempts.until - self._now())) if attempts else 0
+
+    def wrong(self, who: str) -> None:
+        now = self._now()
+        attempts = self._attempts.pop(who, None)
+        if attempts is None or now - attempts.last > FORGET_AFTER:
+            attempts = _Attempts()
+        attempts.wrong += 1
+        attempts.last = now
+        over = attempts.wrong - self._before
+        if over >= 0:
+            attempts.until = now + min(self._longest, self._first * 2 ** min(over, 10))
+        self._attempts[who] = attempts  # at the end: the oldest are the first to go
+        while len(self._attempts) > MAX_REMEMBERED:
+            del self._attempts[next(iter(self._attempts))]
+
+    def right(self, who: str) -> None:
+        self._attempts.pop(who, None)
+
+
+def source(address: str) -> str:
+    """Return what counts as one device: an address, or the network of an IPv6 one, which has many."""
+    try:
+        ip = ipaddress.ip_address(address.split("%")[0])
+    except ValueError:
+        return address
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip.ipv4_mapped is not None:
+            return str(ip.ipv4_mapped)
+        return str(ipaddress.ip_network((ip, 64), strict=False))
+    return str(ip)
+
+
+class Accounts:
+    """The users: players of the trainer who have a password."""
+
+    def __init__(self, trainer: Any, store: Optional[Store] = None, now: Callable[[], float] = time.monotonic) -> None:
+        self.trainer = trainer
+        self._store = store
+        self._now = now
+        self._players: Optional[Spielerverzeichnis] = None
+        self._devices = Brake(WRONG_BEFORE_WAIT, FIRST_WAIT, LONGEST_WAIT, now)
+        self._names = Brake(WRONG_FOR_NAME, NAME_WAIT, NAME_WAIT, now)
+        #: one change after the other, and one password after the other
+        self._turn, self._compare = asyncio.Lock(), asyncio.Lock()
+        self._waiting = 0
+        self._tasks: "Set[asyncio.Task[Any]]" = set()
+
+    async def open(self) -> Tuple[Store, Spielerverzeichnis]:
+        """Return the accounts and the players, reading both on the first call. Raises AccountError."""
+        try:
+            players = await self.trainer.verzeichnis()
+        except SpielerFehler as exc:
+            raise AccountError("disk") from exc
+        if self._players is None:
+            async with self._turn:
+                if self._players is None:
+                    store = self._store or Store(players.ordner)
+                    await asyncio.to_thread(store.load)
+                    self._store = store
+                    self._players = players
+        assert self._store is not None
+        return self._store, players
+
+    async def prepare(self) -> None:
+        """At the start of PicoChess: read the accounts, and make a setup code if there is no administrator."""
+        try:
+            store, players = await self.open()
+            if not self._admins(store, players):
+                await asyncio.to_thread(store.code)
+        except AccountError as exc:
+            logger.warning("accounts: not ready (%s)", exc.reason)
+        except Exception:  # nothing may get out of the tasks of PicoChess: that would end it
+            logger.exception("accounts: cannot be read")
+
+    @staticmethod
+    def _admins(store: Store, players: Spielerverzeichnis) -> Set[str]:
+        """Return the administrators who still are players; one in the bin does not count."""
+        return {kennung for kennung in store.admins() if players.gibt_es(kennung)}
+
+    # --- who is there
+
+    def who(self, token: str) -> Optional[Visitor]:
+        """Return who is signed in with a device. Never waits; before the players are read nobody is."""
+        if self._store is None or self._players is None:
+            return None
+        known = self._store.who(token)
+        if known is None or not self._players.gibt_es(known[0]):
+            return None
+        if known[2]:
+            self._do(self._touch(self._store, token))
+        return Visitor(known[0], known[1])
+
+    @property
+    def ready(self) -> bool:
+        return self._players is not None
+
+    def _do(self, job: Any) -> None:
+        task = asyncio.get_running_loop().create_task(job)
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+    @staticmethod
+    async def _touch(store: Store, token: str) -> None:
+        try:
+            await asyncio.to_thread(store.touch, token)
+        except AccountError:
+            pass  # noted with the next request
+
+    # --- signing in
+
+    async def _guess(self, address: str, name: str, attempt: Callable[[], bool]) -> bool:
+        """Run a comparison in a thread, one at a time, and hold up who guesses. Raises AccountError.
+
+        ``name`` is what is guessed at: attempts from several devices count together for it.
+        """
+        device, folded = source(address), name.casefold()
+        if self._waiting >= MAX_WAITING:
+            raise AccountError("too_often", 5)
+        self._waiting += 1
+        try:
+            async with self._compare:
+                # only here: of many attempts at once, all but the first ones find that they have to wait
+                wait = max(self._devices.seconds(device), self._names.seconds(folded))
+                if wait:
+                    raise AccountError("too_often", wait)
+                right = await asyncio.to_thread(attempt)
+                if right:  # the device is not forgiven: whoever has a password could go on guessing another one
+                    self._names.right(folded)
+                else:
+                    self._devices.wrong(device)
+                    self._names.wrong(folded)
+                return right
+        finally:
+            self._waiting -= 1
+
+    async def sign_in(self, name: Any, password: Any, address: str) -> str:
+        """Return the secret for a device whose user has given the right password. Raises AccountError."""
+        store, players = await self.open()
+        if store.newer:
+            raise AccountError("newer")
+        if not isinstance(name, str) or not isinstance(password, str) or len(password) > 1000 or len(name) > 100:
+            raise AccountError("wrong")
+        same = [entry.kennung for entry in await self._named(players, name) if store.account(entry.kennung)]
+        found: List[str] = []
+
+        def attempt() -> bool:
+            typed = password.encode("utf-8", "replace").decode("utf-8")
+            for kennung in same[:MAX_SAME_NAME] or [""]:  # without a user it takes as long
+                account = store.account(kennung)
+                if matches(typed, account.password if account else None):
+                    found.append(kennung)
+                    return True
+            return False
+
+        if not await self._guess(address, f"name:{name.strip()}", attempt):
+            raise AccountError("wrong")
+        return await asyncio.to_thread(store.sign_in, found[0])
+
+    async def sign_out(self, token: str) -> None:
+        store, _ = await self.open()
+        await asyncio.to_thread(store.sign_out, token)
+
+    async def set_up(self, code: Any, name: Any, password: Any, address: str) -> str:
+        """Make an administrator with the setup code: the first one, or one more when a password is forgotten.
+
+        A player who has this name already becomes the administrator. Returns the secret for the device.
+        """
+        store, players = await self.open()
+        if store.newer:
+            raise AccountError("newer")
+        check_password(password, admin=True)
+        async with self._turn:
+            first = not self._admins(store, players)
+            if not await self._guess(address, "code:", lambda: store.code_is(code, for_good=first)):
+                raise AccountError("code")
+            same = await self._named(players, name)
+            if len(same) > 1:
+                raise AccountError("name_twice")
+            kennung = same[0].kennung if same else (await self._add(players, name)).kennung
+            await asyncio.to_thread(store.set_password, kennung, password, True)
+            await asyncio.to_thread(store.use_up_code)
+            logger.info("accounts: an administrator was set up")
+            return await asyncio.to_thread(store.sign_in, kennung)
+
+    @staticmethod
+    async def _named(players: Spielerverzeichnis, name: Any) -> List[Eintrag]:
+        if not isinstance(name, str):
+            return []
+        folded = name.strip().casefold()
+        return [entry for entry in await asyncio.to_thread(players.liste) if entry.name.casefold() == folded]
+
+    @staticmethod
+    async def _add(players: Spielerverzeichnis, name: Any, age: Any = None) -> Eintrag:
+        """Make a new player. Raises SpielerFehler, whose words are for people to read."""
+        return await asyncio.to_thread(players.anlegen, name, None, age or "erwachsene")
+
+    # --- the users
+
+    async def overview(self, visitor: Visitor) -> Dict[str, Any]:
+        """Return the users that this visitor may see."""
+        store, players = await self.open()
+        admins = self._admins(store, players)
+        entries = await asyncio.to_thread(players.liste)
+        shown = [entry for entry in entries if visitor.admin or entry.kennung == visitor.kennung]
+        users = []
+        for entry in shown:
+            account = store.account(entry.kennung)
+            users.append(
+                {
+                    "kennung": entry.kennung,
+                    "name": entry.name,
+                    "password": account is not None,
+                    "strong": account is not None and account.strong,
+                    "admin": entry.kennung in admins,
+                    "devices": store.logins_of(entry.kennung),
+                }
+            )
+        return {"users": users, "has_admin": bool(admins)}
+
+    async def code(self) -> str:
+        """Return the setup code while there is no administrator, else nothing. For the display only."""
+        store, players = await self.open()
+        return "" if self._admins(store, players) or store.newer else await asyncio.to_thread(store.code)
+
+    async def change(self, visitor: Visitor, wish: Mapping[str, Any], address: str) -> None:
+        """Do what the page of the users asks for. Raises AccountError or SpielerFehler."""
+        store, players = await self.open()
+        action, kennung = wish.get("action"), wish.get("kennung")
+        own = bool(visitor.kennung) and kennung == visitor.kennung
+        if not visitor.admin and not (own and action in ("password", "sign_out_all")):
+            raise AccountError("admin_only")
+        async with self._turn:
+            if action == "add":
+                password = wish.get("password")
+                if password:
+                    check_password(password, admin=False)
+                entry = await self._add(players, wish.get("name"), wish.get("age"))
+                if password:
+                    await asyncio.to_thread(store.set_password, entry.kennung, password, False)
+                return
+            if not isinstance(kennung, str) or not players.gibt_es(kennung):
+                raise AccountError("unknown")
+            account = store.account(kennung)
+            if action == "password":
+                if own and account is not None:  # a phone that somebody left lying about must not be enough
+                    old = wish.get("old")
+                    if not isinstance(old, str) or len(old) > 1000:
+                        raise AccountError("password_old")
+                    typed, stored = old.encode("utf-8", "replace").decode("utf-8"), account.password
+                    if not await self._guess(address, f"own:{kennung}", lambda: matches(typed, stored)):
+                        raise AccountError("password_old")
+                await asyncio.to_thread(store.set_password, kennung, wish.get("password"), kennung in store.admins())
+            elif action == "sign_out_all":
+                await asyncio.to_thread(store.sign_out_all, kennung)
+            elif action == "admin":
+                on = wish.get("on") is True
+                if not on:
+                    self._keep_an_admin(store, players, kennung)
+                await asyncio.to_thread(store.set_admin, kennung, on)
+                if on:
+                    await asyncio.to_thread(store.use_up_code)  # it was for making the first one
+            elif action == "remove":
+                self._keep_an_admin(store, players, kennung)
+                await asyncio.to_thread(store.forget, kennung)
+            else:
+                raise AccountError("request")
+
+    def _keep_an_admin(self, store: Store, players: Spielerverzeichnis, kennung: str) -> None:
+        if self._admins(store, players) == {kennung}:
+            raise AccountError("last_admin")
+
+    async def renew(self, kennung: str) -> str:
+        """Return a new secret for the device with which a user has just signed out all others."""
+        store, _ = await self.open()
+        return await asyncio.to_thread(store.sign_in, kennung)
+
+    # --- when a player is deleted, see TrainerHost.spieler_aktion
+
+    async def may_go(self, kennung: str) -> bool:
+        """Return whether a player may be deleted. The only administrator may not: the way in would be open again."""
+        store, players = await self.open()
+        return self._admins(store, players) != {kennung}
+
+    async def went(self, kennung: str, for_good: bool) -> None:
+        """A player was deleted: their devices are signed out, and their password goes when they cannot come back."""
+        store, _ = await self.open()
+        await asyncio.to_thread(store.forget if for_good else store.sign_out_all, kennung)
+
+
+def install(main: Any) -> Accounts:
+    """Make the accounts of this main loop, after the trainer. ``prepare`` has to run as a task."""
+    accounts = Accounts(main.shared["trainer"])
+    main.shared["trainer"].konten = accounts
+    main.shared["accounts"] = accounts
+    return accounts

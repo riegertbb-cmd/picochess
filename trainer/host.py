@@ -38,7 +38,7 @@ import datetime
 import logging
 import time
 from pathlib import Path
-from typing import Any, Awaitable, Coroutine, Dict, List, Mapping, Optional, Set, Tuple, Union
+from typing import Any, Awaitable, Coroutine, Dict, Iterable, List, Mapping, Optional, Set, Tuple, Union
 
 import chess
 
@@ -184,6 +184,8 @@ class TrainerHost:
         self._zuletzt = 0.0
         self._turn = asyncio.Lock()
         self._verzeichnis: Optional[Spielerverzeichnis] = None
+        #: the passwords of the players (accounts/service.py), None where there are none
+        self.konten: Any = None
         self._oeffnen = asyncio.Lock()
         self._arbeit: "Optional[asyncio.Queue[Awaitable[None]]]" = None
         self._wecker: Optional[asyncio.TimerHandle] = None
@@ -337,13 +339,27 @@ class TrainerHost:
             async with self._turn:
                 if self.stufe == LEKTION and self.spieler == kennung:
                     raise SpielerFehler("uebt", texte.ABSAGEN["uebt"])
-                await asyncio.to_thread(verzeichnis.loeschen, wer, daten.get("sofort") is True)
+                sofort = daten.get("sofort") is True
+                if self.konten is not None and not await self.konten.may_go(wer):
+                    raise SpielerFehler("verwalter", texte.ABSAGEN["verwalter"])
+                await asyncio.to_thread(verzeichnis.loeschen, wer, sofort)
+                await self._zugang_weg([wer], sofort)
         elif name == "wiederherstellen":
             await asyncio.to_thread(verzeichnis.wiederherstellen, wer)
         elif name == "papierkorb_leeren":
-            await asyncio.to_thread(verzeichnis.leere_papierkorb)
+            await self._zugang_weg(await asyncio.to_thread(verzeichnis.leere_papierkorb), True)
         else:
             raise SpielerFehler("unbekannt_befehl", texte.ABSAGEN["unbekannt"])
+
+    async def _zugang_weg(self, kennungen: Iterable[str], endgueltig: bool) -> None:
+        """Sign the devices of deleted players out. The player is gone already, so a full disk is only noted."""
+        if self.konten is None:
+            return
+        for kennung in kennungen:
+            try:
+                await self.konten.went(kennung, endgueltig)
+            except Exception:
+                logger.exception("trainer: the password of a deleted player could not be removed")
 
     @staticmethod
     def _bild_von(daten: Mapping[str, Any]) -> Optional[Bild]:
@@ -380,6 +396,7 @@ class TrainerHost:
         verzeichnis = await self.verzeichnis()
         weg = await asyncio.to_thread(verzeichnis.raeume_papierkorb, heute)
         self._geraeumt = heute
+        await self._zugang_weg(weg, True)
         if weg:
             logger.info("trainer: %d deleted players removed for good", len(weg))
 
@@ -519,8 +536,21 @@ class TrainerHost:
             for eine in self.lektionen or ()
         ]
 
-    def status(self) -> Dict[str, Any]:
-        """Return what a page needs to draw the trainer. It never holds a solution before the task is over."""
+    def status(self, nur: Optional[str] = None) -> Dict[str, Any]:
+        """Return what a page needs to draw the trainer. It never holds a solution before the task is over.
+
+        For a device that is limited to the player ``nur`` a lesson of somebody
+        else is only a reason why none can begin.
+        """
+        if self.besetzt(nur):
+            return {
+                "nr": self.nr,
+                "an": False,
+                "stufe": AUS,
+                "bereit": self.lektionen is not None,
+                "ausgelassen": self.ausgelassen,
+                "sperre": {"grund": "besetzt", "text": texte.ABSAGEN["besetzt"]},
+            }
         grund = self.warum_nicht()
         status: Dict[str, Any] = {
             "nr": self.nr,
@@ -747,10 +777,22 @@ class TrainerHost:
 
     # ------------------------------------------------------------------ commands
 
-    async def aktion(self, daten: Mapping[str, Any]) -> None:
-        """Do what a page asks for. Raises Abgelehnt, and changes nothing, if that cannot be done now."""
+    def besetzt(self, nur: Optional[str]) -> bool:
+        """Return whether somebody else practises than the player to whom a device is limited."""
+        return nur is not None and self.on and self.spieler != nur
+
+    async def aktion(self, daten: Mapping[str, Any], nur: Optional[str] = None) -> None:
+        """Do what a page asks for. Raises Abgelehnt, and changes nothing, if that cannot be done now.
+
+        ``nur`` is the player to whom the device that asks is limited: it starts
+        lessons for nobody else and does not touch a lesson of somebody else.
+        """
         name = daten.get("aktion")
         async with self._turn:
+            if self.besetzt(nur):
+                raise Abgelehnt("besetzt")
+            if nur is not None and name == "start" and daten.get("spieler") != nur:
+                raise Abgelehnt("kein_spieler")
             if name == "start":
                 await self._starte(daten)
             elif name == "beenden":
