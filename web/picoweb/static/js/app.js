@@ -1476,7 +1476,9 @@ var onSnapEnd = async function (source, target) {
         currentPosition = {};
         currentPosition.fen = tmpGame.fen();
         gameHistory = currentPosition;
-        gameHistory.gameHeader = '<h4>Player (-) vs Player (-)</h4><h5>Board game</h5>';
+        var player = escapeHtml(headerWord('player', 'Player')) + ' (-)';
+        gameHistory.gameHeader = '<h4>' + player + ' ' + escapeHtml(headerWord('vs', 'vs')) + ' ' + player +
+            '</h4><h5>' + escapeHtml(headerWord('board_game', 'Board game')) + '</h5>';
         gameHistory.result = '*';
     }
 
@@ -1956,11 +1958,40 @@ function getPgnGameHeader(h) {
     return gameHeaderText;
 }
 
+// fork: the program writes its own words into the PGN in English, where they stay. Only the page shows them in
+// the chosen language. Everything else, above all the names of people, is shown as it is.
+function headerWord(key, english) {
+    var catalog = (window._picoCurrentSettings || {}).menu_catalog || {};
+    return catalog['header.' + key] || english;
+}
+
+/** A name of the PGN header as the page shows it: the default player and the level of an engine. */
+function shownName(name) {
+    var text = String(name === undefined || name === null ? '' : name);
+    var player = /^Player( [AB])?$/.exec(text);
+    if (player) { return headerWord('player', 'Player') + (player[1] || ''); }
+    if (text === 'Remote Player') { return headerWord('remote_player', text); }
+    // only inside the brackets that PicoChess adds behind the name of an engine
+    return text.replace(/\(([^()]*\b\d+ ?(?:s|sec|min))[ \/]move\)/, function (all, before) {
+        return '(' + before.replace(/\d+ ?(?:s|sec|min)$/, function (time) {
+            return headerWord('per_move', '{time} move').replace('{time}', time);
+        }) + ')';
+    }).replace('(full speed)', function () { return '(' + headerWord('full_speed', 'full speed') + ')'; });
+}
+
+function refreshWebGameHeader() {
+    if (!gameHistory || !gameHistory.gameHeader) { return; }
+    if (gameHistory.originalHeader) { gameHistory.gameHeader = getWebGameHeader(gameHistory.originalHeader); }
+    refreshPgnMoveWindow();
+}
+
 function getWebGameHeader(h) {
+    var event = h.Event === 'PicoChess game' ? headerWord('game', h.Event) : h.Event;
     var gameHeaderText = '';
-    gameHeaderText += '<h4>' + escapeHtml(h.White) + ' (' + escapeHtml(h.WhiteElo) + ') vs ' +
-        escapeHtml(h.Black) + ' (' + escapeHtml(h.BlackElo) + ')</h4>';  // fork: escaped
-    gameHeaderText += '<h5>' + escapeHtml(h.Event) + ', ' + escapeHtml(h.Site) + ' ' + escapeHtml(h.Date) + '</h5>';
+    gameHeaderText += '<h4>' + escapeHtml(shownName(h.White)) + ' (' + escapeHtml(h.WhiteElo) + ') ' +
+        escapeHtml(headerWord('vs', 'vs')) + ' ' + escapeHtml(shownName(h.Black)) +
+        ' (' + escapeHtml(h.BlackElo) + ')</h4>';  // fork: escaped
+    gameHeaderText += '<h5>' + escapeHtml(event) + ', ' + escapeHtml(h.Site) + ' ' + escapeHtml(h.Date) + '</h5>';
     return gameHeaderText;
 }
 
@@ -3704,6 +3735,7 @@ function getAllInfo() {
         if (useLongPgnNotation() !== wasLongNotation) {
             refreshPgnMoveWindow();
         }
+        refreshWebGameHeader();  // fork: the words may have come after the header
     }).fail(function () { });
     $.get('/info', { action: 'get_system_info' }, function (data) {
         window.system_info = data;
@@ -4181,6 +4213,9 @@ $(function () {
                         updateDgtBatteryStatus();
                         applyLichessFairPlayLock();
                         applyInitialWebExploreBoardPolicy();
+                        if (Object.prototype.hasOwnProperty.call(data.msg, 'language')) {
+                            document.dispatchEvent(new CustomEvent('picolanguage'));  // fork: clock.html
+                        }
                         // Refresh the clock on entry and exit, preserving a finished
                         // position's result when entering Ponder/free-analysis mode.
                         if (_analysisClockModeChanged) {

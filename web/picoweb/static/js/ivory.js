@@ -532,7 +532,8 @@
                 return String(given || '').trim();
             }).find(function (given) { return given && given !== '?'; });
         }
-        return { white: name('White') || t('white'), black: name('Black') || t('black') };
+        function shown(given) { return given && window.shownName ? window.shownName(given) : given; }
+        return { white: shown(name('White')) || t('white'), black: shown(name('Black')) || t('black') };
     }
 
     /** True when the message is only the move that is shown here in words. */
@@ -741,6 +742,7 @@
         after('updateWebExploreButton', refresh);
         after('syncClockControls', refresh);
         document.addEventListener('picoboardhints', refresh);
+        document.addEventListener('picowords', loadSettings);  // another language, see clock.html
         var menuWasOpen = false;
         after('setClockMenuActive', function (open) {
             if (menuWasOpen && !open) { loadSettings(); }  // the language may have changed there

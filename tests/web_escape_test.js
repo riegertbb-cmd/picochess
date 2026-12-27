@@ -29,10 +29,11 @@ let written = '';
 const context = {
     $: () => ({ html: (value) => { written = value; } }),
     bindPgnFenLinks() {},
-    applyPgnVariationVisibility() {}
+    applyPgnVariationVisibility() {},
+    window: {}
 };
 vm.createContext(context);
-vm.runInContext(['escapeHtml', 'getWebGameHeader', 'writeVariationTree', 'WebExporter'].map(named).join('\n'), context);
+vm.runInContext(['escapeHtml', 'headerWord', 'shownName', 'getWebGameHeader', 'writeVariationTree', 'WebExporter'].map(named).join('\n'), context);
 
 // Head of the move list: all seven values of the PGN header that it shows
 const fields = ['White', 'WhiteElo', 'Black', 'BlackElo', 'Event', 'Site', 'Date'];
