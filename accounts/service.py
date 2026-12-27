@@ -167,6 +167,13 @@ class Accounts:
         return Visitor(known[0], known[1])
 
     @property
+    def nobody_yet(self) -> bool:
+        """Whether it is certain that there is no administrator."""
+        if self._store is None or self._players is None or self._store.newer:
+            return False
+        return not self._admins(self._store, self._players)
+
+    @property
     def ready(self) -> bool:
         return self._players is not None
 
@@ -316,30 +323,39 @@ class Accounts:
                 return
             if not isinstance(kennung, str) or not players.gibt_es(kennung):
                 raise AccountError("unknown")
-            account = store.account(kennung)
+            about_admin = kennung in store.admins()
+            if action == "remove" or (action == "admin" and wish.get("on") is not True):
+                self._keep_an_admin(store, players, kennung)
+            if (own and action == "password") or action == "admin" or (about_admin and action in ("password", "remove")):
+                await self._ask_again(store, visitor, wish.get("old"), address)
             if action == "password":
-                if own and account is not None:  # a phone that somebody left lying about must not be enough
-                    old = wish.get("old")
-                    if not isinstance(old, str) or len(old) > 1000:
-                        raise AccountError("password_old")
-                    typed, stored = old.encode("utf-8", "replace").decode("utf-8"), account.password
-                    if not await self._guess(address, f"own:{kennung}", lambda: matches(typed, stored)):
-                        raise AccountError("password_old")
-                await asyncio.to_thread(store.set_password, kennung, wish.get("password"), kennung in store.admins())
+                await asyncio.to_thread(store.set_password, kennung, wish.get("password"), about_admin)
             elif action == "sign_out_all":
                 await asyncio.to_thread(store.sign_out_all, kennung)
             elif action == "admin":
                 on = wish.get("on") is True
-                if not on:
-                    self._keep_an_admin(store, players, kennung)
                 await asyncio.to_thread(store.set_admin, kennung, on)
                 if on:
                     await asyncio.to_thread(store.use_up_code)  # it was for making the first one
             elif action == "remove":
-                self._keep_an_admin(store, players, kennung)
                 await asyncio.to_thread(store.forget, kennung)
             else:
                 raise AccountError("request")
+
+    async def _ask_again(self, store: Store, visitor: Visitor, old: Any, address: str) -> None:
+        """Ask for the password of whoever is signed in. Raises AccountError if it is wrong.
+
+        A phone that somebody left lying about must not be enough to take an account over, to make
+        an administrator or to lock one out. On the display nobody is signed in, so nothing is asked.
+        """
+        account = store.account(visitor.kennung) if visitor.kennung else None
+        if account is None:
+            return
+        if not isinstance(old, str) or not old or len(old) > 1000:
+            raise AccountError("password_old")
+        typed, stored = old.encode("utf-8", "replace").decode("utf-8"), account.password
+        if not await self._guess(address, f"own:{visitor.kennung}", lambda: matches(typed, stored)):
+            raise AccountError("password_old")
 
     def _keep_an_admin(self, store: Store, players: Spielerverzeichnis, kennung: str) -> None:
         if self._admins(store, players) == {kennung}:
@@ -352,10 +368,19 @@ class Accounts:
 
     # --- when a player is deleted, see TrainerHost.spieler_aktion
 
-    async def may_go(self, kennung: str) -> bool:
-        """Return whether a player may be deleted. The only administrator may not: the way in would be open again."""
+    async def delete(self, kennung: str, job: Callable[[], Any]) -> bool:
+        """Run ``job``, which deletes a player, in a thread. Returns False for an administrator, who may not go.
+
+        Somebody has to take that right away first, on the page of the users. So the last one cannot
+        be deleted, and nobody can be locked out with a phone that an administrator left lying about.
+        No account changes meanwhile.
+        """
         store, players = await self.open()
-        return self._admins(store, players) != {kennung}
+        async with self._turn:
+            if kennung in self._admins(store, players):
+                return False
+            await asyncio.to_thread(job)
+            return True
 
     async def went(self, kennung: str, for_good: bool) -> None:
         """A player was deleted: their devices are signed out, and their password goes when they cannot come back."""

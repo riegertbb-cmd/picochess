@@ -36,7 +36,6 @@ from appliance import common, health, network
 logger = logging.getLogger(__name__)
 
 FOLDER = Path(__file__).parent
-LOCAL = ("127.0.0.1", "::1")
 ACTIONS = {"check": common.START_CHECK, "pico": common.START_UPDATE, "system": common.START_SYSTEM_UPDATE}
 
 
@@ -138,7 +137,7 @@ def handlers(base: Any, shared: Optional[dict], allowed: Callable, foreign: Call
         page_seen = 0.0  # when the page on the display last said that it is there
 
         def get(self):
-            if self.get_argument("kiosk", "") and self.request.remote_ip in LOCAL:
+            if self.get_argument("kiosk", "") and common.is_here(self.request):
                 UpdateStatusHandler.page_seen = time.monotonic()
             silent = time.monotonic() - self.page_seen if self.page_seen else None
             self.set_header("Cache-Control", "no-store")
@@ -173,7 +172,7 @@ def handlers(base: Any, shared: Optional[dict], allowed: Callable, foreign: Call
             self.write((FOLDER / "appliance.js").read_bytes())
 
     return [
-        *health.handlers(base, shared, network.remembering(allowed), computer),
+        *health.handlers(base, shared, allowed, computer),
         *network.handlers(base, shared, allowed, foreign, lambda: common.ini_setting(FOLDER.parent, "language", "en")),
         (r"/update", UpdatePageHandler),
         (r"/update/status", UpdateStatusHandler),
@@ -186,7 +185,7 @@ class ApplianceTransform(tornado.web.OutputTransform):
     """Put appliance.js into every page, those of later additions included."""
 
     def __init__(self, request: Any):
-        self.kiosk = request.remote_ip in LOCAL
+        self.kiosk = common.is_here(request)
         self.active = request.method == "GET" and common.installed()
 
     def transform_first_chunk(self, status_code, headers, chunk, finishing):

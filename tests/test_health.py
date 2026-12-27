@@ -28,7 +28,7 @@ from unittest.mock import AsyncMock, Mock, patch
 import tornado.testing
 import tornado.web
 
-from appliance import common, health, network, web
+from appliance import common, health, web
 
 ROOT = Path(__file__).resolve().parent.parent
 GIGABYTE = 10 ** 9
@@ -258,22 +258,6 @@ class PagesTest(tornado.testing.AsyncHTTPTestCase):
         self.allowed = False
         answer = self.fetch("/network/system")
         self.assertEqual((401, b""), (answer.code, answer.body))
-
-    def test_a_right_password_counts_for_a_while(self):
-        self.fetch("/network/system", headers={"Authorization": "Basic right"})
-        self.allowed = False
-        self.assertEqual([200, 401], [
-            self.fetch("/network/system", headers={"Authorization": f"Basic {login}"}).code for login in ("right", "wrong")
-        ])
-
-    def test_two_phones_at_a_time(self):
-        for login in ("one", "two"):
-            self.fetch("/network/system", headers={"Authorization": f"Basic {login}"})
-        self.allowed = False
-        for login in ("one", "two", "one"):
-            self.assertEqual(200, self.fetch("/network/system", headers={"Authorization": f"Basic {login}"}).code)
-        with patch.object(network.time, "monotonic", return_value=network.time.monotonic() + network.SIGNED_IN_SECONDS):
-            self.assertEqual(401, self.fetch("/network/system", headers={"Authorization": "Basic one"}).code)
 
     def test_the_pages_know_every_problem(self):
         for name in ("appliance/network.html", "appliance/appliance.js"):

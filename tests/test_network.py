@@ -29,7 +29,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import AsyncMock, patch
 
 import tornado.testing
 import tornado.web
@@ -480,21 +480,6 @@ class PageTest(tornado.testing.AsyncHTTPTestCase):
         self.assertEqual([401, 401], [self.fetch(page).code for page in ("/network", "/network/status")])
         self.helper.assert_not_awaited()
 
-    def test_a_password_is_not_checked_every_few_seconds(self):
-        asked = []
-
-        def look(login: str) -> int:
-            return self.fetch("/network/status", headers={"Authorization": login}).code
-
-        with patch.object(self, "refuse", lambda handler: asked.append(handler.request.headers["Authorization"]) or not self.allowed):
-            self.assertEqual([200, 200, 200], [look("Basic right"), look(""), look("Basic right")])
-            self.assertEqual(["Basic right", ""], asked)
-            self.allowed = False
-            self.assertEqual([200, 401, 401], [look("Basic right"), look("Basic wrong"), look("Basic wrong")])
-            self.assertEqual(401, self.fetch("/network", headers={"Authorization": "Basic right"}).code)
-            with patch.object(network, "time", Mock(monotonic=lambda: time.monotonic() + network.SIGNED_IN_SECONDS)):
-                self.assertEqual(401, look("Basic right"))
-
     def test_what_cannot_be(self):
         for request in (b"", b"[]", b"{", {"action": "format"}, {"action": "scan", "x": "y" * 5000}):
             self.assertEqual((400, {"error": "request"}), self.post(request))
@@ -510,7 +495,7 @@ class PageTest(tornado.testing.AsyncHTTPTestCase):
         self.post(request)
         self.helper.assert_awaited_with(request)
         self.status()
-        with patch.object(network, "LOCAL", ()):
+        with patch.object(common, "LOCAL", ()):
             self.post(request)
         self.helper.assert_awaited_with({"action": "forget", "uuid": HOME})
 

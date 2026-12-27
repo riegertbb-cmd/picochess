@@ -25,8 +25,9 @@ every page of another device, then offers the way to ``/login``.
 object with ``action``: ``in`` (``name``, ``password``), ``setup`` (also ``code``) or
 ``out``. ``GET /users/status`` lists the users that this device may see and, on the
 display only, the setup code. ``POST /users/action`` takes ``add`` (``name``, and if
-wanted ``age``, ``password``), ``password`` (``kennung``, ``password``, for the own one also
-``old``), ``admin`` (``kennung``, ``on``), ``remove`` and ``sign_out_all`` (``kennung``).
+wanted ``age``, ``password``), ``password`` (``kennung``, ``password``), ``admin`` (``kennung``,
+``on``), ``remove`` and ``sign_out_all`` (``kennung``). For the own password and for whatever
+concerns an administrator, ``old`` is the present password of whoever asks.
 
 Names are plain text: a page has to escape them.
 """
@@ -55,7 +56,6 @@ from trainer.spieler import SpielerFehler
 logger = logging.getLogger(__name__)
 
 FOLDER = Path(__file__).resolve().parent.parent
-LOCAL = ("127.0.0.1", "::1")
 COOKIE = "picochess_login"
 COOKIE_SECONDS = 400 * 86400  # as long as browsers allow; the server decides when a device has to sign in again
 HEADER = "X-PicoChess-Login"
@@ -82,9 +82,13 @@ def is_page(request: Any) -> bool:
 
 
 class Guard:
-    """Decides who may do what. ``system_login`` checks an ``Authorization`` header with the operating system."""
+    """Decides who may do what.
 
-    def __init__(self, shared: Optional[dict], foreign: Callable[[Any], bool], system_login: Callable[[str], bool]) -> None:
+    ``system_login`` checks an ``Authorization`` header with the operating system, where the setting
+    ``web-system-login`` allows that; else it is None and nobody is asked.
+    """
+
+    def __init__(self, shared: Optional[dict], foreign: Callable[[Any], bool], system_login: Optional[Callable[[str], bool]]) -> None:
         self._shared = shared
         self._foreign = foreign
         self._system_login = system_login
@@ -99,7 +103,7 @@ class Guard:
     def visitor(self, handler: Any) -> Optional[Visitor]:
         """Return who sends this request, or None for somebody who is not signed in."""
         request = handler.request
-        if request.remote_ip in LOCAL:
+        if appliance.is_here(request):
             return Visitor("", True)
         accounts = self.accounts
         cookie = request.cookies.get(COOKIE)
@@ -113,7 +117,9 @@ class Guard:
         return None
 
     def _system_knows(self, address: str, header: str) -> bool:
-        """Programs may still name a user of the operating system. Asking it holds up PicoChess, so a right answer counts for a while."""
+        """Return whether a program names a user of the operating system. Asking holds up PicoChess, so a right answer counts for a while."""
+        if self._system_login is None:
+            return False
         now = time.monotonic()
         digest = hashlib.blake2b(f"{address} {header}".encode("utf-8", "replace"), key=self._salt).digest()
         self._system = {known: until for known, until in self._system.items() if until > now}
@@ -146,12 +152,18 @@ class Guard:
         visitor = self.visitor(handler)
         return (visitor.kennung or None) if visitor is not None else None
 
+    @property
+    def nobody_yet(self) -> bool:
+        """Whether PicoChess has no administrator who could sign in. False while it does not know."""
+        accounts = self.accounts
+        return accounts is not None and accounts.nobody_yet
+
     def _let_in(self, handler: Any, admin: bool) -> bool:
         visitor = self.visitor(handler)
         request = handler.request
         if visitor is not None and (visitor.admin or not admin):
             # The browser sends the cookie by itself, so a page of another web site must not use it.
-            if request.remote_ip not in LOCAL and request.method not in ("GET", "HEAD") and self._foreign(request):
+            if not appliance.is_here(request) and request.method not in ("GET", "HEAD") and self._foreign(request):
                 handler.set_status(403)
                 handler.finish({"error": "request from another web site"})
                 return False
@@ -267,7 +279,7 @@ def handlers(base: Any, shared: Optional[dict], guard: Guard, foreign: Callable[
                     "signed_in": visitor is not None,
                     "admin": visitor is not None and visitor.admin,
                     "name": mine[0] if mine else "",
-                    "here": self.request.remote_ip in LOCAL,
+                    "here": appliance.is_here(self.request),
                 }
             )
 
@@ -309,7 +321,7 @@ def handlers(base: Any, shared: Optional[dict], guard: Guard, foreign: Callable[
 
         async def tell(self, accounts: Accounts) -> None:
             visitor = guard.visitor(self)
-            here = self.request.remote_ip in LOCAL
+            here = appliance.is_here(self.request)
             if visitor is None:  # signed out meanwhile
                 guard.user(self)
                 return
@@ -373,7 +385,7 @@ class LoginTransform(tornado.web.OutputTransform):
     """Put login.js into every page of another device, those of later additions included."""
 
     def __init__(self, request: Any) -> None:
-        self.active = request.method == "GET" and request.remote_ip not in LOCAL and not request.path.startswith("/login")
+        self.active = request.method == "GET" and not appliance.is_here(request) and not request.path.startswith("/login")
 
     def transform_first_chunk(self, status_code, headers, chunk, finishing):
         end = chunk.rfind(b"</body>")  # an answer without it is no page, whatever its type says

@@ -38,7 +38,7 @@ REASONS: Dict[str, Tuple[str, str]] = {
     "no_password": ("This user needs a password first.", "Dieser Benutzer braucht zuerst ein Passwort."),
     "password": ("This is no password.", "Das ist kein Passwort."),
     "password_long": ("The password is too long.", "Das Passwort ist zu lang."),
-    "password_old": ("The present password is not right.", "Das bisherige Passwort stimmt nicht."),
+    "password_old": ("Your own password is not right.", "Dein eigenes Passwort stimmt nicht."),
     "password_short": ("The password needs at least 4 characters.", "Das Passwort braucht mindestens 4 Zeichen."),
     "password_short_admin": (
         "The password of an administrator needs at least 8 characters.",

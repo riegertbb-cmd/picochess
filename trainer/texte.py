@@ -157,7 +157,8 @@ ABSAGEN = {
     "fehler": "Der Trainer konnte nicht starten.",
     "uebt": "Dieser Spieler übt gerade. Beende zuerst die Lektion.",
     "besetzt": "Gerade übt jemand anders.",
-    "verwalter": "Das ist der einzige Verwalter. Mach zuerst jemand anderen zum Verwalter.",
+    "verwalter": "Das ist ein Verwalter. Nimm ihm das zuerst auf der Seite „Benutzer“ ab.",
+    "name_vergeben": "So heißt schon jemand. Nimm bitte einen anderen Namen.",
     "nur_eigener": "Das geht nur am Schachcomputer oder als Verwalter.",
 }
 

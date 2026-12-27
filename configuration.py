@@ -548,6 +548,11 @@ class Configuration:
             help='Show on the web page which pieces stand wrong on the electronic board: "blink", "steady" (without blinking) or "off", default is "blink"',
         )
         self.parser.add_argument(
+            "--web-system-login",
+            action="store_true",
+            help="Let programs on other devices also sign in with a user of the operating system (HTTP Basic), default is off",
+        )
+        self.parser.add_argument(
             "--trainer-max-players",
             type=_player_limit,
             default=256,

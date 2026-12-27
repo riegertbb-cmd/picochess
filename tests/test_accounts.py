@@ -26,6 +26,7 @@ import re
 import stat
 import subprocess
 import tempfile
+import threading
 import types
 import unittest
 import unittest.mock
@@ -513,12 +514,13 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
         _, ada = await self.first()
         ben = await self.add()
         token = await self.accounts.sign_in("Ben", "abcd", PHONE)
-        await self.refused("password_short_admin", self.accounts.change(ada, {"action": "admin", "kennung": ben, "on": True}, ""))
+        await self.refused("password_short_admin", self.accounts.change(self.here, {"action": "admin", "kennung": ben, "on": True}, ""))
         await self.accounts.change(ada, {"action": "password", "kennung": ben, "password": "abcdefgh"}, "")
         self.assertIsNone(self.accounts.who(token))
-        await self.accounts.change(ada, {"action": "admin", "kennung": ben, "on": True}, "")
-        await self.refused("password_short_admin", self.accounts.change(ada, {"action": "password", "kennung": ben, "password": "kurz"}, ""))
-        await self.accounts.change(ada, {"action": "admin", "kennung": ada.kennung, "on": False}, "")
+        await self.accounts.change(ada, {"action": "admin", "kennung": ben, "on": True, "old": "passwort1"}, "")
+        wish = {"action": "password", "kennung": ben, "password": "kurz", "old": "passwort1"}
+        await self.refused("password_short_admin", self.accounts.change(ada, wish, ""))
+        await self.accounts.change(ada, {"action": "admin", "kennung": ada.kennung, "on": False, "old": "passwort1"}, "")
         for wish in ({"action": "admin", "kennung": ben}, {"action": "remove", "kennung": ben}):
             await self.refused("last_admin", self.accounts.change(self.here, wish, ""))
         await self.refused("unknown", self.accounts.change(self.here, {"action": "password", "kennung": "0000000f", "password": "abcd"}, ""))
@@ -528,17 +530,90 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
         await self.refused("wrong", self.accounts.sign_in("Ada", "passwort1", PHONE))
         self.assertEqual(len(self.trainer.players.liste()), 2)  # the player stays
 
-    async def test_an_administrator_in_the_bin_is_none(self):
-        token, ada = await self.first()
-        self.assertFalse(await self.accounts.may_go(ada.kennung))
+    async def test_a_phone_left_lying_about_takes_nobody_over(self):
+        """Whoever finds the phone of an administrator cannot make a lasting way in, nor lock one out."""
+        _, ada = await self.first()
+        ben, eva = await self.add(password="abcdefgh"), await self.add("Eva", "abcdefgh")
+        await self.accounts.change(self.here, {"action": "admin", "kennung": eva, "on": True}, "")
+        wishes = [
+            {"action": "admin", "kennung": ben, "on": True}, {"action": "admin", "kennung": eva, "on": False},
+            {"action": "admin", "kennung": ada.kennung, "on": False}, {"action": "remove", "kennung": eva},
+            {"action": "remove", "kennung": ada.kennung}, {"action": "password", "kennung": eva, "password": "neues-wort"},
+            {"action": "password", "kennung": ada.kennung, "password": "neues-wort"},
+        ]
+        before = (self.folder / store.FILE).read_text()
+        for number, wish in enumerate(wishes):
+            await self.refused("password_old", self.accounts.change(ada, wish, f"10.0.0.{number}"))
+            for old in ("", None, ["passwort1"], "abcdefgh"):  # the last is the password of the other one
+                await self.refused("password_old", self.accounts.change(ada, {**wish, "old": old}, f"10.0.1.{number}"))
+        self.assertEqual((self.folder / store.FILE).read_text(), before)
+        self.clock.now += service.NAME_WAIT
+        for wish in wishes[0], wishes[5], wishes[1]:
+            await self.accounts.change(ada, {**wish, "old": "passwort1"}, PHONE)
+        await self.accounts.change(ada, {"action": "password", "kennung": eva, "password": "abcd"}, PHONE)  # no administrator now
+        await self.accounts.change(ada, {"action": "remove", "kennung": eva}, PHONE)
+
+    async def test_the_last_administrator_is_told_before_the_password_is_asked(self):
+        _, ada = await self.first()
+        for wish in ({"action": "remove", "kennung": ada.kennung}, {"action": "admin", "kennung": ada.kennung}):
+            await self.refused("last_admin", self.accounts.change(ada, wish, PHONE))
+
+    async def test_an_administrator_cannot_be_deleted(self):
+        _, ada = await self.first()
         ben = await self.add(password="abcdefgh")
-        self.assertTrue(await self.accounts.may_go(ben))
+        gone = []
+        self.assertFalse(await self.accounts.delete(ada.kennung, lambda: gone.append("Ada")))
+        self.assertTrue(await self.accounts.delete(ben, lambda: gone.append("Ben")))
         await self.accounts.change(self.here, {"action": "admin", "kennung": ben, "on": True}, "")
-        self.assertTrue(await self.accounts.may_go(ada.kennung))
+        self.assertFalse(await self.accounts.delete(ada.kennung, lambda: gone.append("Ada")))
+        self.assertEqual(gone, ["Ben"])
+
+        def broken():
+            raise SpielerFehler("speichern", "x")
+
+        await self.accounts.change(self.here, {"action": "admin", "kennung": ben}, "")
+        await self.refused("speichern", self.accounts.delete(ben, broken))
+        await self.accounts.change(self.here, {"action": "sign_out_all", "kennung": ben}, "")  # nothing is locked
+
+    async def test_nobody_becomes_the_last_administrator_while_being_deleted(self):
+        _, ada = await self.first()
+        ben = await self.add(password="abcdefgh")
+        began, go_on = asyncio.Event(), threading.Event()
+        loop = asyncio.get_running_loop()
+
+        def job():
+            loop.call_soon_threadsafe(began.set)
+            go_on.wait(5)
+            self.trainer.players.loeschen(ben)
+
+        deleting = asyncio.create_task(self.accounts.delete(ben, job))
+        await began.wait()
+        promoting = asyncio.create_task(self.accounts.change(self.here, {"action": "admin", "kennung": ben, "on": True}, ""))
+        await asyncio.sleep(0.05)
+        self.assertFalse(promoting.done())
+        go_on.set()
+        self.assertTrue(await deleting)
+        await self.refused("unknown", promoting)
+        await self.refused("last_admin", self.accounts.change(self.here, {"action": "admin", "kennung": ada.kennung}, ""))
+
+    async def test_whether_there_is_an_administrator(self):
+        self.assertFalse(self.accounts.nobody_yet)  # not known yet
+        await self.accounts.prepare()
+        self.assertTrue(self.accounts.nobody_yet)
+        await self.add()
+        self.assertTrue(self.accounts.nobody_yet)
+        await self.first()
+        self.assertFalse(self.accounts.nobody_yet)
+
+    async def test_an_administrator_in_the_bin_is_none(self):
+        """The page of the trainer lets none go there; it may still have happened."""
+        token, ada = await self.first()
+        ben = await self.add(password="abcdefgh")
+        await self.accounts.change(self.here, {"action": "admin", "kennung": ben, "on": True}, "")
         self.trainer.players.loeschen(ada.kennung)
         self.assertIsNone(self.accounts.who(token))
         await self.accounts.went(ada.kennung, False)
-        self.assertFalse(await self.accounts.may_go(ben))
+        await self.refused("last_admin", self.accounts.change(self.here, {"action": "admin", "kennung": ben}, ""))
         self.trainer.players.wiederherstellen(ada.kennung)
         self.assertIsNone(self.accounts.who(token))
         self.assertTrue(self.accounts.who(await self.accounts.sign_in("Ada", "passwort1", PHONE)).admin)
@@ -548,6 +623,7 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
     async def test_a_later_version_opens_no_way_in(self):
         (self.folder / store.FILE).write_text(json.dumps({"format": store.FORMAT, "version": 2}))
         await self.accounts.prepare()
+        self.assertFalse(self.accounts.nobody_yet)
         self.assertEqual(await self.accounts.code(), "")
         code = store.write_code(self.folder, store.time.time())
         await self.refused("newer", self.accounts.set_up(code, "Ada", "passwort1", PHONE))
@@ -596,7 +672,7 @@ class WebTest(tornado.testing.AsyncHTTPTestCase):
         self.io_loop.run_sync(self.accounts.prepare)
 
     def get_app(self):
-        self.shared = {"trainer": self.host()}
+        self.shared = {"trainer": self.host(), "web-system-login": True}
         return server.WebServer().make_app("dark", "merida", "dgt", self.shared)
 
     def host(self):
@@ -746,6 +822,110 @@ class WebTest(tornado.testing.AsyncHTTPTestCase):
         self.assertEqual(len(self.system), 2 + service.WRONG_BEFORE_WAIT)  # then nobody is asked any more
         self.assertEqual(self.ask("/settings", Authorization=self.basic()).code, 200)  # known for a while
 
+    def test_the_operating_system_is_not_asked_unless_somebody_wants_that(self):
+        for wanted in ({}, {"web-system-login": False}):
+            shared = {"trainer": self.shared["trainer"], "accounts": self.accounts, **wanted}
+            self.http_server.request_callback = server.WebServer().make_app("dark", "merida", "dgt", shared)
+            for path in ("/settings", "/users/status", "/trainer/status", "/network/status"):
+                self.assertEqual(self.ask(path, Authorization=self.basic()).code, 401, path)
+        self.assertEqual(self.system, [])
+
+    def test_a_web_site_whose_name_leads_to_this_computer_is_not_the_display(self):
+        port = self.get_http_port()
+        code = json.loads(self.here("/users/status").body)["code"]
+        for host in ("evil.example", f"evil.example:{port}", "127.0.0.1.evil.example", "localhost.evil.example", "127.0.0.2", "[::2]", "a,127.0.0.1"):
+            for path in ("/users/status", "/settings", "/trainer/status", "/network/status"):
+                answer = self.here(path, Host=host, Origin=f"http://{host}")
+                self.assertIn(answer.code, (400, 401), (host, path))
+                self.assertNotIn(code.encode(), answer.body)
+            self.assertIn(self.here("/users/action", {"action": "add", "name": "Eva"}, Host=host).code, (400, 401))
+            self.assertIn(self.here("/channel", "action=sys_shutdown", Host=host).code, (400, 401))
+        for host in ("127.0.0.1", f"127.0.0.1:{port}", "localhost", "LOCALHOST:80", "[::1]", "[::1]:8080"):
+            self.assertEqual(self.here("/users/status", Host=host).code, 200, host)
+        self.assertEqual(self.ask("/users/status", Host="127.0.0.1").code, 401)  # the name alone is not enough either
+
+    def press(self, body, cookie="", address=PHONE):
+        """Send something to /channel. Returns the answer and the events that came of it."""
+        fire = unittest.mock.AsyncMock()
+        with unittest.mock.patch.object(server.Observable, "fire", fire):
+            answer = self.ask("/channel", body, cookie=cookie, address=address, Content_Type="application/x-www-form-urlencoded")
+        return answer.code, [call.args[0] for call in fire.call_args_list]
+
+    def menu(self, main=False, updates=False, version=()):
+        self.shared["dgtmenu"] = types.SimpleNamespace(
+            inside_main_menu=lambda: main, inside_updt_menu=lambda: updates, inside_picochess_time=lambda dev: dev in version
+        )
+
+    def test_the_buttons_of_the_clock_lead_to_no_settings(self):
+        ada = self.set_up()
+        ben = self.add_ben()
+        self.menu()
+        for button in ("0", "1", "2", "3", "64", "-64"):
+            code, events = self.press("action=clockbutton&button=" + button)
+            self.assertEqual((code, [event.button for event in events]), (200, [button]))
+        # restart, switch off, menu, and other ways to write the same
+        beyond = ("17", "32", "4", "%2017", "%2B17", "1_7", "017", "%D9%A1%D9%A7", "%EF%BC%91%EF%BC%97", "0x11", "5", "-1", "")
+        for button in beyond:
+            self.assertEqual(self.press("action=clockbutton&button=" + button), (401, []), button)
+        self.assertEqual(self.press("action=clockbutton&button=0&button=17"), (401, []))
+        self.assertEqual(self.press("action=clockbutton&button=17", ben), (403, []))
+        for where in ({"main": True}, {"updates": True}, {"version": ("web",)}):
+            self.menu(**where)
+            for button in ("0", "1", "2", "3", "4", "17"):
+                self.assertEqual(self.press("action=clockbutton&button=" + button), (401, []), (where, button))
+                self.assertEqual(self.press("action=clockbutton&button=" + button, ben), (403, []), (where, button))
+                for cookie, address in ((ada, PHONE), ("", "127.0.0.1")):
+                    code, events = self.press("action=clockbutton&button=" + button, cookie, address)
+                    self.assertEqual((code, len(events)), (200, 1))
+            self.assertEqual(self.press("action=clockbutton&button=64")[0], 200)  # the lever leaves the menu
+        self.menu()
+        with unittest.mock.patch.object(server.pairing_ipc, "is_active", return_value=True):
+            self.assertEqual(self.press("action=clockbutton&button=2"), (401, []))  # it would confirm a phone
+
+    def test_a_position_is_no_command_from_elsewhere(self):
+        ada = self.set_up()
+        two_queens = "8/8/8/8/8/8/8/3QQ3"
+        for words in (f"fen:{two_queens}", f"FEN:{two_queens}", f"%20Fen:{two_queens}", "go", "GO on"):
+            self.assertEqual(self.press("action=command&command=" + words), (401, []), words)
+        self.assertEqual(self.press(f"action=command&command=e2e4&command=fen:{two_queens}"), (401, []))
+        code, events = self.press("action=command&command=e2e4")
+        self.assertEqual((code, str(events[0].move)), (200, "e2e4"))
+        for cookie, address in ((ada, PHONE), ("", "127.0.0.1")):
+            code, events = self.press(f"action=command&command=fen:{two_queens}", cookie, address)
+            self.assertEqual((code, events[0].fen), (200, two_queens))
+
+    def test_the_wifi_can_be_set_up_only_until_there_is_an_administrator(self):
+        ways = (("/onboard", None), ("/onboard/wifi", {"ssid": ""}), ("/settings/action/wifi-hotspot", ""))
+        run = unittest.mock.Mock(return_value=subprocess.CompletedProcess([], 0, "", ""))
+        with (
+            unittest.mock.patch.object(server.appliance, "installed", return_value=False),
+            unittest.mock.patch.object(server, "_load_ini_entries", return_value=("", [], [], {})),
+            unittest.mock.patch.object(server.subprocess, "run", run),
+        ):
+            self.assertEqual([self.ask(path, body).code for path, body in ways], [200, 400, 200])
+            run.reset_mock()
+            self.assertEqual([self.ask(path, body, address="93.184.216.34").code for path, body in ways], [401, 401, 401])
+            self.assertEqual(self.ask("/settings/action/bt-pair", "").code, 401)
+            with unittest.mock.patch.object(server, "_allow_onboard_without_auth", return_value=False):
+                self.assertEqual([self.ask(path, body).code for path, body in ways], [401, 401, 401])
+            before = self.shared["accounts"]
+            self.shared["accounts"] = Accounts(self.trainer)  # PicoChess has just started
+            self.assertEqual([self.ask(path, body).code for path, body in ways], [401, 401, 401])
+            self.shared["accounts"] = before
+            ada = self.set_up()
+            self.assertEqual([self.ask(path, body).code for path, body in ways], [401, 401, 401])
+            run.assert_not_called()
+            self.assertEqual([self.ask(path, body, cookie=ada).code for path, body in ways], [200, 400, 200])
+
+    def test_nothing_of_a_sign_in_stays_after_signing_out(self):
+        ada = self.set_up()
+        header = {"Authorization": "Basic Zm9vOmJhcg=="}
+        paths = ("/network/status", "/network/system")
+        self.assertEqual([self.ask(path, cookie=ada, **header).code for path in paths], [200, 200])
+        self.assertEqual(self.ask("/login/action", {"action": "out"}, cookie=ada).code, 200)
+        for cookie in ("", ada):
+            self.assertEqual([self.ask(path, cookie=cookie, **header).code for path in paths], [401, 401])
+
     def test_the_own_password(self):
         self.set_up()
         ben = self.add_ben()
@@ -856,12 +1036,30 @@ class HooksTest(unittest.TestCase):
         content = self.has(
             "server.py",
             'return handler.application.settings["guard"].admin(handler, realm)',
-            "guard = Guard(shared, _request_from_another_site, _system_login)",
+            'system_login = _system_login if (shared or {}).get("web-system-login") else None',
+            "guard = Guard(shared, _request_from_another_site, system_login)",
+            "if _channel_action_requires_remote_auth(action) or _leads_beyond_the_game(self, action):",
+            "    if appliance.is_here(handler.request):\n        return True\n    return handler.application.settings",
+            'if action != "wifi-hotspot" or not _onboard_is_open(self):',
             "account_handlers(ServerRequestHandler, shared, guard, _request_from_another_site)",
             "LoginTransform], guard=guard)",
             'if not _require_auth_if_remote(self, "Upload Area"):',
         )
         self.assertNotIn("WWW-Authenticate", content)
+        self.assertEqual(content.count("        if not _onboard_is_open(self):\n            if not _require_auth_if_remote(self,"), 2)
+        self.assertEqual(content.count("_allow_onboard_without_auth()"), 2)  # its own line and the one that asks it
+
+    def test_who_is_at_the_display_is_asked_in_one_place(self):
+        for path in [ROOT / "server.py", ROOT / "upload_pgn.py", *(ROOT / "accounts").glob("*.py"), *(ROOT / "appliance").glob("*.py")]:
+            content = path.read_text(encoding="utf-8")
+            self.assertNotRegex(content, r"remote_ip (not )?in LOCAL\b(?! and request\.host_name)", path.name)
+
+    def test_the_setting(self):
+        self.has("picochess.py", 'shared["web-system-login"] = args.web_system_login')
+        content = self.has("configuration.py", '"--web-system-login",\n            action="store_true",')
+        self.assertEqual(content.count("--web-system-login"), 1)
+        for path in ROOT.glob("picochess.ini.example*"):
+            self.assertIn("#web-system-login = False\n", path.read_text(encoding="utf-8"), path.name)
 
     def test_the_upload(self):
         content = self.has("upload_pgn.py", 'self.settings["guard"].admin(self)')

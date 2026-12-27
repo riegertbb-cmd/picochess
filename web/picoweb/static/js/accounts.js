@@ -13,7 +13,7 @@
     var WORDS = {
         de: {
             back: 'Zur Partie', trainer: 'Trainer', sign_in: 'Anmelden', sign_out: 'Abmelden', users: 'Benutzer', name: 'Name',
-            password: 'Passwort', new_password: 'Neues Passwort', old_password: 'Bisheriges Passwort', show: 'Passwort zeigen',
+            password: 'Passwort', new_password: 'Neues Passwort', old_password: 'Bisheriges Passwort', own_password: 'Dein eigenes Passwort', show: 'Passwort zeigen',
             starting: 'PicoChess startet noch…', no_link: 'Keine Verbindung zu PicoChess.',
             sign_in_text: 'Melde dich mit deinem Namen aus dem Schachtrainer an.', forgotten: 'Passwort vergessen?',
             forgotten_text: 'Ein Verwalter setzt dir auf der Seite „Benutzer“ ein neues. Am Display des Schachcomputers geht das ohne Anmeldung: Menü > System > Benutzer.',
@@ -47,7 +47,7 @@
         },
         en: {
             back: 'To the game', trainer: 'Trainer', sign_in: 'Sign in', sign_out: 'Sign out', users: 'Users', name: 'Name',
-            password: 'Password', new_password: 'New password', old_password: 'Present password', show: 'Show password',
+            password: 'Password', new_password: 'New password', old_password: 'Present password', own_password: 'Your own password', show: 'Show password',
             starting: 'PicoChess is still starting…', no_link: 'No connection to PicoChess.',
             sign_in_text: 'Sign in with your name in the chess trainer.', forgotten: 'Forgotten the password?',
             forgotten_text: 'An administrator gives you a new one on the page “Users”. On the display of the chess computer it works without signing in: Menu > System > Users.',
@@ -288,13 +288,25 @@
     function choices(box, close, label, danger, action) {
         var row = el('div', 'choices', null, box);
         button(row, '', t('cancel'), close).setAttribute('data-safe', '');
-        if (action) { button(row, danger ? 'danger' : 'primary', label, action); } else { el('button', 'primary', label, row).type = 'submit'; }
+        if (action) { button(row, danger ? 'danger' : 'primary', label, action); } else { el('button', danger ? 'danger' : 'primary', label, row).type = 'submit'; }
     }
 
-    function question(title, message, label, danger, body) {
+    /** With `ask` the answer needs the password of whoever is signed in, see Accounts.change(). */
+    function question(title, message, label, danger, body, ask) {
         dialog(title, function (box, close) {
             if (message) { el('p', '', message, box); }
-            choices(box, close, label, danger, function () { change(body, close); });
+            if (!ask) {
+                choices(box, close, label, danger, function () { change(body, close); });
+                return;
+            }
+            var own = null;
+            var node = form(box, '', function () {
+                body.old = own.value;
+                change(body, close);
+            });
+            own = field(node, t('own_password'), 'password', 'old', 'current-password');
+            showBox(node, [own]);
+            choices(node, close, label, danger);
         });
     }
 
@@ -357,11 +369,11 @@
         var about = t(user.admin ? 'is_admin' : user.password ? 'has_password' : 'no_password');
         if (user.devices) { about += ', ' + (user.devices === 1 ? t('device') : t('devices', { n: user.devices })); }
         el('small', '', about, words);
-        button(item, 'key', t(user.password ? 'change_password' : 'give_password'), function () { passwordForm(user, mine); });
+        button(item, 'key', t(user.password ? 'change_password' : 'give_password'), function () { passwordForm(user, mine, state); });
         if (user.password) { button(item, 'key', t('change'), function () { more(user, mine, state); }); }
     }
 
-    function passwordForm(user, mine) {
+    function passwordForm(user, mine, state) {
         dialog(t(user.password ? 'change_password' : 'give_password') + ': ' + user.name, function (box, close) {
             var old = null, password = null;
             var node = form(box, '', function () {
@@ -369,7 +381,7 @@
                 if (old) { body.old = old.value; }
                 change(body, close);
             });
-            if (mine && user.password) { old = field(node, t('old_password'), 'password', 'old', 'current-password'); }
+            if (state.me && (mine || user.admin)) { old = field(node, t(mine ? 'old_password' : 'own_password'), 'password', 'old', 'current-password'); }
             password = field(node, t('new_password'), 'password', 'password', 'new-password');
             showBox(node, old ? [old, password] : [password]);
             el('p', 'soft', t('password_note', { n: user.admin ? 8 : 4 }), node);
@@ -383,7 +395,7 @@
             if (state.admin && !user.admin) {
                 button(row, '', t('make_admin'), function () {
                     if (user.strong) {
-                        question(t('admin_title', { name: user.name }), t('admin_text'), t('make_admin'), false, { action: 'admin', kennung: user.kennung, on: true });
+                        question(t('admin_title', { name: user.name }), t('admin_text'), t('make_admin'), false, { action: 'admin', kennung: user.kennung, on: true }, state.me);
                     } else {
                         close();
                         toast(t('admin_short', { name: user.name }));
@@ -392,13 +404,13 @@
             }
             if (state.admin && user.admin) {
                 button(row, '', t('no_admin'), function () {
-                    question(t('no_admin_title', { name: user.name }), '', t('yes'), true, { action: 'admin', kennung: user.kennung, on: false });
+                    question(t('no_admin_title', { name: user.name }), '', t('yes'), true, { action: 'admin', kennung: user.kennung, on: false }, state.me);
                 });
             }
             button(row, '', t('sign_out_all'), function () { change({ action: 'sign_out_all', kennung: user.kennung }, close); });
             if (state.admin) {
                 button(row, 'danger', t('remove'), function () {
-                    question(t('remove_title', { name: user.name }), t('remove_text'), t('remove'), true, { action: 'remove', kennung: user.kennung });
+                    question(t('remove_title', { name: user.name }), t('remove_text'), t('remove'), true, { action: 'remove', kennung: user.kennung }, state.me && user.admin);
                 });
             }
             button(row, '', t('close'), close).setAttribute('data-safe', '');

@@ -220,7 +220,7 @@ def handlers(
                 self.antworte({"grund": "nur_eigener", "text": texte.ABSAGEN["nur_eigener"]}, 403)
                 return
             try:
-                await trainer.spieler_aktion(daten)
+                await trainer.spieler_aktion(daten, nur)
                 self.antworte(self.zeige(await trainer.spielerliste()))
             except (SpielerFehler, StandFehler) as fehler:
                 self.absage(fehler)

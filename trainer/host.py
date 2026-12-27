@@ -37,6 +37,7 @@ import asyncio
 import datetime
 import logging
 import time
+import unicodedata
 from pathlib import Path
 from typing import Any, Awaitable, Coroutine, Dict, Iterable, List, Mapping, Optional, Set, Tuple, Union
 
@@ -315,8 +316,11 @@ class TrainerHost:
             except KeyError:  # deleted meanwhile
                 pass
 
-    async def spieler_aktion(self, daten: Mapping[str, Any]) -> None:
-        """Add, change, delete or bring back a player. Raises SpielerFehler."""
+    async def spieler_aktion(self, daten: Mapping[str, Any], nur: Optional[str] = None) -> None:
+        """Add, change, delete or bring back a player. Raises SpielerFehler.
+
+        A device that is limited to the player ``nur`` cannot take the name of another one.
+        """
         name = daten.get("aktion")
         verzeichnis = await self.verzeichnis()
         kennung = daten.get("kennung")
@@ -331,18 +335,22 @@ class TrainerHost:
                 daten.get("altersstufe") or "erwachsene",
             )
         elif name == "aendern":
-            await asyncio.to_thread(
-                verzeichnis.aendern, wer, daten.get("name"), self._bild_von(daten), daten.get("altersstufe")
-            )
+            async with self._turn:  # of two who want the same name, only one gets it
+                if nur is not None and await asyncio.to_thread(self._heisst_jemand_so, verzeichnis, wer, daten.get("name")):
+                    raise SpielerFehler("name_vergeben", texte.ABSAGEN["name_vergeben"])
+                await asyncio.to_thread(
+                    verzeichnis.aendern, wer, daten.get("name"), self._bild_von(daten), daten.get("altersstufe")
+                )
         elif name == "loeschen":
             # Under the lock of the actions, so that no lesson for this player begins meanwhile.
             async with self._turn:
                 if self.stufe == LEKTION and self.spieler == kennung:
                     raise SpielerFehler("uebt", texte.ABSAGEN["uebt"])
                 sofort = daten.get("sofort") is True
-                if self.konten is not None and not await self.konten.may_go(wer):
+                if self.konten is None:
+                    await asyncio.to_thread(verzeichnis.loeschen, wer, sofort)
+                elif not await self.konten.delete(wer, lambda: verzeichnis.loeschen(wer, sofort)):
                     raise SpielerFehler("verwalter", texte.ABSAGEN["verwalter"])
-                await asyncio.to_thread(verzeichnis.loeschen, wer, sofort)
                 await self._zugang_weg([wer], sofort)
         elif name == "wiederherstellen":
             await asyncio.to_thread(verzeichnis.wiederherstellen, wer)
@@ -350,6 +358,19 @@ class TrainerHost:
             await self._zugang_weg(await asyncio.to_thread(verzeichnis.leere_papierkorb), True)
         else:
             raise SpielerFehler("unbekannt_befehl", texte.ABSAGEN["unbekannt"])
+
+    @staticmethod
+    def _heisst_jemand_so(verzeichnis: Spielerverzeichnis, wer: str, name: Any) -> bool:
+        """Return whether another player than ``wer`` has this name, however it is written."""
+
+        def gelesen(wort: str) -> str:
+            return " ".join(unicodedata.normalize("NFKC", wort).casefold().split())
+
+        if not isinstance(name, str):
+            return False  # no new name, or none at all: that is for the players to say
+        namen = {einer.kennung: gelesen(einer.name) for einer in verzeichnis.liste()}
+        neuer = gelesen(name)
+        return neuer != namen.pop(wer, None) and neuer in namen.values()  # the name of today may stay
 
     async def _zugang_weg(self, kennungen: Iterable[str], endgueltig: bool) -> None:
         """Sign the devices of deleted players out. The player is gone already, so a full disk is only noted."""

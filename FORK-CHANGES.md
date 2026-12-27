@@ -29,6 +29,12 @@ everything, also give passwords to others on the new page `/users`. A setup code
 one; the display shows it, the installers print it, and `python -m accounts code` gives a new one.
 On the computer itself nothing is asked, as before. Guide: `docs/accounts.md`.
 
+Some old ways around the password are closed for other devices as well: the menu of the clock on the
+page, its buttons for restart and switching off, and positions that are commands need an
+administrator, and so does the page `/onboard` once there is one. Users of the operating system
+count only with the new setting `web-system-login`. A web site that leads its own name to 127.0.0.1
+is not taken for the display.
+
 A phone held sideways that is narrower than 700 pixels now gets the board of a lesson beside the
 words, so that the keys are in sight.
 
@@ -37,13 +43,17 @@ New files: `accounts/`, `web/picoweb/templates/login.html`, `web/picoweb/templat
 `tests/test_accounts.py`.
 
 Modified files of the original program: `server.py`, `upload_pgn.py`, `picochess.py`,
-`install-picochess.sh`, `web/menu_translate.py`, `web/picoweb/templates/clock.html`, `README.md`.
+`install-picochess.sh`, `configuration.py` and the five `picochess.ini.example-*` (the setting),
+`web/menu_translate.py`, `web/picoweb/templates/clock.html`, `web/picoweb/templates/retro_clock.html`,
+`README.md`.
 
-Modified files of this fork: `trainer/host.py`, `trainer/spieler.py`, `trainer/texte.py`,
+Modified files of this fork: `appliance/common.py`, `appliance/network.py`, `appliance/web.py`,
+`trainer/host.py`, `trainer/spieler.py`, `trainer/texte.py`,
 `trainer/web.py`, `web/picoweb/templates/trainer.html`, `web/picoweb/static/js/trainer.js`,
 `web/picoweb/static/css/trainer.css`, `clockview/chessclock.html`, `install-appliance.sh`,
-`tests/test_trainer_host.py`, `tests/test_appliance.py`, `docs/trainer.md`, `docs/appliance.md`,
-`docs/chessclock.md`, `AGENTS.md`.
+`tests/test_trainer_host.py`, `tests/test_appliance.py`, `tests/test_appboard.py`, `tests/test_network.py`,
+`tests/test_health.py`,
+`docs/trainer.md`, `docs/appliance.md`, `docs/chessclock.md`, `AGENTS.md`.
 
 ## 2026-12-27: Without a board the chess trainer leaves the driver of the DGT board asleep
 

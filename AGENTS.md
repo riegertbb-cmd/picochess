@@ -1893,17 +1893,30 @@ The package `accounts/` decides who may do what from another device; the guide i
   an administrator, the trainer for any user. A new page that is not for everybody calls
   one of them in every method, after a wait once more. A merge from upstream must not bring
   back `WWW-Authenticate`: the browser would ask for the user of the Raspberry Pi again.
-- 127.0.0.1 and ::1 are the display and may do everything. Whatever would put a proxy on
-  the computer in front of PicoChess gives everybody these rights.
+- The display may do everything. `appliance.common.is_here()` alone decides what that is: an
+  address of this computer and its name in `Host`, because a web site can lead its own name to
+  127.0.0.1. Whatever would put a proxy on the computer in front of PicoChess gives
+  everybody these rights.
+- Playing on `/channel` is open to everybody, but the buttons of the clock and positions lead
+  further: the menu, restart, two queens that switch off. `_leads_beyond_the_game()` in
+  `server.py` lets others press the buttons of the game only, and those only while no menu is
+  open. A new button, menu or command of that kind belongs there. `/onboard` is open only
+  until there is an administrator (`_onboard_is_open()`).
+- Users of the operating system count only with `web-system-login`, which is off: asking holds
+  up the event loop, and the password is the one of SSH. Do not remember anywhere else that a
+  request was let in; whoever signs out would still get in.
 - `Guard` never waits: `who()` reads memory only. Passwords are compared in a thread, one
   at a time, and only through `Accounts._guess()`, which holds up who guesses. Compare no
   password or code anywhere else.
 - The setup code opens everything. It is shown on the display (`/users/status` for a local
   request only) and on the terminal, never in a log, a URL or an answer to another device.
   Without an administrator it counts without limit, else for `CODE_SECONDS`.
-- Only an existing player counts as administrator. The last one cannot be deleted, demoted
-  or lose the password: the way in with a code would be open again. Whoever deletes
-  players tells `Accounts.went()`.
+- Only an existing player counts as administrator. The last one cannot be demoted or lose the
+  password: the way in with a code would be open again. No administrator can be deleted.
+  Whoever deletes a player does it through `Accounts.delete()` and tells `Accounts.went()`.
+- What makes an administrator or takes from one needs the password of whoever asks
+  (`_ask_again()`), except on the display: a phone left lying about must not be enough.
+- A device that is limited to one player cannot take the name of another player.
 - `Store` writes a new state as a whole, keeps the file of before and never writes over one
   of a later version. A new field needs a new `VERSION`. `python -m accounts` runs beside
   PicoChess and touches the code file only.
