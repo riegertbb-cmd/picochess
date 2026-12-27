@@ -1980,6 +1980,12 @@ class InstallTest(unittest.IsolatedAsyncioTestCase):
 
 
 class WebTest(tornado.testing.AsyncHTTPTestCase):
+    def setUp(self):
+        german = unittest.mock.patch("trainer.web.appliance.ini_setting", return_value="de")
+        german.start()
+        self.addCleanup(german.stop)
+        super().setUp()
+
     def get_app(self):
         self.erlaubt, self.fremd = True, False
         self.main = types.SimpleNamespace(shared={})

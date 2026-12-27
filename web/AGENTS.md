@@ -45,6 +45,13 @@ language with `shownName()` and `headerWord()` in `app.js` (keys `header.*` in `
 word needs both. The server announces a new language with `SystemInfo`; `picolanguage` and then `picowords`
 tell `clock.html` and `ivory.js` to load their words anew. `tests/test_web_language.py` checks this.
 
+## Words of the Sub Pages (Fork)
+
+The pages beside the main page take their words from `web/words/` (`ui.json`, `trainer.json`, `lektionen.json`,
+served as `/words.js`). Every new or changed sentence needs a row in all six languages there;
+`tests/test_web_words.py` names what is missing. The user manual is `manual/user-manual-<language>.md`, English
+where there is none.
+
 ## Menu Model
 
 - The new overlay menu replaces the old web clock menu.

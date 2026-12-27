@@ -44,7 +44,7 @@
 </head>
 <body>
 <main>
-    <h1><span>Update</span>{% if look == 'ivory' %} <a href="/">{{ 'Brett' if language == 'de' else 'Board' }}</a>{% end %}</h1>
+    <h1><span>Update</span>{% if look == 'ivory' %} <a href="/">{{ {'de': 'Brett', 'nl': 'Bord', 'fr': 'Échiquier', 'es': 'Tablero', 'it': 'Scacchiera'}.get(language, 'Board') }}</a>{% end %}</h1>
     <section id="work" class="hidden">
         <h2 id="work-title"></h2>
         <div id="work-text" class="muted"></div>
@@ -71,12 +71,13 @@
         <button id="check"></button>
     </section>
 </main>
+<script src="/words.js?lang={{ language }}"></script>
 <script>
 (function () {
     'use strict';
     var german = {{ "true" if language == "de" else "false" }};
-    function t(de, en) { return german ? de : en; }
-    document.documentElement.lang = german ? 'de' : 'en';
+    function t(de, en) { return german ? de : window.picoWords.tr(en); }  // fork: web/words
+    document.documentElement.lang = window.picoWords.lang;
 
     var STEPS = {
         fetch: t('Wird heruntergeladen', 'Downloading'),
@@ -126,7 +127,7 @@
             : result.code === 'current' ? t('Es gab nichts zu tun', 'There was nothing to do')
             : result.ok ? (result.kind === 'system' ? t('Das Betriebssystem ist aktualisiert', 'The operating system is up to date') : t('PicoChess ist aktualisiert', 'PicoChess is up to date'))
             : (result.kind === 'system' ? t('Das Update des Betriebssystems hat nicht geklappt', 'The update of the operating system did not work') : t('Das Update hat nicht geklappt', 'The update did not work'));
-        element('result-text').textContent = new Date(result.time * 1000).toLocaleString(german ? 'de-DE' : 'en-GB') + '. ' +
+        element('result-text').textContent = new Date(result.time * 1000).toLocaleString(german ? 'de-DE' : window.picoWords.lang === 'en' ? 'en-GB' : window.picoWords.lang) + '. ' +
             (result.ok ? (result.backup ? t('Eigene Änderungen liegen in ', 'Your own changes are in ') + result.backup : '')
                 : (PROBLEMS[result.code] || PROBLEMS.internal) + (result.kind === 'pico' ? SAFE : ''));
         element('result-detail').textContent = result.ok || result.code === 'game' ? '' : result.detail || '';
@@ -162,7 +163,7 @@
         element('checked').textContent = !status.installed
             ? t('Dieser Computer ist nicht als Schachcomputer eingerichtet (install-appliance.sh).', 'This computer is not set up as an appliance (install-appliance.sh).')
             : status.game ? PROBLEMS.game
-            : status.checked ? t('Zuletzt gesucht: ', 'Last search: ') + new Date(status.checked * 1000).toLocaleString(german ? 'de-DE' : 'en-GB') : '';
+            : status.checked ? t('Zuletzt gesucht: ', 'Last search: ') + new Date(status.checked * 1000).toLocaleString(german ? 'de-DE' : window.picoWords.lang === 'en' ? 'en-GB' : window.picoWords.lang) : '';
         ['pico', 'system'].forEach(function (id) { element(id).disabled = busy || status.game || !status.installed; });
         element('check').disabled = busy || !status.installed;
         wasSwitching = status.state === 'switching';

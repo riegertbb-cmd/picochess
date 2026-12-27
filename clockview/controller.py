@@ -245,7 +245,7 @@ class ClockController:
         return controller
 
     def set_language(self, language: str) -> None:
-        self.language = "de" if language == "de" else "en"
+        self.language = language if language in GROUP_NAMES else "en"
 
     # ------------------------------------------------------------------- views
 

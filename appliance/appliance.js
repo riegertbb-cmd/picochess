@@ -17,7 +17,7 @@
     var HEALTH_KEY = 'picoHealthLater';  // with the name of the problem behind it
     var HEALTH_LATER_FOR = 24 * 3600 * 1000;
 
-    function t(de, en) { return german ? de : en; }
+    function t(de, en) { return german || !window.picoWords ? (german ? de : en) : window.picoWords.tr(en); }
 
     function make(tag, className, text) {
         var element = document.createElement(tag);

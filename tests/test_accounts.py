@@ -1006,7 +1006,8 @@ class TextsTest(unittest.TestCase):
             self.assertEqual(len(words), 2)
             self.assertTrue(all(words), key)
         self.assertEqual(texts.say("too_often", "de", 7), "Zu viele falsche Versuche. Bitte 7 Sekunden warten.")
-        self.assertEqual(texts.say("wrong", "fr"), "Name or password is not right.")
+        self.assertEqual(texts.say("wrong", "fr"), "Le nom ou le mot de passe n'est pas correct.")
+        self.assertEqual(texts.say("wrong", "xx"), "Name or password is not right.")
 
     def test_the_page_has_both_languages(self):
         script = (ROOT / "web/picoweb/static/js/accounts.js").read_text(encoding="utf-8")

@@ -35,7 +35,6 @@ Names are plain text: a page has to escape them.
 from __future__ import annotations
 
 import hashlib
-import html
 import json
 import logging
 import os
@@ -52,6 +51,7 @@ from accounts.store import AccountError
 from appliance import common as appliance
 from appliance.network import own_address
 from trainer.spieler import SpielerFehler
+from web import words
 
 logger = logging.getLogger(__name__)
 
@@ -188,7 +188,7 @@ class Guard:
 
 
 def language() -> str:
-    return "de" if appliance.ini_setting(FOLDER, "language", "en") == "de" else "en"
+    return words.language(appliance.ini_setting(FOLDER, "language", "en"))
 
 
 def handlers(base: Any, shared: Optional[dict], guard: Guard, foreign: Callable[[Any], bool]) -> list:
@@ -393,7 +393,10 @@ class LoginTransform(tornado.web.OutputTransform):
             self.active and finishing and end >= 0 and status_code < 400
             and headers.get("Content-Type", "").startswith("text/html")
         ):
-            tag = f'<script src="/login/login.js" data-language="{html.escape(language())}"></script>'
+            tag = (
+                f'<script src="/words.js?lang={language()}"></script>'
+                f'<script src="/login/login.js" data-language="{language()}"></script>'
+            )
             chunk = chunk[:end] + tag.encode() + chunk[end:]
             if "Content-Length" in headers:
                 headers["Content-Length"] = str(len(chunk))

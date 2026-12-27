@@ -341,7 +341,7 @@ class ControllerTest(unittest.IsolatedAsyncioTestCase):
         controller.command({"cmd": "sound", "mode": "dgt"})
         controller.command({"cmd": "volume", "level": 3})
         await controller.close()
-        again = ClockController.create(self.folder.name, "fr")
+        again = ClockController.create(self.folder.name, "xx")
         self.assertEqual(again.language, "en")
         self.assertEqual(again.preferences.to_dict(), {"white_left": False, "sound": "dgt", "volume": 3, **FACE})
         self.assertEqual(again.service.snapshot().phase, Phase.PAUSED)

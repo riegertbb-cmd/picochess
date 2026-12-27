@@ -321,10 +321,11 @@ nav.behind { visibility: hidden; }
 </div>
 
 {% include analog.html %}
+<script src="/words.js?lang={{ language }}"></script>
 <script>
 (function () {
     'use strict';
-    var LANG = '{{ language }}' === 'de' ? 'de' : 'en';
+    var LANG = '{{ language }}';
     var CHOICES = {% raw choices %};
     var TEXT = {
         en: { back: '\u265f Board', choose: 'Time control', swap: 'Swap sides', sound: 'Sound & look', start: 'Start', pause: 'Pause',
@@ -408,7 +409,8 @@ nav.behind { visibility: hidden; }
               n_stalemate: 'Patt. Ergebnis eintragen?', n_no_material: 'Niemand kann mehr mattsetzen. Ergebnis eintragen?',
               n_promotion: 'Was wird aus dem Bauern?', p_q: 'Dame', p_r: 'Turm', p_b: 'L\u00e4ufer', p_n: 'Springer', pieces: 'KDTLS' }
     };
-    function t(key) { return TEXT[LANG][key] || TEXT.en[key] || key; }
+    if (!TEXT[LANG] && typeof window !== 'undefined' && window.picoWords) { TEXT[LANG] = window.picoWords.dict(TEXT.en); }  // web/words
+    function t(key) { return (TEXT[LANG] || TEXT.en)[key] || TEXT.en[key] || key; }
     function byId(id) { return document.getElementById(id); }
     function all(selector) { return Array.prototype.slice.call(document.querySelectorAll(selector)); }
     function show(id, on) { byId(id).classList.toggle('hidden', !on); }

@@ -84,7 +84,7 @@
     var AGES = ['kinder', 'jugendliche', 'erwachsene'];
 
     var data = document.body.dataset;
-    var text = WORDS[data.language] || WORDS.en;
+    var text = WORDS[data.language] || (window.picoWords ? window.picoWords.dict(WORDS.en) : WORDS.en);  // fork: web/words
     var strip = document.getElementById('strip');
     var page = document.getElementById('page');
     var toastLine = document.getElementById('toast');

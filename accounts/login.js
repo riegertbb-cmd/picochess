@@ -18,6 +18,7 @@
     } : {
         user: 'Please sign in to do this.', admin: 'Only an administrator may do this.', go: 'Sign in', no: 'Cancel'
     };
+    if (!german && window.picoWords) { words = window.picoWords.dict(words); }  // fork: web/words
     var box = null;
 
     function key(label, blue, action) {

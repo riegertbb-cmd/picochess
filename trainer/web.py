@@ -56,6 +56,7 @@ from trainer import texte
 from trainer.ablauf import Abgelehnt
 from trainer.lernstand import ALTERSSTUFEN, StandFehler
 from trainer.spieler import SpielerFehler
+from web import words
 
 logger = logging.getLogger(__name__)
 
@@ -98,6 +99,8 @@ def handlers(
             self.set_status(status)
             self.set_header("Cache-Control", "no-store")
             self.set_header("Content-Type", "application/json; charset=UTF-8")
+            # fork: the trainer speaks German, the page the language of PicoChess, see web/words
+            daten = words.tree(daten, words.language(appliance.ini_setting(FOLDER, "language", "en")))
             self.finish(json.dumps(daten, ensure_ascii=False).replace("<", "\\u003c"))
 
         def lies_auftrag(self) -> Optional[dict]:
@@ -194,7 +197,7 @@ def handlers(
             # The page has one look only, "Ivory and Black", whatever web-look says.
             self.render(
                 str(FOLDER / "web/picoweb/templates/trainer.html"),
-                language="de" if language == "de" else "en",
+                language=words.language(language),
                 pieces=pieces if pieces in PIECE_SETS else "merida",
             )
 
