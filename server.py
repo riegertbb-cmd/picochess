@@ -2777,7 +2777,6 @@ class ManualHandler(ServerRequestHandler):
 <html lang="{language}">"""
             """
 <head>
-<script src="/words.js" data-dom></script>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PicoChess Web Client User Manual</title>
@@ -2846,7 +2845,9 @@ function closeManual() {
 </head>
 <body>
 <div class="manual-topbar">
-<button class="manual-close" type="button" onclick="closeManual()">Close manual</button>
+<button class="manual-close" type="button" onclick="closeManual()">"""
+            + page_words.say("Anleitung schließen", "Close manual", setting)
+            + """</button>
 </div>
 """
             + _render_manual_markdown(manual_markdown)

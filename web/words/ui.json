@@ -1,5 +1,6 @@
 {"license": "GPL-3.0-or-later, like PicoChess", "languages": ["de", "en", "nl", "fr", "es", "it"],
 "words": [
+  ["Anleitung schließen", "Close manual", "Handleiding sluiten", "Fermer le manuel", "Cerrar el manual", "Chiudi il manuale"],
 ["Hochladen", "OK Upload", "Uploaden", "Envoyer", "Subir", "Carica"],
 ["Das Passwort stimmt nicht.", "The password is wrong.", "Het wachtwoord klopt niet.", "Le mot de passe est incorrect.", "La contraseña no es correcta.", "La password è sbagliata."],
 ["Das Netz hat die Anmeldung abgelehnt. Meist stimmt dann das Passwort nicht, manchmal ist das Signal zu schwach.", "The network refused. Usually the password is wrong then, sometimes the signal is too weak.", "Het netwerk heeft de aanmelding geweigerd. Meestal klopt het wachtwoord dan niet, soms is het signaal te zwak.", "Le réseau a refusé la connexion. En général, c'est que le mot de passe est incorrect, parfois que le signal est trop faible.", "La red ha rechazado la conexión. Normalmente la contraseña no es correcta, a veces la señal es demasiado débil.", "La rete ha rifiutato l'accesso. Di solito la password è sbagliata, a volte il segnale è troppo debole."],
