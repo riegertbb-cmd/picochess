@@ -311,6 +311,8 @@ class Accounts:
         if visitor is None:  # signed out meanwhile
             raise AccountError("sign_in")
         store, players = await self.open()
+        if store.newer:  # who may add users is in a file that this program cannot read: then nobody adds one
+            raise AccountError("newer")
         async with self._turn:
             rules = await self.adding(visitor)
             if not rules["may_add"]:

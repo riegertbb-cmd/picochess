@@ -110,7 +110,12 @@ Ein Gerät bleibt angemeldet, bis man sich abmeldet oder es 90 Tage nicht benutz
 - Passwörter werden nur als Hash gespeichert (scrypt mit eigenem Salz), angemeldete Geräte nur als SHA-256 eines
   Zufallswerts. Sie liegen in `~/.local/share/picochess-trainer/zugang.json`, die nur der Benutzer von PicoChess lesen
   darf.
-- Nach fünf falschen Versuchen muss ein Gerät eine Minute warten, danach immer länger, höchstens 15 Minuten.
+- Nach fünf falschen Versuchen muss ein Gerät eine Minute warten, danach immer länger, höchstens 15 Minuten. Das Display
+  zählt dabei als ein Gerät, auch wenn dort verschiedene Leute ein Passwort eingeben.
+- Die Datei trägt eine Versionsnummer. Wer neue Benutzer anlegen darf, steht erst darin, wenn ein Verwalter die Einstellung
+  oder eine Berechtigung benutzt hat; bis dahin liest sie auch ein älteres PicoChess. Stammt die Datei von einem neueren
+  PicoChess, etwa nach einem zurückgenommenen Update, ändert das ältere nichts an ihr: Niemand kann sich anmelden und niemand
+  legt neue Benutzer an, bis das Update wieder eingespielt ist. Spielen und Üben gehen weiter.
 - **Name und Passwort gehen unverschlüsselt durch das Heimnetz**, weil PicoChess noch kein HTTPS kann. Nimm deshalb ein
   Passwort, das du sonst nirgends benutzt, und gib PicoChess nicht im Router für das Internet frei.
 - Die Spielaktionen der Hauptseite sind für jeden im Heimnetz offen, wie im ursprünglichen PicoChess.

@@ -761,6 +761,16 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
         code = store.write_code(self.folder, store.time.time())
         await self.refused("newer", self.accounts.set_up(code, "Ada", "passwort1", PHONE))
         await self.refused("newer", self.accounts.sign_in("Ada", "passwort1", PHONE))
+        # Nobody knows who may add users then, so nobody does: neither at the display nor in the trainer.
+        for visitor in (self.display, self.here):
+            await self.refused("newer", self.accounts.change(visitor, {"action": "add", "name": "Tom"}, ""))
+            await self.refused("newer", self.accounts.add(visitor, "Tom", None, None, "", lambda: self.fail("added")))
+        await self.refused("newer", self.accounts.change(self.display, {"action": "first", "name": "Ada", "password": "passwort1"}, ""))
+        for wish in ({"action": "adding", "everyone": True}, {"action": "password", "kennung": "0000000a", "password": "abcd"}):
+            with self.assertRaises(AccountError):
+                await self.accounts.change(self.display, wish, "")
+        self.assertEqual(self.trainer.players.liste(), [])
+        self.assertEqual(json.loads((self.folder / store.FILE).read_text())["version"], store.VERSION + 1)
 
     async def test_the_start_never_fails(self):
         for error in (AccountError("disk"), RuntimeError("what")):

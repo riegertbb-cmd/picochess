@@ -27,6 +27,9 @@ whether every user may do it or only administrators and the users they allow, wh
 signs in, one of them allows it with their password; so does an administrator for everything about rights. The first administrator
 can be made right at the display, without the setup code. Guide: `docs/accounts.md`.
 
+From the final review: with an accounts file of a later version nobody adds a user, because this program cannot read who
+may; and where no accounts decide, a device that is limited to one player adds nobody, as before.
+
 Modified files of this fork (GPL-3.0-or-later): `accounts/service.py`, `accounts/store.py`, `accounts/texts.py`,
 `accounts/web.py`, `trainer/host.py`, `trainer/spieler.py`, `trainer/web.py`, `web/picoweb/static/js/accounts.js`,
 `web/picoweb/static/js/trainer.js`, `web/picoweb/static/css/accounts.css`, the templates `login.html`, `users.html` and

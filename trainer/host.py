@@ -337,6 +337,8 @@ class TrainerHost:
                 verzeichnis.anlegen(daten.get("name"), bild, daten.get("altersstufe") or "erwachsene")  # type: ignore[arg-type]
 
             if self.konten is None:
+                if nur is not None:  # nobody is there to say that a limited device may
+                    raise SpielerFehler("nur_eigener", texte.ABSAGEN["nur_eigener"])
                 await asyncio.to_thread(lege_an)
             else:  # comparing a password takes a while: not under the lock of the actions, or a lesson would wait
                 await self.konten.add(besucher, daten.get("name"), daten.get("von"), daten.get("passwort"), adresse, lege_an)

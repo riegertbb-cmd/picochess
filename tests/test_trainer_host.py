@@ -1790,6 +1790,17 @@ class SpielerSeiteTest(Fall):
         await self.host.spieler_aktion({"aktion": "aendern", "kennung": bob, "name": "Ada", "altersstufe": "kinder"}, bob)
         self.assertEqual([einer["name"] for einer in (await self.liste())["spieler"]], ["Ada", "Ada"])
 
+    async def test_a_limited_device_adds_nobody_while_no_accounts_decide(self):
+        """Who may add players is for the accounts to say. Without them a device of one player may not, as before."""
+        ada = await self.anlegen("Ada")
+        self.assertIsNone(self.host.konten)
+        with self.assertRaises(SpielerFehler) as gefangen:
+            await self.host.spieler_aktion({"aktion": "anlegen", "name": "Eva"}, ada)
+        self.assertEqual(gefangen.exception.art, "nur_eigener")
+        self.assertEqual([einer["name"] for einer in (await self.liste())["spieler"]], ["Ada"])
+        await self.host.spieler_aktion({"aktion": "anlegen", "name": "Eva"})  # the computer itself, an administrator
+        self.assertEqual([einer["name"] for einer in (await self.liste())["spieler"]], ["Ada", "Eva"])
+
     async def test_of_two_who_want_a_name_only_one_gets_it(self):
         ada, bob = await self.anlegen("Ada"), await self.anlegen("Bob")
         antworten = await asyncio.gather(

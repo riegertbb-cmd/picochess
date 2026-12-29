@@ -1936,7 +1936,8 @@ The package `accounts/` decides who may do what from another device; the guide i
 - A device that is limited to one player cannot take the name of another player.
 - `Store` writes a new state as a whole, keeps the file of before and never writes over one
   of a later version. A new field needs a new `VERSION`; the file keeps the old number as long as nobody has used the
-  field, or an update that is taken back would lock everybody out. `python -m accounts` runs beside
+  field, or an update that is taken back would lock everybody out. With a file of a later version nobody adds a user
+  (`Accounts.add()`): who may is in a file that this program cannot read. `python -m accounts` runs beside
   PicoChess and touches the code file only.
 - Names are put into pages with `textContent`. `after_login()` keeps `/login?next=` from
   leading to another web site. A changing request needs the same origin.
