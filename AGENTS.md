@@ -1166,6 +1166,9 @@ small, because upstream is merged into this fork by merge commit.
   `lichess_handle_drawresign()` refuses every win or loss
   declared through `Event.DRAWRESIGN` (kings in the middle of the board, the
   clock's game-end menu, the main page) and still passes a draw on as an offer.
+- Speakers of en, es, fr, it and nl get the Lichess and trainer notices from
+  `talker/fork-voices/<language>/` (computer voices). A new notice needs its
+  text and clip there too (`tests/test_fork_voices.py`).
 - Spoken Lichess notices are optional per speaker. `PicoTalkerDisplay`
   speaks `lichess_<id>.ogg` for a `K20_lichess_<id>` text only when the chosen
   speaker has that clip (`talk_if_recorded`); other speakers stay silent

@@ -140,6 +140,8 @@ def joined_texts(texts: dict) -> dict:
     sounds like one sentence. The words come from the table, so a changed
     word changes its joined clips too.
     """
+    if "knight" not in texts:  # a table with the notices of this fork only has no moves
+        return {}
     word = {name: plain_words(text) for name, text in texts.items()}
     files, ranks = "abcdefgh", "12345678"
     joined = {}
@@ -351,9 +353,10 @@ def main() -> int:
     from piper import PiperVoice, SynthesisConfig  # type: ignore[import-not-found]
 
     texts = read_texts(args.voice / "texts.txt")
-    names = args.only or [*texts, TONE_CLIP]
-    texts.update(joined_texts(texts))
-    names = names if args.only else [*texts, TONE_CLIP]
+    joined = joined_texts(texts)
+    texts.update(joined)
+    # the signal belongs to a whole speaker only
+    names = args.only or ([*texts, TONE_CLIP] if joined else [*texts])
     voice = PiperVoice.load(str(args.model))
     unknown = unknown_sounds(voice, {name: without_brackets(" ".join(split_lead_in(split_speed(texts[name])[0])))
                                      for name in names if name != TONE_CLIP})

@@ -20,6 +20,16 @@ Die Änderungen dieses Forks stammen von Andreas Rieger (GitHub: `riegertbb-cmd`
 und Claude (KI von Anthropic). „riegertbb-cmd“ in den Dateiköpfen steht für
 Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 
+## 2026-12-29: Ansagen in weiteren Sprachen / the announcements of this fork in five more languages
+
+The Lichess and chess trainer announcements are now spoken in English, Dutch, French, Spanish and Italian too
+(before: silent there), with computer voices whose whole licence chain is free; see `talker/fork-voices/README.md`.
+German is unchanged. No native speaker has listened to the clips.
+
+New files (GPL-3.0-or-later): `talker/fork-voices/`, `tests/test_fork_voices.py`, `licenses/texts/CC-BY-4.0.txt`.
+
+Modified files: `picotalker.py`, `build/make_voice.py`, `licenses/components.json`, `THIRD-PARTY.md`, `AGENTS.md`.
+
 ## 2026-12-29: Kurzanleitung in sechs Sprachen / a short manual in six languages
 
 The help page leads to a short manual of our own (`/manual/short`): what the second queen on the board does, new

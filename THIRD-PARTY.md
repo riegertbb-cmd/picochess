@@ -100,6 +100,11 @@ Status: on record = belegt, likely = wahrscheinlich, unclear = ungeklärt, restr
 | Component / Bestandteil | Version / Version | Author / Urheber | Licence / Lizenz | Source / Quelle | Status / Stand |
 |---|---|---|---|---|---|
 | de: thorsten (computer voice) | – | made for this fork with Piper; voice after Thorsten-Voice by Thorsten Müller | GPL-3.0-or-later (recordings CC0) | talker/voices/de/thorsten | on record |
+| en: fork announcements (computer voice en_US-ljspeech) | – | made for this fork with Piper, voice en_US-ljspeech-medium | GPL-3.0-or-later (recordings: public domain (LJ Speech); trained from scratch) | talker/fork-voices/en | on record |
+| nl: fork announcements (computer voice nl_NL-ronnie) | – | made for this fork with Piper, voice nl_NL-ronnie-medium | GPL-3.0-or-later (recordings: CC0; base voice nl_BE-rdh CC0) | talker/fork-voices/nl | on record |
+| fr: fork announcements (computer voice fr_FR-gilles) | – | made for this fork with Piper, voice fr_FR-gilles-medium | GPL-3.0-or-later (recordings: CC0 (CSS10 French); base voice nl_BE-rdh CC0) | talker/fork-voices/fr | on record |
+| es: fork announcements (computer voice es_ES-davefx) | – | made for this fork with Piper, voice es_ES-davefx-medium | GPL-3.0-or-later (recordings: CC0; base voice nl_BE-rdh CC0) | talker/fork-voices/es | on record |
+| it: fork announcements (computer voice it_IT-paola) | – | made for this fork with Piper, voice it_IT-paola-medium; base voice after Cori Samuel, Hi-Fi TTS (NVIDIA), CC BY 4.0 | GPL-3.0-or-later (recordings: CC0; base voice en_US-hifi_tts_92 CC BY 4.0) | talker/fork-voices/it | on record |
 | de: christina | – | Christina ten Thij-Mucciaccio | unknown | talker/voices | unclear |
 | de: gust | – | unknown | unknown | talker/voices | unclear |
 | de: janniclas | – | Jan-Niclas Hartl | unknown | talker/voices | unclear |
