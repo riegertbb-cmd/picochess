@@ -34,7 +34,7 @@ New files (GPL-3.0-or-later): `lichess/links.py`, `lichess/page_texts.py`, `lich
 Changed: `lichess/host.py`, `lichess/http.py`, `lichess/session.py`, `lichess/texts.py`, `accounts/service.py`,
 `accounts/texts.py`, `server.py`, `picochess.py`, `dgt/api.py`, `configuration.py`,
 `web/picoweb/templates/lichess.html`, `tests/lichess_fake.py`, `tests/test_lichess.py`, `tests/test_ivory.py`,
-`tests/test_twoplayers.py`, `docs/lichess.md`, `docs/accounts.md`, `AGENTS.md`.
+`tests/test_twoplayers.py`, `docs/lichess.md`, `docs/accounts.md`, `web/words/ui.json`, `AGENTS.md`.
 
 ## 2026-12-27: Alle Seiten in sechs Sprachen / every page in six languages
 
