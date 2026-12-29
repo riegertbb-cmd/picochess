@@ -1,0 +1,91 @@
+# Copyright (C) 2026 riegertbb-cmd and PicoChess contributors
+# License: GPL-3.0-or-later (see LICENSE)
+# Explanations of picochess.ini for the settings page, after the comments of the ini files. "key = text".
+
+allow-onboard-without-auth = Permitir configurar el Wi-Fi sin identificarse desde direcciones privadas, hasta que PicoChess tenga un administrador (docs/accounts.md).
+alt-move = En los modos Normal y «Ponderación activa» se puede ejecutar directamente otra jugada para PicoChess. Desactivado por defecto.
+audio-backend = Reproducción de la voz: native (por defecto) o sox. sox para sistemas solo con ALSA o si prefieres SoX.
+beep-config = Pitidos del DGTPi o sonidos grabados: none (ninguno), some (algunos), all (todos) o sample (archivos ogg en talker/voices/en/beeper).
+beep-some-level = Solo con beep-config = some: qué sucesos pitan, suma de 1 (retroceder, final, partida nueva, jugada del ordenador, colocar piezas), 2 (botones), 4 (menú con la dama), 8 (confirmaciones). Con sample: 0 nada, 1 jugadas, 2 también botones.
+board-hints = Muestra en la web qué piezas están mal en el tablero electrónico y dónde van: blink (parpadeo, por defecto), steady u off.
+board-type = Tipo de tablero: certabo, chesslink, chessnut, citrine (necesita dgt-port), dgt (por defecto), ichessone o noeboard (solo por la web).
+book = Libro de aperturas al arrancar, ruta desde la carpeta de PicoChess. Por defecto el libro h (h-varied.bin).
+bt-pair-pin = PIN por defecto cuando un teléfono lo pide al emparejar (experimental).
+bt-pair-timeout = Tiempo máximo de emparejamiento en segundos (40 por defecto, máximo 300).
+castling-voice = Pronunciación del enroque en voces con ambas grabaciones (de:thorsten): rochade (por defecto) o roschade.
+clockside = Lado del reloj DGT3000/DGTPi (izquierda por defecto). Intercambia los tiempos de blancas y negras.
+comment-factor = Probabilidad de comentarios hablados y escritos en tanto por ciento (0-100, 100 por defecto). Requiere una voz con comentarios.
+computer-voice = Voz para las jugadas del ordenador (carpeta en talker/voices).
+continue-game = Seguir la última partida tras reiniciar. Desactivado por defecto.
+countdown-during-brain-display = Entrenador Brain/Hand: True deja correr el reloj durante la pista. False por defecto (reloj parado).
+def-timectrl = Ritmo al pasar de un motor MAME o PGN a otro motor.
+depth = Profundidad máxima de búsqueda por jugada (0 = desactivada, hasta 99). Entonces no cuenta el ritmo.
+dgt-port = Puerto serie del tablero DGT. Vacío: PicoChess lo busca (recomendado).
+dgtpi = ¡Solo para DGTPi o Raspberry Pi cableada a un DGT3000! Otro hardware en los pines GPIO puede dañarse.
+disable-confirm-message = No mostrar mensajes de confirmación en el reloj.
+disable-revelation-leds = Apagar los LED del tablero Revelation II.
+disable-short-notation = Sin notación abreviada de las jugadas (relojes que no sean XL).
+email = Dirección que recibe las partidas terminadas (SMTP o Mailgun). Vacío: no se envían.
+enable-capital-letters = El reloj muestra solo mayúsculas (no en DGT XL ni Revelation II).
+enable-console = Usar una línea de órdenes en lugar de un tablero.
+enable-setpieces-voice = Repetir la última jugada del ordenador cuando aparezca «colocar piezas».
+engine = Motor al arrancar (ruta). Cuidado: un valor erróneo impide el arranque.
+engine-level = Nivel al arrancar; los valores están en engines/<plataforma>/<motor>.uci.
+engine-menu-sort = Orden de los motores retro en el menú: file (por defecto), engine o manufacturer.
+engine-remote-home = Carpeta de los motores en el equipo remoto.
+engine-remote-key = Clave SSH privada para entrar; el servidor necesita la pública.
+engine-remote-pass = Contraseña en el equipo remoto.
+engine-remote-server = Dirección IP del equipo con el motor remoto; define también engine-remote-home.
+engine-remote-user = Usuario en el equipo remoto.
+flexible-analysis = Análisis libre en modo Análisis (sin comprobar jugadas). Activado por defecto.
+hotspot-ssid = Nombre Wi-Fi del punto de acceso del teléfono, usado si falla PAN.
+language = Idioma de los mensajes: en, de, nl, fr, es o it. Inglés por defecto.
+location = Lugar en el archivo PGN en vez de la detección automática (auto por defecto).
+log-file = Archivo de registro en la carpeta log; se guardan seis por turnos.
+log-level = Detalle del registro: debug, info, warning (por defecto), error, critical.
+mailgun-key = Clave de acceso para enviar por Mailgun. Vacío: no se usa.
+node = Máximo de posiciones examinadas por jugada (0 = desactivado). Entonces no cuenta el ritmo.
+online-decrement = Segundos que se restan a tu tiempo tras cada jugada tuya para ir a la par de los servidores (2 por defecto).
+pgn-elo = Tu Elo para el PGN y para el nivel ajustado automáticamente.
+pgn-file = Archivo PGN donde se escriben las partidas al terminar (carpeta games).
+pgn-user = Tu nombre en el archivo PGN.
+pieces = Piezas de la web: cburnett, chessnut, fantasy o merida (por defecto).
+ponder-interval = Cuánto dura cada dato cuando la pantalla del reloj va alternando (p. ej. en modo Análisis), de 1 a 8 segundos (3 por defecto).
+premove = Reconocer jugadas anticipadas. Activado por defecto.
+rating-deviation = Desviación de tu valoración para el ajuste automático de Elo (350 al inicio).
+rdisplay = Mostrar las ilustraciones de los motores MAME. Desde Raspberry Pi 4B. Sin escritorio gráfico PicoChess se cuelga; pon entonces False en el archivo.
+remote-picochess-url = Dirección de otro PicoChess para el modo Remote con tablero electrónico.
+rolling-display-ponder = En modo «Ponderación activa», mostrar por turnos tiempo, valoración, profundidad y pista. Desactivado por defecto.
+rsound = Sonido de los motores MAME. Desactivado por defecto.
+rspeed = Velocidad de los motores MAME, 0 a 10 (1.0 = original, 0 = sin límite). Desde Raspberry Pi 4B. Vacío: original.
+rwindow = Con ilustraciones MAME: ventana (True, por defecto) o pantalla completa (False).
+show-engine = Mostrar el motor al arrancar y en cada partida nueva. Activado por defecto.
+slow-slide = Reconocimiento de piezas más lento en el tablero DGT, 0 a 9. Solo si hay problemas al deslizar.
+smtp-encryption = Hablar con el servidor de correo con SSL (puerto 465), necesario p. ej. en Gmail.
+smtp-from = Dirección del remitente si el servidor sospecha spam.
+smtp-pass = Contraseña del servidor de correo; algunos exigen una contraseña de aplicación.
+smtp-server = Dirección del servidor de correo (p. ej. smtp.gmail.com). Vacío: sin SMTP.
+smtp-starttls = Usar STARTTLS (puerto 587). Entonces no definas smtp-encryption.
+smtp-user = Nombre de usuario si el servidor pide identificarse.
+speed-voice = Velocidad de la voz, 0 a 9 (2 por defecto = 100 %, pasos del 5 %).
+theme = Colores de la web: light, dark (por defecto), time (según la hora), auto (según el sol) o vacío.
+time = Ritmo al arrancar. «5 0» = 5 minutos; «5 3» = 5 minutos más 3 s; «7» = 7 s por jugada; «40 90 0 30» = 40 jugadas en 90 minutos, el resto en 30.
+trainer-max-players = Cuántos jugadores guarda el entrenador, de 1 a 1024.
+tutor-brain-hint-display = Entrenador Brain/Hand: segundos que la pista está en el reloj (0 = hasta mover, 1 a 8).
+tutor-brain-reveal-display = Entrenador Brain/Hand: tiempo mínimo en segundos que la jugada revelada queda en el tablero web (0 a 8, 3 por defecto).
+tutor-coach = Pico Coach valora jugada y posición a petición: on (desde el menú), lift (también levantando el rey) u off (por defecto).
+tutor-comment = Comentarios Pico: con ciertos motores (single), siempre (all) o nunca (off, por defecto).
+tutor-engine = Otro motor para PicoTutor en lugar del predeterminado (a-stockf).
+tutor-explorer = Muestra el nombre de la apertura. Desactivado por defecto.
+tutor-remote-engine = Motor del tutor en un equipo remoto; si no, tutor-engine.
+tutor-watcher = Pico Watcher valora las jugadas solo, avisa de errores graves y propone jugadas. Desactivado por defecto.
+user-voice = Voz para tus jugadas (carpeta en talker/voices).
+volume-voice = Volumen de las voces, 0 a 20 (14 por defecto = 70 %).
+web-audio-backend-remote = Silenciar el altavoz de este equipo mientras una web de la red tenga el sonido activado.
+web-board-theme = Tablero de la web: blue, green, metal, natural_wood (por defecto), newspaper, soft, wood o ivory.
+web-look = Aspecto de las páginas: ivory (relojes y teclas grandes, por defecto) o classic. Mientras la línea no esté definida, el tablero natural_wood también se dibuja en ivory.
+web-server = Puerto del servidor web integrado.
+web-speech-local = Voz sintética en el navegador del propio ordenador de ajedrez.
+web-speech-remote = Hacer hablar al navegador de otros equipos cuando no hay voz elegida.
+web-system-login = Permitir que programas de otros equipos entren también con un usuario del sistema operativo. Solo si hace falta: quien adivina aquí adivina la contraseña de SSH. False por defecto.
+window-control-backend = Control de ventanas durante el uso: auto, xdotool, ydotool, swaymsg o none. En Wayland suele hacer falta reiniciar.

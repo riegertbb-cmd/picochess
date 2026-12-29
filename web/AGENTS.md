@@ -54,6 +54,8 @@ takes every text. What the trainer or `trainer/spieler.py` says in German needs 
 filled in ("3 Zügen"). The main page is not loaded anew when the language changes: a script on it asks
 `window.picoWords` at the moment it writes, and `picopagewords` tells it to write again.
 The user manual is `manual/user-manual-<language>.md`, English where there is none.
+The explanations of the settings page are in `web/settings_help/<language>.txt`, one line for a setting; English is the
+comment in the ini file itself. A new or changed comment needs its lines there (`tests/test_settings_help.py`).
 
 ## Menu Model
 
