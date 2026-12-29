@@ -2681,6 +2681,7 @@ class LicenseTextHandler(_LicensesHandler):
 
 def _render_manual_inline(text: str) -> str:
     escaped = html_lib.escape(text)
+    escaped = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", escaped)  # fork: bold, else the stars show
     return re.sub(r"`([^`]+)`", r"<code>\1</code>", escaped)
 
 

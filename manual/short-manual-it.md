@@ -1,6 +1,6 @@
 # Guida rapida di PicoChess
 
-Scritta per questa versione di PicoChess con Claude (IA di Anthropic). Licenza: CC BY-SA 4.0.
+Scritta per questa versione di PicoChess da Andreas Rieger e Claude (IA di Anthropic), 2026. Licenza: CC BY-SA 4.0.
 
 Quasi tutte le impostazioni si fanno solo con i pezzi: disponi la posizione iniziale e metti una **seconda donna** su una delle case qui sotto, poi toglila. La pagina web e il menu dell'orologio fanno lo stesso.
 
@@ -52,4 +52,4 @@ La 4ª e la 5ª traversa devono essere per il resto vuote.
 
 Stacca la spina solo quando il computer si è fermato.
 
-Finché Lichess è attivo o un'app di scacchi usa la scacchiera, la donna non cambia le impostazioni.
+Finché Lichess è attivo, la donna non cambia né motore, né livello, né modalità. Finché un'app di scacchi, l'allenatore o due giocatori all'orologio usano la scacchiera, una donna non fa nulla, nemmeno spegnere; per questo usa la pagina web.

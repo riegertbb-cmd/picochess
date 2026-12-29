@@ -1,6 +1,6 @@
 # Guía rápida de PicoChess
 
-Escrita para esta versión de PicoChess con Claude (IA de Anthropic). Licencia: CC BY-SA 4.0.
+Escrita para esta versión de PicoChess por Andreas Rieger y Claude (IA de Anthropic), 2026. Licencia: CC BY-SA 4.0.
 
 La mayoría de los ajustes se hacen solo con las piezas: coloca la posición inicial y pon una **segunda dama** en una de las casillas de abajo; después quítala. La página web y el menú del reloj hacen lo mismo.
 
@@ -52,4 +52,4 @@ Las filas 4 y 5 deben estar vacías por lo demás.
 
 No desenchufes hasta que el ordenador se haya detenido.
 
-Mientras Lichess esté activado o una app de ajedrez use el tablero, la dama no cambia ningún ajuste.
+Mientras Lichess esté activado, la dama no cambia ni el motor, ni el nivel, ni el modo. Mientras una app de ajedrez, el entrenador o dos jugadores con el reloj usen el tablero, una dama no hace nada, ni siquiera apagar; para eso usa la página web.

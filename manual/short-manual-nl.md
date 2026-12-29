@@ -1,6 +1,6 @@
 # PicoChess korte handleiding
 
-Voor deze versie van PicoChess geschreven met Claude (AI van Anthropic). Licentie: CC BY-SA 4.0.
+Voor deze versie van PicoChess geschreven door Andreas Rieger en Claude (AI van Anthropic), 2026. Licentie: CC BY-SA 4.0.
 
 De meeste instellingen gaan alleen met de stukken: zet de beginstelling op en zet een **tweede dame** op een van de velden hieronder. Haal haar daarna weer weg. De webpagina en het menu van de klok kunnen hetzelfde.
 
@@ -52,4 +52,4 @@ De 4e en 5e rij moeten verder leeg zijn.
 
 Trek de stekker pas uit als de computer gestopt is.
 
-Zolang Lichess aanstaat of een schaakapp het bord gebruikt, verandert de dame geen instellingen.
+Zolang Lichess aanstaat, verandert de dame niets aan engine, niveau of modus. Zolang een schaakapp, de schaaktrainer of twee spelers aan de schaakklok het bord gebruiken, doet een dame niets, ook niet uitschakelen; gebruik daarvoor de webpagina.

@@ -1,6 +1,6 @@
 # PicoChess short manual
 
-Written for this version of PicoChess with Claude (AI by Anthropic). Licence: CC BY-SA 4.0.
+Written for this version of PicoChess by Andreas Rieger and Claude (AI by Anthropic), 2026. Licence: CC BY-SA 4.0.
 
 Most settings can be made with the pieces alone: set up the starting position and put a **second queen** on one of the squares below. Then take it away again. The web page and the clock menu can do the same.
 
@@ -52,4 +52,4 @@ Ranks 4 and 5 must otherwise be empty.
 
 Wait until the computer has stopped before you pull the plug.
 
-While Lichess is on or a chess app uses the board, the queen changes no settings.
+While Lichess is on, the queen changes neither engine, level nor mode. While a chess app, the chess trainer or two players at the chess clock use the board, a queen does nothing, not even switching off; use the web page for that.

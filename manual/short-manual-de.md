@@ -1,6 +1,6 @@
 # PicoChess Kurzanleitung
 
-Für diese Version von PicoChess mit Claude (KI von Anthropic) geschrieben. Lizenz: CC BY-SA 4.0.
+Für diese Version von PicoChess geschrieben von Andreas Rieger und Claude (KI von Anthropic), 2026. Lizenz: CC BY-SA 4.0.
 
 Die meisten Einstellungen gehen allein mit den Figuren: Grundstellung aufbauen und eine **zweite Dame** auf eines der Felder unten stellen. Danach wieder wegnehmen. Die Webseite und das Menü der Uhr können dasselbe.
 
@@ -52,4 +52,4 @@ Die 4. und 5. Reihe müssen sonst leer sein.
 
 Erst den Stecker ziehen, wenn der Computer angehalten hat.
 
-Solange Lichess eingeschaltet ist oder eine Schach-App das Brett benutzt, ändert die Dame keine Einstellungen.
+Solange Lichess eingeschaltet ist, ändert die Dame weder Engine noch Spielstärke oder Modus. Solange eine Schach-App, der Schachtrainer oder zwei Spieler an der Schachuhr das Brett benutzen, bewirkt eine Dame gar nichts, auch kein Ausschalten; dafür gibt es die Webseite.

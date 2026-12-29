@@ -1,6 +1,6 @@
 # Guide rapide de PicoChess
 
-Écrit pour cette version de PicoChess avec Claude (IA d'Anthropic). Licence : CC BY-SA 4.0.
+Écrit pour cette version de PicoChess par Andreas Rieger et Claude (IA d'Anthropic), 2026. Licence : CC BY-SA 4.0.
 
 La plupart des réglages se font avec les seules pièces : place la position de départ et pose une **deuxième dame** sur l'une des cases ci-dessous, puis retire-la. La page web et le menu de la pendule permettent la même chose.
 
@@ -10,7 +10,7 @@ Remets toutes les pièces à leur place de départ, choisis tes réglages et jou
 
 ## Force de jeu (dame noire)
 
-a5 est le niveau le plus facile, h5 le plus fort. Tous les moteurs n'ont pas de niveaux ; certains ont des valeurs Elo ou des personnalités.
+a5 est le niveau le plus facile, h5 le plus fort. Les moteurs n'ont pas tous des niveaux ; certains ont des valeurs Elo ou des personnalités.
 
 ## Moteur (dame noire)
 
@@ -52,4 +52,4 @@ Les rangées 4 et 5 doivent être vides par ailleurs.
 
 Ne débranche que lorsque l'ordinateur est arrêté.
 
-Tant que Lichess est activé ou qu'une application d'échecs utilise l'échiquier, la dame ne change aucun réglage.
+Tant que Lichess est activé, la dame ne change ni le moteur, ni le niveau, ni le mode. Tant qu'une application d'échecs, l'entraîneur ou deux joueurs à la pendule utilisent l'échiquier, une dame n'a aucun effet, pas même pour éteindre ; passe alors par la page web.

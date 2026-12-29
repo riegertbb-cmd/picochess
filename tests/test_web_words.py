@@ -30,6 +30,7 @@ import accounts.texts
 import appboard.texts
 import chessclock.presets
 import licenses
+from server import _render_manual_markdown
 from trainer import texte
 from web import words
 from web.menu_translate import SUPPORTED_LANGUAGES
@@ -186,6 +187,11 @@ class ShortManualTest(unittest.TestCase):
 
         for language in words.LANGUAGES:
             self.assertEqual(facts(language), facts("en"), language)
+
+    def test_no_stars_are_left_on_the_page(self):
+        for language in words.LANGUAGES:
+            markdown = (words.FOLDER.parents[1] / "manual" / f"short-manual-{language}.md").read_text(encoding="utf-8")
+            self.assertNotIn("**", _render_manual_markdown(markdown), language)
 
 
 class LookUpTest(unittest.TestCase):

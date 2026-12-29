@@ -32,7 +32,8 @@ The French keyboard on the display now has â î ô û ë ï as well.
 
 Modified files of this fork: `appliance/appliance.js`, `tests/test_appliance.py`, `tests/test_web_words.py`.
 
-Modified files of the original program: `server.py`, `web/picoweb/templates/help.html`.
+Modified files of the original program: `server.py` (the manual pages now show bold text as bold, too),
+`web/picoweb/templates/help.html`.
 
 ## 2026-12-29: The DGT clock starts in time after the cable of the board was out
 
