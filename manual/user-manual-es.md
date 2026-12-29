@@ -639,6 +639,21 @@ las jugadas y la salida de PicoTalker. Silenciar desactiva esa voz.
 
 Selecciona el locutor de la voz del usuario. Silenciar desactiva esa voz.
 
+### Anuncios
+
+Las preferencias para las jugadas habladas. Cada elección vale enseguida y queda
+guardada.
+
+- **Anunciar las jugadas propias**: desactivado de fábrica. PicoChess anuncia
+  entonces solo las jugadas del rival y, tras las tuyas, solo jaque, mate o
+  tablas. Las indicaciones no cambian. Al reproducir una partida se anuncian
+  todas las jugadas.
+- **Pronunciación del enroque**: cómo se dice la palabra alemana. El mosaico
+  aparece solo si la voz elegida tiene las dos grabaciones, por ahora la voz
+  alemana «thorsten».
+
+Si la voz del jugador está silenciada, no se dice nada tras tus jugadas.
+
 ### Velocidad de voz
 
 Cambia la velocidad de reproducción de la voz. Los valores más bajos son más

@@ -16,7 +16,8 @@
     var KEPT_MS = 10 * 60 * 1000;
     // Settings only. Nothing that ends a game, moves a piece or switches the computer off may happen by itself later.
     var AGAIN = ['new_engine', 'new_engine_book', 'new_time', 'picotutor', 'set_mode', 'lang', 'beep', 'set_voice', 'set_player',
-        'voice_speed', 'voice_volume', 'rspeed', 'rsound', 'rdisplay', 'rwindow', 'phone_speaker', 'audio_backend'];
+        'voice_speed', 'voice_volume', 'rspeed', 'rsound', 'rdisplay', 'rwindow', 'phone_speaker', 'audio_backend',
+        'announcements'];
 
     var catalog = {};
     var me = null;         // what /login/status says

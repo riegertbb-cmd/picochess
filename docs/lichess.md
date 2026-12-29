@@ -264,9 +264,14 @@ Computerstimme der Sprache an, siehe
 Zug aus einzelnen Wörtern zusammen.
 
 Die Rochade spricht „Thorsten" als „Rochade" mit ch wie in „Dach". Wer lieber
-„Roschade" hört, trägt in `picochess.ini` ein:
+„Roschade" hört, wählt im Menü Ton > Ansagen „Aussprache der Rochade" oder
+trägt in `picochess.ini` ein:
 
     castling-voice = roschade
+
+Deine eigenen Züge sagt PicoChess ab Werk nicht an, nur Schach, Matt und Remis
+danach. Das ändert im selben Menü „Eigene Züge ansagen"
+(`announce-own-moves = True`).
 
 „Thorsten" ist eine Computerstimme. Du wählst ihn bei den Stimmen im
 System-Menü der Uhr oder der Weboberfläche, oder in `picochess.ini`:

@@ -20,6 +20,19 @@ Die Änderungen dieses Forks stammen von Andreas Rieger (GitHub: `riegertbb-cmd`
 und Claude (KI von Anthropic). „riegertbb-cmd“ in den Dateiköpfen steht für
 Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 
+## 2026-12-29: The menu Sound > Announcements
+
+After the first test on a real board. The moves that the player makes are not said any more, only check, mate and draw
+after them; "Announce own moves" (`announce-own-moves`) brings them back. The pronunciation of castling (`castling-voice`)
+can be chosen in the same place. Both count at once, also for a page that speaks with the voice of its browser.
+
+New files (GPL-3.0-or-later): `announcements.py`, `tests/test_announcements.py`.
+
+Modified files of the original program: `picotalker.py`, `configuration.py`, `picochess.py`, `server.py`,
+`picochess.ini.example-*`, `web/picoweb/static/js/app.js`, `web/picoweb/templates/clock.html`, `manual/user-manual-*.md`.
+Also changed: `web/sound_texts.py`, `web/picoweb/static/js/page-sound.js`, `web/picoweb/static/js/account-strip.js`,
+`tests/page_sound_test.js`, `tests/test_voice_thorsten.py`, `docs/lichess.md`, `AGENTS.md`.
+
 ## 2026-12-29: Resigning with the king, and "set pieces" comes every time
 
 After the first test on a real board. The own king can resign alone: when it stands wrong, the web page and the clock name

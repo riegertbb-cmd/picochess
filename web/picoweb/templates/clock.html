@@ -882,9 +882,9 @@
         <script type="text/javascript" src="/static/js/boardview.js?v=1"></script>
         <script type="text/javascript" src="/static/js/board-hints.js?v=1"></script>
         <script type="text/javascript" src="/static/js/game-keys.js?v=4"></script>
-        <script type="text/javascript" src="/static/js/account-strip.js?v=1"></script>
-        <script type="text/javascript" src="/static/js/page-sound.js?v=2"></script>
-        <script type="text/javascript" src="/static/js/app.js?v=34-account"></script>
+        <script type="text/javascript" src="/static/js/account-strip.js?v=2"></script>
+        <script type="text/javascript" src="/static/js/page-sound.js?v=3"></script>
+        <script type="text/javascript" src="/static/js/app.js?v=35-announce"></script>
         <script>
             document.addEventListener('DOMContentLoaded', function () {
                 // Script del input de movimientos
@@ -3360,9 +3360,14 @@
                     { label:'🎙️ Comp Voice',    value:'comp-voice' },
                     { label:'👤 User Voice',     value:'user-voice' },
                     { label:'⏩ Voice Speed',    value:'voice-speed' },
+                    { label:'💬 Announcements',  value:'announce-group' },  // fork: announcements.py
                     { label:'🔔 DGT Beep',       value:'sound' },
                     { label:'📱 Only phone/PC speaks', value:'phone-speaker' },
                     { label:'🛠 Audio Backend',  value:'audio-backend' }
+                ] },
+                'announce-group': { path: 'Sound > Announcements', items: [
+                    { label:'♟ Announce own moves', value:'own-moves' },
+                    { label:'🏰 Pronunciation of castling', value:'castling-voice' }
                 ] },
                 'retro-group': { path: 'Retro Computers', items: [
                     { label:'🕹️ Retro Speed',   value:'rspeed' },
@@ -3385,6 +3390,8 @@
                 if (!gridEl) return;
                 _sysGroupShown = group;
                 var source = group ? _sysGroups[group].items.filter(function(it) {
+                    // only some speakers have two clips for castling
+                    if (it.value === 'castling-voice') return getAnnouncements().castling_choice;
                     return !it.remote || window.PicoSound.isRemote();
                 }) : _sysCatItems.filter(function(it) {
                     return !it.tile || !document.getElementById(it.tile);  // the look "Ivory and Black" has tiles for them
@@ -3400,9 +3407,24 @@
                         return { label: (here ? '🔊' : '🔇') + ' Sound on this device',
                                  value: 'page-sound', sub: here ? 'On' : 'Off' };
                     }
+                    if (it.value === 'own-moves') {
+                        return { label: it.label, value: it.value, sub: getAnnouncements().own_moves ? 'On' : 'Off' };
+                    }
+                    if (it.value === 'castling-voice') {
+                        return { label: it.label, value: it.value,
+                                 sub: getAnnouncements().castling === 'roschade' ? 'Roschade' : 'Rochade' };
+                    }
                     return it;
                 });
                 renderSubTileGrid(gridEl, items, 0, undefined, function(item) {
+                    if (item.value === 'own-moves') {
+                        setAnnouncement('own_moves', !getAnnouncements().own_moves);
+                        return;
+                    }
+                    if (item.value === 'castling-voice') {
+                        setAnnouncement('castling', getAnnouncements().castling === 'roschade' ? 'rochade' : 'roschade');
+                        return;
+                    }
                     if (item.value === 'phone-speaker') {
                         togglePhoneSpeaker();
                         renderSysCatGrid(group);
@@ -3925,6 +3947,22 @@
                 if (next && window.PicoSound.isRemote()) window.PicoSound.set(true);  // or nobody would speak
                 post('action=phone_speaker&enabled=' + (next ? 'true' : 'false'));
             }
+
+            // fork: Sound > Announcements. The server answers with the new state, which draws the tiles again.
+            function getAnnouncements() {
+                return (window._picoSystemInfo || {}).announcements || {};
+            }
+
+            function setAnnouncement(name, value) {
+                post('action=announcements&name=' + name + '&value=' + value);
+            }
+
+            document.addEventListener('picoinfo', function(event) {
+                var grid = document.getElementById('ovl-sys-cat-grid');
+                if (event.detail.announcements && _sysGroupShown === 'announce-group' && grid && grid.style.display !== 'none') {
+                    renderSysCatGrid('announce-group');
+                }
+            });
 
             document.addEventListener('picosound', function() {
                 updateTileStates();

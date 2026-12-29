@@ -644,6 +644,21 @@ l'audio di PicoTalker. Muto disattiva questa voce.
 
 Seleziona la voce per l'utente. Muto disattiva questa voce.
 
+### Annunci
+
+Le preferenze per le mosse annunciate a voce. Ogni scelta vale subito e resta
+salvata.
+
+- **Annuncia le proprie mosse**: disattivato in origine. PicoChess annuncia
+  allora solo le mosse dell'avversario e, dopo le tue, solo scacco, matto o
+  patta. I suggerimenti non cambiano. Quando si rivede una partita viene
+  annunciata ogni mossa.
+- **Pronuncia dell'arrocco**: come si dice la parola tedesca. Il riquadro appare
+  solo se la voce scelta ha entrambe le registrazioni, per ora la voce tedesca
+  "thorsten".
+
+Se la voce giocatore è muta, dopo le tue mosse non viene detto nulla.
+
 ### Velocità voce
 
 Cambia la velocità di riproduzione della voce. I valori più bassi sono più

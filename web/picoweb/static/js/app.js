@@ -80,8 +80,8 @@ function updateCheckCounters(variant, checks) {
 }
 
 // fork: the sound of the page is in page-sound.js
-function saymove(move, board) {
-    window.PicoSound.sayMove(move, board);
+function saymove(move, board, own) {
+    window.PicoSound.sayMove(move, board, own);
 }
 
 const NAG_FORCED_MOVE = 7;
@@ -1660,7 +1660,7 @@ function loadGame(pgn_lines, options) {
     }
     if (options.announceLastMove !== false && lastmove && (computerside == "" || (computerside != "" && lastmove.color != computerside))) {
         var tmp_board = new Chess(currentPosition.fen, chessGameType);
-        saymove(lastmove, tmp_board); // announce user move
+        saymove(lastmove, tmp_board, true); // announce user move
     }
     fenHash['last'] = fenHash[tmpGame.fen()];
 

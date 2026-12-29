@@ -600,6 +600,19 @@ PicoTalker output. Mute disables that voice.
 
 Selects the user's voice speaker. Mute disables that voice.
 
+### Announcements
+
+The preferences for spoken moves. Every choice counts at once and is kept.
+
+- **Announce own moves**: off as delivered. PicoChess then announces only the
+  moves of the opponent, and after your own only check, mate or draw. Hints are
+  not affected. When a game is replayed, every move is announced.
+- **Pronunciation of castling**: how the German word is spoken. The tile appears
+  only when the chosen speaker has both recordings, at present the German
+  speaker "thorsten".
+
+With User Voice muted nothing is said after your own moves.
+
 ### Voice Speed
 
 Changes voice playback speed. Lower values are slower and higher values are

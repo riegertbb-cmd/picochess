@@ -185,6 +185,10 @@ routing when changing audio, server, or web-client code.
   `asyncio.to_thread()`, but the shared async loop must not be blocked.
 - The browser speaks with a voice of its own only when PicoChess has no speaker (`recorded_voice` in the system
   info), in the language of the page and with the words of `web/sound_texts.py`. Two voices at once must not happen.
+- Preferences for what is said and how are in `announcements.py` (menu Sound > Announcements). A new one belongs there: it
+  counts at once, is kept in `picochess.ini` and reaches the pages as `announcements` in the system info. Moves of the
+  player are said through `say_own_move()` only: as delivered nothing but check, mate and draw (`say_state()`).
+  `page-sound.js` follows the same rule for the voice of the browser.
 - In the browser a clip may never tell that it has ended (the computer was asleep). Every clip has a time limit, and
   what has waited too long is not said any more. A browser lets a page speak only after a tap; until then the key
   shows "off". `tests/page_sound_test.js` plays these cases.
