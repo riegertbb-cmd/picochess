@@ -38,6 +38,7 @@ import tornado.web
 from appliance import boot, common, kiosk, system, update, web
 from appliance.common import Config
 from appliance.update import Updater
+from web import words as page_words
 
 ROOT = Path(__file__).resolve().parents[1]
 USER = os.environ.get("USER") or "root"
@@ -1004,6 +1005,19 @@ class WebTest(ApplianceTestCase, tornado.testing.AsyncHTTPTestCase):
         known = page[page.index("var STEPS"):page.index("var PROBLEMS")]
         for step in steps:
             self.assertRegex(known, rf"\b{step}: t\(", step)
+
+
+class KeyboardTest(unittest.TestCase):
+    """The keyboard on the display has a layout for every language of PicoChess."""
+
+    def test_every_language_has_all_letters(self):
+        script = (Path(__file__).resolve().parents[1] / "appliance/appliance.js").read_text(encoding="utf-8")
+        block = re.search(r"var LETTERS = \{(.*?)\};", script, re.S).group(1)
+        layouts = {name: "".join(re.findall(r"'([^']*)'", rows)) for name, rows in re.findall(r"(\w\w): \[(.*?)\]", block)}
+        self.assertEqual(set(layouts), set(page_words.LANGUAGES))
+        for name, letters in layouts.items():
+            self.assertLessEqual(set("abcdefghijklmnopqrstuvwxyz"), set(letters), name)
+            self.assertEqual(len(letters), len(set(letters)), name)
 
 
 class HooksTest(unittest.TestCase):
