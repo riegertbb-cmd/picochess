@@ -109,7 +109,7 @@
         'M4 4h16v16H4zM7 7v4h4V7zm6 6v4h4v-4z'
     ];
 
-    var text = WORDS[document.body.dataset.language] || WORDS.en;
+    var text = WORDS[document.body.dataset.language] || (window.picoWords ? window.picoWords.dict(WORDS.en) : WORDS.en);
     var pieceSet = document.body.dataset.pieces || 'merida';
     var strip = document.getElementById('strip');
     var page = document.getElementById('page');

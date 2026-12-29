@@ -40,16 +40,48 @@ GROUPS = ("blitz", "rapid", "classical")
 GROUP_NAMES = {
     "en": {"blitz": "Blitz", "rapid": "Rapid", "classical": "Tournament"},
     "de": {"blitz": "Blitz", "rapid": "Schnellschach", "classical": "Turnier"},
+    "nl": {"blitz": "Blitz", "rapid": "Rapid", "classical": "Toernooi"},
+    "fr": {"blitz": "Blitz", "rapid": "Rapide", "classical": "Tournoi"},
+    "es": {"blitz": "Blitz", "rapid": "Rápidas", "classical": "Torneo"},
+    "it": {"blitz": "Blitz", "rapid": "Rapid", "classical": "Torneo"},
 }
 
 METHOD_NAMES = {
     "en": {Method.TIME: "Time", Method.FISCHER: "Fischer", Method.DELAY: "Delay", Method.US_DELAY: "US delay"},
     "de": {Method.TIME: "Zeit", Method.FISCHER: "Fischer", Method.DELAY: "Aufschub", Method.US_DELAY: "US-Aufschub"},
+    "nl": {
+        Method.TIME: "Tijd",
+        Method.FISCHER: "Fischer",
+        Method.DELAY: "Uitstel",
+        Method.US_DELAY: "US-uitstel",
+    },
+    "fr": {
+        Method.TIME: "Temps",
+        Method.FISCHER: "Fischer",
+        Method.DELAY: "Délai",
+        Method.US_DELAY: "Délai US",
+    },
+    "es": {
+        Method.TIME: "Tiempo",
+        Method.FISCHER: "Fischer",
+        Method.DELAY: "Retardo",
+        Method.US_DELAY: "Retardo EE. UU.",
+    },
+    "it": {
+        Method.TIME: "Tempo",
+        Method.FISCHER: "Fischer",
+        Method.DELAY: "Ritardo",
+        Method.US_DELAY: "Ritardo USA",
+    },
 }
 
 _WORDS = {
     "en": {"move": "per move", "delay": "delay", "moves": "moves", "then": "then"},
     "de": {"move": "pro Zug", "delay": "Aufschub", "moves": "Züge", "then": "dann"},
+    "nl": {"move": "per zet", "delay": "uitstel", "moves": "zetten", "then": "daarna"},
+    "fr": {"move": "par coup", "delay": "délai", "moves": "coups", "then": "puis"},
+    "es": {"move": "por jugada", "delay": "retardo", "moves": "jugadas", "then": "luego"},
+    "it": {"move": "per mossa", "delay": "ritardo", "moves": "mosse", "then": "poi"},
 }
 
 

@@ -36,6 +36,31 @@ Changed: `lichess/host.py`, `lichess/http.py`, `lichess/session.py`, `lichess/te
 `web/picoweb/templates/lichess.html`, `tests/lichess_fake.py`, `tests/test_lichess.py`, `tests/test_ivory.py`,
 `tests/test_twoplayers.py`, `docs/lichess.md`, `docs/accounts.md`, `AGENTS.md`.
 
+## 2026-12-27: Alle Seiten in sechs Sprachen / every page in six languages
+
+The pages beside the game (network, updates, chess clock, app board, sign in, users, chess trainer with its lessons,
+licences, settings, help, upload, first setup, user manual) follow the language of PicoChess: English, German, Dutch,
+French, Spanish or Italian. The translations were made with Claude; no native speaker has read them.
+
+New files with a GPL-3.0-or-later header: `web/words/__init__.py`, `web/words/words.js`, `tests/test_web_words.py`;
+the translated user manuals `manual/user-manual-{de,nl,fr,es,it}.md` (GPL-3.0-or-later, noted in each);
+the words in `web/words/ui.json` and `web/words/trainer.json` (GPL-3.0-or-later) and the words of the lessons in
+`web/words/lektionen.json` (CC BY-SA 4.0, like the lessons).
+
+Found in the final review and repaired: numbers of moves and squares, and what is wrong with the name of a player, stayed
+German in the other languages; the notices of the appliance and the offer to sign in kept the old language on the open
+main page.
+
+Modified files of this fork: `accounts/login.js`, `accounts/texts.py`, `accounts/web.py`, `appliance/appliance.js`,
+`appliance/kiosk.py`, `appliance/network.html`, `appliance/update.html`, `appliance/waiting.html`, `appliance/web.py`,
+`chessclock/presets.py`, `clockview/chessclock.html`, `clockview/controller.py`, `trainer/web.py`,
+`web/picoweb/static/js/accounts.js`, `web/picoweb/static/js/trainer.js`, the templates `appboard.html`,
+`licenses.html`, `login.html`, `trainer.html`, `users.html`, `tests/test_accounts.py`, `tests/test_clockview.py`,
+`tests/test_trainer_host.py`, `web/AGENTS.md`.
+
+Modified files of the original program: `server.py` (`/words.js`, the manual by language), the templates `help.html`,
+`onboard.html`, `settings.html`, `upload.html`.
+
 ## 2026-12-27: Change of language, and English words on a German page
 
 After another language was chosen, the menu at the side of a PC kept the old words and the old mark in the list of

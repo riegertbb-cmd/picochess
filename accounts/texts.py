@@ -19,6 +19,8 @@ from __future__ import annotations
 
 from typing import Dict, Tuple
 
+from web import words
+
 REASONS: Dict[str, Tuple[str, str]] = {
     "admin_only": ("Only an administrator may do that.", "Das darf nur ein Verwalter."),
     "code": ("This is not the setup code, or it is too old.", "Das ist nicht der Einrichtungscode, oder er ist zu alt."),
@@ -58,4 +60,5 @@ REASONS: Dict[str, Tuple[str, str]] = {
 
 
 def say(reason: str, language: str, seconds: int = 0) -> str:
-    return REASONS[reason][1 if language == "de" else 0].replace("{n}", str(seconds))
+    english, german = REASONS[reason]
+    return words.say(german, english, language).replace("{n}", str(seconds))

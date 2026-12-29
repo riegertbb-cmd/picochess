@@ -9,7 +9,6 @@
     if (window.picochessAppliance) { return; }  // jQuery runs scripts again when it moves parts of a page
     window.picochessAppliance = true;
     var settings = JSON.parse(document.currentScript.dataset.settings || '{}');
-    var german = settings.language === 'de';
     var LATER_KEY = 'picoUpdateLater';
     var LATER_FOR = 3 * 24 * 3600 * 1000;  // "later" means some days, or until there is something newer
     var ASK_EVERY = 30000;
@@ -17,7 +16,9 @@
     var HEALTH_KEY = 'picoHealthLater';  // with the name of the problem behind it
     var HEALTH_LATER_FOR = 24 * 3600 * 1000;
 
-    function t(de, en) { return german ? de : en; }
+    // fork: the words are in web/words, and the language may change while the main page is open
+    function german() { return (window.picoWords ? window.picoWords.lang : settings.language) === 'de'; }
+    function t(de, en) { return german() ? de : window.picoWords ? window.picoWords.tr(en) : en; }
 
     function make(tag, className, text) {
         var element = document.createElement(tag);
@@ -100,11 +101,14 @@
         return t('Update verfügbar: ', 'Update available: ') + parts.join(t(' und ', ' and '));
     }
 
-    var HEALTH = {
-        power: t('Das Netzteil liefert zu wenig Spannung.', 'The power supply gives too little voltage.'),
-        heat: t('Der Schachcomputer ist zu heiß geworden und rechnet langsamer.', 'The chess computer got too hot and works more slowly.'),
-        disk: t('Die Speicherkarte ist fast voll.', 'The card is almost full.')
-    };
+    function healthWords(name) {
+        var HEALTH = {
+            power: t('Das Netzteil liefert zu wenig Spannung.', 'The power supply gives too little voltage.'),
+            heat: t('Der Schachcomputer ist zu heiß geworden und rechnet langsamer.', 'The chess computer got too hot and works more slowly.'),
+            disk: t('Die Speicherkarte ist fast voll.', 'The card is almost full.')
+        };
+        return HEALTH[name];
+    }
 
     function showBar(notice, text, address, key) {
         if (bar && bar.dataset.notice === notice) { return; }
@@ -128,10 +132,10 @@
     function askForUpdates() {
         fetch('/update/status').then(function (answer) { return answer.json(); }).then(function (status) {
             var problem = location.pathname === '/network' ? '' : (status.health || []).filter(function (name) {
-                return HEALTH[name] && !putOff(name, HEALTH_KEY + name, HEALTH_LATER_FOR);
+                return healthWords(name) && !putOff(name, HEALTH_KEY + name, HEALTH_LATER_FOR);
             })[0];
             if (problem) {
-                showBar(problem, HEALTH[problem], '/network', HEALTH_KEY + problem);
+                showBar(problem, healthWords(problem), '/network', HEALTH_KEY + problem);
             } else if (status.notice && !putOff(status.notice, LATER_KEY, LATER_FOR)) {
                 showBar(status.notice, describe(status), '/update', LATER_KEY);
             } else {
@@ -144,6 +148,7 @@
         askForUpdates();
         setInterval(askForUpdates, ASK_EVERY);
         setInterval(function () { if (bar) { askForUpdates(); } }, ASK_EVERY_WITH_BAR);
+        document.addEventListener('picopagewords', function () { hideBar(); askForUpdates(); });
     }
 
     if (!settings.kiosk) { return; }
@@ -197,12 +202,10 @@
 
     /* -- keyboard on the display -- */
 
-    var LETTERS = german
-        ? ['qwertzuiopü', 'asdfghjklöä', 'yxcvbnmß']
-        : ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
+    function letters() {
+        return german() ? ['qwertzuiopü', 'asdfghjklöä', 'yxcvbnmß'] : ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
+    }
     var LAYERS = {
-        letters: LETTERS,
-        capitals: LETTERS.map(function (row) { return row.replace(/ß/g, '').toUpperCase(); }),
         digits: ['1234567890', '-/:;()&@"\'', '.,?!+=#%'],
         signs: ['[]{}^*~|\\<>', '€$£§°`´_', '.,?!+=#%']
     };
@@ -245,7 +248,9 @@
 
     function drawKeys() {
         keys.textContent = '';
-        LAYERS[layer].forEach(function (letters, index) {
+        var rows = LAYERS[layer] || letters();
+        if (layer === 'capitals') { rows = rows.map(function (row) { return row.replace(/ß/g, '').toUpperCase(); }); }
+        rows.forEach(function (signs, index) {
             var row = make('div', 'pa-row');
             if (index === 2) {
                 if (layer === 'letters' || layer === 'capitals') {
@@ -260,7 +265,7 @@
                     }, 'pa-wide');
                 }
             }
-            Array.from(letters).forEach(function (letter) { key(row, letter, function () { type(letter); }); });
+            Array.from(signs).forEach(function (letter) { key(row, letter, function () { type(letter); }); });
             if (index === 2) {
                 key(row, '⌫', function () { document.execCommand('delete'); }, 'pa-wide');
             }
