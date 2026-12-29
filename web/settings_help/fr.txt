@@ -3,7 +3,7 @@
 # Explanations of picochess.ini for the settings page, after the comments of the ini files. "key = text".
 
 allow-onboard-without-auth = Autoriser la configuration du Wi-Fi sans connexion depuis des adresses privées, tant que PicoChess n'a pas d'administrateur (docs/accounts.md).
-alt-move = En mode Normal et Ponder, un autre coup peut être joué directement pour PicoChess. Désactivé par défaut.
+alt-move = Dans les modes Normal et « Réflexion active », un autre coup peut être joué directement pour PicoChess. Désactivé par défaut.
 audio-backend = Lecture de la voix : native (par défaut) ou sox. sox pour les systèmes ALSA seuls ou si vous préférez SoX.
 beep-config = Bips du DGTPi ou sons enregistrés : none (aucun), some (certains), all (tous) ou sample (fichiers ogg dans talker/voices/en/beeper).
 beep-some-level = Seulement avec beep-config = some : événements sonores, somme de 1 (reprise, fin, nouvelle partie, coup de l'ordinateur, placer les pièces), 2 (boutons), 4 (menu par la dame), 8 (confirmations). Avec sample : 0 aucun, 1 coups, 2 aussi boutons.
@@ -50,12 +50,12 @@ pgn-elo = Votre Elo pour le PGN et pour le niveau ajusté automatiquement.
 pgn-file = Fichier PGN où les parties sont écrites à la fin (dossier games).
 pgn-user = Votre nom dans le fichier PGN.
 pieces = Jeu de pièces de la page web : cburnett, chessnut, fantasy ou merida (par défaut).
-ponder-interval = Durée de chaque information en mode Ponder, 1 à 8 secondes (3 par défaut).
+ponder-interval = Durée de chaque information quand l'affichage de la pendule alterne (p. ex. en mode Analyse), 1 à 8 secondes (3 par défaut).
 premove = Reconnaître les coups joués d'avance. Activé par défaut.
 rating-deviation = Écart de votre classement pour l'ajustement Elo (350 au départ).
 rdisplay = Afficher les illustrations des moteurs MAME. À partir du Raspberry Pi 4B. Sans bureau graphique, PicoChess plante ; remettez alors False dans le fichier.
 remote-picochess-url = Adresse d'un autre PicoChess pour le mode Remote avec échiquier électronique.
-rolling-display-ponder = En mode Ponder, afficher tour à tour temps, évaluation, profondeur et conseil. Désactivé par défaut.
+rolling-display-ponder = En mode « Réflexion active », afficher tour à tour temps, évaluation, profondeur et conseil. Désactivé par défaut.
 rsound = Son des moteurs MAME. Désactivé par défaut.
 rspeed = Vitesse des moteurs MAME, 0 à 10 (1.0 = d'origine, 0 = sans limite). À partir du Raspberry Pi 4B. Vide : d'origine.
 rwindow = Avec les illustrations MAME : fenêtre (True, par défaut) ou plein écran (False).
@@ -83,9 +83,9 @@ user-voice = Voix pour vos coups (dossier dans talker/voices).
 volume-voice = Volume des voix, 0 à 20 (14 par défaut = 70 %).
 web-audio-backend-remote = Couper le haut-parleur de cet ordinateur tant qu'une page web du réseau a le son activé.
 web-board-theme = Échiquier de la page web : blue, green, metal, natural_wood (par défaut), newspaper, soft, wood ou ivory.
-web-look = Présentation des pages web : ivory (grandes pendules et touches, par défaut) ou classic.
+web-look = Présentation des pages web : ivory (grandes pendules et touches, par défaut) ou classic. Tant que la ligne n'est pas définie, l'échiquier natural_wood est aussi dessiné en ivory.
 web-server = Port du serveur web intégré.
-web-speech-local = Synthèse vocale dans le navigateur de cet appareil.
+web-speech-local = Synthèse vocale dans le navigateur de l'ordinateur d'échecs lui-même.
 web-speech-remote = Faire parler le navigateur d'autres appareils quand aucune voix n'est choisie.
 web-system-login = Permettre aussi la connexion avec un utilisateur du système d'exploitation aux programmes d'autres appareils. Seulement au besoin : qui devine ici devine le mot de passe SSH. False par défaut.
 window-control-backend = Gestion des fenêtres en cours d'utilisation : auto, xdotool, ydotool, swaymsg ou none. Sous Wayland, un redémarrage est souvent nécessaire.

@@ -3,7 +3,7 @@
 # Explanations of picochess.ini for the settings page, after the comments of the ini files. "key = text".
 
 allow-onboard-without-auth = Wifi instellen zonder aanmelden vanaf privéadressen toestaan, tot PicoChess een beheerder heeft (docs/accounts.md).
-alt-move = In de modus Normaal en Ponder mag een andere zet voor PicoChess direct worden uitgevoerd. Standaard uit.
+alt-move = In de modi Normaal en „Ponderen aan” mag een andere zet voor PicoChess direct worden uitgevoerd. Standaard uit.
 audio-backend = Weergave van de stem: native (standaard) of sox. sox voor systemen met alleen ALSA of als je de SoX-speler verkiest.
 beep-config = Pieptonen van de DGTPi of geluidsbestanden: none (geen), some (enkele), all (alle) of sample (eigen ogg-bestanden in talker/voices/en/beeper).
 beep-some-level = Alleen bij beep-config = some: welke gebeurtenissen piepen, als som van 1 (terugnemen, einde, nieuwe partij, computerzet, stukken zetten), 2 (knoppen), 4 (damemenu), 8 (bevestigingen). Bij sample: 0 uit, 1 zetbevestiging, 2 ook knoppen.
@@ -50,12 +50,12 @@ pgn-elo = Je Elo-rating voor het PGN-bestand en voor automatisch aangepaste ster
 pgn-file = PGN-bestand waarin partijen aan het einde worden geschreven (map games).
 pgn-user = Je naam in het PGN-bestand.
 pieces = Stukkenset van de webpagina: cburnett, chessnut, fantasy of merida (standaard).
-ponder-interval = Hoe lang elke gegevensregel in de modus Ponder blijft staan, 1-8 seconden (standaard 3).
+ponder-interval = Hoe lang elke gegevensregel bij wisselende weergave op de klok blijft staan (bv. in de modus Analyse), 1-8 seconden (standaard 3).
 premove = Vooruit gedane zetten herkennen. Standaard aan.
 rating-deviation = Spreiding van je rating voor automatische Elo-aanpassing (begin 350).
 rdisplay = Artwork van MAME-engines tonen. Alleen vanaf Raspberry Pi 4B. Zonder grafische omgeving crasht PicoChess; zet het dan in het bestand op False.
 remote-picochess-url = Adres van een andere PicoChess voor de modus Remote met elektronisch bord.
-rolling-display-ponder = In de modus Ponder afwisselend tijd, score, diepte en hint tonen. Standaard uit.
+rolling-display-ponder = In de modus „Ponderen aan” afwisselend tijd, score, diepte en hint tonen. Standaard uit.
 rsound = Geluid van MAME-engines. Standaard uit.
 rspeed = Snelheid van MAME-engines, 0-10 (1.0 = origineel, 0 = onbegrensd). Alleen vanaf Raspberry Pi 4B. Leeg: origineel.
 rwindow = Bij MAME-artwork: venster (True, standaard) of volledig scherm (False).
@@ -83,9 +83,9 @@ user-voice = Stem voor je eigen zetten (map onder talker/voices).
 volume-voice = Volume van de stemmen, 0-20 (standaard 14 = 70%).
 web-audio-backend-remote = Luidspreker van deze computer stil houden zolang een webpagina in het netwerk geluid aan heeft.
 web-board-theme = Bord van de webpagina: blue, green, metal, natural_wood (standaard), newspaper, soft, wood of ivory.
-web-look = Uiterlijk van de webpagina's: ivory (grote klokken en toetsen, standaard) of classic.
+web-look = Uiterlijk van de webpagina's: ivory (grote klokken en toetsen, standaard) of classic. Zolang de regel niet is ingesteld, wordt ook het bord natural_wood als ivory getekend.
 web-server = Poort van de ingebouwde webserver.
-web-speech-local = Spraak in de browser op dit apparaat.
+web-speech-local = Spraak in de browser op de schaakcomputer zelf.
 web-speech-remote = Browsers op andere apparaten laten spreken als er geen stem gekozen is.
 web-system-login = Programma's op andere apparaten ook laten aanmelden met een gebruiker van het besturingssysteem. Alleen als nodig: wie hier raadt, raadt het SSH-wachtwoord. Standaard False.
 window-control-backend = Vensterbesturing tijdens gebruik: auto, xdotool, ydotool, swaymsg of none. Onder Wayland werken wijzigingen vaak pas na een herstart.

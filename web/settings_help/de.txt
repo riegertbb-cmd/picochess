@@ -3,7 +3,7 @@
 # Explanations of picochess.ini for the settings page, after the comments of the ini files. "key = text".
 
 allow-onboard-without-auth = WLAN-Einrichtung ohne Anmeldung von privaten Adressen erlauben, bis PicoChess einen Verwalter hat (docs/accounts.md).
-alt-move = Im Modus Normal und Ponder darf ein anderer Zug für PicoChess direkt ausgeführt werden. Vorgabe: aus.
+alt-move = In den Modi Normal und „Pondern ein“ darf ein anderer Zug für PicoChess direkt ausgeführt werden. Vorgabe: aus.
 audio-backend = Wiedergabe der Stimme: native (Vorgabe) oder sox. sox für reine ALSA-Systeme oder wenn du den SoX-Spieler bevorzugst.
 beep-config = Töne des DGTPi-Summers oder Klangproben: none (keine), some (einige), all (alle) oder sample (eigene ogg-Dateien in talker/voices/en/beeper).
 beep-some-level = Nur bei beep-config = some: welche Ereignisse piepen, als Summe aus 1 (Rücknahme, Partieende, neue Partie, Computerzug, Figuren stellen), 2 (Tastendruck), 4 (Damen-Menü), 8 (Bestätigungen). Bei sample: 0 aus, 1 Zugbestätigung, 2 auch Tasten.
@@ -50,12 +50,12 @@ pgn-elo = Deine Elo-Zahl für die PGN-Datei und für automatisch angepasste Spie
 pgn-file = PGN-Datei, in die Partien am Ende geschrieben werden (Ordner games).
 pgn-user = Dein Name in der PGN-Datei.
 pieces = Figurensatz der Webseite: cburnett, chessnut, fantasy oder merida (Vorgabe).
-ponder-interval = Wie lange jede Angabe im Modus Ponder steht, 1 bis 8 Sekunden (Vorgabe 3).
+ponder-interval = Wie lange jede Angabe bei wechselnder Anzeige auf der Uhr steht (z. B. im Modus Analyse), 1 bis 8 Sekunden (Vorgabe 3).
 premove = Vorauszüge erkennen. Vorgabe: an.
 rating-deviation = Schwankung deiner Wertung für die automatische Elo-Anpassung (Startwert 350).
 rdisplay = Grafik (Artwork) der MAME-Engines anzeigen. Nur ab Raspberry Pi 4B. Ohne grafische Oberfläche stürzt PicoChess ab; dann in der Datei auf False setzen.
 remote-picochess-url = Adresse eines anderen PicoChess für den Modus Remote mit elektronischem Brett.
-rolling-display-ponder = Im Modus Ponder wechselnd Zeit, Bewertung, Tiefe und Tipp anzeigen. Vorgabe: aus.
+rolling-display-ponder = Im Modus „Pondern ein“ wechselnd Zeit, Bewertung, Tiefe und Tipp anzeigen. Vorgabe: aus.
 rsound = Ton der MAME-Engines. Vorgabe: aus.
 rspeed = Tempo der MAME-Engines, 0 bis 10 (1.0 = Original, 0 = so schnell wie möglich). Nur ab Raspberry Pi 4B. Leer: Original.
 rwindow = Bei MAME-Grafik: Fenster (True, Vorgabe) oder Vollbild (False).
@@ -83,9 +83,9 @@ user-voice = Stimme für deine eigenen Züge (Ordner unter talker/voices).
 volume-voice = Lautstärke der Stimmen, 0 bis 20 (Vorgabe 14 = 70 %).
 web-audio-backend-remote = Lautsprecher dieses Rechners stumm halten, solange eine Webseite im Netz den Ton eingeschaltet hat.
 web-board-theme = Brett der Webseite: blue, green, metal, natural_wood (Vorgabe), newspaper, soft, wood oder ivory.
-web-look = Aussehen der Webseiten: ivory (große Uhren und Tasten, Vorgabe) oder classic.
+web-look = Aussehen der Webseiten: ivory (große Uhren und Tasten, Vorgabe) oder classic. Solange die Zeile nicht gesetzt ist, wird auch das Brett natural_wood in ivory gezeichnet.
 web-server = Port des eingebauten Webservers.
-web-speech-local = Sprachausgabe im Browser auf diesem Gerät.
+web-speech-local = Sprachausgabe im Browser am Schachcomputer selbst.
 web-speech-remote = Browser auf anderen Geräten sprechen lassen, wenn keine Stimme gewählt ist.
 web-system-login = Programmen auf anderen Geräten auch die Anmeldung mit einem Benutzer des Betriebssystems erlauben. Nur bei Bedarf: wer hier rät, rät das SSH-Passwort. Vorgabe False.
 window-control-backend = Steuerung der Fenster im Betrieb: auto, xdotool, ydotool, swaymsg oder none. Unter Wayland wirken Änderungen oft erst nach einem Neustart.
