@@ -2057,6 +2057,10 @@ state like `BoardHelp` and only fires `Event.DRAWRESIGN`; the sign of the origin
   wrong, and must never be one that the king could reach by a move, a takeback or castling (`squares_of_king()`).
   It counts only after it was named, and never without a running game against an engine.
 - Never on Lichess: a resignation there cannot be taken back.
+- The sign of the original and the one of `kingsign.py` can both come for the same kings, and stopping the clock
+  takes most of a second. The `DRAWRESIGN` handler in `mainloop.py` therefore looks at `game_declared` again after
+  it has stopped the clock, or the result would be declared and the rating changed twice.
+- A Sentio and a Citrine do not tell where a king stands that is not part of a move: no sign there (`docs/boards.md`).
 - The spoken form of the square is missing until there are recordings for it.
 - `dispatcher.py`: when the time of a text is over, `display_hash` is cleared. Otherwise the same text is
   swallowed the next time ("set pieces"), or stays on the clock (`tests/test_dispatcher_texts.py`).

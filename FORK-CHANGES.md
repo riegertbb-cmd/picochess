@@ -41,7 +41,7 @@ New files (GPL-3.0-or-later): `announcements.py`, `tests/test_announcements.py`.
 Modified files of the original program: `picotalker.py`, `configuration.py`, `picochess.py`, `server.py`,
 `picochess.ini.example-*`, `web/picoweb/static/js/app.js`, `web/picoweb/templates/clock.html`, `manual/user-manual-*.md`.
 Also changed: `web/sound_texts.py`, `web/picoweb/static/js/page-sound.js`, `web/picoweb/static/js/account-strip.js`,
-`tests/page_sound_test.js`, `tests/test_voice_thorsten.py`, `docs/lichess.md`, `AGENTS.md`.
+`tests/page_sound_test.js`, `tests/test_voice_thorsten.py`, `docs/lichess.md`, `AGENTS.md`, `web/settings_help/*.txt`.
 
 ## 2026-12-29: Resigning with the king, and "set pieces" comes every time
 
@@ -52,8 +52,10 @@ clock says "set pieces" every time and not only the first.
 
 New files (GPL-3.0-or-later): `kingsign.py`, `tests/test_kingsign.py`, `tests/test_dispatcher_texts.py`.
 
-Modified files of the original program: `dispatcher.py`, `dgt/translate.py`, `picochess.py`, `docs/usage.rst`. Also
-changed: `boardview/follow.py`, `boardview/host.py`, `boardview/texts.py`, `dgt/fork_texts.py`,
+Review before the merge: two signs of the kings for the same position declare one result only (`mainloop.py`).
+
+Modified files of the original program: `dispatcher.py`, `dgt/translate.py`, `picochess.py`, `mainloop.py`,
+`docs/usage.rst`. Also changed: `docs/boards.md`, `boardview/follow.py`, `boardview/host.py`, `boardview/texts.py`, `dgt/fork_texts.py`,
 `tests/test_fork_clock_texts.py`, `docs/board-hints.md`, `AGENTS.md`.
 ## 2026-12-29: The name of the user in the game
 

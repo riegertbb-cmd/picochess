@@ -4,6 +4,7 @@
 
 allow-onboard-without-auth = WLAN-Einrichtung ohne Anmeldung von privaten Adressen erlauben, bis PicoChess einen Verwalter hat (docs/accounts.md).
 alt-move = In den Modi Normal und „Pondern ein“ darf ein anderer Zug für PicoChess direkt ausgeführt werden. Vorgabe: aus.
+announce-own-moves = Auch deine eigenen Züge ansagen. Die Züge des Gegners werden immer angesagt, ebenso Schach, Matt und Remis nach einem eigenen Zug. Vorgabe: aus.
 audio-backend = Wiedergabe der Stimme: native (Vorgabe) oder sox. sox für reine ALSA-Systeme oder wenn du den SoX-Spieler bevorzugst.
 beep-config = Töne des DGTPi-Summers oder Klangproben: none (keine), some (einige), all (alle) oder sample (eigene ogg-Dateien in talker/voices/en/beeper).
 beep-some-level = Nur bei beep-config = some: welche Ereignisse piepen, als Summe aus 1 (Rücknahme, Partieende, neue Partie, Computerzug, Figuren stellen), 2 (Tastendruck), 4 (Damen-Menü), 8 (Bestätigungen). Bei sample: 0 aus, 1 Zugbestätigung, 2 auch Tasten.

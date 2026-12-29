@@ -185,6 +185,9 @@ class CentreTest(Table):
             ModeInfo.set_game_ending("1-0")
             self.assertIsNone(self.after(20))
             ModeInfo.set_game_ending("*")
+            for gate in ("trainer_on", "two_players_have_pieces"):  # a lesson, two players at the chess clock
+                with patch.object(kingsign, gate, return_value=True):
+                    self.assertIsNone(self.after(20), gate)
         self.over = True  # mate, and the kings are put into the centre
         self.put(with_kings(self.board, "e4", "d5"))
         self.assertIsNone(self.after(20))
@@ -397,6 +400,33 @@ class RunTest(Table):
         self.fail("it does not come")
 
 
+class TwoSignsTest(unittest.IsolatedAsyncioTestCase):
+    """The sign of the original and the one of this fork may both come for the same kings."""
+
+    async def test_a_second_sign_while_the_clock_is_stopped_declares_nothing(self):
+        import mainloop
+        from dgt.api import Event
+
+        loop = object.__new__(mainloop.MainLoop)
+        loop.state = SimpleNamespace(position_checkpoint_restore_pending=False, game_declared=False, game_generation=0)
+        declared = []
+
+        async def stop():
+            await asyncio.sleep(0.01)  # stopping the clock takes most of a second
+
+        async def declare(result, generation):
+            loop.state.game_declared = True
+            declared.append(result)
+
+        loop.stop_search_and_clock, loop._declare_game_result = stop, declare
+        with patch.object(mainloop, "lichess_online", return_value=False):
+            await asyncio.gather(
+                loop.process_main_events(Event.DRAWRESIGN(result=BLACK)),
+                loop.process_main_events(Event.DRAWRESIGN(result=BLACK)),
+            )
+        self.assertEqual([BLACK], declared)
+
+
 class HooksTest(unittest.TestCase):
     """The few lines in the original files. When one is missing after a merge from upstream, put it back."""
 
@@ -404,6 +434,7 @@ class HooksTest(unittest.TestCase):
         for name, text in (
             ("picochess.py", "install_king_signs(my_main)"),
             ("dgt/translate.py", "if text_id == RESIGN_TEXT_ID:"),
+            ("mainloop.py", "elif self.state.game_declared:  # fork: a second sign of the kings"),
         ):
             self.assertIn(text, (ROOT / name).read_text(encoding="utf-8"), name)
 

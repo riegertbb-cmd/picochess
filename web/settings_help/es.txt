@@ -4,6 +4,7 @@
 
 allow-onboard-without-auth = Permitir configurar el Wi-Fi sin identificarse desde direcciones privadas, hasta que PicoChess tenga un administrador (docs/accounts.md).
 alt-move = En los modos Normal y «Ponderación activa» se puede ejecutar directamente otra jugada para PicoChess. Desactivado por defecto.
+announce-own-moves = Anunciar también tus propias jugadas. Las jugadas del rival se anuncian siempre, igual que el jaque, el mate y las tablas tras una jugada tuya. Desactivado por defecto.
 audio-backend = Reproducción de la voz: native (por defecto) o sox. sox para sistemas solo con ALSA o si prefieres SoX.
 beep-config = Pitidos del DGTPi o sonidos grabados: none (ninguno), some (algunos), all (todos) o sample (archivos ogg en talker/voices/en/beeper).
 beep-some-level = Solo con beep-config = some: qué sucesos pitan, suma de 1 (retroceder, final, partida nueva, jugada del ordenador, colocar piezas), 2 (botones), 4 (menú con la dama), 8 (confirmaciones). Con sample: 0 nada, 1 jugadas, 2 también botones.

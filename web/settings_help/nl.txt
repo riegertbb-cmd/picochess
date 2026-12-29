@@ -4,6 +4,7 @@
 
 allow-onboard-without-auth = Wifi instellen zonder aanmelden vanaf privéadressen toestaan, tot PicoChess een beheerder heeft (docs/accounts.md).
 alt-move = In de modi Normaal en „Ponderen aan” mag een andere zet voor PicoChess direct worden uitgevoerd. Standaard uit.
+announce-own-moves = Ook je eigen zetten uitspreken. De zetten van de tegenstander worden altijd uitgesproken, net als schaak, mat en remise na een eigen zet. Standaard uit.
 audio-backend = Weergave van de stem: native (standaard) of sox. sox voor systemen met alleen ALSA of als je de SoX-speler verkiest.
 beep-config = Pieptonen van de DGTPi of geluidsbestanden: none (geen), some (enkele), all (alle) of sample (eigen ogg-bestanden in talker/voices/en/beeper).
 beep-some-level = Alleen bij beep-config = some: welke gebeurtenissen piepen, als som van 1 (terugnemen, einde, nieuwe partij, computerzet, stukken zetten), 2 (knoppen), 4 (damemenu), 8 (bevestigingen). Bij sample: 0 uit, 1 zetbevestiging, 2 ook knoppen.
