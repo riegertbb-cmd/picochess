@@ -44,7 +44,15 @@
             remove_text: 'Der Spieler und sein Lernstand bleiben. Anmelden geht dann nicht mehr.', yes: 'Ja',
             add_text: 'Ohne Passwort kann der Spieler nur am Schachcomputer üben.', optional: 'Passwort (kann leer bleiben)',
             delete_note: 'Spieler ändern oder löschen: im Trainer.', age: 'Stufe', kinder: 'Kinder', jugendliche: 'Jugendliche', erwachsene: 'Erwachsene',
-            nobody: 'Es gibt noch keine Benutzer.'
+            nobody: 'Es gibt noch keine Benutzer.',
+            here_admin_text: 'Am Schachcomputer selbst meldet sich niemand an. Nur für Rechte und, je nach Einstellung, für neue Benutzer fragt er nach einem Passwort.',
+            first_here_text: 'Es gibt noch keinen Verwalter. Leg ihn gleich hier an oder mit dem Code auf einem anderen Gerät. Ein Verwalter bestimmt, wer neue Benutzer anlegen darf.',
+            who_adds: 'Wer darf neue Benutzer anlegen?', everyone: 'Jeder Benutzer', chosen_ones: 'Nur Verwalter und Berechtigte',
+            everyone_text: 'Am Schachcomputer selbst geht es dann ohne Passwort.',
+            chosen_text: 'Am Schachcomputer selbst ist dann das Passwort eines Verwalters oder Berechtigten nötig. Berechtigen: beim Benutzer unter „Mehr…“.',
+            allow_adding: 'Darf Benutzer anlegen', forbid_adding: 'Darf keine Benutzer mehr anlegen', may_add: 'darf Benutzer anlegen',
+            who_allows: 'Wer erlaubt das?', password_of: 'Passwort von „{name}“', added: '„{name}“ ist angelegt.',
+            you_may_add: 'Du darfst neue Benutzer anlegen.'
         },
         en: {
             back: 'To the game', trainer: 'Trainer', sign_in: 'Sign in', sign_out: 'Sign out', users: 'Users', name: 'Name',
@@ -79,7 +87,15 @@
             remove_text: 'The player and the progress stay. Signing in does not work any more.', yes: 'Yes',
             add_text: 'Without a password the player can only practise at the chess computer.', optional: 'Password (may stay empty)',
             delete_note: 'Change or delete a player: in the trainer.', age: 'Level', kinder: 'Children', jugendliche: 'Teenagers', erwachsene: 'Adults',
-            nobody: 'There are no users yet.'
+            nobody: 'There are no users yet.',
+            here_admin_text: 'At the chess computer itself nobody signs in. It asks for a password only for rights and, depending on the setting, for new users.',
+            first_here_text: 'There is no administrator yet. Add one right here, or with the code on another device. An administrator decides who may add new users.',
+            who_adds: 'Who may add new users?', everyone: 'Every user', chosen_ones: 'Only administrators and users they allow',
+            everyone_text: 'At the chess computer itself it then works without a password.',
+            chosen_text: 'At the chess computer itself the password of an administrator or of an allowed user is then needed. To allow a user, tap “More…” beside the name.',
+            allow_adding: 'May add users', forbid_adding: 'May add no more users', may_add: 'may add users',
+            who_allows: 'Who allows this?', password_of: 'Password of “{name}”', added: '“{name}” has been added.',
+            you_may_add: 'You may add new users.'
         }
     };
     var COMMAND = 'cd /opt/picochess && venv/bin/python3 -m accounts code';
@@ -293,29 +309,66 @@
         if (action) { button(row, danger ? 'danger' : 'primary', label, action); } else { el('button', danger ? 'danger' : 'primary', label, row).type = 'submit'; }
     }
 
-    /** With `ask` the answer needs the password of whoever is signed in, see Accounts.change(). */
+    /** The users who can allow something at the display, where nobody is signed in. */
+    function administrators(state) { return state.users.filter(function (user) { return user.admin; }); }
+    function adders(state) { return state.users.filter(function (user) { return state.confirm.indexOf(user.kennung) >= 0; }); }
+
+    /** Whose password the server wants before rights change: true for the own one, a list at the display, else nothing. */
+    function askFor(state) { return state.here ? administrators(state) : Boolean(state.me); }
+
+    /** Asks at the display who allows something, see Accounts._confirm(). Returns what puts the answer into a command. */
+    function approval(node, people) {
+        var by = people[0], label = null;
+        if (people.length > 1) {
+            el('h3', '', t('who_allows'), node);
+            var row = el('div', 'row ages', null, node);
+            var draw = function () {
+                empty(row);
+                people.forEach(function (one) {
+                    button(row, 'key' + (one === by ? ' chosen' : ''), one.name, function () { by = one; draw(); }).setAttribute('aria-pressed', String(one === by));
+                });
+                if (label) { label.textContent = t('password_of', { name: by.name }); }
+            };
+            draw();
+        }
+        var place = el('label', 'field', null, node);
+        label = el('span', '', t('password_of', { name: by.name }), place);
+        var own = el('input', '', null, place);
+        own.type = 'password';
+        own.name = 'old';
+        own.autocomplete = 'off';
+        return { input: own, fill: function (body) { body.by = by.kennung; body.old = own.value; } };
+    }
+
+    /** With `ask` the answer needs a password, see askFor(). */
     function question(title, message, label, danger, body, ask) {
         dialog(title, function (box, close) {
             if (message) { el('p', '', message, box); }
-            if (!ask) {
+            if (!ask || ask.length === 0) {
                 choices(box, close, label, danger, function () { change(body, close); });
                 return;
             }
-            var own = null;
+            var own = null, allowed = null;
             var node = form(box, '', function () {
-                body.old = own.value;
+                if (allowed) { allowed.fill(body); } else { body.old = own.value; }
                 change(body, close);
             });
+            if (ask !== true) {
+                allowed = approval(node, ask);
+                showBox(node, [allowed.input]);
+                choices(node, close, label, danger);
+                return;
+            }
             own = field(node, t('own_password'), 'password', 'old', 'current-password');
             showBox(node, [own]);
             choices(node, close, label, danger);
         });
     }
 
-    function change(body, close) {
+    function change(body, close, message) {
         send('/users/action', body, function (answer) {
             if (close) { close(); }
-            toast(t('saved'));
+            toast(message || t('saved'));
             if (answer.again) { startUsers(); } else { renderUsers(answer); }
         });
     }
@@ -347,20 +400,60 @@
         el('h2', 'phone-title', t('users'), box);
         if (state.code) {
             var setup = el('div', 'note setup', null, box);
+            el('h2', '', t('first'), setup);
+            el('div', '', t('first_here_text'), setup);
+            button(el('div', 'row', null, setup), 'key primary', t('first'), firstAdmin);
             el('h2', '', t('setup_title'), setup);
             el('div', '', t('setup_text'), setup);
             el('div', 'address', state.address ? 'http://' + state.address + '/users' : '', setup);
             el('div', 'code', state.code, setup);
         }
-        if (state.admin) { el('p', 'soft', t('users_text') + (state.here ? ' ' + t('here_text') : ''), box); }
+        if (state.admin) { el('p', 'soft', t('users_text') + (state.here ? ' ' + t(state.has_admin ? 'here_admin_text' : 'here_text') : ''), box); }
         if (!state.users.length) { el('p', '', t('nobody'), box); }
         var list = el('ul', '', null, box);
         state.users.forEach(function (user) { userRow(list, user, state); });
-        if (state.admin) {
+        if (state.may_add) {
+            if (!state.admin) { el('p', 'soft', t('you_may_add'), box); }
             var row = el('div', 'row', null, box);
-            button(row, 'key primary', t('add'), addUser);
-            el('p', 'soft', t('delete_note'), box);
+            button(row, 'key primary', t('add'), function () { addUser(state); });
         }
+        if (state.admin) { el('p', 'soft', t('delete_note'), box); }
+        if (state.admin && state.has_admin) { whoAdds(box, state); }
+    }
+
+    /** The setting of the administrators: every user may add users, or only some. */
+    function whoAdds(box, state) {
+        el('h2', '', t('who_adds'), box);
+        var row = el('div', 'row ages', null, box);
+        [true, false].forEach(function (everyone) {
+            var on = everyone === state.everyone_adds;
+            button(row, 'key' + (on ? ' chosen' : ''), t(everyone ? 'everyone' : 'chosen_ones'), function () {
+                var body = { action: 'adding', everyone: everyone };
+                if (on) { return; }
+                if (state.here) {
+                    question(t('who_adds') + ' ' + t(everyone ? 'everyone' : 'chosen_ones'), '', t('save'), false, body, askFor(state));
+                } else {
+                    change(body);
+                }
+            }).setAttribute('aria-pressed', String(on));
+        });
+        el('p', 'soft', t(state.everyone_adds ? 'everyone_text' : 'chosen_text'), box);
+    }
+
+    /** The first administrator, at the display itself. */
+    function firstAdmin() {
+        dialog(t('first'), function (box, close) {
+            var name = null, password = null;
+            var node = form(box, '', function () {
+                change({ action: 'first', name: name.value, password: password.value }, close);
+            });
+            name = field(node, t('name'), 'text', 'name', 'off');
+            name.maxLength = 20;
+            password = field(node, t('new_password'), 'password', 'password', 'new-password');
+            showBox(node, [password]);
+            el('p', 'soft', t('set_up_note') + ' ' + t('again_text'), node);
+            choices(node, close, t('save'));
+        });
     }
 
     function userRow(list, user, state) {
@@ -369,6 +462,7 @@
         var mine = user.kennung === state.me;
         el('b', '', user.name + (mine ? ' ' + t('me') : ''), words);
         var about = t(user.admin ? 'is_admin' : user.password ? 'has_password' : 'no_password');
+        if (user.may_add && !user.admin && !state.everyone_adds) { about += ', ' + t('may_add'); }
         if (user.devices) { about += ', ' + (user.devices === 1 ? t('device') : t('devices', { n: user.devices })); }
         el('small', '', about, words);
         button(item, 'key', t(user.password ? 'change_password' : 'give_password'), function () { passwordForm(user, mine, state); });
@@ -398,7 +492,7 @@
             if (state.admin && !user.admin) {
                 button(row, '', t('make_admin'), function () {
                     if (user.strong) {
-                        question(t('admin_title', { name: user.name }), t('admin_text'), t('make_admin'), false, { action: 'admin', kennung: user.kennung, on: true }, state.me);
+                        question(t('admin_title', { name: user.name }), t('admin_text'), t('make_admin'), false, { action: 'admin', kennung: user.kennung, on: true }, askFor(state));
                     } else {
                         close();
                         toast(t('admin_short', { name: user.name }));
@@ -407,24 +501,37 @@
             }
             if (state.admin && user.admin) {
                 button(row, '', t('no_admin'), function () {
-                    question(t('no_admin_title', { name: user.name }), '', t('yes'), true, { action: 'admin', kennung: user.kennung, on: false }, state.me);
+                    question(t('no_admin_title', { name: user.name }), '', t('yes'), true, { action: 'admin', kennung: user.kennung, on: false }, askFor(state));
+                });
+            }
+            if (state.admin && state.has_admin && !user.admin && !state.everyone_adds) {
+                button(row, '', t(user.may_add ? 'forbid_adding' : 'allow_adding'), function () {
+                    var body = { action: 'may_add', kennung: user.kennung, on: !user.may_add };
+                    if (state.here) {
+                        question(user.name + ': ' + t(user.may_add ? 'forbid_adding' : 'allow_adding'), '', t('yes'), false, body, askFor(state));
+                    } else {
+                        change(body, close);
+                    }
                 });
             }
             button(row, '', t('sign_out_all'), function () { change({ action: 'sign_out_all', kennung: user.kennung }, close); });
             if (state.admin) {
                 button(row, 'danger', t('remove'), function () {
-                    question(t('remove_title', { name: user.name }), t('remove_text') + (mine ? '' : ' ' + t('lichess_note')), t('remove'), true, { action: 'remove', kennung: user.kennung }, state.me && user.admin);
+                    question(t('remove_title', { name: user.name }), t('remove_text') + (mine ? '' : ' ' + t('lichess_note')), t('remove'), true, { action: 'remove', kennung: user.kennung }, user.admin && askFor(state));
                 });
             }
             button(row, '', t('close'), close).setAttribute('data-safe', '');
         });
     }
 
-    function addUser() {
+    function addUser(state) {
         dialog(t('add'), function (box, close) {
-            var age = 'erwachsene', name = null, password = null;
+            var age = 'erwachsene', name = null, password = null, allowed = null;
+            var people = adders(state);
             var node = form(box, '', function () {
-                change({ action: 'add', name: name.value, age: age, password: password.value }, close);
+                var body = { action: 'add', name: name.value, age: age, password: password.value };
+                if (allowed) { allowed.fill(body); }
+                change(body, close, t('added', { name: name.value.trim() }));
             });
             name = field(node, t('name'), 'text', 'name', 'off');
             name.maxLength = 20;
@@ -438,8 +545,9 @@
             }
             draw();
             password = field(node, t('optional'), 'password', 'password', 'new-password');
-            showBox(node, [password]);
             el('p', 'soft', t('add_text'), node);
+            if (people.length) { allowed = approval(node, people); }
+            showBox(node, allowed ? [password, allowed.input] : [password]);
             choices(node, close, t('save'));
         });
     }
