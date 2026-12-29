@@ -52,8 +52,8 @@ TEXTS: Dict[str, Tuple[Forms, Forms, Forms, Forms]] = {
     ),
     "lichess_seek": (
         ("Tegenstander zoeken {}", "Zoek {}", "Zk {}", "{}"),
-        ("Chercher un adversaire {}", "Cherche {}", "Ch {}", "{}"),
-        ("Buscar un rival {}", "Buscar {}", "Bu {}", "{}"),
+        ("Chercher un adversaire {}", "Cher. {}", "Ch {}", "{}"),
+        ("Buscar un rival {}", "Busca {}", "Bu {}", "{}"),
         ("Cercare un avversario {}", "Cerca {}", "Ce {}", "{}"),
     ),
     "lichess_cancel": (
@@ -133,7 +133,7 @@ TEXTS: Dict[str, Tuple[Forms, Forms, Forms, Forms]] = {
         ("Te snel voor het bord", "te snel", "te snel", "snel"),
         ("Trop rapide pour l'échiquier", "trop rapide", "trop vit", "vite"),
         ("Demasiado rápido para el tablero", "muy rapido", "muyrapid", "rapido"),
-        ("Troppo veloce per la scacchiera", "tropoveloce", "troppo v", "veloce"),
+        ("Troppo veloce per la scacchiera", "troppo vel.", "troppo v", "veloce"),
     ),
     "lichess_variant": (
         ("Alleen standaardschaak met klok", "alleen std", "alleenst", "alstd"),
@@ -145,7 +145,7 @@ TEXTS: Dict[str, Tuple[Forms, Forms, Forms, Forms]] = {
         ("Je tegenstander is uit de partij", "tegenst.weg", "teg. weg", "weg"),
         ("Ton adversaire a quitté la partie", "adv. parti", "adv.part", "parti"),
         ("Tu rival ha dejado la partida", "rival fuera", "sinrival", "fuera"),
-        ("Il tuo avversario ha lasciato", "avv. uscito", "avv.via", "via"),
+        ("L'avversario ha lasciato la partita", "avv. uscito", "avv.via", "via"),
     ),
     "lichess_drawoffer": (
         ("Je tegenstander biedt remise aan", "Remise ?", "Remise ?", "remis?"),
@@ -167,7 +167,7 @@ TEXTS: Dict[str, Tuple[Forms, Forms, Forms, Forms]] = {
     ),
     "lichess_moveerror": (
         ("Lichess heeft de zet geweigerd", "zetfout", "zetfout", "zetfou"),
-        ("Lichess a refusé le coup", "coup refuse", "coup nul", "erreur"),
+        ("Lichess a refusé le coup", "coup refuse", "coup non", "erreur"),
         ("Lichess rechazó la jugada", "mala jugada", "err.juga", "error"),
         ("Lichess ha rifiutato la mossa", "err. mossa", "errMossa", "errore"),
     ),
@@ -423,7 +423,7 @@ TEXTS: Dict[str, Tuple[Forms, Forms, Forms, Forms]] = {
         ("Los het op het scherm op", "Op scherm", "Scherm", "scherm"),
         ("Résous-le à l'écran", "A l'ecran", "Ecran", "ecran"),
         ("Resuélvelo en la pantalla", "En pantalla", "Pantalla", "pantal"),
-        ("Risolvilo sullo schermo", "Sul schermo", "Schermo", "scherm"),
+        ("Risolvilo sullo schermo", "Su schermo", "Schermo", "scherm"),
     ),
     "trainer_fertig": (
         ("Les geslaagd", "Geslaagd", "Klaar", "klaar"),

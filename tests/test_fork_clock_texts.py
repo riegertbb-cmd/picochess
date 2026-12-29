@@ -21,6 +21,7 @@ import retro_roms
 from appboard.texts import CLOCK_TEXTS as APPBOARD
 from dgt import fork_texts
 from dgt.translate import DgtTranslate
+from lichess.session import SEEK_PRESETS
 from lichess.texts import CLOCK_TEXTS as LICHESS
 from trainer.texte import UHRTEXTE
 
@@ -42,14 +43,14 @@ class ForkClockTextsTest(unittest.TestCase):
 
     def test_the_forms_fit_the_clocks(self):
         for text_id in fork_texts.TEXTS:
-            # what is filled in: squares of the app board, else a time control
-            argument = "" if text_id == "appboard_squares" else "10+5"
+            # what is filled in: squares of the app board, else the longest time control of the menu
+            longest = max((label for label, _, _ in SEEK_PRESETS), key=len)
+            argument = "" if text_id == "appboard_squares" else longest
             for language in fork_texts.LANGUAGES:
                 forms = fork_texts.forms(text_id, language, argument)
                 self.assertEqual(len(forms), 4)
                 for place, (form, limit) in enumerate(zip(forms, LIMITS)):
-                    if place == 0 or text_id != "lichess_seek":  # a long time control is cut off
-                        self.assertLessEqual(len(form), limit, f"{text_id} {language} {form!r}")
+                    self.assertLessEqual(len(form), limit, f"{text_id} {language} {form!r}")
                     if place:
                         self.assertTrue(form.isascii(), f"{text_id} {language} {form!r}")
 
@@ -57,7 +58,7 @@ class ForkClockTextsTest(unittest.TestCase):
         translate = DgtTranslate("none", 0, "fr", "4")
         self.assertEqual(translate.text("K20_lichess_error").large_text, "erreur")
         self.assertEqual(translate.text("K20_appboard_waiting").medium_text, "attend")
-        self.assertEqual(translate.text("B00_lichess_seek", "10+5").large_text, "Cherche 10+")
+        self.assertEqual(translate.text("B00_lichess_seek", "15+10").large_text, "Cher. 15+10")
         translate.set_language("it")
         self.assertEqual(translate.text("K20_draw_refused").small_text, "nopatt")
         translate.set_language("de")
