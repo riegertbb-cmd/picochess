@@ -41,7 +41,8 @@
             close: 'Schließen', password: 'Bitte melde dich an.', users: 'Benutzer und Passwörter', account: 'Mein Zugang',
             newer: 'Der Lernstand stammt von einer neueren Version und wird nicht geändert.', collected: 'Geschlagen: {n} von {all}',
             found: 'Gefunden: {n} von {all}', solution_moves: 'Der Weg: {list}', lesson_over: 'Durchgesehen',
-            forever_title: '„{name}“ für immer löschen?', forever_text: 'Der Spieler und sein Lernstand lassen sich nicht zurückholen.', moves: 'Züge: {n}', mistakes: 'Fehler: {n}'
+            forever_title: '„{name}“ für immer löschen?', forever_text: 'Der Spieler und sein Lernstand lassen sich nicht zurückholen.', moves: 'Züge: {n}', mistakes: 'Fehler: {n}',
+            who_allows: 'Wer erlaubt das?', password_of: 'Passwort von „{name}“', added: '„{name}“ ist angelegt.'
         },
         en: {
             back: 'To the game', title: 'Trainer', end: 'End', lessons: 'Lessons', to_lesson: 'To the lesson',
@@ -67,7 +68,8 @@
             password: 'Please sign in.', users: 'Users and passwords', account: 'My account',
             newer: 'This record was made by a newer version and is not changed.', collected: 'Captured: {n} of {all}',
             found: 'Found: {n} of {all}', solution_moves: 'The way: {list}', lesson_over: 'Gone through',
-            forever_title: 'Delete “{name}” for good?', forever_text: 'The player and the record cannot be brought back.', moves: 'Moves: {n}', mistakes: 'Mistakes: {n}'
+            forever_title: 'Delete “{name}” for good?', forever_text: 'The player and the record cannot be brought back.', moves: 'Moves: {n}', mistakes: 'Mistakes: {n}',
+            who_allows: 'Who allows this?', password_of: 'Password of “{name}”', added: '“{name}” has been added.'
         }
     };
     var AGES = ['kinder', 'jugendliche', 'erwachsene'];
@@ -453,7 +455,7 @@
         var grid = el('div', 'player-grid', null, box);
         if (!players.nur) { playerTile(grid, 'gast', t('guest'), null); }
         players.spieler.forEach(function (player) { playerTile(grid, player.kennung, player.name, player); });
-        if (!players.fehler && !players.nur) {
+        if (!players.fehler && players.anlegen && players.anlegen.darf) {  // see Accounts.adding()
             var add = button(grid, 'player new', '', function () { playerForm(null); });
             el('span', 'plus', '+', add);
             el('span', '', t('add'), add);
@@ -501,6 +503,32 @@
         });
     }
 
+    /** Asks at the display who allows a new player, see Accounts._confirm(). Returns what puts the answer into a command. */
+    function approval(box) {
+        var may = (players.anlegen || {}).mit || [];
+        var people = players.spieler.filter(function (one) { return may.indexOf(one.kennung) >= 0; });
+        if (!people.length) { return function () {}; }
+        var by = people[0], label = null;
+        if (people.length > 1) {
+            el('h3', '', t('who_allows'), box);
+            var row = el('div', 'row ages', null, box);
+            var draw = function () {
+                empty(row);
+                people.forEach(function (one) {
+                    button(row, 'key' + (one === by ? ' chosen' : ''), one.name, function () { by = one; draw(); }).setAttribute('aria-pressed', String(one === by));
+                });
+                if (label) { label.textContent = t('password_of', { name: by.name }); }
+            };
+            draw();
+        }
+        var place = el('label', 'field', null, box);
+        label = el('span', '', t('password_of', { name: by.name }), place);
+        var own = el('input', '', null, place);
+        own.type = 'password';
+        own.autocomplete = 'off';
+        return function (body) { body.von = by.kennung; body.passwort = own.value; };
+    }
+
     function playerForm(player) {
         var bild = player ? player.bild : null;
         var age = player ? player.altersstufe : guestAge;
@@ -537,6 +565,7 @@
             var agePlace = el('div', '', null, box);
             function drawAges() { empty(agePlace); ages(agePlace, age, function (value) { age = value; drawAges(); }); }
             drawAges();
+            var allow = player ? function () {} : approval(box);
             var row = el('div', 'choices', null, box);
             button(row, '', t('cancel'), close);
             button(row, 'primary', t(player ? 'save' : 'create'), function () {
@@ -544,11 +573,13 @@
                 if (!name) { input.focus(); return; }
                 var body = { aktion: player ? 'aendern' : 'anlegen', name: name, altersstufe: age, bild: bild };
                 if (player) { body.kennung = player.kennung; }
+                allow(body);
                 var before = (players.spieler || []).map(function (p) { return p.kennung; });
                 playerAction(body, function () {
                     close();
                     var fresh = player ? player : players.spieler.filter(function (p) { return before.indexOf(p.kennung) < 0; })[0];
                     if (fresh) { chosen = fresh.kennung; store('trainer-player', chosen); progress = {}; }
+                    else { toast(t('added', { name: name })); }  // a device of one player does not see the others
                 });
             });
         });

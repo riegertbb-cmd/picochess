@@ -37,7 +37,6 @@ import asyncio
 import datetime
 import logging
 import time
-import unicodedata
 from pathlib import Path
 from typing import Any, Awaitable, Coroutine, Dict, Iterable, List, Mapping, Optional, Set, Tuple, Union
 
@@ -54,7 +53,7 @@ from trainer import brett, gate, lektion as lektionen, texte
 from trainer.ablauf import AUFSTELLEN, ZIEHEN, ZURUECK, Abgelehnt
 from trainer.lernstand import ALTERSSTUFEN, Bild
 from trainer.sitzung import Sitzung
-from trainer.spieler import GAST, GRENZE, Eintrag, SpielerFehler, Spielerverzeichnis
+from trainer.spieler import GAST, GRENZE, Eintrag, SpielerFehler, Spielerverzeichnis, heisst_jemand_so
 from twoplayers.host import two_players_hold, two_players_let_go
 from uci.engine import FairPlayLock
 from utilities import DispatchDgt, DisplayMsg, Observable
@@ -316,10 +315,14 @@ class TrainerHost:
             except KeyError:  # deleted meanwhile
                 pass
 
-    async def spieler_aktion(self, daten: Mapping[str, Any], nur: Optional[str] = None) -> None:
-        """Add, change, delete or bring back a player. Raises SpielerFehler.
+    async def spieler_aktion(
+        self, daten: Mapping[str, Any], nur: Optional[str] = None, besucher: Any = None, adresse: str = ""
+    ) -> None:
+        """Add, change, delete or bring back a player. Raises SpielerFehler, or AccountError where a password is asked.
 
-        A device that is limited to the player ``nur`` cannot take the name of another one.
+        A device that is limited to the player ``nur`` cannot take the name of another one. Whether
+        ``besucher`` (accounts.service.Visitor) may add a player is for the accounts to say; at the
+        display ``von`` names who allows it, with ``passwort``.
         """
         name = daten.get("aktion")
         verzeichnis = await self.verzeichnis()
@@ -328,15 +331,19 @@ class TrainerHost:
             raise SpielerFehler("unbekannt", "Diesen Spieler gibt es nicht.")
         wer = str(kennung)  # checked above wherever it is used
         if name == "anlegen":
-            await asyncio.to_thread(
-                verzeichnis.anlegen,
-                daten.get("name"),  # type: ignore[arg-type]
-                self._bild_von(daten),
-                daten.get("altersstufe") or "erwachsene",
-            )
+            bild = self._bild_von(daten)
+
+            def lege_an() -> None:
+                verzeichnis.anlegen(daten.get("name"), bild, daten.get("altersstufe") or "erwachsene")  # type: ignore[arg-type]
+
+            async with self._turn:  # as for a new name below
+                if self.konten is None:
+                    await asyncio.to_thread(lege_an)
+                else:
+                    await self.konten.add(besucher, daten.get("name"), daten.get("von"), daten.get("passwort"), adresse, lege_an)
         elif name == "aendern":
             async with self._turn:  # of two who want the same name, only one gets it
-                if nur is not None and await asyncio.to_thread(self._heisst_jemand_so, verzeichnis, wer, daten.get("name")):
+                if nur is not None and await asyncio.to_thread(heisst_jemand_so, verzeichnis, wer, daten.get("name")):
                     raise SpielerFehler("name_vergeben", texte.ABSAGEN["name_vergeben"])
                 await asyncio.to_thread(
                     verzeichnis.aendern, wer, daten.get("name"), self._bild_von(daten), daten.get("altersstufe")
@@ -358,19 +365,6 @@ class TrainerHost:
             await self._zugang_weg(await asyncio.to_thread(verzeichnis.leere_papierkorb), True)
         else:
             raise SpielerFehler("unbekannt_befehl", texte.ABSAGEN["unbekannt"])
-
-    @staticmethod
-    def _heisst_jemand_so(verzeichnis: Spielerverzeichnis, wer: str, name: Any) -> bool:
-        """Return whether another player than ``wer`` has this name, however it is written."""
-
-        def gelesen(wort: str) -> str:
-            return " ".join(unicodedata.normalize("NFKC", wort).casefold().split())
-
-        if not isinstance(name, str):
-            return False  # no new name, or none at all: that is for the players to say
-        namen = {einer.kennung: gelesen(einer.name) for einer in verzeichnis.liste()}
-        neuer = gelesen(name)
-        return neuer != namen.pop(wer, None) and neuer in namen.values()  # the name of today may stay
 
     async def _zugang_weg(self, kennungen: Iterable[str], endgueltig: bool) -> None:
         """Sign the devices of deleted players out. The player is gone already, so a full disk is only noted."""

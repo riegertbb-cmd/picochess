@@ -24,10 +24,22 @@ from web import words
 REASONS: Dict[str, Tuple[str, str]] = {
     "admin_only": ("Only an administrator may do that.", "Das darf nur ein Verwalter."),
     "code": ("This is not the setup code, or it is too old.", "Das ist nicht der Einrichtungscode, oder er ist zu alt."),
+    "confirm": (
+        "An administrator or somebody who may add users has to allow this with their password.",
+        "Das muss ein Verwalter oder ein berechtigter Benutzer mit seinem Passwort erlauben.",
+    ),
+    "confirm_admin": (
+        "An administrator has to allow this with their password.",
+        "Das muss ein Verwalter mit seinem Passwort erlauben.",
+    ),
     "disk": ("This could not be saved.", "Das ließ sich nicht speichern."),
     "last_admin": (
         "This is the only administrator. Make somebody else one first.",
         "Das ist der einzige Verwalter. Mach zuerst jemand anderen zum Verwalter.",
+    ),
+    "may_not_add": (
+        "You may not add users. An administrator can allow you to.",
+        "Du darfst keine Benutzer anlegen. Ein Verwalter kann es dir erlauben.",
     ),
     "name_twice": (
         "Several players have this name. Please take another one.",

@@ -24,7 +24,9 @@ one, at most ``host.WARTEN`` seconds, so that a page needs no timer of its own.
 ``GET /trainer`` is the page. ``GET /trainer/spieler`` lists the players (no
 progress), ``GET /trainer/lernstand?spieler=...`` says which tasks one of them
 has solved, and ``POST /trainer/spieler`` takes ``anlegen``, ``aendern``,
-``loeschen``, ``wiederherstellen`` or ``papierkorb_leeren``.
+``loeschen``, ``wiederherstellen`` or ``papierkorb_leeren``. ``anlegen`` in the list
+says whether this device may add players (``darf``) and, at the display, which
+players may allow it (``mit``): then ``von`` and ``passwort`` have to come along.
 
 ``POST /trainer/action`` takes one action as a JSON object: ``aktion`` is
 ``start`` (with ``lektion``, and if wanted ``aufgabe``, ``spieler``,
@@ -39,7 +41,7 @@ All texts in the answers are plain text, those of a lesson and the name of a
 player included: a page has to escape them.
 
 The computer itself is never asked for a password. On another device a user signs
-in, see docs/accounts.md. Who is no administrator is limited to the player they are
+in, see docs/accounts.md; at the computer only adding players may need one. Who is no administrator is limited to the player they are
 (``only``): they see and change nobody else, and somebody else's lesson only shows
 as a reason why none can begin. A page of another web site is refused.
 """
@@ -52,6 +54,8 @@ from pathlib import Path
 from typing import Any, Callable, Optional
 
 from appliance import common as appliance
+from accounts import texts as account_texts
+from accounts.store import AccountError
 from trainer import texte
 from trainer.ablauf import Abgelehnt
 from trainer.lernstand import ALTERSSTUFEN, StandFehler
@@ -84,12 +88,14 @@ def handlers(
     foreign: Callable,
     only: Callable[[Any], Optional[str]] = _nobody,
     me: Callable[[Any], Optional[str]] = _nobody,
+    guard: Any = None,
 ) -> list:
     """The routes, for ``WebServer.make_app``. ``base`` is the request handler
     of PicoChess, ``allowed`` lets another device in only when a user has signed
     in, ``foreign`` finds requests of other web sites. ``only`` returns the player
     to whom a device is limited, None for one that may see and do everything, ``me``
-    the player who has signed in, None on the computer itself."""
+    the player who has signed in, None on the computer itself. ``guard``
+    (accounts.web.Guard) knows who may add players."""
 
     def host() -> Any:
         return (shared or {}).get("trainer")
@@ -131,8 +137,11 @@ def handlers(
                 return trainer
             return None
 
-        def zeige(self, liste: dict) -> dict:
+        async def zeige(self, liste: dict) -> dict:
             """Leave out of the list of the players whom this device may not see."""
+            if guard is not None and liste.get("bereit") and not liste.get("fehler"):  # else asking would wait for them
+                regeln = await guard.adding(self)
+                liste = {**liste, "anlegen": {"darf": regeln["may_add"], "mit": regeln["confirm"]}}
             nur, ich = only(self), me(self)
             if nur is None:
                 return {**liste, "ich": ich} if ich else liste
@@ -207,9 +216,16 @@ def handlers(
             if trainer is None:
                 return
             try:
-                self.antworte(self.zeige(await trainer.spielerliste()))
+                self.antworte(await self.zeige(await trainer.spielerliste()))
+            except AccountError as fehler:
+                self.verweigert(fehler)
             except SpielerFehler as fehler:
                 self.absage(fehler)
+
+        def verweigert(self, fehler: AccountError) -> None:
+            """Say what the accounts have against it: in German, as everything here."""
+            status = {"may_not_add": 403, "sign_in": 401, "too_often": 429}.get(fehler.reason, 409)
+            self.antworte({"grund": fehler.reason, "text": account_texts.say(fehler.reason, "de", fehler.seconds)}, status)
 
         async def post(self):
             trainer = self.trainer()
@@ -219,12 +235,19 @@ def handlers(
             if daten is None:
                 return
             nur = only(self)
-            if nur is not None and not (daten.get("aktion") == "aendern" and daten.get("kennung") == nur):
+            eigener = daten.get("aktion") == "aendern" and daten.get("kennung") == nur
+            neuer = daten.get("aktion") == "anlegen" and guard is not None  # for the accounts to decide
+            if nur is not None and not (eigener or neuer):
                 self.antworte({"grund": "nur_eigener", "text": texte.ABSAGEN["nur_eigener"]}, 403)
                 return
             try:
-                await trainer.spieler_aktion(daten, nur)
-                self.antworte(self.zeige(await trainer.spielerliste()))
+                if neuer:
+                    await trainer.spieler_aktion(daten, nur, guard.visitor(self), self.request.remote_ip or "")
+                else:
+                    await trainer.spieler_aktion(daten, nur)
+                self.antworte(await self.zeige(await trainer.spielerliste()))
+            except AccountError as fehler:
+                self.verweigert(fehler)
             except (SpielerFehler, StandFehler) as fehler:
                 self.absage(fehler)
 

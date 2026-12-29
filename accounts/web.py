@@ -26,8 +26,12 @@ object with ``action``: ``in`` (``name``, ``password``), ``setup`` (also ``code`
 ``out``. ``GET /users/status`` lists the users that this device may see and, on the
 display only, the setup code. ``POST /users/action`` takes ``add`` (``name``, and if
 wanted ``age``, ``password``), ``password`` (``kennung``, ``password``), ``admin`` (``kennung``,
-``on``), ``remove`` and ``sign_out_all`` (``kennung``). For the own password and for whatever
-concerns an administrator, ``old`` is the present password of whoever asks.
+``on``), ``may_add`` (``kennung``, ``on``), ``adding`` (``everyone``), ``remove`` and
+``sign_out_all`` (``kennung``), and on the display ``first`` (``name``, ``password``) while there
+is no administrator. For the own password and for whatever concerns an administrator, ``old`` is
+the present password of whoever asks. On the display, where nobody is signed in, ``by`` names the
+user who allows something, and ``old`` is theirs: for ``may_add``, ``adding``, ``admin``, for
+``remove`` of an administrator, and for ``add`` when ``confirm`` in the status is not empty.
 
 Names are plain text: a page has to escape them.
 """
@@ -104,7 +108,7 @@ class Guard:
         """Return who sends this request, or None for somebody who is not signed in."""
         request = handler.request
         if appliance.is_here(request):
-            return Visitor("", True)
+            return Visitor("", True, here=True)
         accounts = self.accounts
         cookie = request.cookies.get(COOKIE)
         if accounts is not None and cookie is not None:
@@ -151,6 +155,13 @@ class Guard:
         """Return the player who has signed in, None on the computer itself."""
         visitor = self.visitor(handler)
         return (visitor.kennung or None) if visitor is not None else None
+
+    async def adding(self, handler: Any) -> dict:
+        """Return whether this device may add users, and who has to allow it, see ``Accounts.adding``."""
+        visitor, accounts = self.visitor(handler), self.accounts
+        if visitor is None or accounts is None:
+            return {"may_add": False, "confirm": []}
+        return await accounts.adding(visitor)
 
     @property
     def nobody_yet(self) -> bool:
@@ -209,7 +220,7 @@ def handlers(base: Any, shared: Optional[dict], guard: Guard, foreign: Callable[
                 self.answer({"error": exc.art, "text": words.from_german(str(exc), language())}, 409)
             else:
                 assert isinstance(exc, AccountError)
-                status = {"too_often": 429, "wrong": 401, "code": 401, "admin_only": 403}.get(exc.reason, 409)
+                status = {"too_often": 429, "wrong": 401, "code": 401, "admin_only": 403, "may_not_add": 403}.get(exc.reason, 409)
                 self.refuse(exc.reason, status, exc.seconds)
 
         def accounts(self) -> Optional[Accounts]:

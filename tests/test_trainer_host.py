@@ -1749,7 +1749,10 @@ class SpielerSeiteTest(Fall):
                 await asyncio.to_thread(auftrag)
             return not verwalter
 
-        konten.delete = loesche
+        async def fuege_hinzu(besucher, name, von, passwort, adresse, auftrag):
+            await asyncio.to_thread(auftrag)
+
+        konten.delete, konten.add = loesche, fuege_hinzu
         kennung = await self.anlegen()
         with self.assertRaises(SpielerFehler) as gefangen:
             await self.host.spieler_aktion({"aktion": "loeschen", "kennung": kennung})
@@ -2282,7 +2285,7 @@ class HooksTest(unittest.TestCase):
     def test_the_pages(self):
         source = self._has(
             "server.py",
-            "trainer_handlers(ServerRequestHandler, shared, guard.user, _request_from_another_site, guard.only, guard.me)",
+            "trainer_handlers(ServerRequestHandler, shared, guard.user, _request_from_another_site, guard.only, guard.me, guard)",
             "if action in APPBOARD_REFUSES and trainer_holds(self.shared):",
         )
         refused = source.index("trainer_holds(self.shared)")

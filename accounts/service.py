@@ -16,8 +16,14 @@
 """The accounts inside PicoChess: they belong to the players of the chess trainer.
 
 Two kinds of users: an administrator may do everything that needs a password, any
-other user only reaches the trainer, as the player that they are. The computer
-itself is never asked: whoever stands at its display may do everything.
+other user only reaches the trainer, as the player that they are. Administrators
+decide whether every user may add users or only those they have chosen.
+
+At the display of the computer nobody signs in, and whoever stands there may do
+nearly everything. As soon as there is an administrator, it asks for a password only
+where somebody could give rights that they do not have: adding users (unless
+everybody may), who may add them, and who is an administrator. A new password is
+free there: it is the way out for a forgotten one.
 """
 
 from __future__ import annotations
@@ -31,7 +37,8 @@ from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Mapping, Optional, Set, Tuple
 
 from accounts.store import AccountError, Store, check_password, matches
-from trainer.spieler import Eintrag, SpielerFehler, Spielerverzeichnis
+from trainer import texte
+from trainer.spieler import Eintrag, SpielerFehler, Spielerverzeichnis, heisst_jemand_so
 
 logger = logging.getLogger(__name__)
 
@@ -54,6 +61,8 @@ class Visitor:
     #: the player, or nothing for the display of the computer and for a user of the operating system
     kennung: str
     admin: bool
+    #: it is the display of the computer, where nobody is signed in
+    here: bool = False
 
 
 @dataclass
@@ -258,16 +267,21 @@ class Accounts:
             first = not self._admins(store, players)
             if not await self._guess(address, "code:", lambda: store.code_is(code, for_good=first)):
                 raise AccountError("code")
-            same = await self._named(players, name)
-            if len(same) > 1:
-                raise AccountError("name_twice")
-            kennung = same[0].kennung if same else (await self._add(players, name)).kennung
-            if store.account(kennung) is not None:
-                await self._drop_link(kennung)
-            await asyncio.to_thread(store.set_password, kennung, password, True)
-            await asyncio.to_thread(store.use_up_code)
-            logger.info("accounts: an administrator was set up")
+            kennung = await self._make_admin(store, players, name, password)
             return await asyncio.to_thread(store.sign_in, kennung)
+
+    async def _make_admin(self, store: Store, players: Spielerverzeichnis, name: Any, password: Any) -> str:
+        """Make an administrator of the player with this name, or of a new one, and return their id."""
+        same = await self._named(players, name)
+        if len(same) > 1:
+            raise AccountError("name_twice")
+        kennung = same[0].kennung if same else (await asyncio.to_thread(players.anlegen, name)).kennung
+        if store.account(kennung) is not None:
+            await self._drop_link(kennung)
+        await asyncio.to_thread(store.set_password, kennung, password, True)
+        await asyncio.to_thread(store.use_up_code)
+        logger.info("accounts: an administrator was set up")
+        return kennung
 
     @staticmethod
     async def _named(players: Spielerverzeichnis, name: Any) -> List[Eintrag]:
@@ -276,10 +290,51 @@ class Accounts:
         folded = name.strip().casefold()
         return [entry for entry in await asyncio.to_thread(players.liste) if entry.name.casefold() == folded]
 
-    @staticmethod
-    async def _add(players: Spielerverzeichnis, name: Any, age: Any = None) -> Eintrag:
-        """Make a new player. Raises SpielerFehler, whose words are for people to read."""
-        return await asyncio.to_thread(players.anlegen, name, None, age or "erwachsene")
+    # --- adding users
+
+    async def adding(self, visitor: Visitor) -> Dict[str, Any]:
+        """Return whether this visitor may add users, and at the display who has to allow it with a password."""
+        store, players = await self.open()
+        if visitor.here:
+            asks = self._admins(store, players) and not store.everyone_adds
+            return {"may_add": True, "confirm": sorted(filter(players.gibt_es, store.adders())) if asks else []}
+        account = store.account(visitor.kennung)
+        may = visitor.admin or (account is not None and (store.everyone_adds or account.may_add))
+        return {"may_add": may, "confirm": []}
+
+    async def add(self, visitor: Optional[Visitor], name: Any, by: Any, old: Any, address: str, job: Callable[[], Any]) -> None:
+        """Run ``job``, which adds a player, in a thread if this visitor may. Raises AccountError or SpielerFehler.
+
+        ``by`` is who allows it at the display, and ``old`` their password. Only an administrator may
+        give a new user the name of another one: with that name others could be kept from signing in.
+        """
+        if visitor is None:  # signed out meanwhile
+            raise AccountError("sign_in")
+        store, players = await self.open()
+        async with self._turn:
+            rules = await self.adding(visitor)
+            if not rules["may_add"]:
+                raise AccountError("may_not_add")
+            free = visitor.admin
+            if rules["confirm"]:
+                free = await self._confirm(store, players, by, old, address, admin=False)
+            if not free and await asyncio.to_thread(heisst_jemand_so, players, "", name):
+                raise SpielerFehler("name_vergeben", texte.ABSAGEN["name_vergeben"])
+            await asyncio.to_thread(job)
+
+    async def _confirm(
+        self, store: Store, players: Spielerverzeichnis, by: Any, old: Any, address: str, admin: bool
+    ) -> bool:
+        """At the display: let user ``by`` allow something with their password. Raises AccountError.
+
+        Returns whether that is an administrator; with ``admin`` it has to be one.
+        """
+        admins = self._admins(store, players)
+        allowed = admins if admin else store.adders()
+        if not isinstance(by, str) or by not in allowed or not players.gibt_es(by):
+            raise AccountError("confirm_admin" if admin else "confirm")
+        await self.check(by, old, address)
+        return by in admins
 
     # --- the users
 
@@ -299,10 +354,12 @@ class Accounts:
                     "password": account is not None,
                     "strong": account is not None and account.strong,
                     "admin": entry.kennung in admins,
+                    "may_add": account is not None and account.may_add,
                     "devices": store.logins_of(entry.kennung),
                 }
             )
-        return {"users": users, "has_admin": bool(admins)}
+        rules = await self.adding(visitor)
+        return {"users": users, "has_admin": bool(admins), "everyone_adds": store.everyone_adds, **rules}
 
     async def code(self) -> str:
         """Return the setup code while there is no administrator, else nothing. For the display only."""
@@ -314,22 +371,26 @@ class Accounts:
         store, players = await self.open()
         action, kennung = wish.get("action"), wish.get("kennung")
         own = bool(visitor.kennung) and kennung == visitor.kennung
+        if action == "add":
+            await self._add_user(store, players, visitor, wish, address)
+            return
         if not visitor.admin and not (own and action in ("password", "sign_out_all")):
             raise AccountError("admin_only")
         async with self._turn:
-            if action == "add":
-                password = wish.get("password")
-                if password:
-                    check_password(password, admin=False)
-                entry = await self._add(players, wish.get("name"), wish.get("age"))
-                if password:
-                    await asyncio.to_thread(store.set_password, entry.kennung, password, False)
+            if action == "first":
+                await self._first(store, players, visitor, wish)
+                return
+            if action == "adding":
+                await self._ask_for_rights(store, players, visitor, wish, address)
+                await asyncio.to_thread(store.set_everyone_adds, wish.get("everyone") is True)
                 return
             if not isinstance(kennung, str) or not players.gibt_es(kennung):
                 raise AccountError("unknown")
             about_admin = kennung in store.admins()
             if action == "remove" or (action == "admin" and wish.get("on") is not True):
                 self._keep_an_admin(store, players, kennung)
+            if action in ("admin", "may_add") or (about_admin and action == "remove"):
+                await self._ask_for_rights(store, players, visitor, wish, address)
             if (own and action == "password") or action == "admin" or (about_admin and action in ("password", "remove")):
                 await self._ask_again(store, visitor, wish.get("old"), address)
             if not own and action in ("password", "remove") and store.account(kennung) is not None:
@@ -345,10 +406,42 @@ class Accounts:
                 await asyncio.to_thread(store.set_admin, kennung, on)
                 if on:
                     await asyncio.to_thread(store.use_up_code)  # it was for making the first one
+            elif action == "may_add":
+                await asyncio.to_thread(store.set_may_add, kennung, wish.get("on") is True)
             elif action == "remove":
                 await asyncio.to_thread(store.forget, kennung)
             else:
                 raise AccountError("request")
+
+    async def _add_user(
+        self, store: Store, players: Spielerverzeichnis, visitor: Visitor, wish: Mapping[str, Any], address: str
+    ) -> None:
+        name, password, age = wish.get("name"), wish.get("password"), wish.get("age") or "erwachsene"
+        if password:
+            check_password(password, admin=False)
+
+        def job() -> None:
+            entry = players.anlegen(name, None, age)  # type: ignore[arg-type]
+            if password:
+                store.set_password(entry.kennung, password, False)
+
+        await self.add(visitor, name, wish.get("by"), wish.get("old"), address, job)
+
+    async def _first(self, store: Store, players: Spielerverzeichnis, visitor: Visitor, wish: Mapping[str, Any]) -> None:
+        """Make the first administrator at the display itself, where the setup code would be read as well."""
+        if store.newer:
+            raise AccountError("newer")
+        if not visitor.here or self._admins(store, players):
+            raise AccountError("request")
+        check_password(wish.get("password"), admin=True)
+        await self._make_admin(store, players, wish.get("name"), wish.get("password"))
+
+    async def _ask_for_rights(
+        self, store: Store, players: Spielerverzeichnis, visitor: Visitor, wish: Mapping[str, Any], address: str
+    ) -> None:
+        """At the display an administrator has to allow what is about rights, once there is one."""
+        if visitor.here and self._admins(store, players):
+            await self._confirm(store, players, wish.get("by"), wish.get("old"), address, admin=True)
 
     async def _drop_link(self, kennung: str) -> None:
         """Somebody else sets the password of this user: that must not open their Lichess account as well."""
@@ -381,7 +474,7 @@ class Accounts:
         """Ask for the password of whoever is signed in. Raises AccountError if it is wrong.
 
         A phone that somebody left lying about must not be enough to take an account over, to make
-        an administrator or to lock one out. On the display nobody is signed in, so nothing is asked.
+        an administrator or to lock one out. For the display see ``_ask_for_rights``.
         """
         account = store.account(visitor.kennung) if visitor.kennung else None
         if account is None:
