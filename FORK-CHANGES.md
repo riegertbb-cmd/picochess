@@ -1120,3 +1120,19 @@ Modified files of this fork: `trainer/host.py`, `trainer/web.py`, `trainer/texte
 
 Modified files of the original program: `picochess.py` (the player limit and the care for the players),
 `configuration.py` (the setting), `web/picoweb/templates/clock.html` (menu entry), the five `picochess.ini.example-*`.
+
+## 2026-12-29: Ton der Webseite / the sound of the web page
+
+The sound key of the main page is all it takes: a phone or a computer in the network then speaks with the chosen speaker of
+PicoChess. The browser remembers the choice, nothing goes silent by itself any more, and a page never speaks with two voices. Without a
+speaker the browser speaks in the language of the page. The switch "Phone Speaker" is now called "Only phone/PC speaks",
+also on the settings page. Of several pages that one browser has open, only one speaks.
+
+New files with a GPL-3.0-or-later header: `web/picoweb/static/js/page-sound.js`, `web/sound_texts.py`,
+`tests/page_sound_test.js`, `tests/test_page_sound.py`.
+
+Modified files of this fork: the user manuals in `manual/`, `AGENTS.md`, `web/AGENTS.md`, `web/words/ui.json`.
+
+Modified files of the original program: `web/picoweb/static/js/app.js` (its sound moved to the new file),
+`web/picoweb/templates/clock.html`, `web/picoweb/templates/settings.html`, `web/menu_translate.py`,
+`server.py`, `picotalker.py`, `picochess.py`, `configuration.py` (help), the five `picochess.ini.example-*` (comments).

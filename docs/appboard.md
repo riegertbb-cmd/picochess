@@ -236,8 +236,8 @@ Partie.
 
 Bluetooth des Pi gehört solange dem App-Brett. **Bluetooth-Lautsprecher und
 andere Bluetooth-Geräte des Pi machen Pause.** Willst du die Ansagen hören,
-nimm den Kopfhöreranschluss, einen USB-Lautsprecher oder die Weboberfläche
-(`web-audio-backend-remote = true`). Beim Ausschalten bekommt das System das
+nimm den Kopfhöreranschluss, einen USB-Lautsprecher oder ein Handy, auf dessen
+Partieseite der Ton eingeschaltet ist. Beim Ausschalten bekommt das System das
 Bluetooth zurück.
 
 Lichess und das App-Brett gehen nicht gleichzeitig, ebenso wenig das App-Brett und

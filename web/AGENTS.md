@@ -272,22 +272,15 @@ The user manual is `manual/user-manual-<language>.md`, English where there is no
 
 ## System Audio Design
 
-- There are two web audio sources:
-  - backend PicoTalker audio streamed from the Pi to a remote browser
-  - browser synthesized speech fallback
-- The backend PicoTalker stream is the primary "phone as speaker" feature.
-- Backend stream ownership is in `PicoTalkerDisplay`; the web client only
-  receives `WebAudio` events and queues playback.
-- The System menu `Phone Speaker` setting toggles
-  `web-audio-backend-remote` globally and persistently. It may update live via
-  shared state.
-- Backend audio is remote-only. Localhost must not enable the backend stream.
-- When backend audio is active, it takes priority over browser speech synthesis.
-- Remote clients have one per-client mute button. It mutes whichever source is
-  currently active: backend stream when available, otherwise browser speech.
-- Do not add a localhost mute for the Pi's local PicoTalker voice. Local voice
-  output should be controlled by the existing user/computer voice settings and
-  volume settings.
+The full routing rules are in the top-level `AGENTS.md`, "PicoTalker Web Audio Routing".
+
+- A page on another device speaks when its sound key is on (`static/js/page-sound.js`). It gets the recorded
+  clips of the chosen speaker; only without a speaker does the browser speak with a voice of its own.
+- Pages on localhost never speak: the display leaves that to the loudspeaker of the computer, which is set with
+  the voice and volume settings. Do not add a localhost mute for it.
+- Sound menu: `Sound on this device` is the same switch as the sound key. `Only phone/PC speaks`
+  (`web-audio-backend-remote`, global and persistent) only decides whether the chess computer stays silent
+  while a page speaks. Neither may turn the other off.
 - `audio-backend` is a technical restart-required setting:
   - `native` is intended for Wayland/PipeWire and requires `pipewire-alsa`.
   - `sox` is the older X11/legacy path.

@@ -169,25 +169,25 @@ Native/SoX PicoTalker audio has a special remote web-client path. Preserve this
 routing when changing audio, server, or web-client code.
 
 - `PicoTalkerDisplay` owns the sound queue and plays one clip at a time.
-- `web-audio-backend-remote` is the persistent setting for using a remote web
-  browser as the PicoTalker speaker.
-- `web-audio-backend-remote` defaults to `False` for backward compatibility and
-  to avoid enabling remote streaming implicitly.
-- Backend web audio is remote-only. Localhost web clients do not enable this
-  path, and local Pi audio remains controlled by the normal voice, volume, and
-  audio-backend settings.
+- Fork: the sound key of a page (`static/js/page-sound.js`) is all it takes for that page to speak. The page tells
+  the server over its websocket (`{"sound": true}`, again after every reconnect), and `EventHandler.write_sound()`
+  sends the clips to those pages only. Pages on localhost never ask: at the chess computer its own speaker speaks,
+  controlled by the normal voice, volume, and audio-backend settings.
+- Of several pages that one browser has open, only one speaks: the one turned on or looked at last.
+- `web-audio-backend-remote` (menu: "Only phone/PC speaks") only decides whether the chess computer is silent while a
+  page speaks. It defaults to `False`, and it never turns the sound of a page on or off when it is merely repeated.
 - Audio routing scenarios in `PicoTalkerDisplay.sound_player()`:
-  1) `web-audio-backend-remote` disabled: local native/SoX playback only.
-  2) `web-audio-backend-remote` enabled, but no remote client connected:
-     local native/SoX playback only.
-  3) `web-audio-backend-remote` enabled and remote client connected:
-     emit `WebAudio` and skip local playback for that clip.
-- Scenario 3 emission is intentionally sequential (`await`), not fire-and-forget,
-  to preserve clip order.
+  1) no page with its sound on: local native/SoX playback only.
+  2) such a page and `web-audio-backend-remote` disabled: emit `WebAudio` and play the clip locally as well.
+  3) such a page and `web-audio-backend-remote` enabled: emit `WebAudio` and skip local playback for that clip.
+- Emission is intentionally sequential (`await`), not fire-and-forget, to preserve clip order.
 - Encoding audio files for the web and native/SoX playback may use
   `asyncio.to_thread()`, but the shared async loop must not be blocked.
-- Backend web audio takes priority over browser speech synthesis; browser TTS is
-  only a fallback when the backend stream is not active.
+- The browser speaks with a voice of its own only when PicoChess has no speaker (`recorded_voice` in the system
+  info), in the language of the page and with the words of `web/sound_texts.py`. Two voices at once must not happen.
+- In the browser a clip may never tell that it has ended (the computer was asleep). Every clip has a time limit, and
+  what has waited too long is not said any more. A browser lets a page speak only after a tap; until then the key
+  shows "off". `tests/page_sound_test.js` plays these cases.
 - SoX playback must not block the talker queue indefinitely. Calls to `play`
   should discard stdio, use a bounded timeout, and terminate the process or
   process group on timeout.
@@ -202,7 +202,7 @@ Use this short runbook before changing audio code:
   played from.
 - Startup clips may play locally before a remote web client websocket is
   connected; this is expected.
-- After a remote websocket is connected and
+- After a page has turned its sound on and
   `web-audio-backend-remote=true`, move clips should route to `WebAudio` only.
 - CPU starvation can look like fading/clipping. Avoid max-load defaults for
   fresh installs by keeping explicit `engine-level` values in example ini files.

@@ -17,6 +17,7 @@ from string import Formatter
 from boardview.texts import MENU_TEXTS as BOARD_VIEW_TEXTS
 from web.game_texts import GAME_TEXTS
 from web.ivory_texts import IVORY_TEXTS
+from web.sound_texts import SOUND_TEXTS
 
 
 SUPPORTED_LANGUAGES = ("en", "de", "nl", "fr", "es", "it")
@@ -267,7 +268,7 @@ ENGLISH = {
     "system.users": "Users",
     "system.network": "Network and System",
     "system.chess_clock": "Chess Clock",
-    "system.phone_speaker": "Phone Speaker",
+    "system.phone_speaker": "Only phone/PC speaks",
     "system.audio_backend": "Audio Backend",
     "system.dgt_beep": "DGT Beep",
     "system.language": "Language",
@@ -334,10 +335,6 @@ ENGLISH = {
     "system.capital": "Capital",
     "system.engine_name": "Engine Name",
     "system.ponder_seconds": "Ponder Sec",
-    "system.phone_stream_on": "Remote PicoTalker stream on",
-    "system.phone_stream_off": "Remote PicoTalker stream off",
-    "system.phone_on": "Phone speaker on",
-    "system.phone_off": "Phone speaker off",
 }
 
 
@@ -420,7 +417,7 @@ GERMAN = {
     "game.set_result": "Ergebnis setzen", "game.white_wins": "Weiß gewinnt",
     "game.black_wins": "Schwarz gewinnt", "game.draw": "Remis", "game.previous": "Zurück",
     "game.next": "Weiter", "system.power": "Ein/Aus", "system.settings_file": "Picochess.ini",
-    "system.phone_speaker": "Handy-Lautsprecher", "system.audio_backend": "Audio-Backend",
+    "system.phone_speaker": "Nur Handy/PC spricht", "system.audio_backend": "Audio-Backend",
     "system.dgt_beep": "DGT-Signalton", "system.language": "Sprache",
     "system.computer_voice": "Computerstimme", "system.user_voice": "Spielerstimme",
     "system.computer_speaker": "Computer-Sprecher", "system.user_speaker": "Spieler-Sprecher",
@@ -449,9 +446,7 @@ GERMAN = {
     "system.sox_backend_note": "Älteres Audio-Backend · PicoChess neu starten",
     "system.clock_side": "Uhrseite", "system.notation": "Notation", "system.confirm": "Bestätigen",
     "system.capital": "Großbuchstaben", "system.engine_name": "Engine-Name",
-    "system.ponder_seconds": "Ponder-Sekunden", "system.phone_stream_on": "PicoTalker-Stream zum Handy ein",
-    "system.phone_stream_off": "PicoTalker-Stream zum Handy aus", "system.phone_on": "Handy-Lautsprecher ein",
-    "system.phone_off": "Handy-Lautsprecher aus",
+    "system.ponder_seconds": "Ponder-Sekunden",
 }
 
 
@@ -528,7 +523,7 @@ DUTCH = {
     "game.last_replay": "Laatste replay", "game.set_result": "Resultaat instellen",
     "game.white_wins": "Wit wint", "game.black_wins": "Zwart wint", "game.draw": "Remise",
     "game.previous": "Vorige", "game.next": "Volgende", "system.power": "Voeding",
-    "system.phone_speaker": "Telefoonluidspreker", "system.audio_backend": "Audio-backend",
+    "system.phone_speaker": "Alleen telefoon/pc spreekt", "system.audio_backend": "Audio-backend",
     "system.dgt_beep": "DGT-piep", "system.language": "Taal", "system.computer_voice": "Computerstem",
     "system.user_voice": "Spelerstem", "system.voice_speed": "Stemsnelheid", "system.volume": "Volume",
     "system.retro_speed": "Retrosnelheid", "system.retro_sound": "Retrogeluid",
@@ -551,8 +546,6 @@ DUTCH = {
     "system.windowed": "Venster", "system.fullscreen": "Volledig scherm", "system.clock_side": "Klokzijde",
     "system.notation": "Notatie", "system.confirm": "Bevestigen", "system.capital": "Hoofdletters",
     "system.engine_name": "Enginenaam", "system.ponder_seconds": "Ponderseconden",
-    "system.phone_stream_on": "PicoTalker-stream naar telefoon aan",
-    "system.phone_stream_off": "PicoTalker-stream naar telefoon uit",
 }
 
 
@@ -628,7 +621,7 @@ FRENCH = {
     "game.last_game": "Dernière partie", "game.last_replay": "Dernière relecture",
     "game.set_result": "Définir le résultat", "game.white_wins": "Les blancs gagnent",
     "game.black_wins": "Les noirs gagnent", "game.draw": "Nulle", "game.previous": "Précédent",
-    "game.next": "Suivant", "system.power": "Alimentation", "system.phone_speaker": "Haut-parleur du téléphone",
+    "game.next": "Suivant", "system.power": "Alimentation", "system.phone_speaker": "Voix sur téléphone/PC seulement",
     "system.audio_backend": "Moteur audio", "system.dgt_beep": "Bip DGT", "system.language": "Langue",
     "system.computer_voice": "Voix ordinateur", "system.user_voice": "Voix joueur",
     "system.voice_speed": "Vitesse de la voix", "system.volume": "Volume",
@@ -729,7 +722,7 @@ SPANISH = {
     "game.last_replay": "Última reproducción", "game.set_result": "Fijar resultado",
     "game.white_wins": "Ganan las blancas", "game.black_wins": "Ganan las negras", "game.draw": "Tablas",
     "game.previous": "Anterior", "game.next": "Siguiente", "system.power": "Alimentación",
-    "system.phone_speaker": "Altavoz del teléfono", "system.audio_backend": "Sistema de audio",
+    "system.phone_speaker": "Voz solo en móvil/PC", "system.audio_backend": "Sistema de audio",
     "system.dgt_beep": "Pitido DGT", "system.language": "Idioma", "system.computer_voice": "Voz del ordenador",
     "system.user_voice": "Voz del jugador", "system.voice_speed": "Velocidad de voz", "system.volume": "Volumen",
     "system.retro_speed": "Velocidad retro", "system.retro_sound": "Sonido retro",
@@ -828,7 +821,7 @@ ITALIAN = {
     "game.last_replay": "Ultima riproduzione", "game.set_result": "Imposta risultato",
     "game.white_wins": "Vince il Bianco", "game.black_wins": "Vince il Nero", "game.draw": "Patta",
     "game.previous": "Precedente", "game.next": "Successivo", "system.power": "Alimentazione",
-    "system.phone_speaker": "Altoparlante telefono", "system.audio_backend": "Backend audio",
+    "system.phone_speaker": "Voce solo su telefono/PC", "system.audio_backend": "Backend audio",
     "system.dgt_beep": "Segnale DGT", "system.language": "Lingua", "system.computer_voice": "Voce computer",
     "system.user_voice": "Voce giocatore", "system.voice_speed": "Velocità voce", "system.volume": "Volume",
     "system.retro_speed": "Velocità retro", "system.retro_sound": "Audio retro",
@@ -909,7 +902,6 @@ DUTCH.update({
     "system.max": "Max", "system.native_backend": "Native (Wayland / PipeWire)",
     "system.native_backend_note": "Vereist pipewire-alsa · herstart PicoChess",
     "system.no_eboard": "Geen", "system.no_voices_language": "Geen stemmen gevonden voor taal {language}",
-    "system.phone_off": "Telefoonluidspreker uit", "system.phone_on": "Telefoonluidspreker aan",
     "system.retro_info": "Retro-info", "system.settings_file": "Picochess.ini",
     "system.sox_backend": "SoX (X11 / verouderd)",
     "system.sox_backend_note": "Oudere afspeelbackend · herstart PicoChess",
@@ -950,10 +942,7 @@ FRENCH.update({
     "system.info": "Infos", "system.max": "Max", "system.native_backend": "Natif (Wayland / PipeWire)",
     "system.native_backend_note": "Nécessite pipewire-alsa · redémarrer PicoChess",
     "system.no_eboard": "Aucun", "system.no_voices_language": "Aucune voix trouvée pour la langue {language}",
-    "system.phone_off": "Haut-parleur du téléphone désactivé",
-    "system.phone_on": "Haut-parleur du téléphone activé",
-    "system.phone_stream_off": "Flux PicoTalker vers le téléphone désactivé",
-    "system.phone_stream_on": "Flux PicoTalker vers le téléphone activé", "system.retro_info": "Infos rétro",
+    "system.retro_info": "Infos rétro",
     "system.settings_file": "Picochess.ini", "system.sox_backend": "SoX (X11 / ancien)",
     "system.sox_backend_note": "Ancien moteur de lecture · redémarrer PicoChess",
     "system.user_speaker": "Voix joueur", "tile.engine": "Moteur", "tile.tutor": "Tuteur",
@@ -992,9 +981,6 @@ SPANISH.update({
     "system.info": "Información", "system.max": "Máx.", "system.native_backend": "Nativo (Wayland / PipeWire)",
     "system.native_backend_note": "Necesita pipewire-alsa · reiniciar PicoChess",
     "system.no_eboard": "Ninguno", "system.no_voices_language": "No hay voces para el idioma {language}",
-    "system.phone_off": "Altavoz del teléfono desactivado", "system.phone_on": "Altavoz del teléfono activado",
-    "system.phone_stream_off": "Transmisión PicoTalker al teléfono desactivada",
-    "system.phone_stream_on": "Transmisión PicoTalker al teléfono activada",
     "system.retro_info": "Información retro",
     "system.settings_file": "Picochess.ini", "system.sox_backend": "SoX (X11 / antiguo)",
     "system.sox_backend_note": "Sistema de reproducción antiguo · reiniciar PicoChess",
@@ -1034,9 +1020,7 @@ ITALIAN.update({
     "system.info": "Info", "system.max": "Max", "system.native_backend": "Nativo (Wayland / PipeWire)",
     "system.native_backend_note": "Richiede pipewire-alsa · riavvia PicoChess",
     "system.no_eboard": "Nessuna", "system.no_voices_language": "Nessuna voce per la lingua {language}",
-    "system.phone_off": "Altoparlante telefono disattivo", "system.phone_on": "Altoparlante telefono attivo",
-    "system.phone_stream_off": "Stream PicoTalker al telefono disattivo",
-    "system.phone_stream_on": "Stream PicoTalker al telefono attivo", "system.retro_info": "Info retro",
+    "system.retro_info": "Info retro",
     "system.settings_file": "Picochess.ini", "system.sox_backend": "SoX (X11 / legacy)",
     "system.sox_backend_note": "Backend di riproduzione precedente · riavvia PicoChess",
     "system.user_speaker": "Voce giocatore", "tile.engine": "Motore", "tile.tutor": "Tutor",
@@ -1065,7 +1049,12 @@ TRANSLATIONS = {
 }
 
 # fork: the words of the look "Ivory and Black", of the board view and of the game keys are in files of their own
-for _language, _texts in (*IVORY_TEXTS.items(), *BOARD_VIEW_TEXTS.items(), *GAME_TEXTS.items()):
+for _language, _texts in (
+    *IVORY_TEXTS.items(),
+    *BOARD_VIEW_TEXTS.items(),
+    *GAME_TEXTS.items(),
+    *SOUND_TEXTS.items(),
+):
     (ENGLISH if _language == "en" else TRANSLATIONS[_language]).update(_texts)
 
 

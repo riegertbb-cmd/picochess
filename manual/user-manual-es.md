@@ -592,13 +592,20 @@ disponible.
 
 Abre la página de ajustes para editar la configuración de PicoChess.
 
-### Altavoz del teléfono
+### Sonido en este dispositivo
 
-Activa o desactiva el audio web remoto de PicoTalker. Cuando está activado y hay
-un cliente web remoto conectado, el audio de PicoTalker puede enviarse al
-navegador remoto en lugar de reproducirse localmente para ese fragmento.
+Solo los teléfonos y ordenadores de la red tienen esta tecla. Hace lo mismo que
+la tecla «Sonido» de la página de la partida: mientras está activada, este
+dispositivo habla con la voz elegida en Voz del ordenador y Voz del jugador. Si
+allí no hay ninguna, el navegador habla con una voz propia en el idioma elegido.
+El navegador recuerda el ajuste; al volver a abrir la página, a menudo solo habla
+después del primer toque.
 
-Los clientes web en localhost no activan la vía del altavoz remoto.
+### Voz solo en móvil/PC
+
+Desactivado: el ordenador de ajedrez siempre habla y los dispositivos con el
+sonido activado hablan también. Activado: mientras haya conectado al menos un
+dispositivo con el sonido activado, el altavoz del ordenador de ajedrez calla.
 
 ### Sistema de audio
 
@@ -778,8 +785,7 @@ posición antes de continuar.
 
 ### No hay sonido
 
-Comprueba Sistema > Volumen, Voz del ordenador, Voz del jugador, Altavoz del
-teléfono y Sistema de audio. Si usas el audio Nativo en Wayland/PipeWire, puede
+Comprueba Sistema > Volumen, Voz del ordenador, Voz del jugador, Sonido en este dispositivo y Sistema de audio. Si usas el audio Nativo en Wayland/PipeWire, puede
 que el sistema necesite la compatibilidad ALSA de PipeWire correspondiente y que
 haya que reiniciar PicoChess.
 

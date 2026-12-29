@@ -659,7 +659,7 @@
                                                 <i class="fa fa-download" aria-hidden="true"></i>
                                             </button>
                                         </span>
-                                        <button id="btn-mute" class="pico-clock-action pico-clock-mute-btn" onclick="toggleMute()" aria-label="Toggle web audio" title="Toggle web audio">
+                                        <button id="btn-mute" class="pico-clock-action pico-clock-mute-btn" onclick="PicoSound.toggle()" aria-label="Toggle web audio" title="Toggle web audio">
                                             <span>🔊</span>
                                         </button>
                                     </span>
@@ -881,7 +881,8 @@
         <script type="text/javascript" src="/static/js/boardview.js?v=1"></script>
         <script type="text/javascript" src="/static/js/board-hints.js?v=1"></script>
         <script type="text/javascript" src="/static/js/game-keys.js?v=3"></script>
-        <script type="text/javascript" src="/static/js/app.js?v=32-language"></script>
+        <script type="text/javascript" src="/static/js/page-sound.js?v=2"></script>
+        <script type="text/javascript" src="/static/js/app.js?v=33-sound"></script>
         <script>
             document.addEventListener('DOMContentLoaded', function () {
                 // Script del input de movimientos
@@ -1183,6 +1184,7 @@
                 menuTextMap = settings.menu_text;
                 menuCatalog = settings.menu_catalog || {};
                 window.PicoGame.setWords(menuCatalog);
+                window.PicoSound.setWords(menuCatalog, settings.language);
                 translateStaticMenu();
             }
 
@@ -1728,7 +1730,6 @@
                 document.getElementById('ovl-sys-sub-panel').style.display = 'none';
                 document.getElementById('ovl-sys-sub-content').innerHTML = '';
                 document.getElementById('ovl-sys-cat-grid').style.display = '';
-                updateSystemSubpanel();
                 renderSysCatGrid();
                 // Pre-fetch current settings so tick marks are ready when a category is opened
                 fetch('/info?action=get_current_settings')
@@ -1740,7 +1741,6 @@
                             window._picoSystemInfo = window._picoSystemInfo || {};
                             window._picoSystemInfo.web_audio_backend_remote = Boolean(d.web_audio_backend_remote);
                         }
-                        updateSystemSubpanel();
                         updateTileStates();
                     })
                     .catch(function() {});
@@ -3303,12 +3303,13 @@
             ];
             var _sysGroups = {
                 'sound-group': { path: 'Sound', items: [
+                    { label:'🔊 Sound on this device', value:'page-sound', remote:true },  // fork: the sound key
                     { label:'🔊 Volume',         value:'voice-volume' },
                     { label:'🎙️ Comp Voice',    value:'comp-voice' },
                     { label:'👤 User Voice',     value:'user-voice' },
                     { label:'⏩ Voice Speed',    value:'voice-speed' },
                     { label:'🔔 DGT Beep',       value:'sound' },
-                    { label:'🔇 Phone Speaker',  value:'phone-speaker' },
+                    { label:'📱 Only phone/PC speaks', value:'phone-speaker' },
                     { label:'🛠 Audio Backend',  value:'audio-backend' }
                 ] },
                 'retro-group': { path: 'Retro Computers', items: [
@@ -3319,6 +3320,8 @@
                 ] }
             };
 
+            var _sysGroupShown;
+
             function showSysGroup(group) {
                 showSystem();
                 setOverlayPath((document.getElementById('ovl-sound') ? '' : 'System > ') + _sysGroups[group].path);
@@ -3328,23 +3331,33 @@
             function renderSysCatGrid(group) {
                 var gridEl = document.getElementById('ovl-sys-cat-grid');
                 if (!gridEl) return;
-                var source = group ? _sysGroups[group].items : _sysCatItems.filter(function(it) {
+                _sysGroupShown = group;
+                var source = group ? _sysGroups[group].items.filter(function(it) {
+                    return !it.remote || window.PicoSound.isRemote();
+                }) : _sysCatItems.filter(function(it) {
                     return !it.tile || !document.getElementById(it.tile);  // the look "Ivory and Black" has tiles for them
                 });
                 var items = source.map(function(it) {
                     if (it.value === 'phone-speaker') {
                         var on = getPhoneSpeakerEnabled();
-                        return { label: (on ? '🔊' : '🔇') + ' Phone Speaker',
+                        return { label: '📱 Only phone/PC speaks',
                                  value: 'phone-speaker', sub: on ? 'On' : 'Off' };
+                    }
+                    if (it.value === 'page-sound') {
+                        var here = window.PicoSound.isOn();
+                        return { label: (here ? '🔊' : '🔇') + ' Sound on this device',
+                                 value: 'page-sound', sub: here ? 'On' : 'Off' };
                     }
                     return it;
                 });
                 renderSubTileGrid(gridEl, items, 0, undefined, function(item) {
                     if (item.value === 'phone-speaker') {
-                        var next = !getPhoneSpeakerEnabled();
-                        setPhoneSpeakerState(next);
-                        post('action=phone_speaker&enabled=' + (next ? 'true' : 'false'));
+                        togglePhoneSpeaker();
                         renderSysCatGrid(group);
+                        return;
+                    }
+                    if (item.value === 'page-sound') {  // the same as the sound key
+                        window.PicoSound.toggle();
                         return;
                     }
                     if (_sysGroups[item.value]) {
@@ -3777,7 +3790,6 @@
             }
 
             function updateTileStates() {
-                var audioState = getPhoneSpeakerControlState();
                 var sysInfo = window._picoSystemInfo || {};
                 if (Object.prototype.hasOwnProperty.call(sysInfo, 'game_started')) {
                     gameActive = Boolean(sysInfo.game_started);
@@ -3788,7 +3800,7 @@
                 if ((el = document.getElementById('ovl-game-sub'))) {
                     el.textContent = gameActive ? menuKey('state.game_in_progress') : menuKey('state.no_active_game');
                 }
-                if ((el = document.getElementById('ovl-system-sub'))) el.textContent = audioState.tileText;
+                if ((el = document.getElementById('ovl-system-sub'))) el.textContent = soundTileText();
                 if ((el = document.getElementById('ovl-mode-sub')))   el.textContent = modeLabel(sysInfo.interaction_mode);
                 if ((el = document.getElementById('ovl-engine-sub'))) el.textContent = sysInfo.engine_name || '—';
                 if ((el = document.getElementById('ovl-book-sub')))   el.textContent = sysInfo.book_name  || 'Off';
@@ -3841,36 +3853,32 @@
                 window._picoSystemInfo.web_audio_backend_remote = enabled;
                 window._picoCurrentSettings = window._picoCurrentSettings || {};
                 window._picoCurrentSettings.web_audio_backend_remote = enabled;
-                if (typeof applyWebAudioBackendRemote === 'function') {
-                    applyWebAudioBackendRemote(enabled);
-                }
-                updateSystemSubpanel();
                 updateTileStates();
             }
 
             window.setPicoPhoneSpeaker = setPhoneSpeakerState;
 
-            function getPhoneSpeakerControlState() {
-                var enabled = getPhoneSpeakerEnabled();
-                return {
-                    disabled: false,
-                    enabled: enabled,
-                    icon: enabled ? '🔊' : '🔇',
-                    label: 'Phone Speaker',
-                    subtitle: enabled ? 'Remote PicoTalker stream on' : 'Remote PicoTalker stream off',
-                    tileText: enabled ? 'Phone speaker on' : 'Phone speaker off'
-                };
+            // fork: what the tile "Sound" says. On a phone or a computer in the network it is the state of the sound
+            // key, at the chess computer itself who speaks.
+            function soundTileText() {
+                if (window.PicoSound.isRemote()) {
+                    return menuKey(window.PicoSound.isOn() ? 'sound.here_on' : 'sound.here_off');
+                }
+                return menuKey(getPhoneSpeakerEnabled() ? 'system.phone_speaker' : 'sound.at_computer');
             }
 
-            function updateSystemSubpanel() {
-                var audioState = getPhoneSpeakerControlState();
-                var icon  = document.getElementById('sys-ps-icon');
-                var sub   = document.getElementById('sys-ps-sub');
-                var item  = document.getElementById('ovl-sys-phone-speaker');
-                if (icon) icon.textContent = audioState.icon;
-                if (sub)  sub.textContent  = audioState.enabled ? 'On' : 'Off';
-                if (item) item.classList.toggle('active', audioState.enabled);
+            function togglePhoneSpeaker() {
+                var next = !getPhoneSpeakerEnabled();
+                setPhoneSpeakerState(next);
+                if (next && window.PicoSound.isRemote()) window.PicoSound.set(true);  // or nobody would speak
+                post('action=phone_speaker&enabled=' + (next ? 'true' : 'false'));
             }
+
+            document.addEventListener('picosound', function() {
+                updateTileStates();
+                var grid = document.getElementById('ovl-sys-cat-grid');
+                if (_sysGroupShown === 'sound-group' && grid && grid.style.display !== 'none') renderSysCatGrid('sound-group');
+            });
 
             function normalizeTutorSettings(settings) {
                 settings = settings || {};
@@ -4082,11 +4090,7 @@
                     case 'tutor-hint':
                         post('action=clockbutton&button=3'); close(); break;
                     // SYSTEM
-                    case 'phone-speaker': {
-                        var nextPhoneSpeaker = !getPhoneSpeakerEnabled();
-                        setPhoneSpeakerState(nextPhoneSpeaker);
-                        post('action=phone_speaker&enabled=' + (nextPhoneSpeaker ? 'true' : 'false'));
-                        break; }
+                    case 'phone-speaker': togglePhoneSpeaker(); break;
                     case 'sound':
                         // dead-code path — Sound tile uses data-sys-cat, not data-action
                         close(); break;
@@ -4440,22 +4444,6 @@
                     }
                 }, 100);
             });
-
-            function toggleMute() {
-                var btn = document.getElementById('btn-mute');
-                if (!btn || (typeof webAudioMode === 'string' && webAudioMode === 'off')) {
-                    return;
-                }
-
-                // 1. Cambiamos el aspecto visual (Rojo/Normal)
-                btn.classList.toggle('is-muted');
-                var isMuted = btn.classList.contains('is-muted');
-
-                // 2. Silenciamos/activamos el cliente web (speechSynthesis)
-                if (typeof setSpeechMuted === 'function') {
-                    setSpeechMuted(isMuted);
-                }
-            }
         </script>
 
         <!-- JavaScript para los controles del tab Scan -->
