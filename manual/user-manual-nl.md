@@ -638,6 +638,20 @@ die stem uit.
 
 Kiest de spreker voor de stem van de speler. Met Dempen schakel je die stem uit.
 
+### Gesproken zetten
+
+De voorkeuren voor gesproken zetten. Elke keuze geldt meteen en blijft bewaard.
+
+- **Eigen zetten uitspreken**: standaard uit. PicoChess noemt dan alleen de
+  zetten van de tegenstander, en na je eigen zetten alleen schaak, mat of
+  remise. Aanwijzingen vallen hier niet onder. Bij het naspelen van een partij
+  wordt elke zet genoemd.
+- **Uitspraak van de rokade**: hoe het Duitse woord klinkt. De tegel verschijnt
+  alleen als de gekozen spreker beide opnamen heeft, op dit moment de Duitse
+  spreker "thorsten".
+
+Is de spelerstem gedempt, dan wordt na eigen zetten niets gezegd.
+
 ### Stemsnelheid
 
 Wijzigt de afspeelsnelheid van de stem. Lagere waarden zijn langzamer en hogere
@@ -725,6 +739,14 @@ Kiest het thema van de webinterface:
 - Licht
 - Tijd
 - Automatisch
+
+### Scherm blijft aan tijdens de partij
+
+Alleen op telefoons en computers in het netwerk. Zolang er een partij loopt en
+deze pagina zichtbaar is, gaat het scherm niet uit en start er geen
+schermbeveiliging. Na een uur zonder zet en zonder aanraking stopt dit. De
+browser onthoudt de keuze voor dit apparaat. In Safari en op een iPhone of iPad
+kan het niet zonder HTTPS; de tegel zegt dat dan.
 
 ## 14. Veelgebruikte werkwijzen
 

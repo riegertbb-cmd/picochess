@@ -90,6 +90,7 @@ class Dispatcher(DispatchDgt):
     async def _stopped_maxtimer(self, dev: str):
         self.maxtimer_running[dev] = False
         self.dgtmenu.disable_picochess_displayed(dev)
+        self.display_hash[dev] = 0  # fork: the time of the text is over, so the same one may come again ("set pieces")
 
         if dev not in self.devices:
             logger.debug("delete not registered (%s) tasks", dev)

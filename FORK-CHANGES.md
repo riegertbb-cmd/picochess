@@ -20,6 +20,44 @@ Die Änderungen dieses Forks stammen von Andreas Rieger (GitHub: `riegertbb-cmd`
 und Claude (KI von Anthropic). „riegertbb-cmd“ in den Dateiköpfen steht für
 Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 
+## 2026-12-29: The screen of a phone or a computer stays on during a game
+
+While a game is running and the page can be seen, no screen saver starts there (Display > Screen stays on during a game, for
+each device). Without HTTPS this works in Firefox, Chrome and Edge, not in Safari.
+
+New files (GPL-3.0-or-later): `web/picoweb/static/js/stay-awake.js`, `tests/stay_awake_test.js`, `tests/test_stay_awake.py`.
+
+Modified files of the original program: `web/picoweb/templates/clock.html`, `manual/user-manual-*.md`. Also changed:
+`web/game_texts.py`, `docs/look.md`, `web/AGENTS.md`.
+
+## 2026-12-29: The menu Sound > Announcements
+
+After the first test on a real board. The moves that the player makes are not said any more, only check, mate and draw
+after them; "Announce own moves" (`announce-own-moves`) brings them back. The pronunciation of castling (`castling-voice`)
+can be chosen in the same place. Both count at once, also for a page that speaks with the voice of its browser.
+Review before the merge: a choice that is sent again unchanged (the settings page does so) is not said aloud again.
+
+New files (GPL-3.0-or-later): `announcements.py`, `tests/test_announcements.py`.
+
+Modified files of the original program: `picotalker.py`, `configuration.py`, `picochess.py`, `server.py`,
+`picochess.ini.example-*`, `web/picoweb/static/js/app.js`, `web/picoweb/templates/clock.html`, `manual/user-manual-*.md`.
+Also changed: `web/sound_texts.py`, `web/picoweb/static/js/page-sound.js`, `web/picoweb/static/js/account-strip.js`,
+`tests/page_sound_test.js`, `tests/test_voice_thorsten.py`, `docs/lichess.md`, `AGENTS.md`, `web/settings_help/*.txt`.
+
+## 2026-12-29: Resigning with the king, and "set pieces" comes every time
+
+After the first test on a real board. The own king can resign alone: when it stands wrong, the web page and the clock name
+a square, and left there for three seconds it resigns. Both kings in the centre end the game also when other pieces stand
+on the ranks 4 and 5. The hint about a piece that stands wrong comes after four seconds, together with the voice, and the
+clock says "set pieces" every time and not only the first.
+
+New files (GPL-3.0-or-later): `kingsign.py`, `tests/test_kingsign.py`, `tests/test_dispatcher_texts.py`.
+
+Review before the merge: two signs of the kings for the same position declare one result only (`mainloop.py`).
+
+Modified files of the original program: `dispatcher.py`, `dgt/translate.py`, `picochess.py`, `mainloop.py`,
+`docs/usage.rst`. Also changed: `docs/boards.md`, `boardview/follow.py`, `boardview/host.py`, `boardview/texts.py`, `dgt/fork_texts.py`,
+`tests/test_fork_clock_texts.py`, `docs/board-hints.md`, `AGENTS.md`.
 ## 2026-12-29: The name of the user in the game
 
 Who starts a new game on a page after signing in stands in it with that name, on the page and in the saved PGN. In all other

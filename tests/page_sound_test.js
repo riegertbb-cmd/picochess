@@ -213,6 +213,27 @@ const tests = {
             [['Bauer E 4', 'de-DE', 'Anna'], ['Partie beendet. Remis.', 'de-DE', 'Anna']]);
     },
 
+    'of an own move only check and mate are said, unless wanted'() {
+        const page = open();
+        page.sound.setWords(words.de, 'de');
+        page.key();
+        page.sound.info({ recorded_voice: false, announcements: { own_moves: false } });
+        const move = { piece: 'p', from: 'e2', to: 'e4', flags: 'b', san: 'e4' };
+        const say = (own, board) => {
+            page.spoken.length = 0;
+            page.sound.sayMove(move, Object.assign({}, plain, board), own);
+            return page.spoken.map((one) => one.text).join();
+        };
+        assert.deepStrictEqual([say(true), say(false)], ['', 'Bauer E 4']);
+        assert.deepStrictEqual([say(true, { in_check: () => true }), say(true, { in_checkmate: () => true })], ['Schach', 'Schachmatt']);
+        page.sound.info({ interaction_mode: 'pgnreplay' });
+        assert.strictEqual(say(true), 'Bauer E 4');
+        page.sound.info({ interaction_mode: 'normal' });
+        assert.strictEqual(say(true), '');
+        page.sound.info({ announcements: { own_moves: true } });
+        assert.strictEqual(say(true), 'Bauer E 4');
+    },
+
     'moves are said as people say them'() {
         const page = open();
         const say = (move, board) => page.sound.moveText(Object.assign({ from: 'g1', to: 'f3', flags: 'n' }, move), Object.assign({}, plain, board));

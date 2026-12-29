@@ -600,6 +600,19 @@ PicoTalker output. Mute disables that voice.
 
 Selects the user's voice speaker. Mute disables that voice.
 
+### Announcements
+
+The preferences for spoken moves. Every choice counts at once and is kept.
+
+- **Announce own moves**: off as delivered. PicoChess then announces only the
+  moves of the opponent, and after your own only check, mate or draw. Hints are
+  not affected. When a game is replayed, every move is announced.
+- **Pronunciation of castling**: how the German word is spoken. The tile appears
+  only when the chosen speaker has both recordings, at present the German
+  speaker "thorsten".
+
+With User Voice muted nothing is said after your own moves.
+
 ### Voice Speed
 
 Changes voice playback speed. Lower values are slower and higher values are
@@ -685,6 +698,14 @@ Selects the web user-interface theme:
 - Light
 - Time
 - Auto
+
+### Screen stays on during a game
+
+Only on phones and computers in the network. While a game is running and this
+page can be seen, the screen does not switch off and no screen saver starts.
+This ends after an hour without a move or a touch. The browser remembers the
+choice for this device. In Safari and on an iPhone or iPad it is not possible
+without HTTPS; the tile then says so.
 
 ## 14. Common Workflows
 

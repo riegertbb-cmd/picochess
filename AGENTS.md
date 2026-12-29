@@ -185,6 +185,10 @@ routing when changing audio, server, or web-client code.
   `asyncio.to_thread()`, but the shared async loop must not be blocked.
 - The browser speaks with a voice of its own only when PicoChess has no speaker (`recorded_voice` in the system
   info), in the language of the page and with the words of `web/sound_texts.py`. Two voices at once must not happen.
+- Preferences for what is said and how are in `announcements.py` (menu Sound > Announcements). A new one belongs there: it
+  counts at once, is kept in `picochess.ini` and reaches the pages as `announcements` in the system info. Moves of the
+  player are said through `say_own_move()` only: as delivered nothing but check, mate and draw (`say_state()`).
+  `page-sound.js` follows the same rule for the voice of the browser.
 - In the browser a clip may never tell that it has ended (the computer was asleep). Every clip has a time limit, and
   what has waited too long is not said any more. A browser lets a page speak only after a tap; until then the key
   shows "off". `tests/page_sound_test.js` plays these cases.
@@ -2040,6 +2044,27 @@ because setting the pieces up is a new game of its own.
   (`update_elo_display()`), so what comes with `SYSTEM_INFO` goes through `playername.note_news()`.
 - Names do not go into the log: `pgn.py` logs moves without headers.
 
+## Ending A Game With The Kings (Fork Feature)
+
+`kingsign.py` watches the kings on the board during a game (guide: `docs/board-hints.md`). It reads the
+state like `BoardHelp` and only fires `Event.DRAWRESIGN`; the sign of the original (`_drawresign()` in
+`dgt/display.py`) stays as it is and is taken at once.
+
+- Kings in the centre among other pieces count only after a rest, and only if the other pieces stand as in the
+  game (`centre_is_meant()`). A king that takes one step to the other one is no sign: it may be a wrong move. In
+  `KINGS_MAY_TOUCH` only the sign of the original counts.
+- The square on which the own king resigns is chosen anew each time, stays the same as long as the king stands
+  wrong, and must never be one that the king could reach by a move, a takeback or castling (`squares_of_king()`).
+  It counts only after it was named, and never without a running game against an engine.
+- Never on Lichess: a resignation there cannot be taken back.
+- The sign of the original and the one of `kingsign.py` can both come for the same kings, and stopping the clock
+  takes most of a second. The `DRAWRESIGN` handler in `mainloop.py` therefore looks at `game_declared` again after
+  it has stopped the clock, or the result would be declared and the rating changed twice.
+- A Sentio and a Citrine do not tell where a king stands that is not part of a move: no sign there (`docs/boards.md`).
+- The spoken form of the square is missing until there are recordings for it.
+- `dispatcher.py`: when the time of a text is over, `display_hash` is cleared. Otherwise the same text is
+  swallowed the next time ("set pieces"), or stays on the clock (`tests/test_dispatcher_texts.py`).
+
 ## Starting And Ending A Game On The Page (Fork Feature)
 
 The main page has keys for a new game, a draw offer and resigning in both looks; guide:
@@ -2121,6 +2146,8 @@ rights as `unclear`; do not guess a licence.
     feature)
 - `playername.py`
   - name of the user in the game (fork feature)
+- `kingsign.py`
+  - resigning with the kings on the board (fork feature)
 - `gamekeys.py`, `web/picoweb/static/js/game-keys.js`
   - new game with a colour, draw offer, resigning on the main page (fork feature)
 

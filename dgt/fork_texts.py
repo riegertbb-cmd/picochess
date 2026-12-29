@@ -450,6 +450,13 @@ TEXTS: Dict[str, Tuple[Forms, Forms, Forms, Forms]] = {
         ("Tablas rechazadas", "sin tablas", "noTablas", "no tab"),
         ("Patta rifiutata", "niente pat.", "no patta", "nopatt"),
     ),
+    # where the own king resigns
+    "resign_square": (
+        ("Opgeven: koning op {}", "opgeven K{}", "opgeef{}", "opg {}"),
+        ("Abandonner : roi en {}", "abandon R{}", "aband.{}", "ab. {}"),
+        ("Abandonar: rey a {}", "abandono {}", "aband.{}", "ab. {}"),
+        ("Abbandono: re in {}", "abbandon {}", "abban.{}", "ab. {}"),
+    ),
 }
 
 

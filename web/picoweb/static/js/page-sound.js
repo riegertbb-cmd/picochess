@@ -26,6 +26,8 @@
     var me = String(Math.random());
     var quiet = false;            // another page of this browser speaks in its place
     var recorded = true;          // PicoChess has a speaker with clips
+    var ownMoves = false;         // say the moves of the player, too (Sound > Announcements)
+    var mode = '';
     var language = 'en';
     var words = {};
     var socket = null;
@@ -217,12 +219,18 @@
             said = parts.join(' ');
             if (move.promotion) { said += ', ' + word(move.promotion); }
         }
-        if (board.in_checkmate()) {
-            said += ', ' + word('mate');
-        } else if (board.in_check()) {
-            said += ', ' + word('check');
-        }
-        return said;
+        var state = stateText(board);
+        return state ? said + ', ' + state : said;
+    }
+
+    function stateText(board) {
+        if (board.in_checkmate()) { return word('mate'); }
+        return board.in_check() ? word('check') : '';
+    }
+
+    /** The move of the player: only "Schach" or "Schachmatt" when own moves are not announced. A replay has no own moves. */
+    function ownMoveText(move, board) {
+        return ownMoves || mode === 'pgnreplay' ? moveText(move, board) : stateText(board);
     }
 
     /* ── what the page uses ───────────────────────── */
@@ -233,7 +241,10 @@
         set: set,
         toggle: toggle,
         moveText: moveText,
-        sayMove: function (move, board) { if (on && !recorded) { speak(moveText(move, board)); } },
+        /** `own`: the player has made the move */
+        sayMove: function (move, board, own) {
+            if (on && !recorded) { speak(own ? ownMoveText(move, board) : moveText(move, board)); }
+        },
         /** The end of a game: 'white_wins', 'black_wins', 'draw' or 'over'. */
         sayEnd: function (end) { speak(word(end)); },
         clip: function (audio) {
@@ -252,6 +263,8 @@
                 recorded = Boolean(info.recorded_voice);
                 if (recorded && window.speechSynthesis) { window.speechSynthesis.cancel(); }
             }
+            if (info && info.announcements) { ownMoves = Boolean(info.announcements.own_moves); }
+            if (info && info.interaction_mode) { mode = info.interaction_mode; }
         },
         setWords: function (catalog, chosen) {
             words = catalog || {};

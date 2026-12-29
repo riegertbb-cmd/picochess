@@ -217,6 +217,9 @@ enable-setpieces-voice = True
 ## Fork: how castling is spoken by a speaker that has both clips (de:thorsten):
 ## rochade (default, "ch" as in "Dach") or roschade
 #castling-voice = roschade
+## Fork: say the moves that you make yourself, too. The moves of the opponent are always said,
+## and so are check, mate and draw after a move of your own.
+announce-own-moves = False
 
 ## PicoChess writes PGN files at end of game. This file is created in the 'games' folder
 # pgn-file = games.pgn

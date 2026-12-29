@@ -644,6 +644,20 @@ und die Ausgabe von PicoTalker. Stumm deaktiviert diese Stimme.
 
 Wählt den Sprecher für die Stimme des Benutzers. Stumm deaktiviert diese Stimme.
 
+### Ansagen
+
+Hier stehen die Vorlieben für gesprochene Züge. Jede Wahl gilt sofort und bleibt
+gespeichert.
+
+- **Eigene Züge ansagen**: ab Werk aus. PicoChess sagt dann nur die Züge des
+  Gegners an, nach deinen eigenen nur Schach, Matt oder Remis. Hinweise sind
+  davon nicht betroffen. Beim Nachspielen einer Partie wird jeder Zug angesagt.
+- **Aussprache der Rochade**: „Rochade“ mit ch wie in „Dach“ oder „Roschade“.
+  Die Kachel erscheint nur, wenn der gewählte Sprecher beide Aufnahmen hat,
+  zurzeit der deutsche Sprecher „thorsten“.
+
+Ist die Spielerstimme stumm, wird nach eigenen Zügen nichts gesagt.
+
 ### Sprechtempo
 
 Ändert das Tempo der Sprachwiedergabe. Niedrigere Werte sind langsamer und
@@ -733,6 +747,14 @@ Wählt das Design der Web-Benutzeroberfläche:
 - Hell
 - Zeitgesteuert
 - Automatisch
+
+### Bildschirm bleibt in der Partie an
+
+Nur auf Handys und Computern im Netzwerk. Solange eine Partie läuft und diese
+Seite zu sehen ist, geht der Bildschirm nicht aus und es kommt kein
+Bildschirmschoner. Nach einer Stunde ohne Zug und ohne Berührung endet das. Der
+Browser merkt sich die Wahl für dieses Gerät. In Safari und auf iPhone und iPad
+geht es ohne HTTPS nicht; die Kachel sagt es dann.
 
 ## 14. Häufige Abläufe
 

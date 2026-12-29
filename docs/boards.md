@@ -79,7 +79,7 @@ es von da an.
 - Hältst du die schlagende Figur des Gegners länger als zwei Sekunden in der Hand, gilt der Zug als gemacht. Das schadet
   nicht: Stellst du sie zurück, leuchten seine Felder wieder, und du machst den Zug, wann du willst.
 - Eine Stellung, die PicoChess nicht kennt, kann es nicht einlesen. Auch Zeichen mit den Königen in der Brettmitte
-  (Remis, Ende der Partie) erkennt es nicht.
+  (Remis, Ende der Partie) erkennt es nicht, und es nennt kein Feld, auf dem der eigene König aufgibt.
 - Nach einem Neustart mitten in einer Lichess-Partie leuchten die Felder, die noch nicht stimmen, zum Beispiel weil
   der Gegner inzwischen gezogen hat.
 - Auf welcher Seite du sitzt, sieht PicoChess am ersten Zug. Hast du das Brett zum ersten Mal gedreht und der
@@ -94,8 +94,8 @@ auseinander liegen, sieht deshalb auch das mittlere beleuchtet aus. Uhr und Stim
   kannst du von der Engine deshalb nicht mit der mittleren Taste verlangen.
 - Züge nimmst du einzeln zurück, den letzten zuerst.
 - Spielst du Schwarz, sagt PicoChess ihm das beim Beginn der Partie. Dreh das Brett dann um.
-- Zeichen mit den Königen in der Brettmitte (Remis, Ende der Partie) meldet er nicht. Remis bietest du auf der
-  Lichess-Seite oder im Menü an.
+- Zeichen mit den Königen in der Brettmitte (Remis, Ende der Partie) meldet er nicht, und PicoChess nennt kein Feld,
+  auf dem der eigene König aufgibt. Remis bietest du auf der Lichess-Seite oder im Menü an.
 - Nach einem Neustart von PicoChess mitten in einer Partie beginnt der Citrine von vorn und kann sie nicht
   weiterführen. War nur das Kabel draußen, geht es weiter. Einen Zug, den du ohne Kabel gemacht hast, kennt PicoChess
   nicht: Nimm ihn zurück und mach ihn noch einmal.

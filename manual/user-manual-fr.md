@@ -641,6 +641,21 @@ et la sortie de PicoTalker. Muet désactive cette voix.
 
 Choisit la voix du joueur. Muet désactive cette voix.
 
+### Annonces
+
+Les préférences pour les coups annoncés. Chaque choix prend effet aussitôt et
+reste enregistré.
+
+- **Annoncer ses propres coups** : désactivé d'origine. PicoChess n'annonce alors
+  que les coups de l'adversaire et, après les vôtres, seulement l'échec, le mat
+  ou la nulle. Les indications ne sont pas concernées. Quand une partie est
+  rejouée, chaque coup est annoncé.
+- **Prononciation du roque** : la façon de dire le mot allemand. La tuile
+  n'apparaît que si la voix choisie possède les deux enregistrements,
+  actuellement la voix allemande « thorsten ».
+
+Si la voix du joueur est muette, rien n'est dit après vos propres coups.
+
 ### Vitesse de la voix
 
 Modifie la vitesse de lecture de la voix. Les valeurs basses sont plus lentes et
@@ -728,6 +743,14 @@ Choisit le thème de l’interface Web :
 - Clair
 - Selon l’heure
 - Auto
+
+### Écran allumé pendant la partie
+
+Seulement sur les téléphones et ordinateurs du réseau. Tant qu'une partie est en
+cours et que cette page est visible, l'écran ne s'éteint pas et aucun
+économiseur ne se lance. Cela prend fin après une heure sans coup ni toucher. Le
+navigateur retient le choix pour cet appareil. Dans Safari et sur iPhone ou iPad,
+c'est impossible sans HTTPS ; la tuile l'indique alors.
 
 ## 14. Procédures courantes
 

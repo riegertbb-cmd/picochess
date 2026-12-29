@@ -231,6 +231,7 @@ CHANNEL_REMOTE_AUTH_ACTIONS = frozenset(
         "rdisplay",
         "rwindow",
         "phone_speaker",
+        "announcements",
         "audio_backend",
     }
 )
@@ -1761,6 +1762,12 @@ class ChannelHandler(ServerRequestHandler):
             write_picochess_ini("web-audio-backend-remote", "true" if enabled else "false")
             EventHandler.write_to_clients({"event": "SystemInfo", "msg": {"web_audio_backend_remote": enabled}})
             logger.info("web phone_speaker: backend stream %s", "enabled" if enabled else "disabled")
+        elif action == "announcements":  # fork: Sound > Announcements, see announcements.py
+            choices = self.shared.get("announcements")
+            line = choices and choices.set(self.get_argument("name", ""), self.get_argument("value", ""))
+            if line:
+                write_picochess_ini(*line)
+                logger.info("web announcements: %s = %s", *line)
         elif action == "audio_backend":
             backend = self.get_argument("backend", "").strip().lower()
             if backend in ("sox", "native"):
@@ -3166,6 +3173,17 @@ class SettingsSaveHandler(ServerRequestHandler):
                 self.shared["web_audio_backend_remote"] = enabled
                 self.shared.setdefault("system_info", {})["web_audio_backend_remote"] = enabled
                 EventHandler.write_to_clients({"event": "SystemInfo", "msg": {"web_audio_backend_remote": enabled}})
+
+            choices = self.shared.get("announcements")  # fork
+            for key, name, unset in (
+                ("announce-own-moves", "own_moves", "false"),
+                ("castling-voice", "castling", "rochade"),
+            ):
+                if choices and key in entries_by_key:
+                    entry = entries_by_key[key]
+                    value = str(entry["value"]).strip().lower() if entry["enabled"] else unset
+                    words = {"yes": "true", "1": "true", "on": "true", "no": "false", "0": "false", "off": "false"}
+                    choices.set(name, words.get(value, value))
 
         self.set_header("Content-Type", "application/json")
         self.write({"status": "ok"})

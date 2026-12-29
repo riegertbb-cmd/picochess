@@ -256,6 +256,12 @@ class Configuration:
             default="rochade",
             help="how a speaker that has both clips pronounces castling (fork)",
         )
+        self.parser.add_argument(
+            "--announce-own-moves",
+            type=str_to_bool,
+            default=False,
+            help="say the moves that the player makes, too; check and mate are said in any case (fork)",
+        )
         self.parser.add_argument("-u", "--enable-update", action="store_true", help="enable picochess updates")
         self.parser.add_argument(
             "-ur", "--enable-update-reboot", action="store_true", help="reboot system after update"

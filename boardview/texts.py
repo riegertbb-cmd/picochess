@@ -26,6 +26,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "aside": "{piece} on {source}: set aside for a moment",
         "one_more": "then one more",
         "more": "then {count} more",
+        "resign": "To resign: king to {target}",
+        "resigning": "Leave the king on {target} to resign",
     },
     "de": {
         "K": "König", "Q": "Dame", "R": "Turm", "B": "Läufer", "N": "Springer", "P": "Bauer",
@@ -36,6 +38,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "aside": "{piece} auf {source}: kurz zur Seite stellen",
         "one_more": "danach noch 1 Handgriff",
         "more": "danach noch {count} Handgriffe",
+        "resign": "Zum Aufgeben König auf {target}",
+        "resigning": "König auf {target} stehen lassen heißt aufgeben",
     },
     "nl": {
         "K": "Koning", "Q": "Dame", "R": "Toren", "B": "Loper", "N": "Paard", "P": "Pion",
@@ -46,6 +50,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "aside": "{piece} op {source}: even opzij zetten",
         "one_more": "daarna nog 1 handeling",
         "more": "daarna nog {count} handelingen",
+        "resign": "Opgeven: koning op {target}",
+        "resigning": "Koning op {target} laten staan is opgeven",
     },
     "fr": {
         "K": "Roi", "Q": "Dame", "R": "Tour", "B": "Fou", "N": "Cavalier", "P": "Pion",
@@ -56,6 +62,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "aside": "{piece} en {source} : à mettre de côté un instant",
         "one_more": "puis encore 1 geste",
         "more": "puis encore {count} gestes",
+        "resign": "Pour abandonner : roi en {target}",
+        "resigning": "Laisser le roi en {target}, c'est abandonner",
     },
     "es": {
         "K": "Rey", "Q": "Dama", "R": "Torre", "B": "Alfil", "N": "Caballo", "P": "Peón",
@@ -66,6 +74,8 @@ TEXTS: dict[str, dict[str, str]] = {
         "aside": "{piece} en {source}: apartar un momento",
         "one_more": "luego 1 más",
         "more": "luego {count} más",
+        "resign": "Para abandonar: rey a {target}",
+        "resigning": "Dejar el rey en {target} es abandonar",
     },
     "it": {
         "K": "Re", "Q": "Donna", "R": "Torre", "B": "Alfiere", "N": "Cavallo", "P": "Pedone",
@@ -76,8 +86,18 @@ TEXTS: dict[str, dict[str, str]] = {
         "aside": "{piece} in {source}: mettere da parte un momento",
         "one_more": "poi ancora 1 spostamento",
         "more": "poi ancora {count} spostamenti",
+        "resign": "Per abbandonare: re in {target}",
+        "resigning": "Lasciare il re in {target} significa abbandonare",
     },
 }
+
+# The square on which the own king resigns (kingsign.py), on the clocks, English and German: web, 11, 8 and
+# 6 characters. The other languages stand in dgt/fork_texts.py.
+RESIGN_TEXT_ID = "resign_square"
+RESIGN_CLOCK_TEXTS = (
+    ("To resign: king to {}", "resign K{}", "resgn {}", "end {}"),
+    ("Aufgeben: König auf {}", "aufgeben {}", "aufg. {}", "auf {}"),
+)
 
 # The entry of the display menu, for web/menu_translate.py.
 MENU_TEXTS: dict[str, dict[str, str]] = {

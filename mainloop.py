@@ -6703,6 +6703,8 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                 await self.stop_search_and_clock()
                 if game_generation != self.state.game_generation:
                     logger.info("dropping game result %s: a new game has started", event.result)
+                elif self.state.game_declared:  # fork: a second sign of the kings came while the clock was stopped
+                    logger.info("dropping game result %s: the game has its result", event.result)
                 else:
                     await self._declare_game_result(event.result, game_generation)
 

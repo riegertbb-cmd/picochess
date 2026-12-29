@@ -19,6 +19,7 @@ import unittest
 
 import retro_roms
 from appboard.texts import CLOCK_TEXTS as APPBOARD
+from boardview.texts import RESIGN_TEXT_ID
 from dgt import fork_texts
 from dgt.translate import DgtTranslate
 from lichess.session import SEEK_PRESETS
@@ -33,7 +34,7 @@ def ids() -> set:
         set(LICHESS)
         | set(APPBOARD)
         | {f"trainer_{name}" for name in UHRTEXTE}
-        | {retro_roms.CLOCK_TEXT_ID, "draw_refused"}
+        | {retro_roms.CLOCK_TEXT_ID, RESIGN_TEXT_ID, "draw_refused"}
     )
 
 
@@ -43,9 +44,9 @@ class ForkClockTextsTest(unittest.TestCase):
 
     def test_the_forms_fit_the_clocks(self):
         for text_id in fork_texts.TEXTS:
-            # what is filled in: squares of the app board, else the longest time control of the menu
+            # what is filled in: squares of the app board, the square of the king, else the longest time control of the menu
             longest = max((label for label, _, _ in SEEK_PRESETS), key=len)
-            argument = "" if text_id == "appboard_squares" else longest
+            argument = {"appboard_squares": "", RESIGN_TEXT_ID: "h5"}.get(text_id, longest)
             for language in fork_texts.LANGUAGES:
                 forms = fork_texts.forms(text_id, language, argument)
                 self.assertEqual(len(forms), 4)
@@ -59,6 +60,7 @@ class ForkClockTextsTest(unittest.TestCase):
         self.assertEqual(translate.text("K20_lichess_error").large_text, "erreur")
         self.assertEqual(translate.text("K20_appboard_waiting").medium_text, "attend")
         self.assertEqual(translate.text("B00_lichess_seek", "15+10").large_text, "Cher. 15+10")
+        self.assertEqual(translate.text("N20_resign_square", "h5").large_text, "abandon Rh5")
         translate.set_language("it")
         self.assertEqual(translate.text("K20_draw_refused").small_text, "nopatt")
         translate.set_language("de")

@@ -639,6 +639,21 @@ las jugadas y la salida de PicoTalker. Silenciar desactiva esa voz.
 
 Selecciona el locutor de la voz del usuario. Silenciar desactiva esa voz.
 
+### Anuncios
+
+Las preferencias para las jugadas habladas. Cada elección vale enseguida y queda
+guardada.
+
+- **Anunciar las jugadas propias**: desactivado de fábrica. PicoChess anuncia
+  entonces solo las jugadas del rival y, tras las tuyas, solo jaque, mate o
+  tablas. Las indicaciones no cambian. Al reproducir una partida se anuncian
+  todas las jugadas.
+- **Pronunciación del enroque**: cómo se dice la palabra alemana. El mosaico
+  aparece solo si la voz elegida tiene las dos grabaciones, por ahora la voz
+  alemana «thorsten».
+
+Si la voz del jugador está silenciada, no se dice nada tras tus jugadas.
+
 ### Velocidad de voz
 
 Cambia la velocidad de reproducción de la voz. Los valores más bajos son más
@@ -727,6 +742,14 @@ Selecciona el tema de la interfaz web:
 - Claro
 - Según la hora
 - Automático
+
+### Pantalla encendida durante la partida
+
+Solo en móviles y ordenadores de la red. Mientras hay una partida en curso y esta
+página está a la vista, la pantalla no se apaga ni aparece el salvapantallas.
+Termina tras una hora sin jugadas ni toques. El navegador recuerda la elección
+para este dispositivo. En Safari y en un iPhone o iPad no es posible sin HTTPS;
+el mosaico lo indica entonces.
 
 ## 14. Procedimientos habituales
 
