@@ -51,7 +51,7 @@ from lichess.links import install as install_lichess_links  # fork: the Lichess 
 from accounts.service import install as install_accounts  # fork: who may sign in on other devices, see docs/accounts.md
 from trainer.host import install as install_trainer  # fork: the chess trainer, see docs/trainer.md
 from picotalker import PicoTalkerDisplay
-from announcements import Announcements  # fork: the choices of the menu Sound > Announcements
+from announcements import CHOICES as ANNOUNCEMENTS, Announcements  # fork: the menu Sound > Announcements
 from dispatcher import Dispatcher
 
 from dgt.api import Event, Message
@@ -376,7 +376,9 @@ async def main() -> None:
         },
     }
 
-    announcements = Announcements(shared, args.castling_voice, args.announce_own_moves)  # fork
+    announcements = Announcements(  # fork
+        shared, **{name: getattr(args, line.replace("-", "_")) for name, (line, _) in ANNOUNCEMENTS.items()}
+    )
     announcements.tell = lambda news: EventHandler.write_to_clients({"event": "SystemInfo", "msg": news})
     shared["announcements"] = announcements
 
@@ -392,7 +394,7 @@ async def main() -> None:
         if shared["system_info"].get("recorded_voice") != recorded:
             shared["system_info"]["recorded_voice"] = recorded
             EventHandler.write_to_clients({"event": "SystemInfo", "msg": {"recorded_voice": recorded}})
-        announcements.set_castling_choice(pico_talker.has_castling_choice())
+        announcements.set_offered(pico_talker.offered_choices())
 
     def _voice_volume_factor() -> int:
         return state.dgtmenu.get_voice_volume()
@@ -419,10 +421,9 @@ async def main() -> None:
     _publish_recorded_voice()
 
     def _announcement_changed(name: str):
-        if name == "castling":  # let hear what was chosen
-            task = asyncio.create_task(pico_talker.say_castling())
-            non_main_tasks.add(task)
-            task.add_done_callback(non_main_tasks.discard)
+        task = asyncio.create_task(pico_talker.say_example(name))  # let hear what was chosen
+        non_main_tasks.add(task)
+        task.add_done_callback(non_main_tasks.discard)
 
     announcements.on_change = _announcement_changed
 

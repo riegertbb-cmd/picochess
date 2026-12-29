@@ -269,6 +269,10 @@ trägt in `picochess.ini` ein:
 
     castling-voice = roschade
 
+Dort stellst du auch ein, wie ein Zug klingt: mit oder ohne „Bauer", beim Schlagen
+„Dame schlägt den Turm auf F drei" oder „Dame schlägt Turm, F drei", mit oder ohne
+Ursprungsfeld, und ob die Rochaden kurz und lang oder klein und groß heißen.
+
 Deine eigenen Züge sagt PicoChess ab Werk nicht an, nur Schach, Matt und Remis
 danach. Das ändert im selben Menü „Eigene Züge ansagen"
 (`announce-own-moves = True`).

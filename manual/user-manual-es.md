@@ -648,9 +648,19 @@ guardada.
   entonces solo las jugadas del rival y, tras las tuyas, solo jaque, mate o
   tablas. Las indicaciones no cambian. Al reproducir una partida se anuncian
   todas las jugadas.
-- **Pronunciación del enroque**: cómo se dice la palabra alemana. El mosaico
-  aparece solo si la voz elegida tiene las dos grabaciones, por ahora la voz
-  alemana «thorsten».
+- **Decir «peón»**: de fábrica «peón, E cuatro»; si no, solo «E cuatro».
+- **Anunciar las capturas**: completo («dama captura la torre en F tres») o
+  breve («dama captura torre, F tres»). Si pueden capturar dos peones, se dice
+  también la columna.
+- **Decir la casilla de salida**: desactivado de fábrica. Activado, cada anuncio
+  nombra la casilla de la que viene la pieza («caballo de G uno a F tres»). Si
+  dos piezas iguales pueden ir a una casilla, se dice siempre.
+- **Nombre de los enroques**: corto y largo, o pequeño y grande.
+- **Pronunciación del enroque**: cómo se dice la palabra alemana.
+
+Los cinco últimos mosaicos aparecen solo si la voz elegida tiene las
+grabaciones, por ahora la voz alemana «thorsten». Tras tocar oyes un ejemplo. Si
+no hay ninguna voz elegida y habla el navegador, aparecen todos menos el último.
 
 Si la voz del jugador está silenciada, no se dice nada tras tus jugadas.
 

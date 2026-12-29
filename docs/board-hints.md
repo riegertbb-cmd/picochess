@@ -52,7 +52,7 @@ both on dark squares Black wins, side by side on the same rank is a draw. Neithe
 In einer Partie gegen die Engine kannst du am Brett aufgeben, ohne eine Taste zu drücken:
 
 - **Eigenen König danebenstellen.** Steht er vier Sekunden lang auf einem Feld, auf das er nicht darf, ergänzt der
-  Hinweis „Zum Aufgeben König auf g4", und die Uhr zeigt `aufgeben g4`. Welches Feld es ist, steht erst dann fest: Es
+  Hinweis „Zum Aufgeben König auf g4", die Uhr zeigt `aufgeben g4`, und der Sprecher „thorsten" sagt es einmal. Welches Feld es ist, steht erst dann fest: Es
   ist frei, und kein Zug des Königs führt dorthin. Lass den König dort drei Sekunden stehen, dann hast du aufgegeben.
   Stellst du ihn zurück, geht die Partie weiter.
 - **Beide Könige in die Mitte** (d4, e4, d5, e5). Andere Figuren dürfen stehen bleiben; nur was auf den beiden Feldern

@@ -257,6 +257,32 @@ class Configuration:
             help="how a speaker that has both clips pronounces castling (fork)",
         )
         self.parser.add_argument(
+            "--castling-name",
+            type=str,
+            choices=["short", "small"],
+            default="short",
+            help="castling is called short and long, or small and large, by a speaker that has both clips (fork)",
+        )
+        self.parser.add_argument(
+            "--announce-pawn",
+            type=str_to_bool,
+            default=True,
+            help="say the word pawn with the moves of pawns, too (fork)",
+        )
+        self.parser.add_argument(
+            "--announce-captures",
+            type=str,
+            choices=["natural", "brief"],
+            default="natural",
+            help="how captures are said: queen takes the rook on f 3, or queen takes rook, f 3 (fork)",
+        )
+        self.parser.add_argument(
+            "--announce-origin",
+            type=str_to_bool,
+            default=False,
+            help="say where a piece comes from with every move: knight from g 1 to f 3 (fork)",
+        )
+        self.parser.add_argument(
             "--announce-own-moves",
             type=str_to_bool,
             default=False,

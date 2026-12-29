@@ -884,7 +884,7 @@
         <script type="text/javascript" src="/static/js/game-keys.js?v=4"></script>
         <script type="text/javascript" src="/static/js/stay-awake.js?v=1"></script>
         <script type="text/javascript" src="/static/js/account-strip.js?v=2"></script>
-        <script type="text/javascript" src="/static/js/page-sound.js?v=3"></script>
+        <script type="text/javascript" src="/static/js/page-sound.js?v=4"></script>
         <script type="text/javascript" src="/static/js/app.js?v=35-announce"></script>
         <script>
             document.addEventListener('DOMContentLoaded', function () {
@@ -3387,8 +3387,14 @@
                     { label:'🛠 Audio Backend',  value:'audio-backend' }
                 ] },
                 'announce-group': { path: 'Sound > Announcements', items: [
-                    { label:'♟ Announce own moves', value:'own-moves' },
-                    { label:'🏰 Pronunciation of castling', value:'castling-voice' }
+                    { label:'💬 Announce own moves', choice:'own_moves' },
+                    { label:'♟ Say the pawn', choice:'pawn' },
+                    { label:'⚔ Announce captures', choice:'captures', subs: { natural:'In full', brief:'Brief' } },
+                    { label:'📍 Say the start square', choice:'origin' },
+                    { label:'🏰 Castling is called', choice:'castling_name',
+                      subs: { short:'Kingside, queenside', small:'Short, long' } },
+                    { label:'🗣 Pronunciation of castling', choice:'castling',
+                      subs: { rochade:'Rochade', roschade:'Roschade' } }
                 ] },
                 'retro-group': { path: 'Retro Computers', items: [
                     { label:'🕹️ Retro Speed',   value:'rspeed' },
@@ -3411,8 +3417,10 @@
                 if (!gridEl) return;
                 _sysGroupShown = group;
                 var source = group ? _sysGroups[group].items.filter(function(it) {
-                    // only some speakers have two clips for castling
-                    if (it.value === 'castling-voice') return getAnnouncements().castling_choice;
+                    // only some speakers have the clips for both ways to say it
+                    if (it.choice && it.choice !== 'own_moves') {
+                        return (getAnnouncements().offered || []).indexOf(it.choice) >= 0;
+                    }
                     return !it.remote || window.PicoSound.isRemote();
                 }) : _sysCatItems.filter(function(it) {
                     return !it.tile || !document.getElementById(it.tile);  // the look "Ivory and Black" has tiles for them
@@ -3428,22 +3436,19 @@
                         return { label: (here ? '🔊' : '🔇') + ' Sound on this device',
                                  value: 'page-sound', sub: here ? 'On' : 'Off' };
                     }
-                    if (it.value === 'own-moves') {
-                        return { label: it.label, value: it.value, sub: getAnnouncements().own_moves ? 'On' : 'Off' };
-                    }
-                    if (it.value === 'castling-voice') {
-                        return { label: it.label, value: it.value,
-                                 sub: getAnnouncements().castling === 'roschade' ? 'Roschade' : 'Rochade' };
+                    if (it.choice) {
+                        var chosen = getAnnouncements()[it.choice];
+                        return { label: it.label, choice: it.choice, subs: it.subs,
+                                 sub: it.subs ? it.subs[chosen] : (chosen ? 'On' : 'Off') };
                     }
                     return it;
                 });
                 renderSubTileGrid(gridEl, items, 0, undefined, function(item) {
-                    if (item.value === 'own-moves') {
-                        setAnnouncement('own_moves', !getAnnouncements().own_moves);
-                        return;
-                    }
-                    if (item.value === 'castling-voice') {
-                        setAnnouncement('castling', getAnnouncements().castling === 'roschade' ? 'rochade' : 'roschade');
+                    if (item.choice) {  // two ways: a tap takes the other one
+                        var now = getAnnouncements()[item.choice];
+                        setAnnouncement(item.choice, item.subs ? Object.keys(item.subs).filter(function(way) {
+                            return way !== now;
+                        })[0] : !now);
                         return;
                     }
                     if (item.value === 'phone-speaker') {

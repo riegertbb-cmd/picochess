@@ -239,14 +239,27 @@ const tests = {
         const say = (move, board) => page.sound.moveText(Object.assign({ from: 'g1', to: 'f3', flags: 'n' }, move), Object.assign({}, plain, board));
         page.sound.setWords(words.de, 'de');
         assert.strictEqual(say({ piece: 'n', san: 'Nf3' }), 'Springer F 3');
-        assert.strictEqual(say({ piece: 'n', san: 'Ngf3' }), 'Springer G 1 F 3');
-        assert.strictEqual(say({ piece: 'n', san: 'N1xf3', captured: 'r', flags: 'c' }), 'Springer G 1 schlägt Turm F 3');
+        assert.strictEqual(say({ piece: 'n', san: 'Ngf3' }), 'Springer G 1 nach F 3');
+        assert.strictEqual(say({ piece: 'n', san: 'N1xf3', captured: 'r', flags: 'c' }), 'Springer G 1 schlägt den Turm auf F 3');
         assert.strictEqual(say({ piece: 'k', san: 'O-O', to: 'g1', flags: 'k' }), 'kurze Rochade');
         assert.strictEqual(say({ piece: 'k', san: 'O-O-O+', to: 'c1', flags: 'q' }, { in_check: () => true }), 'lange Rochade, Schach');
         assert.strictEqual(say({ piece: 'p', san: 'exd8=Q#', from: 'e7', to: 'd8', captured: 'q', promotion: 'q', flags: 'cp' }, { in_checkmate: () => true }),
-            'Bauer schlägt Dame D 8, Dame, Schachmatt');
+            'Bauer schlägt die Dame auf D 8, Dame, Schachmatt');
+        const takes = { piece: 'p', san: 'exd5', from: 'e4', to: 'd5', captured: 'n', flags: 'c', color: 'w' };
+        const other = (color) => ({ get: (square) => square === 'c4' ? { type: 'p', color: color } : null });
+        assert.strictEqual(say(takes, other('b')), 'Bauer schlägt den Springer auf D 5');
+        assert.strictEqual(say(takes, other('w')), 'der E-Bauer schlägt den Springer auf D 5');
+        const pawn = { piece: 'p', san: 'e4', from: 'e2', to: 'e4', flags: 'b' };
+        page.sound.info({ announcements: { pawn: false, captures: 'brief', castling_name: 'small' } });
+        assert.strictEqual(say(pawn), 'E 4');
+        assert.strictEqual(say(takes), 'Bauer schlägt Springer, D 5');
+        assert.strictEqual(say({ piece: 'k', san: 'O-O', to: 'g1', flags: 'k' }), 'kleine Rochade');
+        page.sound.info({ announcements: { captures: 'natural', origin: true } });
+        assert.strictEqual(say(pawn), 'Bauer von E 2 nach E 4');
+        assert.strictEqual(say(takes, other('w')), 'Bauer von E 4 schlägt den Springer auf D 5');
+        page.sound.info({ announcements: { origin: false } });
         page.sound.setWords(words.en, 'xx');
-        assert.strictEqual(say({ piece: 'q', san: 'Qxf3+', captured: 'n' }, { in_check: () => true }), 'queen takes knight F 3, check');
+        assert.strictEqual(say({ piece: 'q', san: 'Qxf3+', captured: 'n' }, { in_check: () => true }), 'queen takes the knight on F 3, check');
     }
 };
 

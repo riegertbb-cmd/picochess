@@ -217,6 +217,17 @@ enable-setpieces-voice = True
 ## Fork: how castling is spoken by a speaker that has both clips (de:thorsten):
 ## rochade (default, "ch" as in "Dach") or roschade
 #castling-voice = roschade
+## Fork: the names of castling for a speaker that has both (de:thorsten): short (default: short and long, "kurze" and
+## "lange Rochade") or small ("kleine" and "große Rochade")
+#castling-name = small
+## Fork: how a speaker that has the clips (de:thorsten) or the voice of the browser words a move.
+## announce-pawn: "pawn, e 4" (default) or only "e 4"
+#announce-pawn = False
+## announce-captures: natural (default, "queen takes the rook on f 3") or brief ("queen takes rook, f 3")
+#announce-captures = brief
+## announce-origin: say with every move where the piece comes from, "knight from g 1 to f 3". Without it only when
+## two pieces of a kind can go there. Default is False.
+#announce-origin = True
 ## Fork: say the moves that you make yourself, too. The moves of the opponent are always said,
 ## and so are check, mate and draw after a move of your own.
 announce-own-moves = False

@@ -607,9 +607,19 @@ The preferences for spoken moves. Every choice counts at once and is kept.
 - **Announce own moves**: off as delivered. PicoChess then announces only the
   moves of the opponent, and after your own only check, mate or draw. Hints are
   not affected. When a game is replayed, every move is announced.
-- **Pronunciation of castling**: how the German word is spoken. The tile appears
-  only when the chosen speaker has both recordings, at present the German
-  speaker "thorsten".
+- **Say the pawn**: "pawn, e 4" as delivered, otherwise only "e 4".
+- **Announce captures**: in full ("queen takes the rook on f 3") or brief
+  ("queen takes rook, f 3"). When two pawns can take, the file is said as well.
+- **Say the start square**: off as delivered. When it is on, every move names it
+  ("knight from g 1 to f 3"). When two pieces of a kind can go to a square, it
+  is said in any case.
+- **Castling is called**: kingside and queenside, or short and long. The German
+  speaker says "kurze" and "lange", or "kleine" and "große Rochade".
+- **Pronunciation of castling**: how the German word is spoken.
+
+The last five tiles appear only when the chosen speaker has the recordings, at
+present the German speaker "thorsten". After a tap you hear an example. When no
+speaker is chosen and the browser speaks, all but the last one appear.
 
 With User Voice muted nothing is said after your own moves.
 

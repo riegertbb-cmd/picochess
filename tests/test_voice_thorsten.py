@@ -56,22 +56,22 @@ class ThorstenVoiceTest(unittest.TestCase):
     def test_every_text_has_its_clip(self):
         clips = {path.stem for path in VOICE.glob("*.ogg")}
         joined = make_voice.joined_texts(self.texts)
-        self.assertEqual(820, len(joined))
+        self.assertEqual(1355, len(joined))
         self.assertEqual({*self.texts, *joined, make_voice.TONE_CLIP}, clips)
 
     def test_whole_moves_are_built_from_the_words_of_the_table(self):
         joined = make_voice.joined_texts({**self.texts, "knight": "[und,] Ross!", "3": "Drei. *1.3"})
         self.assertEqual("Ross, {F} Drei.", joined["knight-f-3"])
-        self.assertEqual("Ross schlägt {F} Drei.", joined["knight-takes-f-3"])
-        self.assertEqual("{Eh}-Bauer schlägt {D*1.5} fünf.", joined["e-takes-d-5"])
+        self.assertEqual("Bauer, {D*1.5} fünf.", joined["pawn-d-5"])
         # "G" and "D" sound alike: "G" is harder and long, "D" is short
-        self.assertEqual("Dame schlägt {[[ ɡʰˈeː ]]*3.2} sieben.", joined["queen-takes-g-7"])
-        self.assertEqual("{[[ ɡʰˈeː ]]*3.2}-Bauer schlägt {F} fünf.", joined["g-takes-f-5"])
+        self.assertEqual("Dame, {[[ ɡʰˈeː ]]*3.2} sieben.", joined["queen-g-7"])
+        # what is in angle brackets is cut out of the sentence
+        self.assertEqual("<Ross von {G*1.8} eins> nach {Eh} vier.", joined["knight-from-g-1"])
+        self.assertEqual("<Dame schlägt den Turm> auf {Eh} vier.", joined["queen-takes-the-rook"])
+        self.assertEqual("Ross schlägt den Bauern <auf {F} Drei.>", joined["on-f-3"])
         self.assertEqual("Umwandlung in Dame.", joined["promote-queen"])
         self.assertEqual("König, {Hah} zwei.", joined["king-h-2"])
-        self.assertEqual("König schlägt {Hah} zwei.", joined["king-takes-h-2"])
-        self.assertNotIn("e-takes-g-5", joined)
-        self.assertNotIn("pawn-e-4", joined)
+        self.assertNotIn("king-takes-h-2", joined)
 
     def test_clips_are_ogg_vorbis_with_a_loudness_tag(self):
         for path in VOICE.glob("*.ogg"):
@@ -117,27 +117,6 @@ class JoinedClipTest(unittest.TestCase):
     def test_a_move_is_one_clip(self):
         self.assertEqual(["knight-f-3.ogg"], self._spoken("thorsten", ["knight.ogg", "f.ogg", "3.ogg"]))
         self.assertEqual(["e-4.ogg"], self._spoken("thorsten", ["e.ogg", "4.ogg"]))
-
-    def test_capture_check_and_promotion(self):
-        self.assertEqual(
-            ["queen-takes-d-8.ogg", "check.ogg"],
-            self._spoken("thorsten", ["queen.ogg", "takes.ogg", "d.ogg", "8.ogg", "check.ogg"]),
-        )
-        self.assertEqual(
-            ["e-takes-d-8.ogg", "promote-queen.ogg"],
-            self._spoken("thorsten", ["e.ogg", "takes.ogg", "d.ogg", "8.ogg", "promote.ogg", "queen.ogg"]),
-        )
-
-    def test_a_move_that_names_the_start_keeps_its_parts(self):
-        self.assertEqual(
-            ["knight.ogg", "b.ogg", "d-7.ogg"], self._spoken("thorsten", ["knight.ogg", "b.ogg", "d.ogg", "7.ogg"])
-        )
-
-    def test_tutor_parts_use_the_same_joined_clips(self):
-        self.assertEqual(
-            ["picotutor_hintmove.ogg", "knight-takes-f-7.ogg"],
-            self._spoken("thorsten", ["picotutor_hintmove.ogg", "t_knight.ogg", "t_takes.ogg", "t_f.ogg", "t_7.ogg"]),
-        )
 
     def test_other_speakers_keep_their_parts(self):
         parts = ["knight.ogg", "f.ogg", "3.ogg"]
@@ -198,7 +177,6 @@ class CastlingVariantTest(unittest.TestCase):
         self.assertIn('"--castling-voice"', configuration)
         self.assertIn('choices=["rochade", "roschade"]', configuration)
         self.assertIn('default="rochade"', configuration)
-        self.assertIn("args.castling_voice", (REPO / "picochess.py").read_text(encoding="utf-8"))
 
     def test_both_pronunciations_are_stressed_on_the_second_syllable(self):
         texts = make_voice.read_texts(VOICE / "texts.txt")
@@ -220,7 +198,7 @@ class LongerLetterTest(unittest.TestCase):
             return [list(text.lower())]
 
     def test_only_the_sounds_in_curly_brackets_are_longer(self):
-        ids, lengths = make_voice.sound_lengths(self._Voice(), "ab {ce} f.", 1.7)
+        ids, lengths, _ = make_voice.sound_lengths(self._Voice(), "ab {ce} f.", 1.7)
         self.assertEqual(len(ids), len(lengths))
         longer = [chr(sound) for sound, length in zip(ids, lengths) if length == 1.7 and sound != 0]
         self.assertEqual(["c", "e"], longer)
@@ -229,27 +207,27 @@ class LongerLetterTest(unittest.TestCase):
         self.assertEqual({1.0, 1.7}, set(lengths))
 
     def test_two_parts_and_a_part_at_the_start(self):
-        ids, lengths = make_voice.sound_lengths(self._Voice(), "{c}-bx {f} a.", 2.0)
+        ids, lengths, _ = make_voice.sound_lengths(self._Voice(), "{c}-bx {f} a.", 2.0)
         longer = [chr(sound) for sound, length in zip(ids, lengths) if length == 2.0 and sound != 0]
         self.assertEqual(["c", "f"], longer)
 
     def test_the_breath_of_h_is_held_longer_than_its_vowel(self):
         # "Hah" and "A" sound alike: the breath tells them apart
-        ids, lengths = make_voice.sound_lengths(self._Voice(), "x {ha} e.", 2.4)
+        ids, lengths, _ = make_voice.sound_lengths(self._Voice(), "x {ha} e.", 2.4)
         self.assertEqual(5.0, lengths[ids.index(ord("h"))])
         self.assertEqual(2.4, lengths[ids.index(ord("a"))])
-        _ids, plain = make_voice.sound_lengths(self._Voice(), "x ha e.", 2.4)
+        _ids, plain, _ = make_voice.sound_lengths(self._Voice(), "x ha e.", 2.4)
         self.assertEqual({1.0}, set(plain))
 
     def test_a_plosive_keeps_its_length(self):
         # a held "d" is heard as "g": only the vowel of "De" is spoken longer
-        ids, lengths = make_voice.sound_lengths(self._Voice(), "x {de} a.", 2.4)
+        ids, lengths, _ = make_voice.sound_lengths(self._Voice(), "x {de} a.", 2.4)
         self.assertEqual(["e"], [chr(sound) for sound, length in zip(ids, lengths) if length == 2.4 and sound != 0])
         self.assertEqual(1.0, lengths[ids.index(ord("d"))])
         self.assertEqual(1.0, lengths[ids.index(ord("d")) + 1])  # and the pad after it
 
     def test_a_part_may_have_a_length_of_its_own(self):
-        ids, lengths = make_voice.sound_lengths(self._Voice(), "{c*3.2}-bx {fe*1.5} a.", 2.4)
+        ids, lengths, _ = make_voice.sound_lengths(self._Voice(), "{c*3.2}-bx {fe*1.5} a.", 2.4)
         self.assertEqual(3.2, lengths[ids.index(ord("c"))])
         self.assertEqual(1.5, lengths[ids.index(ord("f"))])
         self.assertEqual(1.5, lengths[ids.index(ord("e"))])
@@ -257,19 +235,17 @@ class LongerLetterTest(unittest.TestCase):
         self.assertEqual("c-bx fe a.", make_voice.without_brackets("{c*3.2}-bx {fe*1.5} a."))
 
     def test_a_text_without_brackets_keeps_its_lengths(self):
-        _ids, lengths = make_voice.sound_lengths(self._Voice(), "ab cd.", 1.7)
+        _ids, lengths, _ = make_voice.sound_lengths(self._Voice(), "ab cd.", 1.7)
         self.assertEqual({1.0}, set(lengths))
 
     def test_the_letter_of_every_whole_move_is_marked(self):
         joined = make_voice.joined_texts(make_voice.read_texts(VOICE / "texts.txt"))
         for name, text in joined.items():
-            marked = text.count("{")
-            if name.startswith("promote-"):
-                self.assertEqual(0, marked, name)
-            elif len(name.split("-")) == 4 and name.split("-")[1] == "takes" and len(name.split("-")[0]) == 1:
-                self.assertEqual(2, marked, name)  # the pawn's file and the square
-            else:
-                self.assertEqual(1, marked, name)
+            kept = re.search("<(.+)>", text)
+            marked = (kept.group(1) if kept else text).count("{")
+            # each clip has as many letters as its name: that of a square, or the file of a pawn that takes
+            letters = [part for part in name.split("-") if len(part) == 1 and part in "abcdefgh"]
+            self.assertEqual(len(letters), marked, name)
         self.assertGreater(make_voice.LETTER_LENGTH, 1.0)
 
 

@@ -26,7 +26,8 @@
     var me = String(Math.random());
     var quiet = false;            // another page of this browser speaks in its place
     var recorded = true;          // PicoChess has a speaker with clips
-    var ownMoves = false;         // say the moves of the player, too (Sound > Announcements)
+    // Sound > Announcements: whether the moves of the player are said, too, and how a move is worded
+    var choices = { own_moves: false, pawn: true, captures: 'natural', origin: false, castling_name: 'short' };
     var mode = '';
     var language = 'en';
     var words = {};
@@ -197,26 +198,46 @@
         window.speechSynthesis.speak(speech);
     }
 
-    function word(key) { return words['say.' + key] || ''; }
+    function word(key, square) { return (words['say.' + key] || '').replace('{0}', square); }
 
     function square(name) { return name.charAt(0).toUpperCase() + ' ' + name.charAt(1); }
 
-    /** One move as people say it: "Bauer E 4", "Springer G 1 F 3", "Dame schlägt Turm D 8, Schach". */
+    /** Could another pawn have taken there? It stands two files away, beside the one that did. */
+    function otherPawn(move, board) {
+        var file = String.fromCharCode(2 * move.to.charCodeAt(0) - move.from.charCodeAt(0));
+        var piece = /[a-h]/.test(file) && board.get ? board.get(file + move.from.charAt(1)) : null;
+        return Boolean(piece) && piece.type === 'p' && piece.color === move.color;
+    }
+
+    /** One move as people say it, in the same way as movespeech.py: "Dame schlägt den Turm auf D 8, Schach". */
     function moveText(move, board) {
-        var said;
+        var said, small = choices.castling_name === 'small' ? '_small' : '';
         if (move.flags.indexOf('k') >= 0) {
-            said = word('kingside');
+            said = word('kingside' + small);
         } else if (move.flags.indexOf('q') >= 0) {
-            said = word('queenside');
+            said = word('queenside' + small);
         } else {
-            var parts = [word(move.piece)];
+            var who = word(move.piece), where = square(move.to), started = true;
+            if (choices.origin) {
+                who += ' ' + word('from', square(move.from));
             // Two pieces of a kind can go there: the notation says which one, and so does the voice
-            if (/^[NBRQK]([a-h][1-8]?|[1-8])x?[a-h][1-8]/.test(move.san || '')) {
-                parts.push(square(move.from));
+            } else if (/^[NBRQK]([a-h][1-8]?|[1-8])x?[a-h][1-8]/.test(move.san || '')) {
+                who += ' ' + square(move.from);
+            } else {
+                started = false;
+                if (move.captured && move.piece === 'p' && otherPawn(move, board)) {
+                    who = word('file_pawn', move.from.charAt(0).toUpperCase());
+                } else if (move.piece === 'p' && !move.captured && !choices.pawn) {
+                    who = '';
+                }
             }
-            if (move.captured) { parts.push(word('takes'), word(move.captured)); }
-            parts.push(square(move.to));
-            said = parts.join(' ');
+            if (move.captured && choices.captures === 'brief') {
+                said = [who, word('takes'), word(move.captured)].join(' ') + ', ' + where;
+            } else if (move.captured) {
+                said = [who, word('takes'), word('the_' + move.captured), word('on', where)].join(' ');
+            } else {
+                said = (who + ' ' + (started ? word('to', where) : where)).trim();
+            }
             if (move.promotion) { said += ', ' + word(move.promotion); }
         }
         var state = stateText(board);
@@ -230,7 +251,7 @@
 
     /** The move of the player: only "Schach" or "Schachmatt" when own moves are not announced. A replay has no own moves. */
     function ownMoveText(move, board) {
-        return ownMoves || mode === 'pgnreplay' ? moveText(move, board) : stateText(board);
+        return choices.own_moves || mode === 'pgnreplay' ? moveText(move, board) : stateText(board);
     }
 
     /* ── what the page uses ───────────────────────── */
@@ -263,7 +284,7 @@
                 recorded = Boolean(info.recorded_voice);
                 if (recorded && window.speechSynthesis) { window.speechSynthesis.cancel(); }
             }
-            if (info && info.announcements) { ownMoves = Boolean(info.announcements.own_moves); }
+            if (info && info.announcements) { Object.assign(choices, info.announcements); }
             if (info && info.interaction_mode) { mode = info.interaction_mode; }
         },
         setWords: function (catalog, chosen) {

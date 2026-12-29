@@ -4,7 +4,10 @@
 
 allow-onboard-without-auth = Permitir configurar el Wi-Fi sin identificarse desde direcciones privadas, hasta que PicoChess tenga un administrador (docs/accounts.md).
 alt-move = En los modos Normal y «Ponderación activa» se puede ejecutar directamente otra jugada para PicoChess. Desactivado por defecto.
+announce-captures = Anuncio de las capturas: natural («dama captura la torre en F tres», por defecto) o brief («dama captura torre, F tres»). Vale para de:thorsten y la voz del navegador.
+announce-origin = Decir también la casilla de salida en cada jugada («caballo de G uno a F tres»). Si no, solo cuando dos piezas iguales pueden ir allí. Desactivado por defecto.
 announce-own-moves = Anunciar también tus propias jugadas. Las jugadas del rival se anuncian siempre, igual que el jaque, el mate y las tablas tras una jugada tuya. Desactivado por defecto.
+announce-pawn = Decir la palabra «peón» en las jugadas de peón («peón, E cuatro», por defecto) o solo la casilla. Vale para de:thorsten y la voz del navegador.
 audio-backend = Reproducción de la voz: native (por defecto) o sox. sox para sistemas solo con ALSA o si prefieres SoX.
 beep-config = Pitidos del DGTPi o sonidos grabados: none (ninguno), some (algunos), all (todos) o sample (archivos ogg en talker/voices/en/beeper).
 beep-some-level = Solo con beep-config = some: qué sucesos pitan, suma de 1 (retroceder, final, partida nueva, jugada del ordenador, colocar piezas), 2 (botones), 4 (menú con la dama), 8 (confirmaciones). Con sample: 0 nada, 1 jugadas, 2 también botones.
@@ -13,6 +16,7 @@ board-type = Tipo de tablero: certabo, chesslink, chessnut, citrine (necesita dg
 book = Libro de aperturas al arrancar, ruta desde la carpeta de PicoChess. Por defecto el libro h (h-varied.bin).
 bt-pair-pin = PIN por defecto cuando un teléfono lo pide al emparejar (experimental).
 bt-pair-timeout = Tiempo máximo de emparejamiento en segundos (40 por defecto, máximo 300).
+castling-name = Nombres de los enroques: short (corto y largo, por defecto) o small (pequeño y grande). Vale para de:thorsten y la voz del navegador.
 castling-voice = Pronunciación del enroque en voces con ambas grabaciones (de:thorsten): rochade (por defecto) o roschade.
 clockside = Lado del reloj DGT3000/DGTPi (izquierda por defecto). Intercambia los tiempos de blancas y negras.
 comment-factor = Probabilidad de comentarios hablados y escritos en tanto por ciento (0-100, 100 por defecto). Requiere una voz con comentarios.
