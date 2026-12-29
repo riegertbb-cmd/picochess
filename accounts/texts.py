@@ -46,6 +46,7 @@ REASONS: Dict[str, Tuple[str, str]] = {
         "The password of an administrator needs at least 8 characters.",
         "Das Passwort eines Verwalters braucht mindestens 8 Zeichen.",
     ),
+    "password_wrong": ("This password is not right.", "Dieses Passwort stimmt nicht."),
     "request": ("PicoChess did not understand that.", "Das hat PicoChess nicht verstanden."),
     "sign_in": ("Please sign in first.", "Bitte melde dich zuerst an."),
     "starting": ("PicoChess is still starting. One moment, please.", "PicoChess startet noch. Einen Moment, bitte."),

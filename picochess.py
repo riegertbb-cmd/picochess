@@ -46,6 +46,7 @@ from server import WebDisplay, WebServer, WebVr, EventHandler
 from clockview.controller import ClockController  # fork: chess clock, see docs/chessclock.md
 from boardview.host import install as install_board_help  # fork: shows which pieces stand wrong
 from twoplayers.host import install as install_two_players  # fork: the board works the chess clock
+from lichess.links import install as install_lichess_links  # fork: the Lichess account of each user
 from accounts.service import install as install_accounts  # fork: who may sign in on other devices, see docs/accounts.md
 from trainer.host import install as install_trainer  # fork: the chess trainer, see docs/trainer.md
 from picotalker import PicoTalkerDisplay
@@ -558,9 +559,10 @@ async def main() -> None:
     trainer = install_trainer(my_main)
     trainer.grenze = args.trainer_max_players  # before the players are read
     accounts = install_accounts(my_main)
+    install_lichess_links(my_main)
     non_main_tasks.add(main_loop.create_task(trainer.pflege()))  # fork: reads the players, empties their bin
     non_main_tasks.add(main_loop.create_task(accounts.prepare()))  # fork: a setup code if nobody can sign in yet
-    my_main.lichess_status_changed()  # tell the web page whether a Lichess token is installed
+    my_main.lichess_status_changed()  # tell the web pages that Lichess is off
     if getattr(args, "lichess", False):
         await Observable.fire(Event.LICHESS(action="on"))
     my_main.appboard_status_changed()

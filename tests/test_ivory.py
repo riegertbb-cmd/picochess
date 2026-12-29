@@ -32,18 +32,20 @@ from unittest.mock import patch
 
 from tornado.template import Loader
 from tornado.testing import AsyncHTTPTestCase
-from tornado.web import Application
+from tornado.web import Application, RequestHandler
 
+from accounts.web import Guard
 from dgt.util import ClockSide
+from lichess.web import handlers as lichess_handlers
 from pgn import ModeInfo
 from server import (
     WEB_LOOKS,
     AppBoardPageHandler,
     LicensesPageHandler,
     LicenseTextHandler,
-    LichessPageHandler,
     SettingsSaveHandler,
     WebVr,
+    _web_look,
 )
 from tests.test_web_pieces import read, shown
 from web.ivory_texts import IVORY_TEXTS
@@ -183,7 +185,7 @@ class HooksTest(unittest.TestCase):
     def test_all_three_pages_of_the_fork_can_be_reached(self):
         for address in ("/chessclock", "/lichess", "/appboard"):
             self.assertTrue(re.search(rf"tile\([^)]*'{address}'\)", SCRIPT), address)
-            self.assertTrue(f'"{address}"' in read("server.py") + read("clockview/web.py"), f'"{address}"')
+            self.assertTrue(f'"{address}"' in read("server.py") + read("clockview/web.py") + read("lichess/web.py"), f'"{address}"')
 
 
 class PageTest(unittest.TestCase):
@@ -257,10 +259,11 @@ class OtherPagesTest(AsyncHTTPTestCase):
 
     def get_app(self):
         self.shared = {}
+        guard = Guard(self.shared, lambda request: False, lambda header: False)
         values = {"theme": "dark", "shared": self.shared}
         return Application(
             [
-                ("/lichess", LichessPageHandler, values),
+                *lichess_handlers(RequestHandler, self.shared, guard, lambda request: False, _web_look, "dark"),
                 ("/appboard", AppBoardPageHandler, values),
                 ("/licenses", LicensesPageHandler, values),
                 ("/licenses/text/(.*)", LicenseTextHandler, values),

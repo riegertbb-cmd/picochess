@@ -29,7 +29,9 @@ installiert hat, bekommt ihn nach dem Update mit diesem Befehl auf dem Schachcom
 | --- | --- | --- | --- |
 | Zuschauen, auf der Hauptseite spielen, Schachuhr drücken | ja | ja | ja, wie bisher |
 | Spieltasten der virtuellen Uhr (letzter Zug, Bewertung, Pause, Tipp, Seitenwechsel), solange ihr Menü zu ist | ja | ja | ja |
-| Lichess und Schach-Apps starten und beenden | ja | ja | ja |
+| Schach-Apps starten und beenden | ja | ja | ja |
+| Auf Lichess spielen, siehe [lichess.md](lichess.md) | nur mit dem eigenen Konto | nur mit dem eigenen Konto | nein |
+| Mitspielen auf der Hauptseite, während jemand auf Lichess spielt | nur der Spieler | nur der Spieler | nein |
 | Schachtrainer | alle Spieler | nur sich selbst | nein |
 | Einstellungen, Engine, WLAN, Updates, Ausschalten, Neustart, PGN hochladen | ja | nein | nein |
 | Menü der virtuellen Uhr; Befehle, die eine Brettstellung vortäuschen | ja | nein | nein |
@@ -38,7 +40,8 @@ installiert hat, bekommt ihn nach dem Update mit diesem Befehl auf dem Schachcom
 Zum Spielen gehört auch: Stellung setzen, Partie speichern und laden, Zug zurücknehmen, Tutor und
 andere Züge der Engine an oder aus.
 
-**Am Schachcomputer selbst** braucht niemand ein Passwort. Wer davor steht, darf alles. Das gilt für seinen eigenen Browser
+**Am Schachcomputer selbst** braucht niemand ein Passwort. Wer davor steht, darf alles, nur für das Lichess-Konto eines
+Benutzers fragt die Seite dort nach dessen Passwort. Das gilt für seinen eigenen Browser
 mit der Adresse `127.0.0.1` oder `localhost`. Unter einem anderen Namen, etwa `http://raspberrypi`, muss man sich auch dort
 anmelden.
 
@@ -54,7 +57,7 @@ Zu finden unter **Menü > System > Benutzer**, im Trainer unter **Benutzer und P
 
 - **Neuer Benutzer** legt einen Spieler an, wenn gewünscht gleich mit Passwort (mindestens 4 Zeichen).
 - **Passwort geben / ändern** setzt ein neues. Alle Geräte dieses Benutzers müssen sich danach neu anmelden. Für das eigene
-  Passwort fragt die Seite nach dem bisherigen.
+  Passwort fragt die Seite nach dem bisherigen. Setzt es jemand anders, wird das Lichess-Konto dieses Benutzers getrennt.
 - **Mehr…** macht jemanden zum Verwalter oder nimmt ihm das wieder, meldet alle seine Geräte ab oder nimmt das Passwort
   weg. Der Spieler und sein Lernstand bleiben.
 - Bild, Stufe und Löschen stehen im Trainer. Ein gelöschter Spieler ist sofort überall abgemeldet.

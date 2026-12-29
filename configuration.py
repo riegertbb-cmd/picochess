@@ -458,8 +458,8 @@ class Configuration:
             "--lichess-token-file",
             type=str,
             default="",
-            help="File with the personal Lichess API token (scope board:play). Default: lichess.token "
-            "in the PicoChess folder. The token is kept out of picochess.ini on purpose",
+            help="File with a Lichess token from the time when there was one for everybody. Default: lichess.token "
+            "in the PicoChess folder. The page /lichess gives it to one of the users",
         )
         self.parser.add_argument(
             "--lichess-url",

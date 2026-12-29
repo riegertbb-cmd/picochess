@@ -79,7 +79,7 @@ GAME_LEFT_TO_THE_APP = {
     "variant": "the board plays only standard chess with a clock",
     "unsupported": "the board plays only standard chess with a clock",
 }
-_TOKEN_RE = re.compile(r"^[A-Za-z0-9_\-]{8,200}$")
+TOKEN_RE = re.compile(r"^[A-Za-z0-9_\-]{8,200}$")
 
 
 def board_api_allows(initial_seconds: int, increment_seconds: int) -> bool:
@@ -110,7 +110,7 @@ def read_token_file(path: str) -> tuple[str, str]:
         return "", "the Lichess token file cannot be read"
     if mode & (stat.S_IRGRP | stat.S_IROTH):
         logger.warning("%s is readable by other users; run: chmod 600 %s", path, path)
-    if not _TOKEN_RE.match(token):
+    if not TOKEN_RE.match(token):
         logger.error("%s does not contain a valid Lichess token", path)
         return "", "the Lichess token file holds no valid token"
     return token, ""

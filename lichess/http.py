@@ -137,7 +137,7 @@ class _Response:
 
 
 class LichessHttp:
-    """Authenticated requests and ndjson streams against one Lichess server."""
+    """Requests and ndjson streams against one Lichess server, with a token unless that is empty."""
 
     def __init__(self, token: str, base_url: str = "https://lichess.org"):
         self._token = token
@@ -201,6 +201,7 @@ class LichessHttp:
         form: dict | None,
         accept: str = "application/json",
         answer_within: float = REQUEST_TIMEOUT,
+        text: str = "",
     ) -> _Response:
         """Send one request and read the head of the answer.
 
@@ -208,7 +209,7 @@ class LichessHttp:
         list of formats it answers HTTP 406 where it would have given the reason for a
         refusal, and HTTP 406 instead of HTTP 429 when it wants fewer requests.
         """
-        body = urlencode(form).encode("ascii") if form else b""
+        body = urlencode(form).encode("ascii") if form else text.encode("ascii")
         try:
             reader, writer = await asyncio.wait_for(self._connect(), timeout=CONNECT_TIMEOUT)
         except (OSError, asyncio.TimeoutError, ssl.SSLError) as exc:
@@ -218,13 +219,13 @@ class LichessHttp:
             lines = [
                 f"{method} {path} HTTP/1.1",
                 f"Host: {host_header}",
-                f"Authorization: Bearer {self._token}",
+                *([f"Authorization: Bearer {self._token}"] if self._token else []),
                 f"User-Agent: {USER_AGENT}",
                 f"Accept: {accept}",
                 "Connection: close",
             ]
             if method != "GET":
-                lines.append("Content-Type: application/x-www-form-urlencoded")
+                lines.append("Content-Type: " + ("text/plain" if text else "application/x-www-form-urlencoded"))
                 lines.append(f"Content-Length: {len(body)}")
             writer.write(("\r\n".join(lines) + "\r\n\r\n").encode("ascii") + body)
             await asyncio.wait_for(writer.drain(), timeout=REQUEST_TIMEOUT)
@@ -261,10 +262,15 @@ class LichessHttp:
         return f"HTTP {status}"
 
     async def request(
-        self, method: str, path: str, form: dict | None = None, answer_within: float = REQUEST_TIMEOUT
+        self,
+        method: str,
+        path: str,
+        form: dict | None = None,
+        answer_within: float = REQUEST_TIMEOUT,
+        text: str = "",
     ) -> Any:
-        """Run one request and return its decoded JSON answer."""
-        response = await self._open(method, path, form, answer_within=answer_within)
+        """Run one request and return its decoded JSON answer. ``text`` is a body that is no form."""
+        response = await self._open(method, path, form, answer_within=answer_within, text=text)
         try:
             raw = await asyncio.wait_for(response.read_all(), timeout=REQUEST_TIMEOUT)
         except (OSError, asyncio.TimeoutError, ssl.SSLError, ValueError) as exc:

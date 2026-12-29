@@ -158,53 +158,6 @@ NOTICE_TEXT_IDS = {
     "refused": "lichess_refused",
 }
 
-# Why a command did not work, as the Lichess page shows it to a German reader. The
-# keys are the reasons that lichess/host.py and lichess/session.py give; a test
-# keeps the two in step. Answers of the Lichess server itself stay as they come,
-# except for the last two: {n} stands for the number in them.
-PAGE_MESSAGES_DE = {
-    "switch the app board off first": "Erst das App-Brett ausschalten: Beides zusammen geht nicht.",
-    "Lichess needs the normal playing mode": "Lichess braucht den normalen Spielmodus.",
-    "Lichess needs standard chess": "Lichess braucht Standardschach.",
-    "select a normal chess engine first": "Wähle zuerst eine gewöhnliche Schach-Engine.",
-    "two players use the board beside the chess clock": (
-        "Zwei Spieler benutzen gerade das Brett mit der Schachuhr. Beende dort zuerst die Partie."
-    ),
-    "the chess trainer uses the board": "Der Schachtrainer benutzt gerade das Brett. Beende dort zuerst die Lektion.",
-    "no Lichess token found": "Auf dem PicoChess-Rechner ist kein Lichess-Token hinterlegt.",
-    "the Lichess token file cannot be read": (
-        "PicoChess darf die Datei mit dem Lichess-Token nicht lesen. "
-        "Sie muss dem Benutzer gehören, unter dem PicoChess läuft."
-    ),
-    "the Lichess token file holds no valid token": (
-        "In der Datei mit dem Lichess-Token steht kein gültiges Token. "
-        "Sie darf nur das Token enthalten, als einfachen Text."
-    ),
-    "finish the Lichess game first": "Ausschalten geht erst, wenn die Lichess-Partie beendet ist.",
-    "Lichess is switched off": "Lichess ist ausgeschaltet.",
-    "unknown command": "Unbekannter Befehl.",
-    "not connected": "Keine Verbindung zu Lichess.",
-    "game in progress": "Es läuft schon eine Partie.",
-    "too fast for the Board API": "Lichess erlaubt Brettern nur Rapid und langsamer.",
-    "this game is too fast for the board": "Diese Partie ist zu schnell für das Brett.",
-    "the board plays only standard chess with a clock": "Am Brett geht nur Standardschach mit Uhr.",
-    "no challenge": "Die Herausforderung gibt es nicht mehr.",
-    "no game": "Es läuft keine Partie.",
-    "Lichess does not pass a draw offer on right now": (
-        "Lichess gibt gerade kein Remisangebot weiter: zu früh in der Partie, "
-        "zu bald nach dem letzten Angebot oder gegen den Lichess-Computer."
-    ),
-    "bot account": "Das ist ein Bot-Konto. Die Brett-Schnittstelle braucht ein normales Konto.",
-    "token rejected": "Lichess lehnt das Token ab. Es braucht das Recht board:play.",
-    "nobody answered the search": "Es hat sich kein Gegner gefunden.",
-    "This game can no longer be aborted": "Abbrechen geht nicht mehr, weil beide schon gezogen haben.",
-    "Too many requests. Try again later.": "Das waren zu viele Anfragen an Lichess. Bitte warte eine Minute.",
-    "Banned from playing for {n} minutes. Reason: Too many aborts, unplayed games, or rage quits.": (
-        "Lichess lässt dich noch {n} Minuten lang nicht spielen: Zu viele Partien wurden abgebrochen, "
-        "nicht begonnen oder verlassen."
-    ),
-}
-
 # The Lichess submenu of the clock: (action, text id, text argument, minutes, increment).
 # Games are always unrated from the clock. "resign" stands last and the menu asks before it.
 CLOCK_MENU_ITEMS: list[tuple[str, str, str, int, int]] = (

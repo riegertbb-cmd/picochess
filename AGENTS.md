@@ -1084,7 +1084,7 @@ small, because upstream is merged into this fork by merge commit.
   `application/x-ndjson` for streams, `application/json` otherwise. With a list
   of formats every refusal (a play ban, too many requests) arrives as HTTP 406
   without its reason. The reason of a refused search is kept in `seek_error` and
-  shown on the page; give a new one its German wording in `PAGE_MESSAGES_DE`
+  shown on the page; give a new one its wording in `REASONS` of `lichess/page_texts.py`
   (`{n}` stands for a number). `LichessHttpError.reason` is what the player gets,
   `message` with the technical details belongs in the log.
 - The main page knows of the lock from its first moment: `server.py` writes it into
@@ -1182,23 +1182,34 @@ small, because upstream is merged into this fork by merge commit.
   setting `castling-voice` (default `rochade`), for the four castling clips of
   `talker/voices/de/thorsten`. `PicoTalker.variant` is one value for all
   speakers, set once by `PicoTalkerDisplay`.
-- The API token is a secret. It is read from its own file (default
-  `lichess.token` beside `picochess.py`, option `lichess-token-file`), never
-  from `picochess.ini`, and must never be logged, shown on a web page, put into
-  status data, or committed. Plain `http` is accepted only for localhost, which
-  the tests use.
-- `lichess_status_changed()` reads the token file before the main loop runs, so
-  nothing in that file may raise: PicoChess would stand still, for engine games as
-  well. `read_token_file()` returns the token, or why there is none; the page shows
-  the reason (`token_problem`).
-- `/lichess/action` refuses a request whose `Origin` header names another host
-  than its `Host` header: a page of another web site must not resign or start
-  a game. Requests without `Origin` (no browser) are served. The page itself
-  needs no login, like the playing actions of `/channel`.
-- Reasons that the Lichess page shows are plain English strings returned by
-  `lichess/host.py` and `lichess/session.py`. Their German wording is
-  `PAGE_MESSAGES_DE` in `lichess/texts.py`; a test fails when a new reason has
-  none. The answer to a command belongs to the state it was given in:
+- Every user of `accounts/` has a Lichess account of their own, `lichess/links.py`. A token
+  is a secret: never in `picochess.ini`, a log, an exception text, status data, a page or a
+  commit. It lies in `~/.local/share/picochess-lichess/`, one file for a user, outside the folder
+  of the players, so that no copy of the players holds one. `/api/token/test` checks it before it
+  is kept. Plain `http` is accepted only for localhost, which the tests use.
+- The first way to connect is OAuth with PKCE, because the pages of PicoChess are not encrypted:
+  the token never crosses the home network, and the code that does is worth nothing without the
+  verifier. Only who began may finish (`asker`). A token from there is revoked when it goes, a
+  typed one is not: it may be in use elsewhere.
+- `lichess/web.py` decides who may do what, `links.playing` holds whom Lichess was switched on for.
+  Nobody plays with the account of somebody else, an administrator neither. `may_play()` guards
+  `/channel` (`LICHESS_PLAYERS_ONLY` in `server.py`); a new action there that reaches a game
+  belongs in that list. Signing in or out never touches a running game.
+- At the display the password of the user is asked for, unless they allow it without (`Link.here`).
+  Without a name (clock menu, `lichess = true`) only such a user plays (`clock_player()`).
+- Whatever lets somebody else into an account of PicoChess (another password, the setup code,
+  deleting) has to drop the link (`Accounts._drop_link`), or it would lead into the Lichess account.
+  A game that is running then belongs to nobody (`GONE`): only the board and the display go on with it.
+  Its token is revoked when Lichess is switched off (`Links.stopped()`).
+- Whatever asks Lichess before a token is kept has to notice a link that was dropped meanwhile (`_dropped`).
+- "on" and "off" run one after the other (`_lichess_switching`): every event has a task of its own, and two
+  at once would open two connections or release the engines while Lichess is on.
+- `lichess.token` is the token of the time before that. Nobody plays with it until an administrator
+  or the display gives it to a user; the file goes only after the token is saved with them.
+  `read_token_file()` must not raise, whatever the file holds.
+- Reasons are plain English strings returned by `host.py`, `session.py`, `links.py` and `web.py`.
+  Their wording in the six languages of the page is `REASONS` in `lichess/page_texts.py`; a test fails
+  when a new one has none. The answer to a command belongs to the state it was given in:
   `lichess_status_changed()` drops it with the next change of the state, or the
   page would still say "not connected" when the connection is back.
 - Every `NOTICE_TEXT_IDS` entry needs a text and a clip of the speaker
