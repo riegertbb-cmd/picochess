@@ -2043,6 +2043,7 @@ because setting the pieces up is a new game of its own.
 - The rating belongs to `own_name`. PicoChess says it again before every game and after a change of the engine
   (`update_elo_display()`), so what comes with `SYSTEM_INFO` goes through `playername.note_news()`.
 - Names do not go into the log: `pgn.py` logs moves without headers.
+
 ## Ending A Game With The Kings (Fork Feature)
 
 `kingsign.py` watches the kings on the board during a game (guide: `docs/board-hints.md`). It reads the
