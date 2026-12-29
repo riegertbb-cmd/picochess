@@ -36,6 +36,12 @@ Changed: `lichess/host.py`, `lichess/http.py`, `lichess/session.py`, `lichess/te
 `web/picoweb/templates/lichess.html`, `tests/lichess_fake.py`, `tests/test_lichess.py`, `tests/test_ivory.py`,
 `tests/test_twoplayers.py`, `docs/lichess.md`, `docs/accounts.md`, `web/words/ui.json`, `AGENTS.md`.
 
+2026-12-29, after the final review: a new password set by somebody else no longer gives them the running game,
+and nothing is connected for a user who loses the account while Lichess answers; a token that went during a game
+is revoked afterwards; switching Lichess on and off comes one after the other; the page of the users says when a
+Lichess account is disconnected. Also changed for this: `web/picoweb/static/js/accounts.js`,
+`web/picoweb/templates/login.html`, `web/picoweb/templates/users.html`.
+
 ## 2026-12-27: Alle Seiten in sechs Sprachen / every page in six languages
 
 The pages beside the game (network, updates, chess clock, app board, sign in, users, chess trainer with its lessons,

@@ -30,6 +30,7 @@ from urllib.parse import urlencode
 
 from accounts import store
 from lichess import page_texts, web
+from lichess.http import LichessHttp
 from lichess.links import OAUTH, TYPED, Link, LinkError, Links
 from tests import test_accounts
 from tests.lichess_fake import TOKEN, FakeLichess
@@ -138,6 +139,52 @@ class LinksTest(unittest.IsolatedAsyncioTestCase):
             self.links.begin(ADA, ADA, "http://x/lichess/back")
         await self.links.drop(ADA)  # but a user who is gone has no account any more
         self.assertIsNone(self.links.get(ADA))
+        self.links.stopped()
+        self.assertEqual("", self.links.playing)
+        self.assertFalse(await self.revoked())  # it was typed in
+
+    async def connect_over_the_page(self, kennung):
+        back = self.fake.allow(self.links.begin(kennung, kennung, "http://pi/lichess/back"))
+        await self.links.finish(kennung, back["state"], back["code"])
+        return self.links.get(kennung).token
+
+    async def test_a_game_goes_on_without_its_user_and_then_the_token_goes(self):
+        token = await self.connect_over_the_page(ADA)
+        self.links.playing = ADA
+        await self.links.drop(ADA)  # somebody else has set the password, and could sign in as this user now
+        self.assertNotIn(self.links.playing, ("", ADA))
+        self.assertFalse(await self.revoked())  # the running game needs it
+        self.assertIn(token, self.fake.tokens)
+        self.links.stopped()
+        self.assertTrue(await self.revoked())
+        self.assertNotIn(token, self.fake.tokens)
+        self.assertEqual("", self.links.playing)
+
+    async def test_lichess_is_switched_on_while_another_token_is_saved(self):
+        token = await self.connect_over_the_page(ADA)
+        write = self.links._write
+
+        def slowly(kennung, link):
+            write(kennung, link)
+            self.links.playing = ADA
+
+        with unittest.mock.patch.object(self.links, "_write", slowly):
+            await self.links.connect(ADA, TOKEN)
+        self.assertFalse(await self.revoked())
+        self.links.stopped()
+        self.assertTrue(await self.revoked())
+        self.assertNotIn(token, self.fake.tokens)
+
+    async def test_an_address_that_may_get_no_token(self):
+        links = Links(self.folder, "http://lichess.example", str(self.device))
+        for attempt in (lambda: links.begin(ADA, ADA, "http://pi/lichess/back"), lambda: links._http(TOKEN)):
+            with self.assertRaisesRegex(LinkError, "plain http"):
+                attempt()
+        with self.assertRaisesRegex(LinkError, "plain http"):
+            await links.connect(ADA, TOKEN)
+        with self.assertLogs("lichess.links", logging.WARNING) as log:
+            await links._revoke_token(TOKEN)
+        self.assertNotIn(TOKEN, "".join(log.output))
 
     async def test_a_user_who_goes_while_lichess_is_asked(self):
         async def check(_token):
@@ -148,10 +195,27 @@ class LinksTest(unittest.IsolatedAsyncioTestCase):
             await self.refused("choose who plays", self.links.connect(ADA, TOKEN))
         self.assertFalse(self.folder.exists() and os.listdir(self.folder))
 
+    async def test_a_user_who_goes_while_lichess_gives_the_token(self):
+        """The same on the way over the page of Lichess, where the token comes first."""
+        back = self.fake.allow(self.links.begin(ADA, ADA, "http://pi/lichess/back"))
+        request = LichessHttp.request
+
+        async def slowly(http, method, path, *args, **kwargs):
+            answer = await request(http, method, path, *args, **kwargs)
+            if (method, path) == ("POST", "/api/token"):
+                await self.links.drop(ADA)
+            return answer
+
+        with unittest.mock.patch.object(LichessHttp, "request", slowly):
+            await self.refused("choose who plays", self.links.finish(ADA, back["state"], back["code"]))
+        self.assertEqual({}, self.links.everybody())
+        self.assertTrue(await self.revoked())
+        self.assertEqual({TOKEN}, set(self.fake.tokens))
+
     async def test_files_that_cannot_be_used(self):
         await self.links.connect(ADA, TOKEN)
         good = (self.folder / f"{ADA}.json").read_text()
-        for content in ("", "[]", "{", good.replace(TOKEN, "a b"), good.replace('"version": 1', '"version": 2')):
+        for content in ("", "[]", "{", "[" * 3900, good.replace(TOKEN, "a b"), good.replace('"version": 1', '"version": 2')):
             (self.folder / f"{BEN}.json").write_text(content)
             (self.folder / "zuletzt").write_bytes(b"\xff" * 20)
             with self.assertLogs("lichess.links", logging.WARNING) as log:
@@ -348,6 +412,17 @@ class WebTest(test_accounts.WebTest):
         ben = self.cookie_of(self.ask("/login/action", {"action": "in", "name": "Ben", "password": "abcd"}))
         self.assertEqual((403, "somebody else plays on Lichess"), self.tell("off", ben))
         self.assertFalse(self.status(ben)["may_switch_off"])
+
+    def test_a_new_password_gives_nobody_the_running_game(self):
+        self.assertEqual((200, ""), self.account("token", self.ben, token=BENS))
+        self.plays("Ben")
+        self.here("/users/action", {"action": "password", "kennung": self.id["Ben"], "password": "anders"})
+        ben = self.cookie_of(self.ask("/login/action", {"action": "in", "name": "Ben", "password": "anders"}))
+        self.assertEqual("busy", self.status(ben)["state"])
+        self.assertEqual((403, "somebody else plays on Lichess"), self.tell("resign", ben))
+        body = urlencode({"action": "resign_game"})
+        self.assertEqual(403, self.ask("/channel", body, cookie=ben, Content_Type="application/x-www-form-urlencoded").code)
+        self.assertEqual((200, ""), self.tell("resign", here=True))  # the game is on the board
 
     def test_the_main_page_during_a_game(self):
         """A move, a resignation or a button there would count for the account of the player."""

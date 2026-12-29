@@ -1199,6 +1199,11 @@ small, because upstream is merged into this fork by merge commit.
   Without a name (clock menu, `lichess = true`) only such a user plays (`clock_player()`).
 - Whatever lets somebody else into an account of PicoChess (another password, the setup code,
   deleting) has to drop the link (`Accounts._drop_link`), or it would lead into the Lichess account.
+  A game that is running then belongs to nobody (`GONE`): only the board and the display go on with it.
+  Its token is revoked when Lichess is switched off (`Links.stopped()`).
+- Whatever asks Lichess before a token is kept has to notice a link that was dropped meanwhile (`_dropped`).
+- "on" and "off" run one after the other (`_lichess_switching`): every event has a task of its own, and two
+  at once would open two connections or release the engines while Lichess is on.
 - `lichess.token` is the token of the time before that. Nobody plays with it until an administrator
   or the display gives it to a user; the file goes only after the token is saved with them.
   `read_token_file()` must not raise, whatever the file holds.

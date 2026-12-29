@@ -63,6 +63,8 @@ SCOPE = "board:play"
 CLIENT_ID = "picochess-board"
 #: how a token came here: through the page of Lichess, or typed in
 OAUTH, TYPED = "oauth", "token"
+#: ``Links.playing`` when the user of a running game has lost the account: nobody has this id
+GONE = "-"
 #: seconds in which somebody has to come back from Lichess, and how many may be on their way
 WAY_SECONDS, MAX_ON_THE_WAY = 900.0, 50
 _KENNUNG = re.compile(r"[0-9a-f]{8}\Z")
@@ -130,6 +132,7 @@ class Links:
         self._tasks: "Set[asyncio.Task[Any]]" = set()
         #: the player whose account Lichess is switched on with, "" for nobody; set by the main loop
         self.playing = ""
+        self._left: Optional[Link] = None  # an account that went while Lichess was on with it
 
     def load(self) -> None:
         """Read the files. One that cannot be used counts as no account; nothing is raised."""
@@ -144,7 +147,7 @@ class Links:
             try:
                 with open(self.folder / name, "rb") as handle:
                     self._links[kennung] = _parse(handle.read(MAX_BYTES))
-            except (OSError, ValueError, KeyError, TypeError) as exc:
+            except (OSError, ValueError, KeyError, TypeError, RecursionError) as exc:
                 logger.warning("lichess: the account in %s cannot be used (%s)", name, type(exc).__name__)
         try:
             last = (self.folder / LAST).read_text(encoding="ascii", errors="replace")[:8]
@@ -205,13 +208,19 @@ class Links:
                 raise LinkError("no Lichess account is connected")
             await self._keep(kennung, replace(link, here=here))
 
-    async def connect(self, kennung: str, token: Any, how: str = TYPED, here: bool = False) -> None:
-        """Check a token with Lichess and keep it for this user. Raises LinkError."""
+    async def connect(
+        self, kennung: str, token: Any, how: str = TYPED, here: bool = False, dropped: Optional[int] = None
+    ) -> None:
+        """Check a token with Lichess and keep it for this user. Raises LinkError.
+
+        ``dropped`` is what ``_dropped`` said when this began, if that was earlier.
+        """
         self._not_while_playing(kennung)
         token = token.strip() if isinstance(token, str) else ""
         if not TOKEN_RE.match(token):
             raise LinkError("this is no Lichess token")
-        dropped = self._dropped.get(kennung, 0)
+        if dropped is None:
+            dropped = self._dropped.get(kennung, 0)
         account = await self._check(token)
         async with self._turn:
             self._not_while_playing(kennung)
@@ -221,7 +230,7 @@ class Links:
             await self._keep(kennung, Link(token, account, how, here or (before is not None and before.here)))
         logger.info("lichess: an account was connected (%s)", how)
         if before is not None and before.token != token:
-            self._revoke(before)
+            self._let_go(kennung, before)
 
     async def remove(self, kennung: str) -> None:
         """Forget the account of this user, at their wish. Raises LinkError."""
@@ -235,7 +244,9 @@ class Links:
     async def drop(self, kennung: str) -> None:
         """Forget the account of this user: they are gone, or somebody else has set their password. Raises OSError.
 
-        A game that is running goes on; the token counts for it until Lichess is switched off.
+        A game that is running goes on at the board; the token counts for it until Lichess is
+        switched off. But it belongs to nobody any more: whoever has set the password could
+        sign in as this user and play it.
         """
         self._way = {state: way for state, way in self._way.items() if way.kennung != kennung}
         if not _KENNUNG.match(kennung):
@@ -245,10 +256,18 @@ class Links:
             link = self._links.get(kennung)
             await asyncio.to_thread(self._erase, kennung)
             self._links.pop(kennung, None)
-        if link is not None:
-            logger.info("lichess: an account was removed")
-            if self.playing != kennung:
-                self._revoke(link)
+            if link is not None:
+                logger.info("lichess: an account was removed")
+                self._let_go(kennung, link)
+            if self.playing == kennung:
+                self.playing = GONE
+
+    def stopped(self) -> None:
+        """Lichess was switched off."""
+        self.playing = ""
+        left, self._left = self._left, None
+        if left is not None:
+            self._revoke(left)
 
     async def note_playing(self, kennung: str) -> None:
         """Remember who played last."""
@@ -294,13 +313,13 @@ class Links:
     async def _check(self, token: str) -> str:
         """Return the name of the account of a token that may play on boards. Raises LinkError."""
         try:
-            known = await LichessHttp("", self.base_url).request("POST", "/api/token/test", text=token)
+            known = await self._http("").request("POST", "/api/token/test", text=token)
             found = known.get(token) if isinstance(known, dict) else None
             if not isinstance(found, dict):
                 raise LinkError("Lichess does not know this token")
             if SCOPE not in str(found.get("scopes") or "").split(","):
                 raise LinkError("this token may not play on boards")
-            account = await LichessHttp(token, self.base_url).request("GET", "/api/account")
+            account = await self._http(token).request("GET", "/api/account")
         except LichessHttpError as exc:
             raise LinkError("Lichess does not answer" if not exc.status else exc.message) from None
         name = str(account.get("username") or "") if isinstance(account, dict) else ""
@@ -310,6 +329,20 @@ class Links:
             raise LinkError("bot account")
         return name
 
+    def _http(self, token: str) -> LichessHttp:
+        """Return a connection. Raises LinkError where ``lichess-url`` is an address that may get no token."""
+        try:
+            return LichessHttp(token, self.base_url)
+        except ValueError as exc:
+            raise LinkError(str(exc)) from None
+
+    def _let_go(self, kennung: str, link: Link) -> None:
+        """An account is not kept any more. A game that is played with it still needs the token."""
+        if self.playing == kennung:
+            self._left = link
+        else:
+            self._revoke(link)
+
     def _revoke(self, link: Link) -> None:
         """Tell Lichess that a token counts no more. One that was typed in may be in use elsewhere and stays."""
         if link.how == OAUTH:
@@ -317,9 +350,9 @@ class Links:
 
     async def _revoke_token(self, token: str) -> None:
         try:
-            await LichessHttp(token, self.base_url).request("DELETE", "/api/token")
-        except LichessHttpError as exc:
-            logger.warning("lichess: a token could not be revoked: %s", exc.reason)
+            await self._http(token).request("DELETE", "/api/token")
+        except (LichessHttpError, LinkError) as exc:
+            logger.warning("lichess: a token could not be revoked: %s", getattr(exc, "reason", exc))
 
     def _do(self, job: Coroutine[Any, Any, Any]) -> None:
         task: "asyncio.Task[Any]" = asyncio.get_running_loop().create_task(job)
@@ -335,6 +368,7 @@ class Links:
         Raises LinkError.
         """
         self._not_while_playing(kennung)
+        self._http("")  # nobody is sent to such an address either
         now = self._now()
         self._way = {
             state: way
@@ -370,6 +404,7 @@ class Links:
         way = self._way.pop(state)
         if refused or not code or len(code) > 500:
             raise LinkError("Lichess was not allowed")
+        dropped = self._dropped.get(way.kennung, 0)  # Lichess may take seconds to answer
         form = {
             "grant_type": "authorization_code",
             "code": code,
@@ -378,7 +413,7 @@ class Links:
             "client_id": CLIENT_ID,
         }
         try:
-            answer = await LichessHttp("", self.base_url).request("POST", "/api/token", form)
+            answer = await self._http("").request("POST", "/api/token", form)
         except LichessHttpError as exc:
             logger.warning("lichess: no token for the code: %s", exc.message)
             raise LinkError("Lichess was not allowed" if exc.status else "Lichess does not answer") from None
@@ -386,7 +421,7 @@ class Links:
         if not isinstance(token, str) or not TOKEN_RE.match(token):
             raise LinkError("Lichess does not answer")
         try:
-            await self.connect(way.kennung, token, OAUTH)
+            await self.connect(way.kennung, token, OAUTH, dropped=dropped)
         except LinkError:
             self._do(self._revoke_token(token))  # nobody knows it here any more
             raise

@@ -2341,6 +2341,29 @@ class LichessBoardSetupTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual("as before", tutor.set_analysis_enabled.await_args.args[0])
         self.assertEqual("", await host.lichess_disable())
 
+    async def test_switching_on_and_off_comes_one_after_the_other(self):
+        """Every event has a task of its own, and switching takes a moment."""
+        host = self._host()
+        host.lichess = None
+        log: list = []
+
+        async def enable(player=""):
+            log.append(f"on {player}")
+            await asyncio.sleep(0.01)
+            log.append("done")
+            return ""
+
+        async def disable():
+            log.append("off")
+            await asyncio.sleep(0.01)
+            log.append("done")
+            return ""
+
+        host.lichess_enable, host.lichess_disable, host.lichess_status_changed = enable, disable, Mock()
+        events = [Event.LICHESS(action="on", player="a"), Event.LICHESS(action="off"), Event.LICHESS(action="on", player="b")]
+        await asyncio.gather(*(host.lichess_handle_action(event) for event in events))
+        self.assertEqual(["on a", "done", "off", "done", "on b", "done"], log)
+
     async def test_position_of_lichess_passes_where_one_of_the_player_is_refused(self):
         host = self._host()
         host.lichess.game_in_progress = True

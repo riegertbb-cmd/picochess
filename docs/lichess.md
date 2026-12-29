@@ -73,12 +73,15 @@ PicoChess dabei auch bei Lichess zurück. Ein eingetipptes Token löschst du sel
   einschalten. Sind es mehrere, spielt, wer zuletzt gespielt hat.
 - **Ein Brett, eine Partie:** Solange Lichess eingeschaltet ist, gehört es dem, der es eingeschaltet
   hat. Nur er und das Display dürfen ziehen, aufgeben, Remis anbieten oder suchen, auch auf der
-  Hauptseite. Andere Geräte sehen nur, dass jemand spielt. Ein Verwalter kann Lichess zwischen zwei
+  Hauptseite. Andere Geräte sehen auf der Lichess-Seite nur, dass jemand spielt; auf der Hauptseite
+  können sie der Partie zusehen, mit den Namen beider Spieler. Ein Verwalter kann Lichess zwischen zwei
   Partien ausschalten.
 - **An- oder Abmelden** ändert an einer laufenden Partie nichts.
 - **Neues Passwort durch jemand anderen:** Setzt ein Verwalter oder das Display das Passwort eines
   Benutzers neu, wird dessen Lichess-Konto getrennt. Sonst käme man auf diesem Weg an das Konto.
-  Ändert er es selbst, bleibt es verbunden. Wird ein Benutzer gelöscht, geht sein Token mit.
+  Ändert er es selbst, bleibt es verbunden. Wird ein Benutzer gelöscht, geht sein Token mit. Läuft
+  gerade eine Partie dieses Benutzers, geht sie am Brett und am Display weiter, aber auf keinem
+  anderen Gerät mehr.
 
 Die Token liegen auf dem Pi unter `~/.local/share/picochess-lichess/`, je Benutzer in einer Datei,
 die nur der Benutzer von PicoChess lesen darf. Verschlüsselt sind sie dort nicht: Wer die

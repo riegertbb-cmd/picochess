@@ -151,6 +151,7 @@ class LichessHostMixin:
     # seen, since when, and whether the board was looked at again for it
     _lichess_unnoticed: tuple[tuple, float, bool] | None = None
     _lichess_early: asyncio.Task | None = None
+    _lichess_switching: asyncio.Lock | None = None  # see lichess_handle_action
 
     # MainLoop provides these
     args: Any
@@ -402,7 +403,7 @@ class LichessHostMixin:
         await self._lichess_close_open_end()
         await session.stop()
         self.lichess = None
-        self.shared["lichess_links"].playing = ""
+        self.shared["lichess_links"].stopped()
         self._lichess_set_headers(None)
         self._lichess_board_game = ""
         self.state.server_clock_provider = None
@@ -432,10 +433,17 @@ class LichessHostMixin:
         if session is not None:
             session.seek_error = ""  # with the next command the last search is old news
         error = ""
-        if action == "on":
-            error = await self.lichess_enable(str(getattr(event, "player", "") or ""))
-        elif action == "off":
-            error = await self.lichess_disable()
+        if action in ("on", "off"):
+            # Every event has a task of its own, and switching takes a moment. A second "on" would begin
+            # another connection, perhaps with the account of somebody else, and the end of an "off"
+            # would release the engines after the next "on" has locked them.
+            if self._lichess_switching is None:
+                self._lichess_switching = asyncio.Lock()
+            async with self._lichess_switching:
+                if action == "on":
+                    error = await self.lichess_enable(str(getattr(event, "player", "") or ""))
+                else:
+                    error = await self.lichess_disable()
         elif session is None or not session.enabled:
             error = "Lichess is switched off"
         elif action == "seek":

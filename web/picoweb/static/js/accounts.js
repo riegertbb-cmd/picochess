@@ -36,6 +36,7 @@
             make_admin: 'Zum Verwalter machen', no_admin: 'Nicht mehr Verwalter', remove: 'Passwort wegnehmen',
             sign_out_all: 'Alle Geräte abmelden', cancel: 'Abbrechen', save: 'Speichern', close: 'Schließen', saved: 'Gespeichert.',
             password_note: 'Mindestens {n} Zeichen. Angemeldete Geräte müssen sich danach neu anmelden.',
+            lichess_note: 'Ist ein Lichess-Konto verbunden, wird es dabei getrennt.',
             admin_title: '„{name}“ zum Verwalter machen?',
             admin_text: 'Verwalter dürfen alles ändern: Einstellungen, WLAN, Updates, Ausschalten und die Passwörter der anderen.',
             admin_short: 'Ein Verwalter braucht ein Passwort mit mindestens 8 Zeichen. Gib „{name}“ zuerst ein solches.',
@@ -70,6 +71,7 @@
             make_admin: 'Make administrator', no_admin: 'No longer administrator', remove: 'Take password away',
             sign_out_all: 'Sign out all devices', cancel: 'Cancel', save: 'Save', close: 'Close', saved: 'Saved.',
             password_note: 'At least {n} characters. Devices that are signed in have to sign in again.',
+            lichess_note: 'If a Lichess account is connected, this disconnects it.',
             admin_title: 'Make “{name}” an administrator?',
             admin_text: 'Administrators may change everything: settings, Wi-Fi, updates, switching off and the passwords of the others.',
             admin_short: 'An administrator needs a password of at least 8 characters. Give “{name}” one first.',
@@ -385,6 +387,7 @@
             password = field(node, t('new_password'), 'password', 'password', 'new-password');
             showBox(node, old ? [old, password] : [password]);
             el('p', 'soft', t('password_note', { n: user.admin ? 8 : 4 }), node);
+            if (user.password && !mine) { el('p', 'soft', t('lichess_note'), node); }    // see Accounts._drop_link()
             choices(node, close, t('save'));
         });
     }
@@ -410,7 +413,7 @@
             button(row, '', t('sign_out_all'), function () { change({ action: 'sign_out_all', kennung: user.kennung }, close); });
             if (state.admin) {
                 button(row, 'danger', t('remove'), function () {
-                    question(t('remove_title', { name: user.name }), t('remove_text'), t('remove'), true, { action: 'remove', kennung: user.kennung }, state.me && user.admin);
+                    question(t('remove_title', { name: user.name }), t('remove_text') + (mine ? '' : ' ' + t('lichess_note')), t('remove'), true, { action: 'remove', kennung: user.kennung }, state.me && user.admin);
                 });
             }
             button(row, '', t('close'), close).setAttribute('data-safe', '');

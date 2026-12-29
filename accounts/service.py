@@ -358,9 +358,6 @@ class Accounts:
             except OSError as exc:
                 raise AccountError("disk") from exc
 
-    def has_password(self, kennung: str) -> bool:
-        return self._store is not None and self._store.account(kennung) is not None
-
     async def check(self, kennung: str, password: Any, address: str) -> None:
         """Ask for the password of a user at the display, where nobody signs in. Raises AccountError.
 
