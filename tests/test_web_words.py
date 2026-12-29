@@ -175,6 +175,19 @@ class ManualTest(unittest.TestCase):
                 self.assertEqual(headings(language), english, language)
 
 
+class ShortManualTest(unittest.TestCase):
+    def test_every_language_names_the_same_squares(self):
+        def text(name: str) -> str:
+            return (words.FOLDER.parents[1] / "manual" / f"short-manual-{name}.md").read_text(encoding="utf-8")
+
+        def facts(name: str) -> tuple:
+            lines = text(name).splitlines()
+            return [line.split()[0] for line in lines if line.startswith("#")], re.findall(r"\b[a-h][1-8]\b", text(name))
+
+        for language in words.LANGUAGES:
+            self.assertEqual(facts(language), facts("en"), language)
+
+
 class LookUpTest(unittest.TestCase):
     def test_parts_that_are_filled_in(self):
         self.assertEqual(words.say("x", "Too many wrong attempts. Please wait 7 seconds.", "fr").count("7"), 1)
