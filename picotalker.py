@@ -212,6 +212,8 @@ class PicoTalkerDisplay(DisplayMsg):
         eboard_type: EBoard,
         loop: asyncio.AbstractEventLoop,
         castling_voice: str = "",
+        speak_here_too: Optional[Callable[[], bool]] = None,
+        on_voices: Optional[Callable[[], None]] = None,
     ):
         """
         Initialize a PicoTalkerDisplay with voices for the user and/or computer players.
@@ -280,6 +282,8 @@ class PicoTalkerDisplay(DisplayMsg):
         self.web_audio_backend_remote = bool(web_audio_backend_remote)
         self.web_audio_emitter = web_audio_emitter
         self.web_audio_should_emit = web_audio_should_emit
+        self.speak_here_too = speak_here_too  # fork: also while a web page speaks
+        self.on_voices = on_voices  # fork: told after another speaker was chosen
         if self.audio_backend == "native" and NATIVE_AUDIO_AVAILABLE:
             self.use_native_audio = True
         else:
@@ -331,16 +335,16 @@ class PicoTalkerDisplay(DisplayMsg):
                     logger.debug("picotalker sound player stopping")
                     break  # exit the loop
                 # Audio routing scenarios:
-                # 1) web-audio-backend-remote disabled: local native/sox playback only.
-                # 2) web-audio-backend-remote enabled, but no remote client connected:
-                #    local native/sox playback only.
-                # 3) web-audio-backend-remote enabled and remote client connected:
-                #    emit to web client only (skip local playback).
+                # 1) no page with its sound on: local native/sox playback only.
+                # 2) web-audio-backend-remote disabled and a page with its sound on:
+                #    the page and the local playback speak.
+                # 3) web-audio-backend-remote enabled and a page with its sound on:
+                #    only the page speaks (skip local playback).
                 if self._should_emit_web_audio():
-                    # Scenario 3: when remote web audio is active, emit only to web client.
-                    # Keep this awaited to preserve clip order and avoid dual local+web playback.
+                    # Keep this awaited to preserve clip order.
                     await self._emit_web_audio(voice_file)
-                    continue
+                    if not self.speak_here_too or not self.speak_here_too():
+                        continue
                 played = False
                 if self.use_native_audio:
                     played = await asyncio.to_thread(self.native_sound_player, voice_file)
@@ -684,6 +688,10 @@ class PicoTalkerDisplay(DisplayMsg):
     def set_user(self, picotalker: PicoTalker):
         """Set the user talker."""
         self.user_picotalker = picotalker
+
+    def has_voice(self) -> bool:
+        """Fork: is there a speaker with clips, for the player or for the computer?"""
+        return any(talker and talker.voice_path for talker in (self.user_picotalker, self.computer_picotalker))
 
     def set_beeper(self, picotalker: PicoTalker):
         """Set the beeper talker."""
@@ -1494,6 +1502,8 @@ class PicoTalkerDisplay(DisplayMsg):
                     self.sample_beeper = False
                 else:
                     self.sample_beeper = True
+            if self.on_voices:
+                self.on_voices()
             await self.talk(["confirm.ogg"], self.BEEPER)
             await self.talk(["ok.ogg"])
 

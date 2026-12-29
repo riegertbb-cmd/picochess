@@ -234,9 +234,9 @@ pgn-elo = 1500
 web-server = 8080
 ## Enable speech synthesis in the web client when accessed from localhost
 web-speech-local = False
-## Enable speech synthesis in the web client when accessed remotely
+## Let the browser speak in the web client when accessed remotely and no user-voice or computer-voice is chosen
 web-speech-remote = True
-## Stream backend picotalker audio to remote web clients (takes priority over web-speech-remote)
+## Keep the speaker of this computer silent while a web client in the network has its sound on
 web-audio-backend-remote = False
 
 ## When in ponder mode decides how long each info is displayed. Default is 3 secs.

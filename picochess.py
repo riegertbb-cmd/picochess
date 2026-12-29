@@ -375,10 +375,17 @@ async def main() -> None:
     }
 
     def _emit_web_audio(audio_data: dict):
-        EventHandler.write_to_clients({"event": "WebAudio", "audio": audio_data})
+        EventHandler.write_sound({"event": "WebAudio", "audio": audio_data})  # fork: to pages with sound on
 
-    def _should_emit_web_audio() -> bool:
-        return bool(shared.get("web_audio_backend_remote", False)) and EventHandler.has_remote_clients()
+    def _speak_here_too() -> bool:
+        return not shared.get("web_audio_backend_remote", False)
+
+    def _publish_recorded_voice():
+        """Fork: a page speaks with a voice of its browser only when PicoChess has none."""
+        recorded = pico_talker.has_voice()
+        if shared["system_info"].get("recorded_voice") != recorded:
+            shared["system_info"]["recorded_voice"] = recorded
+            EventHandler.write_to_clients({"event": "SystemInfo", "msg": {"recorded_voice": recorded}})
 
     def _voice_volume_factor() -> int:
         return state.dgtmenu.get_voice_volume()
@@ -391,7 +398,7 @@ async def main() -> None:
         _voice_volume_factor,
         bool(args.web_server_port),
         _emit_web_audio,
-        _should_emit_web_audio,
+        EventHandler.has_sound_clients,
         args.enable_setpieces_voice,
         args.comment_factor,
         sample_beeper,
@@ -399,7 +406,10 @@ async def main() -> None:
         board_type,
         main_loop,
         args.castling_voice,
+        _speak_here_too,
+        _publish_recorded_voice,
     )
+    _publish_recorded_voice()
 
     non_main_tasks.add(asyncio.create_task(pico_talker.message_consumer()))
 

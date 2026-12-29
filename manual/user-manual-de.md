@@ -596,15 +596,20 @@ IP-Adressen, den Standort und, soweit verfügbar, Angaben zum Akku.
 
 Öffnet die Einstellungsseite zum Bearbeiten der PicoChess-Konfiguration.
 
-### Handy-Lautsprecher
+### Ton auf diesem Gerät
 
-Schaltet die Audioausgabe von PicoTalker im entfernten Webclient ein oder aus.
-Wenn sie aktiviert ist und ein entfernter Webclient verbunden ist, kann der Ton
-von PicoTalker an den entfernten Browser gesendet werden, statt diesen Clip
-lokal abzuspielen.
+Diese Taste gibt es nur auf Handys und Computern im Netzwerk. Sie tut dasselbe
+wie die Taste „Ton“ auf der Partieseite: Ist sie eingeschaltet, spricht dieses
+Gerät mit der Stimme, die unter Computerstimme und Spielerstimme gewählt ist.
+Ist dort keine gewählt, spricht der Browser mit einer eigenen Stimme in der
+eingestellten Sprache. Der Browser merkt sich die Einstellung; nach dem
+erneuten Öffnen der Seite spricht er oft erst nach dem ersten Tipp.
 
-Webclients auf localhost aktivieren die Ausgabe über entfernte Lautsprecher
-nicht.
+### Nur Handy/PC spricht
+
+Aus: Der Schachcomputer spricht immer selbst, Geräte mit eingeschaltetem Ton
+sprechen zusätzlich. Ein: Solange mindestens ein Gerät mit eingeschaltetem Ton
+verbunden ist, bleibt der Lautsprecher des Schachcomputers still.
 
 ### Audio-Backend
 
@@ -788,7 +793,7 @@ bevor du weitermachst.
 
 ### Es ist kein Ton zu hören
 
-Prüfe System > Lautstärke, Computerstimme, Spielerstimme, Handy-Lautsprecher und
+Prüfe System > Lautstärke, Computerstimme, Spielerstimme, Ton auf diesem Gerät und
 Audio-Backend. Wenn du Native-Audio unter Wayland/PipeWire verwendest, braucht
 das System möglicherweise die erforderliche ALSA-Unterstützung von PipeWire und
 einen Neustart von PicoChess.

@@ -1,0 +1,203 @@
+// Runs page-sound.js with a browser that is only made up here.
+// Called by tests/test_page_sound.py: node page_sound_test.js <page-sound.js> <words as JSON>
+// Copyright (C) 2026 riegertbb-cmd and PicoChess contributors.
+// This file is part of PicoChess and is licensed under the GNU General Public
+// License, version 3 or (at your option) any later version. See LICENSE.
+'use strict';
+const assert = require('assert');
+const fs = require('fs');
+
+const source = fs.readFileSync(process.argv[2], 'utf8');
+const words = JSON.parse(process.argv[3]);
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+function open(options) {
+    const page = Object.assign({ host: 'picochess', allowed: false, saved: {}, now: 100000, timers: [], elements: [],
+        spoken: [], sent: [], listeners: {}, muted: true, news: 0 }, options);
+    class FakeAudio {
+        constructor() { this.heard = []; page.elements.push(this); }
+        play() {
+            this.heard.push(this.src);
+            if (page.stuck) { return new Promise(() => {}); }
+            return page.allowed ? Promise.resolve() : Promise.reject(Object.assign(new Error(), { name: 'NotAllowedError' }));
+        }
+        pause() { this.paused = true; }
+    }
+    page.document = {
+        hidden: false,
+        getElementById: () => ({ classList: { toggle: (name, on) => { page.muted = on; } } }),
+        addEventListener: (name, then) => { (page.listeners[name] = page.listeners[name] || []).push(then); },
+        dispatchEvent: () => { page.news++; }
+    };
+    page.window = {
+        location: { hostname: page.host },
+        localStorage: { getItem: (key) => page.saved[key] || null, setItem: (key, value) => { page.saved[key] = value; } },
+        setTimeout: (then, time) => { page.timers.push({ then, at: page.now + time }); return page.timers.length; },
+        clearTimeout: (id) => { if (id) { page.timers[id - 1].then = null; } },
+        speechSynthesis: { cancel() {}, getVoices: () => [{ lang: 'en-US' }, { lang: 'de_DE', name: 'Anna' }], speak: (one) => page.spoken.push(one) },
+        SpeechSynthesisUtterance: class { constructor(text) { this.text = text; } }
+    };
+    new Function('window', 'document', 'Audio', 'Date', 'CustomEvent', source)(
+        page.window, page.document, FakeAudio, { now: () => page.now }, class {});
+    page.sound = page.window.PicoSound;
+    page.tap = () => { page.allowed = true; ['pointerup', 'click'].forEach((name) => (page.listeners[name] || []).forEach((then) => then({}))); };
+    page.key = () => { page.tap(); page.sound.toggle(); };
+    page.wait = (time) => {
+        page.now += time;
+        page.timers.forEach((timer) => { if (timer.then && timer.at <= page.now) { const then = timer.then; timer.then = null; then(); } });
+    };
+    page.clip = (name) => page.sound.clip({ base64: name, mime_type: 'audio/ogg', rate: 1.1 });
+    page.heard = () => [].concat(...page.elements.map((one) => one.heard)).filter((one) => /ogg/.test(one)).map((one) => one.split(',')[1]);
+    page.connect = () => page.sound.connected({ readyState: 1, send: (text) => page.sent.push(JSON.parse(text)) });
+    page.ends = () => page.elements[page.elements.length - 1].onended();
+    return page;
+}
+
+const plain = { in_checkmate: () => false, in_check: () => false };
+
+const tests = {
+    async 'a page is silent until its key is pressed'() {
+        const page = open();
+        page.connect();
+        page.clip('early');
+        assert.deepStrictEqual([page.heard(), page.sent], [[], [{ sound: false }]]);
+        page.key();
+        await settle();
+        page.clip('one');
+        page.clip('two');
+        assert.deepStrictEqual(page.heard(), ['one']);
+        page.ends();
+        assert.deepStrictEqual(page.heard(), ['one', 'two']);
+        assert.strictEqual(page.elements.length, 1);
+        assert.strictEqual(page.elements[0].playbackRate, 1.1);
+        assert.deepStrictEqual([page.sent[1], page.saved['pico-sound'], page.muted], [{ sound: true }, 'on', false]);
+        page.now += 5000;
+        page.key();
+        page.clip('three');
+        assert.deepStrictEqual([page.heard().length, page.sent[2], page.saved['pico-sound'], page.muted], [2, { sound: false }, 'off', true]);
+    },
+
+    async 'a page that is opened again speaks after the first tap'() {
+        const page = open({ saved: { 'pico-sound': 'on' } });
+        await settle();
+        assert.strictEqual(page.sound.isOn(), false);
+        page.tap();
+        assert.strictEqual(page.sound.isOn(), true);
+        await settle();
+        assert.strictEqual(page.sound.isOn(), true);
+    },
+
+    async 'when that tap is on the sound key, the sound stays on'() {
+        const page = open({ saved: { 'pico-sound': 'on' } });
+        await settle();
+        page.key();
+        assert.strictEqual(page.sound.isOn(), true);
+        page.now += 2000;
+        page.key();
+        assert.strictEqual(page.sound.isOn(), false);
+    },
+
+    async 'where the browser allows it, no tap is needed'() {
+        const page = open({ saved: { 'pico-sound': 'on' }, allowed: true });
+        await settle();
+        assert.strictEqual(page.sound.isOn(), true);
+    },
+
+    async 'a tap does nothing when the sound was switched off'() {
+        const page = open({ saved: { 'pico-sound': 'off' }, allowed: true });
+        await settle();
+        page.tap();
+        assert.strictEqual(page.sound.isOn(), false);
+    },
+
+    async 'a new connection hears at once that the page speaks, and nothing goes silent'() {
+        const page = open();
+        page.connect();
+        page.key();
+        page.connect();
+        page.sound.info({ web_audio_backend_remote: true, language: 'de' });
+        assert.deepStrictEqual(page.sent.pop(), { sound: true });
+        assert.strictEqual(page.sound.isOn(), true);
+    },
+
+    async 'a clip that never ends does not hold up the others'() {
+        const page = open();
+        page.key();
+        page.stuck = true;
+        page.clip('one');
+        page.clip('two');
+        page.wait(10000);
+        assert.deepStrictEqual(page.heard(), ['one', 'two']);
+        assert.strictEqual(page.elements.length, 2);
+        page.elements[1].duration = 1.1;
+        page.elements[1].onloadedmetadata();
+        page.clip('three');
+        page.wait(3000);
+        assert.deepStrictEqual(page.heard(), ['one', 'two', 'three']);
+    },
+
+    async 'after a sleep old clips are forgotten'() {
+        const page = open();
+        page.key();
+        page.clip('one');
+        page.clip('two');
+        page.now += 3600000;
+        page.listeners.visibilitychange.forEach((then) => then());
+        page.clip('fresh');
+        assert.deepStrictEqual(page.heard(), ['one', 'fresh']);
+    },
+
+    async 'when the browser refuses, the key shows it'() {
+        const page = open();
+        page.connect();
+        page.key();
+        await settle();
+        page.allowed = false;
+        page.clip('one');
+        await settle();
+        assert.deepStrictEqual([page.sound.isOn(), page.muted, page.sent.pop()], [false, true, { sound: false }]);
+        page.tap();
+        assert.strictEqual(page.sound.isOn(), true);
+    },
+
+    'the display of the chess computer has no sound of its own'() {
+        const page = open({ host: '127.0.0.1', saved: { 'pico-sound': 'on' } });
+        page.tap();
+        assert.deepStrictEqual([page.sound.isRemote(), page.sound.isOn(), page.elements.length], [false, false, 0]);
+    },
+
+    'the browser speaks only when there is no speaker, in the chosen language'() {
+        const page = open();
+        page.sound.setWords(words.de, 'de');
+        page.key();
+        const move = { piece: 'p', from: 'e2', to: 'e4', flags: 'b', san: 'e4' };
+        page.sound.sayMove(move, plain);
+        assert.deepStrictEqual(page.spoken, []);
+        page.sound.info({ recorded_voice: false });
+        page.sound.sayMove(move, plain);
+        page.sound.sayEnd('draw');
+        assert.deepStrictEqual(page.spoken.map((one) => [one.text, one.lang, one.voice.name]),
+            [['Bauer E 4', 'de-DE', 'Anna'], ['Partie beendet. Remis.', 'de-DE', 'Anna']]);
+    },
+
+    'moves are said as people say them'() {
+        const page = open();
+        const say = (move, board) => page.sound.moveText(Object.assign({ from: 'g1', to: 'f3', flags: 'n' }, move), Object.assign({}, plain, board));
+        page.sound.setWords(words.de, 'de');
+        assert.strictEqual(say({ piece: 'n', san: 'Nf3' }), 'Springer F 3');
+        assert.strictEqual(say({ piece: 'n', san: 'Ngf3' }), 'Springer G 1 F 3');
+        assert.strictEqual(say({ piece: 'n', san: 'N1xf3', captured: 'r', flags: 'c' }), 'Springer G 1 schlägt Turm F 3');
+        assert.strictEqual(say({ piece: 'k', san: 'O-O', to: 'g1', flags: 'k' }), 'kurze Rochade');
+        assert.strictEqual(say({ piece: 'k', san: 'O-O-O+', to: 'c1', flags: 'q' }, { in_check: () => true }), 'lange Rochade, Schach');
+        assert.strictEqual(say({ piece: 'p', san: 'exd8=Q#', from: 'e7', to: 'd8', captured: 'q', promotion: 'q', flags: 'cp' }, { in_checkmate: () => true }),
+            'Bauer schlägt Dame D 8, Dame, Schachmatt');
+        page.sound.setWords(words.en, 'xx');
+        assert.strictEqual(say({ piece: 'q', san: 'Qxf3+', captured: 'n' }, { in_check: () => true }), 'queen takes knight F 3, check');
+    }
+};
+
+(async function () {
+    for (const [name, test] of Object.entries(tests)) {
+        try { await test(); } catch (error) { console.error(name + '\n' + error.stack); process.exitCode = 1; }
+    }
+}());

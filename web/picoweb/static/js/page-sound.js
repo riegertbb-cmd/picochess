@@ -1,0 +1,253 @@
+// The voice of PicoChess on this page: a phone or a computer in the network speaks as the chess computer does.
+// Copyright (C) 2026 riegertbb-cmd and PicoChess contributors.
+// This file is part of PicoChess and is licensed under the GNU General Public
+// License, version 3 or (at your option) any later version. See LICENSE.
+//
+// The sound key is all it takes. The page tells the server whether it wants to speak, and the server then sends it the
+// clips of the chosen speaker. Only when no speaker is chosen does the browser speak with a voice of its own.
+// Rules: AGENTS.md, "PicoTalker Web Audio Routing". Tests: tests/page_sound_test.js.
+(function () {
+    'use strict';
+
+    var SAVED = 'pico-sound';     // this browser remembers what was chosen
+    var LONGEST = 10000;          // a clip whose length is not known yet may take this long (ms)
+    var TOO_OLD = 20000;          // what has waited longer than this belongs to a move that is long over
+    var SAME_TAP = 700;           // the tap that lets the page speak may have been meant for the sound key
+    var LOCALES = { en: 'en-US', de: 'de-DE', nl: 'nl-NL', fr: 'fr-FR', es: 'es-ES', it: 'it-IT' };
+    // A hundredth of a second of silence: browsers let a page speak only after a tap, and this finds out
+    var SILENCE = 'data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICA' +
+        'gICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';
+
+    var on = false;               // this page speaks
+    var waiting = false;          // it would like to, but the browser asks for a tap first
+    var tapped = -SAME_TAP;       // when such a tap came
+    var recorded = true;          // PicoChess has a speaker with clips
+    var language = 'en';
+    var words = {};
+    var socket = null;
+    var player = null;
+    var queue = [];
+    var playing = null;           // the clip that is heard now: {ends, timer}
+
+    function remote() {
+        return !/^(127\.0\.0\.1|localhost|::1|\[::1\])$/i.test(window.location.hostname || '');
+    }
+
+    function remember(wanted) {
+        try { window.localStorage.setItem(SAVED, wanted ? 'on' : 'off'); } catch (error) { /* a private window */ }
+    }
+
+    function remembered() {
+        try { return window.localStorage.getItem(SAVED) === 'on'; } catch (error) { return false; }
+    }
+
+    function tellServer() {
+        if (socket && socket.readyState === 1) { socket.send(JSON.stringify({ sound: on })); }
+    }
+
+    function show() {
+        var button = document.getElementById('btn-mute');
+        if (button) { button.classList.toggle('is-muted', !on); }
+        document.dispatchEvent(new CustomEvent('picosound'));
+    }
+
+    /* ── the clips of the speaker ─────────────────── */
+
+    function play(source, rate) {
+        if (!player) { player = new Audio(); }  // the same one again and again: an iPad lets only that speak
+        player.onended = player.onerror = player.onloadedmetadata = null;
+        player.defaultPlaybackRate = rate > 0 ? rate : 1;
+        player.src = source;
+        player.playbackRate = player.defaultPlaybackRate;
+        return Promise.resolve(player.play());
+    }
+
+    function silence() {
+        if (playing) { window.clearTimeout(playing.timer); }
+        playing = null;
+        queue = [];
+        if (player) {
+            player.onended = player.onerror = player.onloadedmetadata = null;
+            player.pause();
+        }
+        if (window.speechSynthesis) { window.speechSynthesis.cancel(); }
+    }
+
+    function next() {
+        if (!on || playing) { return; }
+        queue = queue.filter(function (clip) { return Date.now() - clip.came < TOO_OLD; });
+        var clip = queue.shift();
+        if (!clip) { return; }
+        var turn = playing = { ends: 0, timer: null };
+
+        function over() {
+            if (playing !== turn) { return; }
+            window.clearTimeout(turn.timer);
+            playing = null;
+            next();
+        }
+        // After the computer has slept, a clip may never tell that it has ended. All others would wait for it.
+        function within(time) {
+            window.clearTimeout(turn.timer);
+            turn.ends = Date.now() + time;
+            turn.timer = window.setTimeout(function () {
+                if (playing !== turn) { return; }
+                player.onended = player.onerror = player.onloadedmetadata = null;
+                player.pause();
+                player = null;  // it may be stuck for good
+                over();
+            }, time);
+        }
+
+        var played = play('data:' + (clip.audio.mime_type || 'audio/ogg') + ';base64,' + clip.audio.base64,
+            clip.audio.rate);
+        player.onended = player.onerror = over;
+        player.onloadedmetadata = function () {
+            var seconds = player.duration / player.playbackRate;
+            if (playing === turn && isFinite(seconds)) { within(seconds * 1000 + 2000); }
+        };
+        within(LONGEST);
+        played.catch(function (error) {
+            if (playing !== turn) { return; }
+            if (error && error.name === 'NotAllowedError') { askForTap(); } else { over(); }
+        });
+    }
+
+    /** What was said while nobody could hear it is not said later. */
+    function forgetOld() {
+        if (playing && Date.now() > playing.ends) { silence(); }
+        queue = queue.filter(function (clip) { return Date.now() - clip.came < TOO_OLD; });
+        next();
+    }
+
+    /* ── on and off ───────────────────────────────── */
+
+    function set(wanted) {
+        waiting = false;
+        remember(wanted);
+        if (on !== wanted) {
+            on = wanted;
+            silence();
+            if (on) {  // now, during the tap: later the browser may not allow it any more
+                play(SILENCE, 1).catch(function (error) {
+                    if (error && error.name === 'NotAllowedError') { askForTap(); }
+                });
+            }
+            tellServer();
+        }
+        show();
+    }
+
+    function askForTap() {
+        silence();
+        on = false;
+        waiting = true;
+        tellServer();
+        show();
+    }
+
+    function onTap() {
+        if (!waiting) { return; }
+        tapped = Date.now();
+        set(true);
+    }
+
+    function toggle() {
+        if (on && Date.now() - tapped < SAME_TAP) { return; }  // this very tap has just turned it on
+        set(!on);
+    }
+
+    /* ── the voice of the browser ─────────────────── */
+
+    function mayUseBrowser() {
+        var config = window.picoWebConfig || {};
+        return !!window.speechSynthesis && config.webSpeechFallback !== false;
+    }
+
+    function speak(text) {
+        if (!on || recorded || !mayUseBrowser() || !text) { return; }
+        var speech = new window.SpeechSynthesisUtterance(text);
+        speech.lang = LOCALES[language] || LOCALES.en;
+        // Safari takes the voice of the system otherwise. The list may still be empty when the page opens.
+        var voice = window.speechSynthesis.getVoices().filter(function (one) {
+            return String(one.lang).replace('_', '-').toLowerCase().indexOf(language) === 0;
+        })[0];
+        if (voice) { speech.voice = voice; }
+        window.speechSynthesis.speak(speech);
+    }
+
+    function word(key) { return words['say.' + key] || ''; }
+
+    function square(name) { return name.charAt(0).toUpperCase() + ' ' + name.charAt(1); }
+
+    /** One move as people say it: "Bauer E 4", "Springer G 1 F 3", "Dame schlägt Turm D 8, Schach". */
+    function moveText(move, board) {
+        var said;
+        if (move.flags.indexOf('k') >= 0) {
+            said = word('kingside');
+        } else if (move.flags.indexOf('q') >= 0) {
+            said = word('queenside');
+        } else {
+            var parts = [word(move.piece)];
+            // Two pieces of a kind can go there: the notation says which one, and so does the voice
+            if (/^[NBRQK]([a-h][1-8]?|[1-8])x?[a-h][1-8]/.test(move.san || '')) {
+                parts.push(square(move.from));
+            }
+            if (move.captured) { parts.push(word('takes'), word(move.captured)); }
+            parts.push(square(move.to));
+            said = parts.join(' ');
+            if (move.promotion) { said += ', ' + word(move.promotion); }
+        }
+        if (board.in_checkmate()) {
+            said += ', ' + word('mate');
+        } else if (board.in_check()) {
+            said += ', ' + word('check');
+        }
+        return said;
+    }
+
+    /* ── what the page uses ───────────────────────── */
+
+    window.PicoSound = {
+        isRemote: remote,
+        isOn: function () { return on; },
+        set: set,
+        toggle: toggle,
+        moveText: moveText,
+        sayMove: function (move, board) { if (on && !recorded) { speak(moveText(move, board)); } },
+        /** The end of a game: 'white_wins', 'black_wins', 'draw' or 'over'. */
+        sayEnd: function (end) { speak(word(end)); },
+        clip: function (audio) {
+            if (!on || !audio || !audio.base64) { return; }
+            queue.push({ audio: audio, came: Date.now() });
+            next();
+        },
+        /** A new connection: the server does not know yet whether this page speaks. */
+        connected: function (connection) {
+            socket = connection;
+            tellServer();
+            forgetOld();
+        },
+        info: function (info) {
+            if (info && Object.prototype.hasOwnProperty.call(info, 'recorded_voice')) {
+                recorded = Boolean(info.recorded_voice);
+                if (recorded && window.speechSynthesis) { window.speechSynthesis.cancel(); }
+            }
+        },
+        setWords: function (catalog, chosen) {
+            words = catalog || {};
+            language = LOCALES[chosen] ? chosen : 'en';
+        }
+    };
+
+    show();
+    if (!remote()) { return; }  // at the chess computer itself its loudspeaker speaks
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) { forgetOld(); } });
+    // A touch of the chess board makes no click, so both
+    document.addEventListener('pointerup', onTap, true);
+    document.addEventListener('click', onTap, true);
+    if (remembered()) {  // some browsers allow it at once, the others after the first tap
+        waiting = true;
+        play(SILENCE, 1).then(function () { if (waiting) { set(true); } }, function () { });
+    }
+}());

@@ -590,15 +590,20 @@ IP-adressen, locatie en batterij-informatie, waar beschikbaar.
 
 Opent de instellingenpagina om de configuratie van PicoChess te bewerken.
 
-### Telefoonluidspreker
+### Geluid op dit apparaat
 
-Schakelt webaudio op afstand voor PicoTalker in of uit. Als dit is ingeschakeld
-en er een webclient op afstand is verbonden, kan het geluid van PicoTalker naar
-de browser op afstand worden gestuurd in plaats van dat fragment lokaal af te
-spelen.
+Alleen telefoons en computers in het netwerk hebben deze knop. Hij doet
+hetzelfde als de knop "Geluid" op de partijpagina: is hij ingeschakeld, dan
+spreekt dit apparaat met de stem die bij Computerstem en Spelerstem is gekozen.
+Is daar geen stem gekozen, dan spreekt de browser met een eigen stem in de
+ingestelde taal. De browser onthoudt de instelling; na het opnieuw openen van de
+pagina spreekt hij vaak pas na de eerste tik.
 
-Webclients op localhost schakelen de route naar de luidspreker op afstand niet
-in.
+### Alleen telefoon/pc spreekt
+
+Uit: de schaakcomputer spreekt altijd zelf, apparaten met ingeschakeld geluid
+spreken ook. Aan: zolang er minstens één apparaat met ingeschakeld geluid
+verbonden is, blijft de luidspreker van de schaakcomputer stil.
 
 ### Audio-backend
 
@@ -778,7 +783,7 @@ ingesteld voordat je verdergaat.
 
 ### Er is geen geluid
 
-Controleer Systeem > Volume, Computerstem, Spelerstem, Telefoonluidspreker en
+Controleer Systeem > Volume, Computerstem, Spelerstem, Geluid op dit apparaat en
 Audio-backend. Als je Native-audio gebruikt op Wayland/PipeWire, kan het zijn
 dat het systeem de vereiste ALSA-ondersteuning van PipeWire en een herstart van
 PicoChess nodig heeft.

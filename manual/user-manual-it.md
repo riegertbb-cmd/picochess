@@ -596,13 +596,20 @@ gli indirizzi IP, la posizione e, dove disponibili, i dati della batteria.
 Apre la pagina delle impostazioni per modificare la configurazione di
 PicoChess.
 
-### Altoparlante telefono
+### Suono su questo dispositivo
 
-Attiva o disattiva l'audio web remoto per PicoTalker. Quando è attivo ed è
-collegato un client web remoto, l'audio di PicoTalker può essere inviato al
-browser remoto invece di essere riprodotto in locale per quel clip.
+Solo i telefoni e i computer della rete hanno questo tasto. Fa lo stesso del
+tasto "Suono" della pagina della partita: quando è attivo, questo dispositivo
+parla con la voce scelta in Voce computer e Voce giocatore. Se lì non ne è scelta
+nessuna, il browser parla con una voce propria nella lingua impostata. Il browser
+ricorda l'impostazione; dopo aver riaperto la pagina spesso parla solo dopo il
+primo tocco.
 
-I client web su localhost non attivano il percorso dell'altoparlante remoto.
+### Voce solo su telefono/PC
+
+Disattivo: il computer scacchistico parla sempre, e i dispositivi con il suono
+attivo parlano anch'essi. Attivo: finché è collegato almeno un dispositivo con il
+suono attivo, l'altoparlante del computer scacchistico tace.
 
 ### Backend audio
 
@@ -786,8 +793,7 @@ prima di continuare.
 
 ### Non si sente alcun suono
 
-Controlla Sistema > Volume, Voce computer, Voce giocatore, Altoparlante
-telefono e Backend audio. Se usi l'audio Native su Wayland/PipeWire, il sistema
+Controlla Sistema > Volume, Voce computer, Voce giocatore, Suono su questo dispositivo e Backend audio. Se usi l'audio Native su Wayland/PipeWire, il sistema
 potrebbe richiedere il necessario supporto ALSA di PipeWire e un riavvio di
 PicoChess.
 

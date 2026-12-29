@@ -1981,13 +1981,20 @@ class ChannelHandler(ServerRequestHandler):
 class EventHandler(WebSocketHandler):
     """Started by /event HTTP call - Clients are WebDisplay and WebVr classes"""
 
-    clients: Set[WebSocketHandler] = set()
+    clients: "Set[EventHandler]" = set()
 
     def initialize(self, shared=None):
         self.shared = shared
+        self.sound = False  # fork: this page speaks, see static/js/page-sound.js
 
     def on_message(self, message):
-        logger.debug("WebSocket message " + message)
+        logger.debug("WebSocket message %.200s", message)
+        try:
+            wish = json.loads(message)
+        except ValueError:
+            return
+        if isinstance(wish, dict) and isinstance(wish.get("sound"), bool):
+            self.sound = wish["sound"]
 
     def data_received(self, chunk):
         pass
@@ -1996,11 +2003,19 @@ class EventHandler(WebSocketHandler):
         return self.request.remote_ip or ""
 
     @classmethod
-    def has_remote_clients(cls) -> bool:
+    def has_sound_clients(cls) -> bool:
+        """Fork: is there a page in the network that speaks?"""
+        return any(client.sound for client in cls.clients)
+
+    @classmethod
+    def write_sound(cls, msg):
+        """Fork: send a clip to the pages that speak, and to no other."""
         for client in cls.clients:
-            if (client.request.remote_ip or "") not in ("127.0.0.1", "::1"):
-                return True
-        return False
+            if client.sound:
+                try:
+                    client.write_message(msg)
+                except WebSocketClosedError:
+                    logger.debug("a web client has gone")
 
     def open(self, *args: str, **kwargs: str):
         EventHandler.clients.add(self)

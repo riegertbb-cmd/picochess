@@ -554,13 +554,19 @@ location, and battery information where available.
 
 Opens the settings page for editing PicoChess configuration.
 
-### Phone Speaker
+### Sound on this device
 
-Toggles remote web audio for PicoTalker. When enabled and a remote web client is
-connected, PicoTalker audio can be sent to the remote browser instead of playing
-locally for that clip.
+Only phones and computers in the network have this key. It does the same as the
+key "Sound" on the game page: while it is on, this device speaks with the voice
+chosen under Comp Voice and User Voice. If none is chosen there, the browser
+speaks with a voice of its own in the chosen language. The browser remembers the
+setting; after opening the page again it often speaks only after the first tap.
 
-Localhost web clients do not enable the remote speaker path.
+### Only phone/PC speaks
+
+Off: the chess computer always speaks itself, and devices with their sound on
+speak as well. On: as long as at least one device with its sound on is
+connected, the speaker of the chess computer stays silent.
 
 ### Audio Backend
 
@@ -734,7 +740,7 @@ Set Pos, wait for the position setup confirmation before continuing.
 
 ### There Is No Sound
 
-Check System > Volume, Comp Voice, User Voice, Phone Speaker, and Audio Backend.
+Check System > Volume, Comp Voice, User Voice, Sound on this device, and Audio Backend.
 If using Native audio on Wayland/PipeWire, the system may need the required
 PipeWire ALSA support and a PicoChess restart.
 
