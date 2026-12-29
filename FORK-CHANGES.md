@@ -20,6 +20,16 @@ Die Änderungen dieses Forks stammen von Andreas Rieger (GitHub: `riegertbb-cmd`
 und Claude (KI von Anthropic). „riegertbb-cmd“ in den Dateiköpfen steht für
 Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 
+## 2026-12-29: The screen of a phone or a computer stays on during a game
+
+While a game is running and the page can be seen, no screen saver starts there (Display > Screen stays on during a game, for
+each device). Without HTTPS this works in Firefox, Chrome and Edge, not in Safari.
+
+New files (GPL-3.0-or-later): `web/picoweb/static/js/stay-awake.js`, `tests/stay_awake_test.js`, `tests/test_stay_awake.py`.
+
+Modified files of the original program: `web/picoweb/templates/clock.html`, `manual/user-manual-*.md`. Also changed:
+`web/game_texts.py`, `docs/look.md`, `web/AGENTS.md`.
+
 ## 2026-12-29: The menu Sound > Announcements
 
 After the first test on a real board. The moves that the player makes are not said any more, only check, mate and draw

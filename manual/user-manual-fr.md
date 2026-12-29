@@ -744,6 +744,14 @@ Choisit le thème de l’interface Web :
 - Selon l’heure
 - Auto
 
+### Écran allumé pendant la partie
+
+Seulement sur les téléphones et ordinateurs du réseau. Tant qu'une partie est en
+cours et que cette page est visible, l'écran ne s'éteint pas et aucun
+économiseur ne se lance. Cela prend fin après une heure sans coup ni toucher. Le
+navigateur retient le choix pour cet appareil. Dans Safari et sur iPhone ou iPad,
+c'est impossible sans HTTPS ; la tuile l'indique alors.
+
 ## 14. Procédures courantes
 
 ### Continuer à partir d’une position PGN sur un échiquier électronique physique

@@ -743,6 +743,14 @@ Selecciona el tema de la interfaz web:
 - Según la hora
 - Automático
 
+### Pantalla encendida durante la partida
+
+Solo en móviles y ordenadores de la red. Mientras hay una partida en curso y esta
+página está a la vista, la pantalla no se apaga ni aparece el salvapantallas.
+Termina tras una hora sin jugadas ni toques. El navegador recuerda la elección
+para este dispositivo. En Safari y en un iPhone o iPad no es posible sin HTTPS;
+el mosaico lo indica entonces.
+
 ## 14. Procedimientos habituales
 
 ### Continuar desde una posición PGN en un tablero electrónico físico

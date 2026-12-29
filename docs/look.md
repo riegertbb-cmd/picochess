@@ -106,6 +106,13 @@ dann den Eintrag, und statt der gewohnten Tasten stehen dort Zurück, Voriges, N
 - Auf einem Gerät mit eigenem Display ([Appliance](appliance.md)) gehören dazu auch das Bild beim Start, die
   Bildschirmtastatur und der Hinweis auf ein Update.
 
+## Bildschirm an lassen
+
+Auf einem Handy oder PC geht der Bildschirm während einer laufenden Partie nicht aus, solange die Seite zu sehen ist. Das
+lässt sich je Gerät unter **Anzeige > Bildschirm bleibt in der Partie an** abschalten und endet nach einer Stunde ohne Zug
+und ohne Berührung. In Firefox, Chrome und Edge geht das ohne HTTPS mit einem unsichtbaren Video, in Safari und auf iPhone
+und iPad erst mit HTTPS.
+
 ## Browser
 
 Das Aussehen „Elfenbein und Schwarz“ braucht Chrome oder Edge ab Version 108, Safari ab 16 oder Firefox ab 121. Ein

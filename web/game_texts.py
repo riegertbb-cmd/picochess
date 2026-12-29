@@ -29,6 +29,8 @@ CLOCK_TEXTS = (
 
 GAME_TEXTS: dict[str, dict[str, str]] = {
     "en": {
+        "awake.tile": "Screen stays on during a game",
+        "awake.impossible": "Not possible in this browser",
         "header.player": "Player",
         "header.remote_player": "Remote Player",
         "header.vs": "vs",
@@ -73,6 +75,8 @@ GAME_TEXTS: dict[str, dict[str, str]] = {
         "system.retro_group": "Retro Computers",
     },
     "de": {
+        "awake.tile": "Bildschirm bleibt in der Partie an",
+        "awake.impossible": "In diesem Browser nicht möglich",
         "header.player": "Spieler",
         "header.remote_player": "Gegenspieler",
         "header.vs": "gegen",
@@ -117,6 +121,8 @@ GAME_TEXTS: dict[str, dict[str, str]] = {
         "system.retro_group": "Retro-Computer",
     },
     "nl": {
+        "awake.tile": "Scherm blijft aan tijdens de partij",
+        "awake.impossible": "Niet mogelijk in deze browser",
         "header.player": "Speler",
         "header.remote_player": "Speler op afstand",
         "header.vs": "tegen",
@@ -161,6 +167,8 @@ GAME_TEXTS: dict[str, dict[str, str]] = {
         "system.retro_group": "Retro",
     },
     "fr": {
+        "awake.tile": "Écran allumé pendant la partie",
+        "awake.impossible": "Impossible dans ce navigateur",
         "header.player": "Joueur",
         "header.remote_player": "Joueur à distance",
         "header.vs": "contre",
@@ -205,6 +213,8 @@ GAME_TEXTS: dict[str, dict[str, str]] = {
         "system.retro_group": "Rétro",
     },
     "es": {
+        "awake.tile": "Pantalla encendida durante la partida",
+        "awake.impossible": "No es posible en este navegador",
         "header.player": "Jugador",
         "header.remote_player": "Jugador remoto",
         "header.vs": "contra",
@@ -249,6 +259,8 @@ GAME_TEXTS: dict[str, dict[str, str]] = {
         "system.retro_group": "Retro",
     },
     "it": {
+        "awake.tile": "Schermo acceso durante la partita",
+        "awake.impossible": "Non possibile in questo browser",
         "header.player": "Giocatore",
         "header.remote_player": "Giocatore remoto",
         "header.vs": "contro",

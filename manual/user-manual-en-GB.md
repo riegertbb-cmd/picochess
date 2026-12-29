@@ -699,6 +699,14 @@ Selects the web user-interface theme:
 - Time
 - Auto
 
+### Screen stays on during a game
+
+Only on phones and computers in the network. While a game is running and this
+page can be seen, the screen does not switch off and no screen saver starts.
+This ends after an hour without a move or a touch. The browser remembers the
+choice for this device. In Safari and on an iPhone or iPad it is not possible
+without HTTPS; the tile then says so.
+
 ## 14. Common Workflows
 
 ### Continue From A PGN Position On A Physical E-Board

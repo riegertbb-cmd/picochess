@@ -882,6 +882,7 @@
         <script type="text/javascript" src="/static/js/boardview.js?v=1"></script>
         <script type="text/javascript" src="/static/js/board-hints.js?v=1"></script>
         <script type="text/javascript" src="/static/js/game-keys.js?v=4"></script>
+        <script type="text/javascript" src="/static/js/stay-awake.js?v=1"></script>
         <script type="text/javascript" src="/static/js/account-strip.js?v=2"></script>
         <script type="text/javascript" src="/static/js/page-sound.js?v=3"></script>
         <script type="text/javascript" src="/static/js/app.js?v=35-announce"></script>
@@ -2378,8 +2379,12 @@
                     { icon:'🌓', label:'Theme',  key:'theme'  },
                     { icon:'🕰️', label:'Clock Only', key:'clock' },
                     { icon:'🧩', label:'Setup help', key:'hints' },
-                    { icon:'↳', label:'PGN Lines', key:'pgn-lines' }
-                ].filter(function(cat) { return !(cat.key === 'theme' && '{{ look }}' === 'ivory'); });  // has its own colours
+                    { icon:'↳', label:'PGN Lines', key:'pgn-lines' },
+                    { icon:'☀️', label:'Screen stays on during a game', key:'awake' }  // fork: stay-awake.js
+                ].filter(function(cat) {
+                    if (cat.key === 'awake') return window.PicoAwake.isRemote();
+                    return !(cat.key === 'theme' && '{{ look }}' === 'ivory');  // has its own colours
+                });
                 var grid = document.createElement('div');
                 grid.className = 'pico-sub-tile-grid';
                 cats.forEach(function(cat) {
@@ -2396,6 +2401,22 @@
                             renderDisplayTiles();
                         });
                         grid.appendChild(linesBtn);
+                        return;
+                    }
+                    if (cat.key === 'awake') {
+                        var awakeBtn = document.createElement('button');
+                        awakeBtn.className = 'pico-sub-tile';
+                        var awakeLabel = document.createElement('span'); awakeLabel.className = 'pico-sub-tile-label';
+                        awakeLabel.textContent = cat.icon + ' ' + cat.label;
+                        var awakeSub = document.createElement('span'); awakeSub.className = 'pico-sub-tile-sub';
+                        awakeSub.textContent = !window.PicoAwake.isPossible() ? 'Not possible in this browser'
+                            : window.PicoAwake.isWanted() ? 'On' : 'Off';
+                        awakeBtn.appendChild(awakeLabel); awakeBtn.appendChild(awakeSub);
+                        awakeBtn.addEventListener('click', function() {
+                            if (window.PicoAwake.isPossible()) window.PicoAwake.toggle();
+                            renderDisplayTiles();
+                        });
+                        grid.appendChild(awakeBtn);
                         return;
                     }
                     var dc = DISPLAY_CATS[cat.key];

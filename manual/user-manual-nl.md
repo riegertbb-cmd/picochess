@@ -740,6 +740,14 @@ Kiest het thema van de webinterface:
 - Tijd
 - Automatisch
 
+### Scherm blijft aan tijdens de partij
+
+Alleen op telefoons en computers in het netwerk. Zolang er een partij loopt en
+deze pagina zichtbaar is, gaat het scherm niet uit en start er geen
+schermbeveiliging. Na een uur zonder zet en zonder aanraking stopt dit. De
+browser onthoudt de keuze voor dit apparaat. In Safari en op een iPhone of iPad
+kan het niet zonder HTTPS; de tegel zegt dat dan.
+
 ## 14. Veelgebruikte werkwijzen
 
 ### Verdergaan vanuit een PGN-stelling op een fysiek e-bord

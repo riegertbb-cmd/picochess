@@ -484,6 +484,13 @@ work on the other one.
 See the top-level `AGENTS.md`, "Starting And Ending A Game On The Page". The words are in
 `web/game_texts.py`, `tests/game_keys_test.js` runs the script with a made-up page.
 
+## Screen Stays On (Fork Feature)
+
+`stay-awake.js` keeps the screen of a phone or a PC on while a game is running (`PicoGame.canEnd()`), chosen per device.
+With HTTPS it takes the Screen Wake Lock, without it a tiny video from a canvas **stream**: Chromium and Firefox hold the
+screen for a playing media stream, not for an ordinary silent video. WebKit does for neither, so Safari is told that it is
+not possible. An hour without a move or a touch ends it, or a phone that was left alone would be empty in the morning.
+
 ## Merge And Risk Guidance
 
 - Keep web-client commits small and separable from backend game-flow changes.

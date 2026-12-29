@@ -749,6 +749,14 @@ Seleziona il tema dell'interfaccia web:
 - In base all’ora
 - Automatico
 
+### Schermo acceso durante la partita
+
+Solo su telefoni e computer della rete. Finché una partita è in corso e questa
+pagina è visibile, lo schermo non si spegne e non parte il salvaschermo. Finisce
+dopo un'ora senza mosse e senza tocchi. Il browser ricorda la scelta per questo
+dispositivo. In Safari e su iPhone o iPad non è possibile senza HTTPS; il
+riquadro in quel caso lo dice.
+
 ## 14. Procedure comuni
 
 ### Continuare da una posizione PGN su una scacchiera elettronica fisica

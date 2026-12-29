@@ -748,6 +748,14 @@ Wählt das Design der Web-Benutzeroberfläche:
 - Zeitgesteuert
 - Automatisch
 
+### Bildschirm bleibt in der Partie an
+
+Nur auf Handys und Computern im Netzwerk. Solange eine Partie läuft und diese
+Seite zu sehen ist, geht der Bildschirm nicht aus und es kommt kein
+Bildschirmschoner. Nach einer Stunde ohne Zug und ohne Berührung endet das. Der
+Browser merkt sich die Wahl für dieses Gerät. In Safari und auf iPhone und iPad
+geht es ohne HTTPS nicht; die Kachel sagt es dann.
+
 ## 14. Häufige Abläufe
 
 ### Von einer PGN-Stellung aus auf einem physischen E-Brett weiterspielen
