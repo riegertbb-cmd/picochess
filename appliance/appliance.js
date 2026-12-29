@@ -207,7 +207,7 @@
         en: ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'],
         de: ['qwertzuiopü', 'asdfghjklöä', 'yxcvbnmß'],
         nl: ['qwertyuiopë', 'asdfghjklï', 'zxcvbnmé'],
-        fr: ['azertyuiopé', 'qsdfghjklmè', 'wxcvbnàçêù'],
+        fr: ['azertyuiopéîï', 'qsdfghjklmèôë', 'wxcvbnàçêùâû'],
         es: ['qwertyuiopá', 'asdfghjklñé', 'zxcvbnmíóú'],
         it: ['qwertyuiopè', 'asdfghjklàò', 'zxcvbnméìù']
     };

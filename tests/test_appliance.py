@@ -1018,6 +1018,7 @@ class KeyboardTest(unittest.TestCase):
         for name, letters in layouts.items():
             self.assertLessEqual(set("abcdefghijklmnopqrstuvwxyz"), set(letters), name)
             self.assertEqual(len(letters), len(set(letters)), name)
+        self.assertLessEqual(set("éèêëàâîïôùûç"), set(layouts["fr"]))
 
 
 class HooksTest(unittest.TestCase):

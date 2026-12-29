@@ -2696,6 +2696,7 @@ class LicenseTextHandler(_LicensesHandler):
 
 def _render_manual_inline(text: str) -> str:
     escaped = html_lib.escape(text)
+    escaped = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", escaped)  # fork: bold, else the stars show
     return re.sub(r"`([^`]+)`", r"<code>\1</code>", escaped)
 
 
@@ -2773,14 +2774,17 @@ def _render_manual_markdown(markdown_text: str) -> str:
 
 
 class ManualHandler(ServerRequestHandler):
+    def initialize(self, name: str = "user-manual", fallback: str = "en-GB"):  # fork: the short manual too
+        self.manual, self.fallback = name, fallback
+
     def get(self):
         # fork: the manual in the language of PicoChess, where there is one; English otherwise
         setting = appliance.ini_setting(Path(__file__).parent, "language", "en")
         language = page_words.language(setting)
-        manual_path = os.path.join(os.path.dirname(__file__), "manual", f"user-manual-{language}.md")
+        manual_path = os.path.join(os.path.dirname(__file__), "manual", f"{self.manual}-{language}.md")
         if not os.path.isfile(manual_path):
-            language = "en-GB"
-            manual_path = os.path.join(os.path.dirname(__file__), "manual", "user-manual-en-GB.md")
+            language = self.fallback
+            manual_path = os.path.join(os.path.dirname(__file__), "manual", f"{self.manual}-{language}.md")
         try:
             with open(manual_path, "r", encoding="utf-8") as manual_file:
                 manual_markdown = manual_file.read()
@@ -2797,7 +2801,7 @@ class ManualHandler(ServerRequestHandler):
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PicoChess Web Client User Manual</title>
+""" + f"<title>{html_lib.escape(manual_markdown.splitlines()[0].lstrip('# '))}</title>" + """
 <style>
 :root { color-scheme: light; }
 body {
@@ -3315,6 +3319,7 @@ class WebServer:
             (r"/help", HelpHandler, dict(theme=theme)),
             (r"/licenses", LicensesPageHandler, dict(theme=theme, shared=shared)),
             (r"/licenses/text/([A-Za-z0-9._-]+)", LicenseTextHandler, dict(theme=theme, shared=shared)),
+            (r"/manual/short", ManualHandler, dict(name="short-manual", fallback="en")),  # fork
             (r"/manual/?", ManualHandler),
             (r"/manual/user-manual-en-GB.html", ManualHandler),
             (r"/channel", ChannelHandler, dict(shared=shared)),
