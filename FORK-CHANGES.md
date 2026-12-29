@@ -23,7 +23,8 @@ Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 ## 2026-12-29: The name of the user in the game
 
 Who starts a new game on a page after signing in stands in it with that name, on the page and in the saved PGN. In all other
-cases it is the name of `pgn-user`, as before. A name that is changed in the menu also survives a change of the mode.
+cases it is the name of `pgn-user`, as before. A name that is changed in the menu also survives a change of the mode. The
+rating (`pgn-elo`) stays with that name only; other players have a dash.
 
 New files (GPL-3.0-or-later): `playername.py`, `tests/test_playername.py`.
 

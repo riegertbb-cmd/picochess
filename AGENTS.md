@@ -2036,7 +2036,9 @@ because setting the pieces up is a new game of its own.
 
 - `user_name` in `system_info` is what is shown. The setting is `own_name`; the menu shows and changes that one only, or
   the name of a user would get into `picochess.ini`.
-- The rating belongs to `own_name`. Names do not go into the log: `pgn.py` logs moves without headers.
+- The rating belongs to `own_name`. PicoChess says it again before every game and after a change of the engine
+  (`update_elo_display()`), so what comes with `SYSTEM_INFO` goes through `playername.note_news()`.
+- Names do not go into the log: `pgn.py` logs moves without headers.
 
 ## Starting And Ending A Game On The Page (Fork Feature)
 

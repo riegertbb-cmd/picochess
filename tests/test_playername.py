@@ -146,6 +146,26 @@ class HeadersTest(unittest.IsolatedAsyncioTestCase):
         await self.mode(Mode.NORMAL)
         self.assertEqual(("Player", "1500"), (self.shared["headers"]["White"], self.shared["headers"]["WhiteElo"]))
 
+    async def test_a_rating_that_comes_later_is_the_owners(self):
+        # PicoChess says it before every new game and after a change of the engine, see update_elo_display()
+        await self.begin("Ada")
+        await self.display.task(Message.SYSTEM_INFO(info={"user_elo": "1500", "engine_elo": 3000}))
+        self.assertEqual(("Ada", "-", "Lc0"), await self.begin("Ada"))
+        self.assertEqual("-", self.shared["system_info"]["user_elo"])
+        await self.mode(Mode.NORMAL)
+        self.assertEqual("-", self.shared["headers"]["WhiteElo"])
+        self.assertEqual(("Player", "1500", "Lc0"), await self.begin(""), "the owner keeps theirs")
+        await self.display.task(Message.SYSTEM_INFO(info={"user_elo": "1520"}))
+        self.assertEqual(("Player", "1520", "Lc0"), await self.begin("Player"))
+
+    async def test_the_owner_who_has_signed_in_changes_their_rating(self):
+        await self.begin("Player")
+        await self.set_player(name="Player", elo="1800")
+        self.assertEqual("1800", self.shared["system_info"]["user_elo"])
+        self.assertEqual({"own_name": "Player", "own_elo": "1800", "user_elo": "1800"}, self.pages.call_args.args[0]["msg"])
+        await self.set_player(name="Eva", elo="1900")  # another name: the game keeps its player and rating
+        self.assertEqual(("Player", "1800"), tuple(self.shared["system_info"][k] for k in ("user_name", "user_elo")))
+
     async def test_a_name_with_quotation_marks(self):
         self.assertEqual("Ada 'die Schnelle'", (await self.begin('Ada "die Schnelle"'))[0])
 
@@ -180,7 +200,7 @@ class HooksTest(unittest.TestCase):
 
     def test_they_are_there(self):
         for name, *texts in (
-            ("server.py", 'settings["guard"].name(self)', "playername.give_name(self.shared, message)", "playername.note_own("),
+            ("server.py", 'settings["guard"].name(self)', "playername.give_name(self.shared, message)", "playername.note_news("),
             ("server.py", "playername.set_own(self.shared, update)"),
             ("picostate.py", "msg.player = self.player"),
             ("pgn.py", "pgn_game.mainline_moves(),  # fork"),  # no names in the log

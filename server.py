@@ -4129,7 +4129,7 @@ class WebDisplay(DisplayMsg):
                 "rspeed" in message.info and message.info["rspeed"] != self.shared["system_info"].get("rspeed")
             )
             self.shared["system_info"].update(message.info)
-            playername.note_own(self.shared["system_info"], message.info)  # fork
+            playername.note_news(self.shared, message.info)  # fork
             # Let the web client know whether a physical board is connected so it
             # can make the diagram read-only when appropriate.
             self.shared["system_info"]["has_board"] = ModeInfo.get_eboard_type() != EBoardType.NOEBOARD
