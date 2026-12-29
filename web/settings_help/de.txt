@@ -1,0 +1,91 @@
+# Copyright (C) 2026 riegertbb-cmd and PicoChess contributors
+# License: GPL-3.0-or-later (see LICENSE)
+# Explanations of picochess.ini for the settings page, after the comments of the ini files. "key = text".
+
+allow-onboard-without-auth = WLAN-Einrichtung ohne Anmeldung von privaten Adressen erlauben, bis PicoChess einen Verwalter hat (docs/accounts.md).
+alt-move = Im Modus Normal und Ponder darf ein anderer Zug für PicoChess direkt ausgeführt werden. Vorgabe: aus.
+audio-backend = Wiedergabe der Stimme: native (Vorgabe) oder sox. sox für reine ALSA-Systeme oder wenn du den SoX-Spieler bevorzugst.
+beep-config = Töne des DGTPi-Summers oder Klangproben: none (keine), some (einige), all (alle) oder sample (eigene ogg-Dateien in talker/voices/en/beeper).
+beep-some-level = Nur bei beep-config = some: welche Ereignisse piepen, als Summe aus 1 (Rücknahme, Partieende, neue Partie, Computerzug, Figuren stellen), 2 (Tastendruck), 4 (Damen-Menü), 8 (Bestätigungen). Bei sample: 0 aus, 1 Zugbestätigung, 2 auch Tasten.
+board-hints = Zeigt auf der Webseite, welche Figuren auf dem elektronischen Brett falsch stehen und wohin sie gehören: blink (blinkend, Vorgabe), steady (ohne Blinken) oder off.
+board-type = Art des elektronischen Bretts: certabo, chesslink, chessnut, citrine (braucht dgt-port), dgt (Vorgabe), ichessone oder noeboard (nur über die Webseite).
+book = Eröffnungsbuch beim Start, Pfad relativ zum PicoChess-Ordner. Vorgabe ist Buch h (h-varied.bin).
+bt-pair-pin = Vorgabe-PIN, wenn ein Handy beim Koppeln nach einer PIN fragt (experimentell).
+bt-pair-timeout = Zeitgrenze für das Koppeln in Sekunden (Vorgabe 40, höchstens 300).
+castling-voice = Aussprache der Rochade bei Stimmen mit beiden Aufnahmen (de:thorsten): rochade (Vorgabe) oder roschade.
+clockside = Seite der Uhr bei DGT3000/DGTPi (Vorgabe links). Vertauscht die angezeigten Zeiten von Weiß und Schwarz.
+comment-factor = Wahrscheinlichkeit gesprochener und geschriebener Kommentare in Prozent (0 bis 100, Vorgabe 100). Braucht eine Stimme mit Kommentaren.
+computer-voice = Stimme für die Züge des Computers (Ordner unter talker/voices).
+continue-game = Nach einem Neustart die letzte Partie weiterspielen. Vorgabe: aus.
+countdown-during-brain-display = Brain/Hand-Trainer: True lässt die Uhr während des Figurenhinweises weiterlaufen. Vorgabe False (Uhr hält an).
+def-timectrl = Bedenkzeit beim Wechsel von einer MAME- oder PGN-Engine zu einer anderen Engine.
+depth = Höchste Suchtiefe der Engine je Zug (0 = aus, bis 99). Ist sie gesetzt, gilt keine Bedenkzeit.
+dgt-port = Serieller Anschluss des DGT-Bretts. Leer lassen: PicoChess sucht das Brett selbst (empfohlen).
+dgtpi = Nur für DGTPi oder Raspberry Pi mit verdrahteter DGT3000! Mit anderer Hardware an den GPIO-Pins kann etwas Schaden nehmen.
+disable-confirm-message = Bestätigungsmeldungen auf der Uhr abschalten.
+disable-revelation-leds = Die LEDs des Revelation-II-Bretts ausschalten.
+disable-short-notation = Keine Kurznotation der Züge (nur Uhren außer XL).
+email = Adresse, an die fertige Partien geschickt werden (per SMTP oder Mailgun). Leer: kein Versand.
+enable-capital-letters = Uhr zeigt nur Großbuchstaben (nicht bei DGT XL und Revelation II).
+enable-console = Statt eines Bretts eine Befehlszeile benutzen.
+enable-setpieces-voice = Den letzten Computerzug nochmals ansagen, wenn „Figuren stellen“ angezeigt wird.
+engine = Engine beim Start (Pfad). Vorsicht: ein falscher Eintrag verhindert den Start.
+engine-level = Spielstärke beim Start; gültige Werte stehen in engines/<Plattform>/<Engine>.uci.
+engine-menu-sort = Reihenfolge der Retro-Engines im Menü: file (Vorgabe), engine oder manufacturer.
+engine-remote-home = Ordner der Engines auf dem entfernten Rechner.
+engine-remote-key = Privater SSH-Schlüssel für die Anmeldung; der Server braucht den öffentlichen.
+engine-remote-pass = Passwort auf dem entfernten Rechner.
+engine-remote-server = IP-Adresse des Rechners mit der entfernten Engine; dazu engine-remote-home setzen.
+engine-remote-user = Benutzer auf dem entfernten Rechner.
+flexible-analysis = Freie Analyse im Modus Analyse (ohne Prüfung der Züge). Vorgabe: an.
+hotspot-ssid = WLAN-Name des Handy-Hotspots, mit dem sich PicoChess verbindet, wenn PAN scheitert.
+language = Sprache der Meldungen: en, de, nl, fr, es oder it. Vorgabe Englisch.
+location = Ort in der PGN-Datei statt der automatischen Ortsbestimmung (Vorgabe auto).
+log-file = Protokolldatei im Ordner log; sechs Dateien werden reihum behalten.
+log-level = Ausführlichkeit des Protokolls: debug, info, warning (Vorgabe), error, critical.
+mailgun-key = Zugangsschlüssel für den Mailversand über Mailgun. Leer: nicht benutzt.
+node = Höchste Zahl untersuchter Stellungen je Zug (0 = aus). Ist sie gesetzt, gilt keine Bedenkzeit.
+online-decrement = Sekunden, die nach jedem eigenen Zug von der Restzeit abgezogen werden, zum Abgleich mit Online-Servern (Vorgabe 2).
+pgn-elo = Deine Elo-Zahl für die PGN-Datei und für automatisch angepasste Spielstärken.
+pgn-file = PGN-Datei, in die Partien am Ende geschrieben werden (Ordner games).
+pgn-user = Dein Name in der PGN-Datei.
+pieces = Figurensatz der Webseite: cburnett, chessnut, fantasy oder merida (Vorgabe).
+ponder-interval = Wie lange jede Angabe im Modus Ponder steht, 1 bis 8 Sekunden (Vorgabe 3).
+premove = Vorauszüge erkennen. Vorgabe: an.
+rating-deviation = Schwankung deiner Wertung für die automatische Elo-Anpassung (Startwert 350).
+rdisplay = Grafik (Artwork) der MAME-Engines anzeigen. Nur ab Raspberry Pi 4B. Ohne grafische Oberfläche stürzt PicoChess ab; dann in der Datei auf False setzen.
+remote-picochess-url = Adresse eines anderen PicoChess für den Modus Remote mit elektronischem Brett.
+rolling-display-ponder = Im Modus Ponder wechselnd Zeit, Bewertung, Tiefe und Tipp anzeigen. Vorgabe: aus.
+rsound = Ton der MAME-Engines. Vorgabe: aus.
+rspeed = Tempo der MAME-Engines, 0 bis 10 (1.0 = Original, 0 = so schnell wie möglich). Nur ab Raspberry Pi 4B. Leer: Original.
+rwindow = Bei MAME-Grafik: Fenster (True, Vorgabe) oder Vollbild (False).
+show-engine = Nach Start und neuer Partie die Engine anzeigen. Vorgabe: an.
+slow-slide = Trägere Figurenerkennung beim DGT-Brett, 0 bis 9. Nur bei Problemen beim Schieben von Figuren.
+smtp-encryption = Verschlüsselt (SSL, Port 465) mit dem Mailserver sprechen, z. B. bei Gmail nötig.
+smtp-from = Absenderadresse, falls der Server sonst Spam vermutet.
+smtp-pass = Passwort des Mailservers; manche Dienste verlangen ein App-Passwort.
+smtp-server = Adresse des Mailservers (z. B. smtp.gmail.com). Leer: kein Versand per SMTP.
+smtp-starttls = STARTTLS benutzen (Port 587). Dann smtp-encryption weglassen.
+smtp-user = Benutzername am Mailserver, falls er eine Anmeldung verlangt.
+speed-voice = Sprechtempo, 0 bis 9 (Vorgabe 2 = 100 %, je Stufe 5 %).
+theme = Aussehen der Webseite: light, dark (Vorgabe), time (nach Uhrzeit), auto (nach Sonnenstand) oder leer.
+time = Bedenkzeit beim Start. „5 0“ = 5 Minuten; „5 3“ = 5 Minuten plus 3 s; „7“ = 7 s je Zug; „40 90 0 30“ = 40 Züge in 90 Minuten, Rest in 30.
+trainer-max-players = Wie viele Spieler der Schachtrainer behält, 1 bis 1024.
+tutor-brain-hint-display = Brain/Hand-Trainer: Sekunden, die der Hinweis „Zieh eine …“ auf der Uhr steht (0 = bis zum Zug, 1 bis 8).
+tutor-brain-reveal-display = Brain/Hand-Trainer: Mindestzeit in Sekunden, die der verratene Zug auf dem Webbrett bleibt (0 bis 8, Vorgabe 3).
+tutor-coach = Pico Coach bewertet Zug und Stellung auf Wunsch: on (über das Menü), lift (auch durch Anheben des Königs) oder off (Vorgabe).
+tutor-comment = Pico-Kommentare: bei bestimmten Engines (single), immer (all) oder nie (off, Vorgabe).
+tutor-engine = Andere Engine für den PicoTutor statt der Vorgabe (a-stockf).
+tutor-explorer = Zeigt die Namen der Eröffnung. Vorgabe: aus.
+tutor-remote-engine = Tutor-Engine auf einem entfernten Rechner; sonst tutor-engine.
+tutor-watcher = Pico Watcher bewertet Züge von selbst, warnt vor Patzern und schlägt Züge vor. Vorgabe: aus.
+user-voice = Stimme für deine eigenen Züge (Ordner unter talker/voices).
+volume-voice = Lautstärke der Stimmen, 0 bis 20 (Vorgabe 14 = 70 %).
+web-audio-backend-remote = Lautsprecher dieses Rechners stumm halten, solange eine Webseite im Netz den Ton eingeschaltet hat.
+web-board-theme = Brett der Webseite: blue, green, metal, natural_wood (Vorgabe), newspaper, soft, wood oder ivory.
+web-look = Aussehen der Webseiten: ivory (große Uhren und Tasten, Vorgabe) oder classic.
+web-server = Port des eingebauten Webservers.
+web-speech-local = Sprachausgabe im Browser auf diesem Gerät.
+web-speech-remote = Browser auf anderen Geräten sprechen lassen, wenn keine Stimme gewählt ist.
+web-system-login = Programmen auf anderen Geräten auch die Anmeldung mit einem Benutzer des Betriebssystems erlauben. Nur bei Bedarf: wer hier rät, rät das SSH-Passwort. Vorgabe False.
+window-control-backend = Steuerung der Fenster im Betrieb: auto, xdotool, ydotool, swaymsg oder none. Unter Wayland wirken Änderungen oft erst nach einem Neustart.

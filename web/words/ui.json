@@ -358,7 +358,7 @@
 ["Phase", "Period", "Fase", "Période", "Periodo", "Fase"],
 ["Am Zug", "To move", "Aan zet", "Au trait", "Le toca", "Ha la mossa"],
 ["Ist am Zug", "Is to move", "Is aan zet", "A le trait", "Le toca mover", "Deve muovere"],
-["Freeze", "Freeze", "Freeze", "Freeze", "Freeze", "Freeze"],
+["Stopp bei 0:00", "Freeze", "Stop bij 0:00", "Arrêt à 0:00", "Parada en 0:00", "Stop a 0:00"],
 ["Eigene Zeiten", "Own times", "Eigen tijden", "Temps personnalisés", "Tiempos propios", "Tempi personali"],
 ["Weiß: Minuten", "White: minutes", "Wit: minuten", "Blancs : minutes", "Blancas: minutos", "Bianco: minuti"],
 ["Schwarz: Minuten", "Black: minutes", "Zwart: minuten", "Noirs : minutes", "Negras: minutos", "Nero: minuti"],
