@@ -1143,6 +1143,9 @@ small, because upstream is merged into this fork by merge commit.
   resolves every text id that starts with `lichess_` there, and notices are
   sent as `Message.SHOW_TEXT("K20_lichess_...")`. Do not add Lichess texts to
   `dgt/translate.py` itself.
+  Dutch, French, Spanish and Italian for every clock text of this fork (Lichess, app board,
+  trainer, missing ROMs, declined draw) stand in `dgt/fork_texts.py`; a new one needs its row there
+  (`tests/test_fork_clock_texts.py`).
 - The clock menu has one entry `Game -> Lichess` (`MenuState.GAME_LICHESS`)
   with a single rotating item state (`GAME_LICHESS_ITEM`) driven by
   `CLOCK_MENU_ITEMS`. The submenu opens with the likely next step

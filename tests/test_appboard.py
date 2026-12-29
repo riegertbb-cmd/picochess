@@ -1419,7 +1419,7 @@ class TextTest(unittest.TestCase):
         self.assertEqual(set(CLOCK_TEXTS) - used - {"appboard_menu"}, set())
 
     def test_the_language_of_the_clock(self):
-        for language, text in (("de", "dein Zug"), ("en", "yourmove"), ("nl", "yourmove")):
+        for language, text in (("de", "dein Zug"), ("en", "yourmove"), ("nl", "jouw zet")):
             shown = DgtTranslate("none", 0, language, "version").text("N00_appboard_your_move")
             self.assertEqual(shown.medium_text, text)
 
