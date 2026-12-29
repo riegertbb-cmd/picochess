@@ -84,6 +84,9 @@ BLACK_WIN_RESULTS = frozenset(
 )
 
 
+FORK_VOICES = "talker/fork-voices"  # fork: what this fork says, for speakers who have no clip for it
+
+
 class PicoTalker(object):
     """Handle the human speaking of events."""
 
@@ -726,10 +729,23 @@ class PicoTalkerDisplay(DisplayMsg):
                 await self.user_picotalker.talk(sounds)
 
     async def talk_if_recorded(self, clip: str):
-        """Speak a clip that only some speakers have; the others stay silent."""
+        """Speak a clip that only some speakers have.
+
+        The others get it in the computer voice of their language (fork:
+        talker/fork-voices), where there is one, and stay silent otherwise.
+        """
         talker = self.computer_picotalker or self.user_picotalker
-        if talker and talker.voice_path and Path(talker.voice_path, clip).is_file():
+        if not talker or not talker.voice_path:
+            return
+        speaker = Path(talker.voice_path)
+        if (speaker / clip).is_file():
             await self.talk([clip])
+            return
+        if speaker.name == self.BEEPER:  # chosen by somebody who wants signals, no speech
+            return
+        fallback = Path(FORK_VOICES, speaker.parent.name, clip)
+        if fallback.is_file() and not self.low_time:
+            await talker.sound_queue.put(str(fallback))
 
     def get_total_cgroup(self, c_group: str):
         # molli: define number of possible comments in differrent event groups

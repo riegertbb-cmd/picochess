@@ -253,8 +253,11 @@ Sprache.
 
 Züge, Partieende und Gegnersuche sagt jeder Sprecher von PicoChess an. Die
 Lichess-Meldungen (Herausforderung, Remisangebot, Rücknahmebitte, Fehler)
-spricht nur der deutsche Sprecher „Thorsten"; mit den anderen Sprechern
-erscheinen sie nur als Text auf der Uhr.
+spricht auf Deutsch nur der Sprecher „Thorsten"; mit den anderen deutschen
+Sprechern erscheinen sie nur als Text auf der Uhr. Auf Englisch, Niederländisch,
+Französisch, Spanisch und Italienisch sagt sie bei jedem Sprecher eine
+Computerstimme der Sprache an, siehe
+[`talker/fork-voices/README.md`](../talker/fork-voices/README.md).
 
 „Thorsten" spricht außerdem jeden Zug als einen ganzen Satz („Springer f3",
 „Dame schlägt d8", „E-Bauer schlägt d5"). Die anderen Sprecher setzen einen
