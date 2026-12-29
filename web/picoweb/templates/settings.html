@@ -254,10 +254,9 @@
         <h2 style="margin-top: 18px;">Web client audio</h2>
         <div style="margin-top: 8px;">
             <input type="checkbox" id="web-audio-backend-remote-toggle">
-            <label for="web-audio-backend-remote-toggle">Play sound on your phone from the Picochess web page</label>
+            <label for="web-audio-backend-remote-toggle">Only phone/PC speaks</label>
         </div>
-        <p class="help-row">Enable this to use your phone web browser as the picochess speaker.</p>
-        <p class="help-row">After changing and saving this setting, restart picochess.</p>
+        <p class="help-row">While a phone or computer has its sound on, the speaker of the chess computer stays silent. The sound itself is switched on with the loudspeaker key on the game page.</p>
         <div style="margin-top: 10px;">
             <button type="button" id="web-audio-backend-save-btn">Save web audio setting</button>
             <a href="/" class="back-link" style="margin-left: 8px;">Back to game</a>
@@ -380,7 +379,7 @@
                     return response.json();
                 })
                 .then(function () {
-                    setStatus("Saved. Restart Picochess, then open the phone web page and tap Unmute.", false);
+                    setStatus("Saved.", false);
                     loadSettings();
                 })
                 .catch(function (error) {

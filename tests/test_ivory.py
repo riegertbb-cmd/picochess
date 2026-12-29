@@ -59,7 +59,7 @@ BASE = read("web/picoweb/static/css/ivory-base.css")
 #: The style sheets of the other pages lie over those pages as they are.
 SHEETS = {name: read(f"web/picoweb/static/css/{name}.css") for name in ("ivory", "ivory-pages", "ivory-clock")}
 PAGE = read("web/picoweb/templates/clock.html")
-APP = read("web/picoweb/static/js/app.js")
+APP = read("web/picoweb/static/js/app.js") + read("web/picoweb/static/js/page-sound.js")
 HINTS = read("web/picoweb/static/js/board-hints.js") + read("web/picoweb/static/js/game-keys.js")
 MENU = SCRIPT[SCRIPT.index("var MENU = ["):].split("\n    ];")[0]
 MENU_WORDS = set(re.findall(r": '([a-z_.]+)'", MENU)) | set(re.findall(r"\['([a-z_]+)'", MENU))

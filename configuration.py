@@ -171,13 +171,13 @@ class Configuration:
             "--web-speech-remote",
             type=str_to_bool,
             default=True,
-            help="enable speech in web client when accessed remotely",
+            help="let the browser speak when accessed remotely and no voice is chosen",
         )
         self.parser.add_argument(
             "--web-audio-backend-remote",
             type=str_to_bool,
             default=False,
-            help="stream backend picotalker audio to remote web client",
+            help="keep the local speaker silent while a remote web client has its sound on",
         )
         self.parser.add_argument("-m", "--email", type=str, help="email used to send pgn/log files", default=None)
         self.parser.add_argument("-ms", "--smtp-server", type=str, help="address of email server", default=None)

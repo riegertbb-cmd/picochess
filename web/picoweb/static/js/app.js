@@ -39,15 +39,6 @@ var simpleNags = {
     '142': '&#8979',
     '146': 'N'
 };
-var webAudioMode = "off";
-if (typeof window !== "undefined" && window.picoWebConfig) {
-    if (window.picoWebConfig.webAudioBackend === true) {
-        webAudioMode = "backend";
-    } else if (window.picoWebConfig.webSpeech !== false) {
-        webAudioMode = "tts";
-    }
-}
-
 function isLocalWebClient() {
     const hostname = String(location.hostname || '').toLowerCase();
     return hostname === '127.0.0.1' || hostname === 'localhost' || hostname === '::1';
@@ -64,42 +55,7 @@ function updateWebAudioMuteButtonVisibility() {
         pgnActions.removeClass('is-visible').css('display', 'none');
     }
 
-    const muteButton = $('#btn-mute');
-    if (!isRemoteClient || webAudioMode === "off") {
-        muteButton.hide();
-    } else {
-        muteButton.addClass('is-muted is-visible').show();
-    }
-}
-
-function isBrowserSpeechAllowed() {
-    if (window.picoWebConfig && Object.prototype.hasOwnProperty.call(window.picoWebConfig, 'webSpeechFallback')) {
-        return window.picoWebConfig.webSpeechFallback !== false;
-    }
-    return !(window.picoWebConfig && window.picoWebConfig.webSpeech === false);
-}
-
-function applyWebAudioBackendRemote(enabled) {
-    window.picoWebConfig = window.picoWebConfig || {};
-    window.picoWebConfig.webAudioBackend = Boolean(enabled) && !isLocalWebClient();
-
-    if (window.picoWebConfig.webAudioBackend === true) {
-        webAudioMode = "backend";
-    } else if (isBrowserSpeechAllowed()) {
-        webAudioMode = "tts";
-    } else {
-        webAudioMode = "off";
-    }
-
-    if (webAudioMode !== "backend") {
-        stopBackendAudioPlayback();
-    }
-    setSpeechMuted(true);
-    updateWebAudioMuteButtonVisibility();
-
-    if (window.updatePicoSystemAudioState) {
-        window.updatePicoSystemAudioState();
-    }
+    $('#btn-mute').toggleClass('is-visible', isRemoteClient).toggle(isRemoteClient);  // fork: see page-sound.js
 }
 
 // 3check variant support
@@ -123,153 +79,9 @@ function updateCheckCounters(variant, checks) {
     }
 }
 
-// Speech/audio toggles for the web client.
-var speechMuted = true;
-var backendAudioMuted = true;
-var backendAudioQueue = [];
-var backendAudioPlaying = false;
-var backendAudioElement = null;
-
-function isCurrentAudioMuted() {
-    if (webAudioMode === "backend") {
-        return backendAudioMuted;
-    }
-    if (webAudioMode === "tts") {
-        return speechMuted;
-    }
-    return true;
-}
-
-var speechAvailable = true
-if (typeof speechSynthesis === "undefined") {
-    speechAvailable = false
-}
-if (speechAvailable) {
-    var myvoice = "";
-    var voices = speechSynthesis.getVoices();
-    // for Safari we need to pick an English voice explicitly, otherwise the system default is used
-    for (i = 0; i < voices.length; i++) {
-        if (voices[i].lang == "en-US") {
-            myvoice = voices[i];
-            break;
-        }
-    }
-}
-
-function talk(text) {
-    if (speechAvailable && !speechMuted) {
-        var msg = new SpeechSynthesisUtterance(text);
-        msg.lang = "en-US";
-        if (myvoice != "") {
-            msg.voice = myvoice;
-        }
-        window.speechSynthesis.speak(msg);
-    }
-}
-
-function stopBackendAudioPlayback() {
-    backendAudioQueue = [];
-    backendAudioPlaying = false;
-    if (backendAudioElement) {
-        backendAudioElement.pause();
-        backendAudioElement.src = "";
-        backendAudioElement = null;
-    }
-}
-
-function playNextBackendAudio() {
-    if (webAudioMode !== "backend" || backendAudioMuted || backendAudioPlaying || backendAudioQueue.length === 0) {
-        return;
-    }
-
-    var clip = backendAudioQueue.shift();
-    if (!clip || !clip.base64) {
-        return;
-    }
-
-    backendAudioPlaying = true;
-    backendAudioElement = new Audio("data:" + (clip.mime_type || "audio/ogg") + ";base64," + clip.base64);
-    if (clip.rate && clip.rate > 0) {
-        backendAudioElement.playbackRate = clip.rate;
-    }
-    backendAudioElement.onended = function () {
-        backendAudioPlaying = false;
-        backendAudioElement = null;
-        playNextBackendAudio();
-    };
-    backendAudioElement.onerror = function () {
-        backendAudioPlaying = false;
-        backendAudioElement = null;
-        playNextBackendAudio();
-    };
-    var playPromise = backendAudioElement.play();
-    if (playPromise && typeof playPromise.catch === "function") {
-        playPromise.catch(function () {
-            backendAudioPlaying = false;
-            backendAudioElement = null;
-        });
-    }
-}
-
-function queueBackendAudio(clip) {
-    if (webAudioMode !== "backend" || backendAudioMuted) {
-        return;
-    }
-    backendAudioQueue.push(clip);
-    playNextBackendAudio();
-}
-
-function setSpeechMuted(muted) {
-    var isMuted = !!muted;
-    if (webAudioMode === "backend") {
-        backendAudioMuted = isMuted;
-        if (backendAudioMuted) {
-            stopBackendAudioPlayback();
-        }
-    } else {
-        speechMuted = isMuted || webAudioMode !== "tts";
-        if (speechMuted && speechAvailable) {
-            speechSynthesis.cancel();
-        }
-    }
-    var muteButton = document.getElementById('btn-mute');
-    if (muteButton && webAudioMode !== "off") {
-        muteButton.classList.toggle('is-muted', isCurrentAudioMuted());
-    }
-}
-
-talk("Hello, welcome to Picochess!");
-
+// fork: the sound of the page is in page-sound.js
 function saymove(move, board) {
-    var pnames = {
-        "p": "pawn",
-        "n": "knight",
-        "b": "bishop",
-        "r": "rook",
-        "q": "queen",
-        "k": "king",
-    };
-    talk(pnames[move.piece] + " from " + move.from + " to " + move.to + ".");
-    if (move.color == "b") {
-        var sidm = "Black";
-    } else {
-        var sidm = "White";
-    }
-    if (move.flags.includes("e")) {
-        talk("Pawn takes pawn.");
-    } else if (move.flags.includes("c")) {
-        talk(pnames[move.piece] + " takes " + pnames[move.captured] + ".");
-    } else if (move.flags.includes("k")) {
-        talk(sidm + " castles kingside.");
-    } else if (move.flags.includes("q")) {
-        talk(sidm + " castles queenside.");
-    }
-
-    if (board.in_checkmate()) {
-        talk("Checkmate!");
-    } else if (board.in_check()) {
-        talk("Check!");
-    }
+    window.PicoSound.sayMove(move, board);
 }
 
 const NAG_FORCED_MOVE = 7;
@@ -3736,6 +3548,7 @@ function getAllInfo() {
             refreshPgnMoveWindow();
         }
         refreshWebGameHeader();  // fork: the words may have come after the header
+        window.PicoSound.setWords(data.menu_catalog, data.language);
     }).fail(function () { });
     $.get('/info', { action: 'get_system_info' }, function (data) {
         window.system_info = data;
@@ -3982,6 +3795,7 @@ $(function () {
             ws.onopen = function () {
                 // Reset backoff on successful connection.
                 wsReconnectDelay = 2000;
+                window.PicoSound.connected(ws);  // fork: a new connection does not know that this page speaks
                 // A server restart creates a fresh websocket while this page
                 // keeps its old HTTP-derived clock, engine and menu state.
                 // Refresh those snapshots; the board itself is restored by
@@ -4072,15 +3886,8 @@ $(function () {
                     case 'GameEnd':
                         markFinishedPosition();
                         if (data.clock_text) showBackendClockText(data.clock_text, true);
-                        if (data.result === '1-0') {
-                            talk('Game over. White wins.');
-                        } else if (data.result === '0-1') {
-                            talk('Game over. Black wins.');
-                        } else if (data.result === '1/2-1/2') {
-                            talk('Game over. Draw.');
-                        } else {
-                            talk('Game over.');
-                        }
+                        window.PicoSound.sayEnd(
+                            { '1-0': 'white_wins', '0-1': 'black_wins', '1/2-1/2': 'draw' }[data.result] || 'over');
                         break;
                     case 'Analysis':
                         updateBackendAnalysis(data.analysis);
@@ -4110,7 +3917,7 @@ $(function () {
                         }
                         break;
                     case 'WebAudio':
-                        queueBackendAudio(data.audio);
+                        window.PicoSound.clip(data.audio);  // fork
                         break;
                     case 'Status':
                         var dgtEl = document.getElementById('picoFooterDgt');
@@ -4213,6 +4020,7 @@ $(function () {
                         updateDgtBatteryStatus();
                         applyLichessFairPlayLock();
                         applyInitialWebExploreBoardPolicy();
+                        window.PicoSound.info(data.msg);  // fork
                         if (Object.prototype.hasOwnProperty.call(data.msg, 'language')) {
                             document.dispatchEvent(new CustomEvent('picolanguage'));  // fork: clock.html
                         }
@@ -4232,8 +4040,6 @@ $(function () {
                         if (Object.prototype.hasOwnProperty.call(data.msg, 'web_audio_backend_remote')) {
                             if (window.setPicoPhoneSpeaker) {
                                 window.setPicoPhoneSpeaker(Boolean(data.msg.web_audio_backend_remote));
-                            } else {
-                                applyWebAudioBackendRemote(Boolean(data.msg.web_audio_backend_remote));
                             }
                         }
                         if (window.setTutorSettings && Object.prototype.hasOwnProperty.call(data.msg, 'tutor_watcher')) {

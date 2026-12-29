@@ -594,13 +594,20 @@ lorsqu’elles sont disponibles.
 
 Ouvre la page des réglages pour modifier la configuration de PicoChess.
 
-### Haut-parleur du téléphone
+### Son sur cet appareil
 
-Active ou désactive le son Web à distance pour PicoTalker. Quand l’option est
-activée et qu’un client Web distant est connecté, le son de PicoTalker peut être
-envoyé au navigateur distant au lieu d’être joué localement pour cet extrait.
+Seuls les téléphones et les ordinateurs du réseau ont cette touche. Elle a le
+même effet que la touche « Son » de la page de partie : quand elle est activée,
+cet appareil parle avec la voix choisie sous Voix ordinateur et Voix joueur. Si
+aucune n’y est choisie, le navigateur parle avec sa propre voix dans la langue
+réglée. Le navigateur retient ce réglage ; après une nouvelle ouverture de la
+page, il ne parle souvent qu’après le premier appui.
 
-Les clients Web en localhost n’activent pas la sortie sur haut-parleur distant.
+### Voix sur téléphone/PC seulement
+
+Désactivé : l’ordinateur d’échecs parle toujours lui-même, et les appareils dont
+le son est activé parlent aussi. Activé : tant qu’au moins un appareil dont le
+son est activé est connecté, le haut-parleur de l’ordinateur d’échecs se tait.
 
 ### Moteur audio
 
@@ -782,8 +789,7 @@ position avant de continuer.
 
 ### Il n’y a pas de son
 
-Vérifie Système > Volume, Voix ordinateur, Voix joueur, Haut-parleur du
-téléphone et Moteur audio. Si tu utilises l’audio Native sous Wayland/PipeWire,
+Vérifie Système > Volume, Voix ordinateur, Voix joueur, Son sur cet appareil et Moteur audio. Si tu utilises l’audio Native sous Wayland/PipeWire,
 le système peut avoir besoin de la prise en charge ALSA de PipeWire et d’un
 redémarrage de PicoChess.
 
