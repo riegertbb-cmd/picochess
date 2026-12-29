@@ -20,6 +20,17 @@ Die Änderungen dieses Forks stammen von Andreas Rieger (GitHub: `riegertbb-cmd`
 und Claude (KI von Anthropic). „riegertbb-cmd“ in den Dateiköpfen steht für
 Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 
+## 2026-12-29: The name of the user in the game
+
+Who starts a new game on a page after signing in stands in it with that name, on the page and in the saved PGN. In all other
+cases it is the name of `pgn-user`, as before. A name that is changed in the menu also survives a change of the mode.
+
+New files (GPL-3.0-or-later): `playername.py`, `tests/test_playername.py`.
+
+Modified files of the original program: `server.py`, `picostate.py`, `pgn.py`, `dgt/api.py`,
+`web/picoweb/templates/clock.html`. Also changed: `gamekeys.py`, `accounts/web.py`, `tests/test_game_keys.py`,
+`docs/accounts.md`, `AGENTS.md`.
+
 ## 2026-12-29: The menu says when something was refused, and signing in and out is at hand
 
 After the first test on a real board. "Change" in the question for a new game leads back to it, with the colour kept. A

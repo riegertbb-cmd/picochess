@@ -3087,8 +3087,9 @@
                     subLabel.textContent = 'Player Info';
                     subContent.innerHTML = '';
                     var si = window._picoSystemInfo || {};
-                    var curName = (si.user_name || '').trim();
-                    var curElo  = (si.user_elo && si.user_elo !== '-') ? si.user_elo : '';
+                    var curName = (si.own_name || si.user_name || '').trim();  // fork: not of who has signed in
+                    var ownElo  = si.own_name ? si.own_elo : si.user_elo;
+                    var curElo  = (ownElo && ownElo !== '-') ? ownElo : '';
                     var grid = document.createElement('div');
                     grid.className = 'pico-sub-tile-grid';
                     // Name tile
@@ -3103,7 +3104,7 @@
                         if (!val) return;
                         curName = val; nSub.textContent = val;
                         window._picoSystemInfo = window._picoSystemInfo || {};
-                        window._picoSystemInfo.user_name = val;
+                        window._picoSystemInfo.own_name = val;
                         post('action=set_player&name=' + encodeURIComponent(val) + '&elo=' + encodeURIComponent(curElo || '1500'));
                     });
                     // ELO tile
@@ -3118,7 +3119,7 @@
                         if (isNaN(n) || n < 0 || n > 3000) return;
                         curElo = String(n); eSub.textContent = curElo;
                         window._picoSystemInfo = window._picoSystemInfo || {};
-                        window._picoSystemInfo.user_elo = curElo;
+                        window._picoSystemInfo.own_elo = curElo;
                         post('action=set_player&name=' + encodeURIComponent(curName) + '&elo=' + encodeURIComponent(curElo));
                     });
                     grid.appendChild(nameBtn); grid.appendChild(eloBtn);
@@ -3267,8 +3268,9 @@
                 listEl.innerHTML = '';
 
                 var si = window._picoSystemInfo || {};
-                var curName = (si.user_name || '').trim();
-                var curElo  = (si.user_elo && si.user_elo !== '-') ? si.user_elo : '';
+                var curName = (si.own_name || si.user_name || '').trim();  // fork: not of who has signed in
+                var ownElo  = si.own_name ? si.own_elo : si.user_elo;
+                var curElo  = (ownElo && ownElo !== '-') ? ownElo : '';
 
                 var nameBtn = document.createElement('button');
                 nameBtn.className = 'pico-picker-item';
@@ -3282,7 +3284,7 @@
                     curName = val;
                     nameBtn.querySelector('.picker-sub').textContent = val;
                     window._picoSystemInfo = window._picoSystemInfo || {};
-                    window._picoSystemInfo.user_name = val;
+                    window._picoSystemInfo.own_name = val;
                     post('action=set_player&name=' + encodeURIComponent(val) + '&elo=' + encodeURIComponent(curElo || '1500'));
                 });
                 listEl.appendChild(nameBtn);
@@ -3299,7 +3301,7 @@
                     curElo = String(n);
                     eloBtn.querySelector('.picker-sub').textContent = curElo;
                     window._picoSystemInfo = window._picoSystemInfo || {};
-                    window._picoSystemInfo.user_elo = curElo;
+                    window._picoSystemInfo.own_elo = curElo;
                     post('action=set_player&name=' + encodeURIComponent(curName) + '&elo=' + encodeURIComponent(curElo));
                 });
                 listEl.appendChild(eloBtn);

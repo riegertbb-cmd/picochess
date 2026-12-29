@@ -2022,6 +2022,18 @@ and so does the trainer.
 - `HooksTest` in `tests/test_board_hints.py` checks the hooks in the upstream files. When
   one fails after a merge from upstream, put the hook back.
 
+## Name In The Game (Fork Feature)
+
+A new game started on a page carries the name of who has signed in there (`playername.py`). The request
+puts it into `Event.NEW_GAME(player=…)`, `state.player` keeps it, and every `START_NEW_GAME` brings it to the
+web display, whose headers the PGN takes over. `player` is empty for the display and for who has not signed in; then the
+name of `pgn-user` counts. An event without `player` (the board, the clock) keeps the name as long as nothing was moved,
+because setting the pieces up is a new game of its own.
+
+- `user_name` in `system_info` is what is shown. The setting is `own_name`; the menu shows and changes that one only, or
+  the name of a user would get into `picochess.ini`.
+- The rating belongs to `own_name`. Names do not go into the log: `pgn.py` logs moves without headers.
+
 ## Starting And Ending A Game On The Page (Fork Feature)
 
 The main page has keys for a new game, a draw offer and resigning in both looks; guide:
@@ -2101,6 +2113,8 @@ rights as `unclear`; do not guess a licence.
 - `boardview/`
   - shows on the display where pieces have to go, and the lamps of an app (fork
     feature)
+- `playername.py`
+  - name of the user in the game (fork feature)
 - `gamekeys.py`, `web/picoweb/static/js/game-keys.js`
   - new game with a colour, draw offer, resigning on the main page (fork feature)
 

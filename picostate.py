@@ -89,8 +89,9 @@ class PicochessState:
         self.engine_search_revision = 0
         self.game_declared = False  # User declared resignation or draw
         self.game_generation = 0  # Counts New Game events, so delayed game-end handling can spot a new game.
-        self.black_wish: Any = None  # fork: these two belong to gamekeys.py
+        self.black_wish: Any = None  # fork: these belong to gamekeys.py
         self.engine_opinion: Any = None
+        self.player = ""  # fork: the user who has started this game on a page, see playername.py
         self.local_timeout_reported = False  # Show a local flag fall once per game while allowing play to continue.
         self.game_started = False  # Lifecycle flag: true once play has started, even after takeback to move 0.
         self.interaction_mode = Mode.NORMAL
@@ -386,6 +387,7 @@ class PicochessState:
         msg = Message.START_NEW_GAME(game=self.game_copy(), newgame=newgame)
         if self.variant != "chess":
             msg.variant = self.variant
+        msg.player = self.player  # fork
         return msg
 
     def get_variant_board(self):
