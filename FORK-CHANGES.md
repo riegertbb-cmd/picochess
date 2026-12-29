@@ -20,6 +20,21 @@ Die Änderungen dieses Forks stammen von Andreas Rieger (GitHub: `riegertbb-cmd`
 und Claude (KI von Anthropic). „riegertbb-cmd“ in den Dateiköpfen steht für
 Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 
+## 2026-12-29: Kurzanleitung in sechs Sprachen / a short manual in six languages
+
+The help page leads to a short manual of our own (`/manual/short`): what the second queen on the board does, new
+game, draw and resigning, switching off. It is written from the program, not translated from `ShortManual.pdf`,
+whose licence is not known; that file stays where it is, without a link. No native speaker has read it.
+
+New files, CC BY-SA 4.0: `manual/short-manual-{en,de,nl,fr,es,it}.md`.
+
+The French keyboard on the display now has â î ô û ë ï as well.
+
+Modified files of this fork: `appliance/appliance.js`, `tests/test_appliance.py`, `tests/test_web_words.py`.
+
+Modified files of the original program: `server.py` (the manual pages now show bold text as bold, too),
+`web/picoweb/templates/help.html`.
+
 ## 2026-12-29: Administrators decide who may add users / wer Benutzer anlegen darf
 
 Users can be added on the page `/users` and in the trainer, on other devices and at the display. An administrator now sets
