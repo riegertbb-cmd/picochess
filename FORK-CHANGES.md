@@ -20,6 +20,21 @@ Die Änderungen dieses Forks stammen von Andreas Rieger (GitHub: `riegertbb-cmd`
 und Claude (KI von Anthropic). „riegertbb-cmd“ in den Dateiköpfen steht für
 Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 
+## 2026-12-29: Administrators decide who may add users / wer Benutzer anlegen darf
+
+Users can be added on the page `/users` and in the trainer, on other devices and at the display. An administrator now sets
+whether every user may do it or only administrators and the users they allow, which is the default. At the display, where nobody
+signs in, one of them allows it with their password; so does an administrator for everything about rights. The first administrator
+can be made right at the display, without the setup code. Guide: `docs/accounts.md`.
+
+Modified files of this fork (GPL-3.0-or-later): `accounts/service.py`, `accounts/store.py`, `accounts/texts.py`,
+`accounts/web.py`, `trainer/host.py`, `trainer/spieler.py`, `trainer/web.py`, `web/picoweb/static/js/accounts.js`,
+`web/picoweb/static/js/trainer.js`, `web/picoweb/static/css/accounts.css`, the templates `login.html`, `users.html` and
+`trainer.html`, `web/words/ui.json`, `tests/test_accounts.py`, `tests/test_trainer_host.py`, `docs/accounts.md`,
+`docs/trainer.md`, `AGENTS.md`.
+
+Modified files of the original program: `server.py` (one argument).
+
 ## 2026-12-27: Every user plays on Lichess with their own account
 
 One token file on the computer served everybody in the home network. Now each user of PicoChess connects

@@ -336,11 +336,10 @@ class TrainerHost:
             def lege_an() -> None:
                 verzeichnis.anlegen(daten.get("name"), bild, daten.get("altersstufe") or "erwachsene")  # type: ignore[arg-type]
 
-            async with self._turn:  # as for a new name below
-                if self.konten is None:
-                    await asyncio.to_thread(lege_an)
-                else:
-                    await self.konten.add(besucher, daten.get("name"), daten.get("von"), daten.get("passwort"), adresse, lege_an)
+            if self.konten is None:
+                await asyncio.to_thread(lege_an)
+            else:  # comparing a password takes a while: not under the lock of the actions, or a lesson would wait
+                await self.konten.add(besucher, daten.get("name"), daten.get("von"), daten.get("passwort"), adresse, lege_an)
         elif name == "aendern":
             async with self._turn:  # of two who want the same name, only one gets it
                 if nur is not None and await asyncio.to_thread(heisst_jemand_so, verzeichnis, wer, daten.get("name")):
