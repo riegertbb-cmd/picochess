@@ -42,6 +42,7 @@ import re
 import secrets
 import shutil
 import threading
+import unicodedata
 from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
@@ -125,6 +126,19 @@ def _name(name: str) -> str:
 
 def _eintrag(stand: Spielstand, hinweis: Optional[str] = None) -> Eintrag:
     return Eintrag(stand.kennung, stand.name, stand.bild, stand.altersstufe, stand.zuletzt_am, hinweis)
+
+
+def heisst_jemand_so(verzeichnis: "Spielerverzeichnis", wer: str, name: Any) -> bool:
+    """Return whether another player than ``wer`` has this name, however it is written."""
+
+    def gelesen(wort: str) -> str:
+        return " ".join(unicodedata.normalize("NFKC", wort).casefold().split())
+
+    if not isinstance(name, str):
+        return False  # no new name, or none at all: that is for the players to say
+    namen = {einer.kennung: gelesen(einer.name) for einer in verzeichnis.liste()}
+    neuer = gelesen(name)
+    return neuer != namen.pop(wer, None) and neuer in namen.values()  # the name of today may stay
 
 
 class Spielerverzeichnis:

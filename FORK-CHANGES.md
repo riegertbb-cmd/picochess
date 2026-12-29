@@ -35,6 +35,24 @@ Modified files of this fork: `appliance/appliance.js`, `tests/test_appliance.py`
 Modified files of the original program: `server.py` (the manual pages now show bold text as bold, too),
 `web/picoweb/templates/help.html`.
 
+## 2026-12-29: Administrators decide who may add users / wer Benutzer anlegen darf
+
+Users can be added on the page `/users` and in the trainer, on other devices and at the display. An administrator now sets
+whether every user may do it or only administrators and the users they allow, which is the default. At the display, where nobody
+signs in, one of them allows it with their password; so does an administrator for everything about rights. The first administrator
+can be made right at the display, without the setup code. Guide: `docs/accounts.md`.
+
+From the final review: with an accounts file of a later version nobody adds a user, because this program cannot read who
+may; and where no accounts decide, a device that is limited to one player adds nobody, as before.
+
+Modified files of this fork (GPL-3.0-or-later): `accounts/service.py`, `accounts/store.py`, `accounts/texts.py`,
+`accounts/web.py`, `trainer/host.py`, `trainer/spieler.py`, `trainer/web.py`, `web/picoweb/static/js/accounts.js`,
+`web/picoweb/static/js/trainer.js`, `web/picoweb/static/css/accounts.css`, the templates `login.html`, `users.html` and
+`trainer.html`, `web/words/ui.json`, `tests/test_accounts.py`, `tests/test_trainer_host.py`, `docs/accounts.md`,
+`docs/trainer.md`, `AGENTS.md`.
+
+Modified files of the original program: `server.py` (one argument).
+
 ## 2026-12-29: The DGT clock starts in time after the cable of the board was out
 
 When the board came back, a running clock sometimes told its time before its version. PicoChess then asked for the

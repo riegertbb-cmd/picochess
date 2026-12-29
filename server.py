@@ -3341,7 +3341,7 @@ class WebServer:
             chess_clock_handlers(ServerRequestHandler, shared, _require_auth_if_remote, _request_from_another_site)
         )
         handlers.extend(
-            trainer_handlers(ServerRequestHandler, shared, guard.user, _request_from_another_site, guard.only, guard.me)
+            trainer_handlers(ServerRequestHandler, shared, guard.user, _request_from_another_site, guard.only, guard.me, guard)
         )
         handlers.extend(account_handlers(ServerRequestHandler, shared, guard, _request_from_another_site))
         handlers.extend(

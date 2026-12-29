@@ -18,7 +18,7 @@ Du findest sie im Menü unter **Trainer** oder unter der Adresse `/trainer`. Auf
 deinem Namen und Passwort an, siehe [accounts.md](accounts.md).
 
 - **Wer übt?** Tippe auf **Gast** oder auf deinen Namen. **Neu** legt einen Spieler an: Name, Bild und Stufe (Kinder,
-  Jugendliche oder Erwachsene). Die Stufe wählt die Texte der Lektionen. **Ändern** und **Löschen** stehen unter dem
+  Jugendliche oder Erwachsene). Wer das darf, stellt ein Verwalter ein, siehe [accounts.md](accounts.md). Die Stufe wählt die Texte der Lektionen. **Ändern** und **Löschen** stehen unter dem
   gewählten Spieler.
 - **Welche Lektion?** **Anfangen** beginnt bei der ersten Aufgabe, **Weitermachen** bei der ersten ungelösten.
   **Aufgaben** zeigt alle Aufgaben einzeln, die gelösten mit grünem Rand.
@@ -144,8 +144,8 @@ Lektion eines anderen erscheint nur als Grund `besetzt`. Anfragen von fremden We
 | Adresse | Zweck |
 | --- | --- |
 | `GET /trainer` | Die Seite. |
-| `GET /trainer/spieler` | Spieler, freie Bilder, Papierkorb. Ohne Lernstand. `bereit` ist falsch, solange gelesen wird. |
-| `POST /trainer/spieler` | `aktion`: `anlegen`, `aendern`, `loeschen` (mit `sofort`), `wiederherstellen`, `papierkorb_leeren`. |
+| `GET /trainer/spieler` | Spieler, freie Bilder, Papierkorb. Ohne Lernstand. `anlegen`: ob dieses Gerät Spieler anlegen darf (`darf`) und wer es am Display erlauben kann (`mit`). `bereit` ist falsch, solange gelesen wird. |
+| `POST /trainer/spieler` | `aktion`: `anlegen` (am Display mit `von` und `passwort`, wenn `mit` nicht leer ist), `aendern`, `loeschen` (mit `sofort`), `wiederherstellen`, `papierkorb_leeren`. |
 | `GET /trainer/lernstand?spieler=…` | Gelöste Aufgaben eines Spielers und wo er zuletzt war. |
 | `GET /trainer/lektionen` | Die Lektionen mit ihren Aufgaben. `?altersstufe=kinder` wählt die Fassung der Texte. |
 | `GET /trainer/status` | Der Zustand. Mit `?nr=<letzte Nummer>` wartet die Anfrage bis zu 25 Sekunden auf etwas Neues. |

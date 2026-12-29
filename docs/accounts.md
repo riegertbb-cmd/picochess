@@ -2,20 +2,26 @@
 
 *English summary: other devices sign in with a name and a password of PicoChess, no longer with the user of the Raspberry
 Pi. The users are the players of the chess trainer. A setup code, shown once on the display or by a command, makes the
-first administrator in the browser. Administrators may do everything, all other users only reach the trainer and see only
-themselves. On the display of the chess computer nobody signs in.*
+first administrator in the browser; the display can do it as well. Administrators may do everything, all other users only
+reach the trainer and see only themselves. Administrators decide whether every user may add users or only those they allow.
+On the display of the chess computer nobody signs in; it asks for a password only for rights and new users.*
 
 > **Stand:** Geprüft mit dem laufenden Programm und einem Browser in den Größen von Display, PC und Handy. Auf dem echten
 > Raspberry Pi, einem echten Handy und mit der Bildschirmtastatur des Geräts noch nicht.
 
 ## Der Anfang
 
+**Direkt am Display:** **Menü > System > Benutzer** öffnen, **Ersten Verwalter anlegen** antippen, einen Namen und ein
+neues Passwort mit mindestens 8 Zeichen eingeben. Das geht nur, solange es noch keinen Verwalter gibt.
+
+**Oder auf dem Handy oder PC:**
+
 1. Am Display **Menü > System > Benutzer** öffnen. Dort stehen eine Adresse und der **Einrichtungscode**, zum Beispiel
    `7KQM-2XTB`.
 2. Auf dem Handy oder PC, das im selben Netz ist, diese Adresse öffnen. Code, einen Namen und ein neues Passwort mit
    mindestens 8 Zeichen eingeben.
 
-Damit ist der erste **Verwalter** angelegt und das Gerät angemeldet. Der Code ist verbraucht. Gibt es im Trainer schon
+Damit ist der erste **Verwalter** angelegt, und das Handy oder der PC ist angemeldet. Der Code ist verbraucht. Gibt es im Trainer schon
 einen Spieler mit diesem Namen, wird er zum Verwalter und behält seinen Lernstand.
 
 **Ohne Display** zeigen `install-picochess.sh` und `install-appliance.sh` den Code am Ende an. Wer PicoChess schon länger
@@ -36,12 +42,18 @@ installiert hat, bekommt ihn nach dem Update mit diesem Befehl auf dem Schachcom
 | Einstellungen, Engine, WLAN, Updates, Ausschalten, Neustart, PGN hochladen | ja | nein | nein |
 | Menü der virtuellen Uhr; Befehle, die eine Brettstellung vortäuschen | ja | nein | nein |
 | Benutzer und Passwörter | alle | nur das eigene Passwort | nein |
+| Neue Benutzer anlegen | ja | je nach Einstellung, siehe unten | nein |
 
 Zum Spielen gehört auch: Stellung setzen, Partie speichern und laden, Zug zurücknehmen, Tutor und
 andere Züge der Engine an oder aus.
 
-**Am Schachcomputer selbst** braucht niemand ein Passwort. Wer davor steht, darf alles, nur für das Lichess-Konto eines
-Benutzers fragt die Seite dort nach dessen Passwort. Das gilt für seinen eigenen Browser
+**Am Schachcomputer selbst** meldet sich niemand an. Wer davor steht, darf fast alles. Nach einem Passwort fragt er nur
+
+- für das Lichess-Konto eines Benutzers nach dessen Passwort,
+- für neue Benutzer, wenn nicht jeder sie anlegen darf, nach dem eines Verwalters oder Berechtigten,
+- wenn es um Rechte geht (wer Verwalter ist und wer Benutzer anlegen darf), nach dem eines Verwalters.
+
+Solange es keinen Verwalter gibt, entfallen die beiden letzten. Das gilt für seinen eigenen Browser
 mit der Adresse `127.0.0.1` oder `localhost`. Unter einem anderen Namen, etwa `http://raspberrypi`, muss man sich auch dort
 anmelden.
 
@@ -50,6 +62,23 @@ angelegt ist. Danach braucht es einen Verwalter. Mit `allow-onboard-without-auth
 
 Ein Spieler ohne Passwort übt nur am Gerät. Übt gerade jemand anders, sieht ein Spieler auf seinem Handy nur, dass
 besetzt ist, nicht wer.
+
+## Wer neue Benutzer anlegen darf
+
+Das stellt ein Verwalter auf der Seite **Benutzer** unter **Wer darf neue Benutzer anlegen?** ein. Es gilt auf dem Handy,
+am PC und am Display, auf der Seite **Benutzer** und im Trainer.
+
+- **Nur Verwalter und Berechtigte** (ab Werk): Einen Benutzer berechtigt ein Verwalter unter **Mehr… > Darf Benutzer
+  anlegen**. Der Benutzer braucht dafür ein Passwort. Am Display wählt man, wer es erlaubt, und gibt dessen Passwort ein.
+- **Jeder Benutzer**: Auf einem anderen Gerät muss man angemeldet sein. Am Display geht es ohne Passwort.
+
+Wer anlegen darf, bekommt damit keine weiteren Rechte: Er sieht die anderen Benutzer nicht, macht niemanden zum Verwalter und
+ändert keine Passwörter. Er kann dem neuen Benutzer nur gleich beim Anlegen eins geben. Einen Namen, den es schon gibt, kann nur
+ein Verwalter noch einmal vergeben.
+
+**Grenze:** Ein vergessenes Passwort lässt sich am Display ohne Anmeldung neu setzen. Wer am Schachcomputer steht, kann also
+das Passwort eines Verwalters ändern und dann alles erlauben. Das fällt auf, denn das alte Passwort gilt nicht mehr und alle
+Geräte dieses Verwalters sind abgemeldet.
 
 ## Die Seite Benutzer
 
@@ -61,6 +90,7 @@ Zu finden unter **Menü > System > Benutzer**, im Trainer unter **Benutzer und P
 - **Mehr…** macht jemanden zum Verwalter oder nimmt ihm das wieder, meldet alle seine Geräte ab oder nimmt das Passwort
   weg. Der Spieler und sein Lernstand bleiben.
 - Bild, Stufe und Löschen stehen im Trainer. Ein gelöschter Spieler ist sofort überall abgemeldet.
+- Am Display braucht es dafür das Passwort eines Verwalters. Nur ein neues Passwort setzen geht dort ohne.
 - Wer auf einem anderen Gerät jemanden zum Verwalter macht oder einem Verwalter das Recht oder das Passwort nimmt, gibt dabei
   **sein eigenes Passwort** ein. Ein liegen gelassenes Handy reicht dafür also nicht.
 - Ein Verwalter lässt sich nicht löschen, erst muss er hier das Recht verlieren. Der einzige Verwalter kann es nicht verlieren.
@@ -80,7 +110,12 @@ Ein Gerät bleibt angemeldet, bis man sich abmeldet oder es 90 Tage nicht benutz
 - Passwörter werden nur als Hash gespeichert (scrypt mit eigenem Salz), angemeldete Geräte nur als SHA-256 eines
   Zufallswerts. Sie liegen in `~/.local/share/picochess-trainer/zugang.json`, die nur der Benutzer von PicoChess lesen
   darf.
-- Nach fünf falschen Versuchen muss ein Gerät eine Minute warten, danach immer länger, höchstens 15 Minuten.
+- Nach fünf falschen Versuchen muss ein Gerät eine Minute warten, danach immer länger, höchstens 15 Minuten. Das Display
+  zählt dabei als ein Gerät, auch wenn dort verschiedene Leute ein Passwort eingeben.
+- Die Datei trägt eine Versionsnummer. Wer neue Benutzer anlegen darf, steht erst darin, wenn ein Verwalter die Einstellung
+  oder eine Berechtigung benutzt hat; bis dahin liest sie auch ein älteres PicoChess. Stammt die Datei von einem neueren
+  PicoChess, etwa nach einem zurückgenommenen Update, ändert das ältere nichts an ihr: Niemand kann sich anmelden und niemand
+  legt neue Benutzer an, bis das Update wieder eingespielt ist. Spielen und Üben gehen weiter.
 - **Name und Passwort gehen unverschlüsselt durch das Heimnetz**, weil PicoChess noch kein HTTPS kann. Nimm deshalb ein
   Passwort, das du sonst nirgends benutzt, und gib PicoChess nicht im Router für das Internet frei.
 - Die Spielaktionen der Hauptseite sind für jeden im Heimnetz offen, wie im ursprünglichen PicoChess.
@@ -102,7 +137,7 @@ Das Paket `accounts/`: `store.py` (Datei, Passwörter, Code), `service.py` (Rege
 | `POST /login/action` | `action`: `in` (`name`, `password`), `setup` (auch `code`), `out` |
 | `/users` | Seite der Benutzer |
 | `GET /users/status` | die Benutzer, die dieses Gerät sehen darf; am Display auch Code und Adresse |
-| `POST /users/action` | `action`: `add`, `password`, `admin`, `remove`, `sign_out_all`; `old` ist das Passwort dessen, der fragt |
+| `POST /users/action` | `action`: `first` (erster Verwalter, nur am Display), `add`, `password`, `admin`, `may_add`, `adding` (`everyone`), `remove`, `sign_out_all`; `old` ist das Passwort dessen, der fragt, am Display das von `by`, der es erlaubt |
 
 Wird etwas abgelehnt, antwortet PicoChess mit 401 (nicht angemeldet) oder 403 (kein Verwalter), und
 `X-PicoChess-Login` nennt `user` oder `admin`.

@@ -1754,7 +1754,10 @@ class SpielerSeiteTest(Fall):
                 await asyncio.to_thread(auftrag)
             return not verwalter
 
-        konten.delete = loesche
+        async def fuege_hinzu(besucher, name, von, passwort, adresse, auftrag):
+            await asyncio.to_thread(auftrag)
+
+        konten.delete, konten.add = loesche, fuege_hinzu
         kennung = await self.anlegen()
         with self.assertRaises(SpielerFehler) as gefangen:
             await self.host.spieler_aktion({"aktion": "loeschen", "kennung": kennung})
@@ -1791,6 +1794,17 @@ class SpielerSeiteTest(Fall):
         await self.host.spieler_aktion({"aktion": "aendern", "kennung": bob, "name": "Ada"})  # an administrator may
         await self.host.spieler_aktion({"aktion": "aendern", "kennung": bob, "name": "Ada", "altersstufe": "kinder"}, bob)
         self.assertEqual([einer["name"] for einer in (await self.liste())["spieler"]], ["Ada", "Ada"])
+
+    async def test_a_limited_device_adds_nobody_while_no_accounts_decide(self):
+        """Who may add players is for the accounts to say. Without them a device of one player may not, as before."""
+        ada = await self.anlegen("Ada")
+        self.assertIsNone(self.host.konten)
+        with self.assertRaises(SpielerFehler) as gefangen:
+            await self.host.spieler_aktion({"aktion": "anlegen", "name": "Eva"}, ada)
+        self.assertEqual(gefangen.exception.art, "nur_eigener")
+        self.assertEqual([einer["name"] for einer in (await self.liste())["spieler"]], ["Ada"])
+        await self.host.spieler_aktion({"aktion": "anlegen", "name": "Eva"})  # the computer itself, an administrator
+        self.assertEqual([einer["name"] for einer in (await self.liste())["spieler"]], ["Ada", "Eva"])
 
     async def test_of_two_who_want_a_name_only_one_gets_it(self):
         ada, bob = await self.anlegen("Ada"), await self.anlegen("Bob")
@@ -2287,7 +2301,7 @@ class HooksTest(unittest.TestCase):
     def test_the_pages(self):
         source = self._has(
             "server.py",
-            "trainer_handlers(ServerRequestHandler, shared, guard.user, _request_from_another_site, guard.only, guard.me)",
+            "trainer_handlers(ServerRequestHandler, shared, guard.user, _request_from_another_site, guard.only, guard.me, guard)",
             "if action in APPBOARD_REFUSES and trainer_holds(self.shared):",
         )
         refused = source.index("trainer_holds(self.shared)")
