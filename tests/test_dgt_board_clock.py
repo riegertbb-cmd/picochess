@@ -95,11 +95,29 @@ class ReconnectedClockTest(unittest.IsolatedAsyncioTestCase):
         self.tell(board, CLOCK_TIME, CLOCK_VERSION)
         self.assertEqual(self.found(board), 1)
 
+    async def test_a_board_that_answers_twice_does_not_set_the_clock_up_twice(self):
+        """The timer for retries has asked the board once more while its first answer was being read."""
+        for order in (
+            (BOARD_VERSION, CLOCK_VERSION, BOARD_VERSION, CLOCK_VERSION),
+            (BOARD_VERSION, CLOCK_TIME, CLOCK_VERSION, BOARD_VERSION, CLOCK_VERSION),
+            (BOARD_VERSION, BOARD_VERSION, CLOCK_VERSION, CLOCK_VERSION),
+        ):
+            with self.subTest(order=order):
+                board = self.board()
+                for message in order:
+                    self.now += 0.1
+                    self.tell(board, message)
+                self.assertEqual(self.found(board), 1)
+                self.assertTrue(board.enable_ser_clock)
+                self.assertFalse(board.handshake_pending)
+
     async def test_every_reconnection_sets_the_clock_up(self):
         board = self.board()
         self.tell(board, BOARD_VERSION, CLOCK_VERSION)
         self.now += 0.5
-        self.tell(board, BOARD_VERSION, CLOCK_VERSION)  # the cable was out for a moment only
+        board._on_disconnect()  # the cable was out for a moment only
+        board.serial = Mock()
+        self.tell(board, BOARD_VERSION, CLOCK_VERSION)
         self.now += 10
         self.tell(board, CLOCK_VERSION)  # the clock speaks up by itself
         self.assertEqual(self.found(board), 3)

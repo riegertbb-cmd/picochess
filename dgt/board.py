@@ -339,6 +339,13 @@ class DgtBoard(EBoard):
                 maxtime=1.1,
                 devs={"i2c", "web"},
             )  # serial clock lateron
+            # Fork: a retry that crosses the first answer makes the board tell its version twice. The clock
+            # that has just been set up must not be asked again, or it would be set up a second time.
+            clock_is_set_up = (
+                self.connected
+                and self.enable_ser_clock
+                and time.monotonic() - self.clock_found_at < SAME_CLOCK_ANSWER
+            )
             self.connected = True
             self.last_board_message = time.monotonic()
             self.keepalive_sent_at = 0.0
@@ -349,7 +356,8 @@ class DgtBoard(EBoard):
                 asyncio.run_coroutine_threadsafe(
                     Observable.fire(PicoEvent.BOARD_CONNECTION_RESTORED()), self.loop
                 )
-            self.startup_serial_clock()  # now ask the serial clock to answer
+            if not clock_is_set_up:
+                self.startup_serial_clock()  # now ask the serial clock to answer
             if not self.connected or self.serial is None or self.stop_requested.is_set():
                 return
             if self.watchdog_timer.is_running():
