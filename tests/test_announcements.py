@@ -60,6 +60,15 @@ class ChoicesTest(unittest.TestCase):
         choices.tell.assert_called_with({"announcements": expected})
         self.assertEqual(expected, shared["system_info"]["announcements"])
 
+    def test_the_same_choice_again_is_no_news(self):
+        """The settings page sends every line with each save: the word for castling must not be said each time."""
+        choices = Announcements(shared_state(), "roschade", True)
+        choices.tell, choices.on_change = Mock(), Mock()
+        self.assertEqual(("castling-voice", "roschade"), choices.set("castling", "roschade"))
+        self.assertEqual(("announce-own-moves", "true"), choices.set("own_moves", "true"))
+        choices.tell.assert_not_called()
+        choices.on_change.assert_not_called()
+
     def test_nonsense_changes_nothing(self):
         choices = Announcements(shared_state())
         choices.tell = Mock()

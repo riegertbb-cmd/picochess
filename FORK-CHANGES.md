@@ -35,6 +35,7 @@ Modified files of the original program: `web/picoweb/templates/clock.html`, `man
 After the first test on a real board. The moves that the player makes are not said any more, only check, mate and draw
 after them; "Announce own moves" (`announce-own-moves`) brings them back. The pronunciation of castling (`castling-voice`)
 can be chosen in the same place. Both count at once, also for a page that speaks with the voice of its browser.
+Review before the merge: a choice that is sent again unchanged (the settings page does so) is not said aloud again.
 
 New files (GPL-3.0-or-later): `announcements.py`, `tests/test_announcements.py`.
 

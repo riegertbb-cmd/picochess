@@ -3182,7 +3182,8 @@ class SettingsSaveHandler(ServerRequestHandler):
                 if choices and key in entries_by_key:
                     entry = entries_by_key[key]
                     value = str(entry["value"]).strip().lower() if entry["enabled"] else unset
-                    choices.set(name, {"yes": "true", "1": "true", "on": "true"}.get(value, value))
+                    words = {"yes": "true", "1": "true", "on": "true", "no": "false", "0": "false", "off": "false"}
+                    choices.set(name, words.get(value, value))
 
         self.set_header("Content-Type", "application/json")
         self.write({"status": "ok"})

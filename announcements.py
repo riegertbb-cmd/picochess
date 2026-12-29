@@ -47,6 +47,7 @@ class Announcements:
     def set(self, name: str, value: str) -> Optional[tuple[str, str]]:
         """Change one choice; the answer is what belongs into picochess.ini, None for something unknown."""
         value = str(value).strip().lower()
+        before = (self.own_moves, self.castling)
         if name == "own_moves" and value in ("true", "false"):
             self.own_moves = value == "true"
             line = ("announce-own-moves", value)
@@ -55,6 +56,8 @@ class Announcements:
             line = ("castling-voice", value)
         else:
             return None
+        if before == (self.own_moves, self.castling):
+            return line  # the settings page sends every line each time it is saved: nothing to tell or to let hear
         self.publish()
         if self.on_change:
             self.on_change(name)
