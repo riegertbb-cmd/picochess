@@ -28,7 +28,8 @@ German is unchanged. No native speaker has listened to the clips.
 
 New files (GPL-3.0-or-later): `talker/fork-voices/`, `tests/test_fork_voices.py`, `licenses/texts/CC-BY-4.0.txt`.
 
-Modified files: `picotalker.py`, `build/make_voice.py`, `licenses/components.json`, `THIRD-PARTY.md`, `AGENTS.md`.
+Modified files: `picotalker.py`, `build/make_voice.py`, `licenses/components.json`, `THIRD-PARTY.md`, `AGENTS.md`,
+`docs/lichess.md`, `docs/trainer.md`.
 
 ## 2026-12-29: Kurzanleitung in sechs Sprachen / a short manual in six languages
 

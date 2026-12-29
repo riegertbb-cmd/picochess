@@ -1167,12 +1167,13 @@ small, because upstream is merged into this fork by merge commit.
   declared through `Event.DRAWRESIGN` (kings in the middle of the board, the
   clock's game-end menu, the main page) and still passes a draw on as an offer.
 - Speakers of en, es, fr, it and nl get the Lichess and trainer notices from
-  `talker/fork-voices/<language>/` (computer voices). A new notice needs its
-  text and clip there too (`tests/test_fork_voices.py`).
+  `talker/fork-voices/<language>/` (computer voices), all but `beeper`, which only
+  beeps. A new notice needs its text and clip there too (`tests/test_fork_voices.py`).
 - Spoken Lichess notices are optional per speaker. `PicoTalkerDisplay`
   speaks `lichess_<id>.ogg` for a `K20_lichess_<id>` text only when the chosen
-  speaker has that clip (`talk_if_recorded`); other speakers stay silent
-  without a warning. Only `talker/voices/de/thorsten` has these clips. They
+  speaker or `talker/fork-voices` has that clip (`talk_if_recorded`); otherwise
+  it stays silent without a warning. Of the speakers only
+  `talker/voices/de/thorsten` has these clips. They
   are computer speech made by `build/make_voice.py` from `texts.txt` in that
   folder. Before making clips with another voice file, follow its licence
   chain to the end (see the README in that folder); do not commit clips from
@@ -1852,8 +1853,8 @@ Its page is `/trainer`. Its words are German (`regeln`, `lektion`,
   part of the repository; after a change of `host.py` run such a check again.
 - What the trainer says goes to the clock as `Dgt.DISPLAY_TEXT` built from
   `texte.UHRTEXTE` (four lengths, the short ones ASCII and at most 8 and 6
-  characters), and to the voice as `trainer_<id>.ogg` if the speaker has it
-  (`texte.GESPROCHEN`; only `thorsten` has them, made by `build/make_voice.py`).
+  characters), and to the voice as `trainer_<id>.ogg` if there is one
+  (`texte.GESPROCHEN`; `thorsten` and `talker/fork-voices` have them, made by `build/make_voice.py`).
   A clock menu that is open all the same is never covered. Every sentence for a page is in
   `texte.py`, every refusal a key of `ABSAGEN`; tests compare them with the code.
 - A search for help can take most of a second on a Pi 4. `hat_tipp()` never

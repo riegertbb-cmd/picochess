@@ -729,10 +729,13 @@ class PicoTalkerDisplay(DisplayMsg):
         talker = self.computer_picotalker or self.user_picotalker
         if not talker or not talker.voice_path:
             return
-        if Path(talker.voice_path, clip).is_file():
+        speaker = Path(talker.voice_path)
+        if (speaker / clip).is_file():
             await self.talk([clip])
             return
-        fallback = Path(FORK_VOICES, Path(talker.voice_path).parent.name, clip)
+        if speaker.name == self.BEEPER:  # chosen by somebody who wants signals, no speech
+            return
+        fallback = Path(FORK_VOICES, speaker.parent.name, clip)
         if fallback.is_file() and not self.low_time:
             await talker.sound_queue.put(str(fallback))
 

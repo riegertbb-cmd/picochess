@@ -104,8 +104,9 @@ der Uhr schließt sich, wenn die Lektion beginnt. Was im Menü steht (Bedenkzeit
 Partie, und die ruht. Ausschalten und Neustart über die Uhr gehen weiter.
 
 Der Sprecher **Thorsten** sagt dazu einen kurzen Satz, zum Beispiel „Bau die Stellung auf", „Du bist dran", „Das geht
-leider nicht", „Stell die Figuren bitte zurück", „Super, gelöst!". Andere Sprecher bleiben dabei still. Ganze Lektionen
-liest die Stimme noch nicht vor.
+leider nicht", „Stell die Figuren bitte zurück", „Super, gelöst!". Andere deutsche Sprecher bleiben dabei still. In den
+übrigen fünf Sprachen sagt es bei jedem Sprecher eine Computerstimme der Sprache. Ganze Lektionen liest die Stimme noch
+nicht vor.
 
 ## Der Weg zurück
 

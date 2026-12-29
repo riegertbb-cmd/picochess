@@ -41,7 +41,7 @@ class ForkVoicesTest(unittest.TestCase):
             queue = asyncio.Queue()
             talker = types.SimpleNamespace(voice_path=f"talker/voices/{speaker}", sound_queue=queue)
             display = types.SimpleNamespace(computer_picotalker=talker, user_picotalker=None,
-                                            low_time=low_time, talk=talk)
+                                            low_time=low_time, talk=talk, BEEPER=PicoTalkerDisplay.BEEPER)
             await PicoTalkerDisplay.talk_if_recorded(display, clip)
             while not queue.empty():
                 queued.append(queue.get_nowait())
@@ -59,6 +59,9 @@ class ForkVoicesTest(unittest.TestCase):
 
     def test_german_speakers_without_it_stay_silent(self):
         self.assertEqual(([], []), self.say("de/christina", "trainer_steht.ogg"))
+
+    def test_the_speaker_that_only_beeps_does_not_speak(self):
+        self.assertEqual(([], []), self.say("en/beeper", "trainer_steht.ogg"))
 
     def test_nothing_under_time_pressure(self):
         self.assertEqual(([], []), self.say("nl/henri", "trainer_steht.ogg", low_time=True))
