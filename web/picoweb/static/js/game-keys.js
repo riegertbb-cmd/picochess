@@ -15,12 +15,15 @@
     // A tap that opened a dialog must not answer it, and a double tap does not count as an answer either.
     var GUARD_MS = 500;
     var TOAST_MS = 5000;
+    // How long a new game waits for an engine that was just chosen. A retro computer takes that long on a Pi.
+    var ENGINE_MS = 30000;
     // The board turns to the player's side a moment after it changed, because some changes take themselves back at
     // once. On the way back through moves taken back by hand the side changes with every move.
     var TURN_MS = 500;
     var TURN_AFTER_TAKEBACK_MS = 4000;
     var WITH_ENGINE = ['normal', 'brain', 'training'];
     var WITHOUT_RESULT = ['ponder', 'pgnreplay'];  // analysis and replay, nobody plays there
+    var SIDES = ['white', 'black', 'random'];
     var BOTH_HERE = ['analysis', 'kibitz', 'observe', 'remote'];  // both sides are moved at this board
 
     var catalog = {};
@@ -30,6 +33,7 @@
     var below = '';        // the player's side the board was last turned to; turning it by hand does not count
     var plies = 0;         // of the running game
     var takenBack = -Infinity;
+    var loadingUntil = 0;  // an engine was chosen and is not ready before then, unless PicoChess says so
 
     function byId(id) { return document.getElementById(id); }
 
@@ -72,7 +76,7 @@
             if (options.text) { make('p', '', box, options.text); }
             if (options.body) { box.appendChild(options.body); }
             var keys = make('div', 'gk-choices', box);
-            var mine = { still: options.still, end: end };
+            var mine = { still: options.still, update: options.update, end: end };
             var safe = null;
             open = mine;
 
@@ -88,7 +92,7 @@
                 if (performance.now() - since >= GUARD_MS) { end(value); }
             }
             options.choices.forEach(function (choice) {
-                var key = button(keys, 'gk-choice' + (choice.kind ? ' gk-' + choice.kind : ''), choice.word,
+                var key = choice.key = button(keys, 'gk-choice' + (choice.kind ? ' gk-' + choice.kind : ''), choice.word,
                     function () { choose(choice.kind ? choice.value : ''); });
                 if (!choice.kind) { safe = key; }
             });
@@ -139,6 +143,21 @@
     function lichessGame() { return lichess().game && !lichess().game.finished ? lichess().game : null; }
     function appHasBoard() { return Boolean((info().appboard || {}).enabled); }
     function trainerHasBoard() { return Boolean((info().trainer || {}).enabled); }  // the game rests
+
+    /** Neither help nor a takeback nor another clock while Lichess, a chess app or the trainer has the board. */
+    function rests() { return trainerHasBoard() || Boolean(window.lichessFairPlayLock && window.lichessFairPlayLock()); }
+
+    /** Some key of the page or tile of the menu does nothing now. Both ask here, so that they always agree. */
+    function isOff(what) {
+        var last = (window.fenHash && window.fenHash.last) || {};
+        switch (what) {
+        case 'draw': return !trainerHasBoard() && !canOfferDraw();
+        case 'resign': return !trainerHasBoard() && !canEnd();
+        case 'takeback': return rests() || !last.move;
+        case 'sides': case 'pause': return rests() || isOver();
+        default: return rests();
+        }
+    }
 
     /** The result is known. The game goes on only when a move is taken back. */
     function isOver() { return Boolean(info().game_over) && WITHOUT_RESULT.indexOf(mode()) < 0; }
@@ -196,24 +215,42 @@
         }).then(function (value) { if (value) { window.location.href = address; } });
     }
 
-    function row(parent, label, value, page) {
+    /** Returns the element with the value. change() opens a page of the menu that leads back to the question. */
+    function row(parent, label, change) {
         var line = make('div', 'gk-row', parent);
         make('span', 'gk-label', line, label);
-        make('strong', '', line, value);
+        var value = make('strong', '', line);
         button(line, 'gk-change', t('play.change'), function () {
             open.end('');
-            window.picoOverlay.openAt(page);
+            change();
         });
+        return value;
     }
 
-    function newGame() {
+    /** An engine is chosen on this page, or not after all, because PicoChess has refused it. */
+    function engineChosen(refused) {
+        loadingUntil = refused ? 0 : performance.now() + ENGINE_MS;
+        if (!refused) { setTimeout(refresh, ENGINE_MS + 50); }
+    }
+
+    /** PicoChess says that an engine is ready, or that the chosen one did not start and the one before goes on. */
+    function engineReady(failed) {
+        if (failed && loadingUntil) { toast(t('play.engine_failed')); }  // an engine that crashes later says so elsewhere
+        loadingUntil = 0;
+        refresh();
+    }
+
+    /** Asks for a new game. chosen is the side that was chosen before the menu was opened from this question. */
+    function newGame(chosen) {
         if (appHasBoard()) { return goElsewhere('play.app_on', 'play.to_app', '/appboard'); }
         if (trainerHasBoard()) { return toTrainer(); }
         if (lichess().enabled) { return goElsewhere('play.lichess_on', 'play.to_lichess', '/lichess'); }
         var side = '';
+        var engine = null;
+        var time = null;
         var body = make('div', 'gk-new');
         if (WITH_ENGINE.indexOf(mode()) >= 0) {
-            side = 'white';
+            side = SIDES.indexOf(chosen) >= 0 ? chosen : 'white';
             make('span', 'gk-label', body, t('play.your_colour'));
             var sides = make('div', 'gk-sides', body);
             [['white', 'common.white'], ['black', 'common.black'], ['random', 'play.random']].forEach(function (one) {
@@ -225,13 +262,27 @@
                 make('span', '', key, t(one[1]));
                 key.setAttribute('aria-pressed', String(one[0] === side));
             });
-            if (info().engine_name) { row(body, t('play.opponent'), info().engine_name, 'ovl-engine'); }
+            if (info().engine_name) { engine = row(body, t('play.opponent'), function () { change('ovl-engine'); }); }
         }
-        if (info().time_label) { row(body, t('tile.time'), info().time_label, 'ovl-time'); }
-        return ask({
-            title: t('game.new'), text: canEnd() ? t('play.ends_running') : '', body: body,
-            choices: [{ word: t('play.cancel') }, { word: t('play.start'), value: 'go', kind: 'main' }]
-        }).then(function (value) {
+        if (info().time_label) { time = row(body, t('tile.time'), function () { change('ovl-time'); }); }
+        function change(page) {
+            window.picoOverlay.openAt(page, function () { newGame(side); }, side || 'white');
+        }
+        var start = { word: t('play.start'), value: 'go', kind: 'main' };
+        // PicoChess handles a new game while an engine is still loading, but a retro computer then begins once more,
+        // with White for the player. So the game waits for the engine.
+        function update() {
+            var loading = Boolean(engine) && performance.now() < loadingUntil;
+            if (engine) { engine.textContent = loading ? t('play.loading') : info().engine_name; }
+            if (time) { time.textContent = info().time_label; }
+            start.key.disabled = loading;
+        }
+        var answer = ask({
+            title: t('game.new'), text: canEnd() ? t('play.ends_running') : '', body: body, update: update,
+            choices: [{ word: t('play.cancel') }, start]
+        });
+        update();
+        return answer.then(function (value) {
             if (!value) { return; }
             if (side === 'random') { side = Math.random() < 0.5 ? 'white' : 'black'; }
             closeMenu();
@@ -366,11 +417,16 @@
 
     function refresh() {
         showTrainer();
-        byId('drawBtn').disabled = !trainerHasBoard() && !canOfferDraw();
+        byId('drawBtn').disabled = isOff('draw');
         byId('drawBtn').classList.toggle('gk-attention', drawIsOffered());
-        byId('resignBtn').disabled = !trainerHasBoard() && !canEnd();
-        byId('clockPauseResumeBtn').disabled = isOver();
+        byId('resignBtn').disabled = isOff('resign');
+        byId('clockPauseResumeBtn').disabled = isOff('pause');
+        // The other three work the menu of the clock as well, and that opens on Lichess, too
+        var inMenu = Boolean(document.querySelector('.dgt-clock-menu-active'));
+        byId('clockSwitchSidesBtn').disabled = !inMenu && isOff('sides');
+        byId('clockHintBtn').disabled = byId('clockEvalBtn').disabled = !inMenu && isOff('help');
         if (open && open.still && !open.still()) { open.end(''); }
+        if (open && open.update) { open.update(); }
         followSide();
     }
 
@@ -380,13 +436,14 @@
         showTrainer();
     }
 
-    byId('newGameBtn').addEventListener('click', newGame);
+    byId('newGameBtn').addEventListener('click', function () { newGame(); });
     byId('drawBtn').addEventListener('click', offerDraw);
     byId('resignBtn').addEventListener('click', resign);
     window.PicoAsk = ask;
     window.PicoGame = {
         newGame: newGame, resign: resign, offerDraw: offerDraw, setResult: setResult, drawRefused: drawRefused,
-        canEnd: canEnd, isOver: isOver, drawIsOffered: drawIsOffered,
+        engineChosen: engineChosen, engineReady: engineReady, say: toast, ownSide: ownSide,
+        canEnd: canEnd, isOver: isOver, isOff: isOff, drawIsOffered: drawIsOffered,
         canOfferDraw: canOfferDraw, refresh: refresh, setWords: setWords
     };
     refresh();

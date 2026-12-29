@@ -4179,11 +4179,16 @@ class WebDisplay(DisplayMsg):
                     "event": "SystemInfo",
                     "msg": {
                         **_current_engine_metadata(self.shared),
+                        "engine_ready": True,  # fork: a new game may wait for it, see game-keys.js
                         "is_mame": message.is_mame,
                         "mame_capabilities": dict(message.mame_capabilities),
                     },
                 }
             )
+
+        elif isinstance(message, Message.ENGINE_FAIL):  # fork: the engine of before goes on
+            metadata = _current_engine_metadata(self.shared)
+            EventHandler.write_to_clients({"event": "SystemInfo", "msg": {**metadata, "engine_ready": False}})
 
         elif isinstance(message, Message.STARTUP_INFO):
             self.shared["game_info"] = message.info.copy()

@@ -20,6 +20,22 @@ Die Änderungen dieses Forks stammen von Andreas Rieger (GitHub: `riegertbb-cmd`
 und Claude (KI von Anthropic). „riegertbb-cmd“ in den Dateiköpfen steht für
 Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 
+## 2026-12-29: The menu says when something was refused, and signing in and out is at hand
+
+After the first test on a real board. "Change" in the question for a new game leads back to it, with the colour kept. A
+choice that PicoChess refuses leaves the menu open, says so there and is made after signing in. The menu shows who has
+signed in, with the keys to sign in and out; so does a tap on the own name in the clock. The keys of the page and the
+tiles of the menu are locked by the same rule, and the menu shows what was changed on the clock or on another device.
+
+New files (GPL-3.0-or-later): `web/account_texts.py`, `web/picoweb/static/js/account-strip.js`,
+`web/picoweb/static/css/account-strip.css`, `tests/account_strip_test.js`, `tests/test_account_strip.py`.
+
+Modified files of the original program: `server.py`, `web/menu_translate.py`, `web/picoweb/static/js/app.js`,
+`web/picoweb/templates/clock.html`, `tests/test_server.py`. Also changed: `accounts/login.js`, `web/game_texts.py`,
+`web/picoweb/static/js/game-keys.js`, `web/picoweb/static/js/ivory.js`, `web/picoweb/static/css/ivory.css`,
+`tests/game_keys_test.js`, `tests/ivory_page_test.js`, `tests/test_ivory.py`, `docs/accounts.md`, `docs/look.md`,
+`AGENTS.md`.
+
 ## 2026-12-29: Kurzanleitung in sechs Sprachen / a short manual in six languages
 
 The help page leads to a short manual of our own (`/manual/short`): what the second queen on the board does, new

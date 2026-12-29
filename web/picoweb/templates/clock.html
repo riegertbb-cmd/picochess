@@ -545,6 +545,7 @@
     <script type="text/javascript" src="/static/js/chessground.min.js"></script>
     <link rel="stylesheet" href="/static/css/boardview.css?v=1" />
     <link rel="stylesheet" href="/static/css/game-keys.css?v=3" />
+    <link rel="stylesheet" href="/static/css/account-strip.css?v=1" />
     {% if look == 'ivory' %}
     <script>
         // an old browser could not draw this look
@@ -552,7 +553,7 @@
             window.location.replace('/?look=classic');
         }
     </script>
-    <link rel="stylesheet" href="/static/css/ivory.css?v=5" />
+    <link rel="stylesheet" href="/static/css/ivory.css?v=6" />
     {% end %}
 </head>
 
@@ -876,13 +877,14 @@
             window.picoWebConfig.lichessLock = {{ "true" if lichess_lock else "false" }};
         </script>
         {% if look == 'ivory' %}
-        <script type="text/javascript" src="/static/js/ivory.js?v=6"></script>
+        <script type="text/javascript" src="/static/js/ivory.js?v=7"></script>
         {% end %}
         <script type="text/javascript" src="/static/js/boardview.js?v=1"></script>
         <script type="text/javascript" src="/static/js/board-hints.js?v=1"></script>
-        <script type="text/javascript" src="/static/js/game-keys.js?v=3"></script>
+        <script type="text/javascript" src="/static/js/game-keys.js?v=4"></script>
+        <script type="text/javascript" src="/static/js/account-strip.js?v=1"></script>
         <script type="text/javascript" src="/static/js/page-sound.js?v=2"></script>
-        <script type="text/javascript" src="/static/js/app.js?v=33-sound"></script>
+        <script type="text/javascript" src="/static/js/app.js?v=34-account"></script>
         <script>
             document.addEventListener('DOMContentLoaded', function () {
                 // Script del input de movimientos
@@ -1158,6 +1160,7 @@
                 var walker = document.createTreeWalker(overlay, NodeFilter.SHOW_TEXT);
                 var node;
                 while ((node = walker.nextNode())) {
+                    if (node.parentElement && node.parentElement.closest('[data-plain]')) continue;  // fork: names of users
                     if (!node._picoMenuSource || node.nodeValue !== node._picoMenuTranslated) {
                         node._picoMenuSource = node.nodeValue;
                     }
@@ -1185,6 +1188,7 @@
                 menuCatalog = settings.menu_catalog || {};
                 window.PicoGame.setWords(menuCatalog);
                 window.PicoSound.setWords(menuCatalog, settings.language);
+                window.PicoAccount.setWords(menuCatalog);
                 translateStaticMenu();
             }
 
@@ -1212,6 +1216,8 @@
             var engineTurn = false;
             var navStack = [];
             var currentView = null;
+            var returning = null;  // fork: {then, note}, where one page of the menu leads back to, see openAt()
+            var openings = 0;
             var overlayPanelPaths = {
                 'overlay-scan': 'Sync Board',
                 'overlay-mode': 'Mode',
@@ -1230,10 +1236,46 @@
             function setOverlayPath(path) {
                 if (pathEl) pathEl.textContent = menuPath(path || 'PicoChess Menu');
             }
+            // fork: what was sent last, until it is clear whether PicoChess has taken it, see close()
+            var sending = null;
+            // Answers with true when PicoChess refused it. Then the menu stays, says so and shows again what is set.
             function post(body) {
-                return fetch('/channel', { method: 'POST',
+                var mine = fetch('/channel', { method: 'POST',
                     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                    body: body }).catch(function() {});
+                    body: body }).then(function(answer) {
+                        if (answer.ok) return false;
+                        window.PicoAccount.refuse(body, answer.headers.get('X-PicoChess-Login'));
+                        reloadSettings();
+                        return true;
+                    }).catch(function() { return false; });
+                sending = mine;
+                mine.then(function() {
+                    setTimeout(function() { if (sending === mine) sending = null; }, 500);  // some choices close the menu a moment later
+                });
+                return mine;
+            }
+            function reloadSettings() {
+                var info = fetch('/info?action=get_system_info').then(function(r) { return r.json(); });
+                return Promise.all([info, refreshTutorSettings()]).then(function(found) {
+                    window._picoSystemInfo = Object.assign(window._picoSystemInfo || {}, found[0]);
+                    if (currentView) currentView();
+                    updateTileStates();
+                    window.PicoGame.refresh();
+                }).catch(function() {});
+            }
+            document.addEventListener('picosettings', reloadSettings);
+            // Something was chosen elsewhere: on the clock, on another device or by a direct key
+            document.addEventListener('picoinfo', function(event) {
+                if (event.detail && event.detail.time_control) setCurrentSetting('time_control', event.detail.time_control);
+                if (overlay.classList.contains('open')) { updateTileStates(); updateGameSubpanel(); }
+            });
+            /** What another device may only do after signing in is no wrong position: the strip of the menu says it. */
+            function unlessRefused(show) {
+                return function(r) {
+                    if (!r.headers.get('X-PicoChess-Login')) return r.json();
+                    show();
+                    return new Promise(function() {});
+                };
             }
             function settingInt(value, fallback, min, max) {
                 var n = parseInt(value, 10);
@@ -1297,8 +1339,9 @@
             }
 
             function updateOverlayBack() {
-                if (backBtn) backBtn.style.display = navStack.length ? '' : 'none';
-                if (manualBtn) manualBtn.style.display = navStack.length ? 'none' : '';
+                var deeper = navStack.length || returning;
+                if (backBtn) backBtn.style.display = deeper ? '' : 'none';
+                if (manualBtn) manualBtn.style.display = deeper ? 'none' : '';
             }
 
             function navigateTo(viewFn) {
@@ -1310,6 +1353,10 @@
 
             function goBack() {
                 var previous = navStack.pop();
+                if (!previous && returning) {  // fork
+                    leave(returning.then);
+                    return;
+                }
                 if (previous) {
                     previous();
                     currentView = previous;
@@ -2058,7 +2105,7 @@
                         blackCastleQueen: c.bq
                     })
                 })
-                .then(function(r) { return r.json(); })
+                .then(unlessRefused(renderPositionTiles))
                 .then(function(d) {
                     if (d.success) {
                         if (d.fen) _positionSettings.scannedFen = d.fen;
@@ -2706,7 +2753,9 @@
             }
 
             function applyEngine(file, level) {
-                post('action=new_engine&file=' + encodeURIComponent(file) + '&level=' + encodeURIComponent(level));
+                window.PicoGame.engineChosen();  // fork: a new game waits until it is ready
+                post('action=new_engine&file=' + encodeURIComponent(file) + '&level=' + encodeURIComponent(level))
+                    .then(function(refused) { if (refused) window.PicoGame.engineChosen(true); });
                 close();
             }
 
@@ -2979,8 +3028,9 @@
                 if (!gridEl) return;
                 var currentSettings = window._picoCurrentSettings || {};
                 var items = _gameItemDefs.map(function(def) {
-                    var disabled = (def.value === 'resign' && !window.PicoGame.canEnd()) ||
-                                   (def.value === 'draw' && !window.PicoGame.canOfferDraw()) ||
+                    // fork: like the keys of the page
+                    var key = {switchsides: 'sides'}[def.value] || def.value;
+                    var disabled = (['resign', 'draw', 'takeback', 'hint', 'sides'].indexOf(key) >= 0 && window.PicoGame.isOff(key)) ||
                                    (def.needsEngTurn && !(gameActive && engineTurn));
                     var settingKey = def.value === 'contlast' ? 'continue_game'
                                    : (def.value === 'altmove' ? 'alt_move' : '');
@@ -4107,32 +4157,44 @@
             /* ── open / close ────────────────────────── */
             function open() {
                 applyCachedTutorSettings();
-                refreshTutorSettings();
+                openings++;
+                returning = null;
+                window.PicoAccount.opened();
                 navStack = [];
                 showTiles();
                 currentView = showTiles;
                 updateOverlayBack();
                 overlay.classList.add('open');
                 document.body.style.overflow = 'hidden';
-                // Fetch fresh system info so tile subtitles reflect current
-                // engine/book/time even if the page was loaded before these
-                // values arrived via WebSocket.
-                fetch('/info?action=get_system_info')
-                    .then(function(r) { return r.json(); })
-                    .then(function(data) {
-                        window._picoSystemInfo = window._picoSystemInfo || {};
-                        Object.assign(window._picoSystemInfo, data);
-                    })
-                    .catch(function() {})
-                    .finally(function() { updateTileStates(); });
+                updateTileStates();
+                // Fetch what is set now, so that the tiles and the marks in the lists are right even if the page
+                // was loaded before, or something was chosen on the clock or on another device.
+                reloadSettings();
             }
 
-            function close() {
+            /** fork: closes the menu at once, as its own key and Escape do, and goes on with then(). */
+            function leave(then) {
                 overlay.classList.remove('open');
                 document.body.style.overflow = '';
                 navStack = [];
                 currentView = null;
+                returning = null;
                 updateOverlayBack();
+                if (then) then();
+            }
+            function closeNow() { leave(null); }
+
+            /** Closes the menu after a choice, as soon as PicoChess has taken it. A refused choice leaves the menu open. */
+            function close() {
+                var mine = openings;
+                function done(refused) {
+                    if (refused === true || mine !== openings || !overlay.classList.contains('open')) return;
+                    leave(returning && returning.then);
+                    // Lichess, the trainer and a chess app refuse without an answer to the page
+                    if (window.PicoAccount.guest()) setTimeout(reloadSettings, 700);
+                }
+                if (!sending) { done(); return; }
+                Promise.race([sending, new Promise(function(late) { setTimeout(late, 1500); })]).then(done);
             }
 
             /* ── event delegation ────────────────────── */
@@ -4239,7 +4301,7 @@
                             blackCastleQueen: c.bq
                         })
                     })
-                    .then(function(r) { return r.json(); })
+                    .then(unlessRefused(function() { if (scanBtn) scanBtn.innerHTML = origHtml; }))
                     .then(function(d) {
                         if (d.success) {
                             if (d.fen) _positionSettings.scannedFen = d.fen;
@@ -4292,23 +4354,27 @@
             });
 
             if (menuBtn)  menuBtn.addEventListener('click', open);
-            if (backdrop) backdrop.addEventListener('click', close);
-            if (closeBtn) closeBtn.addEventListener('click', close);
+            if (backdrop) backdrop.addEventListener('click', closeNow);
+            if (closeBtn) closeBtn.addEventListener('click', closeNow);
             if (backBtn)  backBtn.addEventListener('click', goBack);
             document.addEventListener('keydown', function(e) {
-                if (e.key === 'Escape' && overlay.classList.contains('open')) close();
+                if (e.key === 'Escape' && overlay.classList.contains('open')) closeNow();
             });
 
             /* ── public API ──────────────────────────── */
             window.picoOverlay = {
                 open: open,
-                close: close,
-                openAt: function(tileId) {  // fork: one page of the menu, without a way back to the tiles
+                close: closeNow,
+                // fork: one page of the menu, without a way back to the tiles. With then() a choice and the way back lead
+                // there; note is kept for it while somebody signs in.
+                openAt: function(tileId, then, note) {
                     open();
+                    returning = then ? {then: then, note: note} : null;
                     currentView = tileViews[tileId];
                     currentView();
                     updateOverlayBack();
                 },
+                waitingFor: function() { return returning ? returning.note : ''; },
                 showTiles: function() {
                     navStack = [];
                     showTiles();
