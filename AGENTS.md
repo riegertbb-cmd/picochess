@@ -1951,6 +1951,12 @@ The package `accounts/` decides who may do what from another device; the guide i
   field, or an update that is taken back would lock everybody out. With a file of a later version nobody adds a user
   (`Accounts.add()`): who may is in a file that this program cannot read. `python -m accounts` runs beside
   PicoChess and touches the code file only.
+- On the main page `post()` in `clock.html` answers with true when a choice was refused, and `close()` waits for that
+  answer: the menu stays open, `account-strip.js` says why, and `reloadSettings()` shows what is really set. Whatever sends
+  a setting from the menu uses both. A new setting that needs an administrator goes into `AGAIN` of that script if it may be
+  made up after signing in; nothing that ends a game or switches the computer off belongs there. `login.js` asks with
+  the event `picologin` first, so that a refusal is said in one place. Only `closeNow()` closes the menu at once.
+- `[data-plain]` keeps the translation of the menu away from names.
 - Names are put into pages with `textContent`. `after_login()` keeps `/login?next=` from
   leading to another web site. A changing request needs the same origin.
 - Every reason of `AccountError` has its words in `accounts/texts.py`; a test compares them.
@@ -2020,6 +2026,20 @@ and so does the trainer.
 - `HooksTest` in `tests/test_board_hints.py` checks the hooks in the upstream files. When
   one fails after a merge from upstream, put the hook back.
 
+## Name In The Game (Fork Feature)
+
+A new game started on a page carries the name of who has signed in there (`playername.py`). The request
+puts it into `Event.NEW_GAME(player=…)`, `state.player` keeps it, and every `START_NEW_GAME` brings it to the
+web display, whose headers the PGN takes over. `player` is empty for the display and for who has not signed in; then the
+name of `pgn-user` counts. An event without `player` (the board, the clock) keeps the name as long as nothing was moved,
+because setting the pieces up is a new game of its own.
+
+- `user_name` in `system_info` is what is shown. The setting is `own_name`; the menu shows and changes that one only, or
+  the name of a user would get into `picochess.ini`.
+- The rating belongs to `own_name`. PicoChess says it again before every game and after a change of the engine
+  (`update_elo_display()`), so what comes with `SYSTEM_INFO` goes through `playername.note_news()`.
+- Names do not go into the log: `pgn.py` logs moves without headers.
+
 ## Starting And Ending A Game On The Page (Fork Feature)
 
 The main page has keys for a new game, a draw offer and resigning in both looks; guide:
@@ -2029,6 +2049,11 @@ The main page has keys for a new game, a draw offer and resigning in both looks;
 - Whatever ends a game asks first, through `PicoAsk()`: no `confirm()` (the kiosk and the
   look cannot draw it), the safe answer has the focus, and no answer counts in the first
   half second. No other place of the page may send `new_game` or `resign_game`; a test checks it.
+- "Change" in the question for a new game opens a page of the menu with `picoOverlay.openAt(id, then, note)`: a choice and
+  "Back" lead to `then()`, so that the question comes back with the side. While a chosen engine loads (`engineChosen()`
+  until `engine_ready` in the system info, sent for `ENGINE_READY` and `ENGINE_FAIL`) no game can be started there.
+- `PicoGame.isOff()` is the only place that decides which of the keys and tiles for a game do nothing now. Both looks and
+  the menu ask it. While the menu of the clock is open, hint, evaluation and sides work that menu and stay alive.
 - A new game always begins with White for the player. Black is reached by `Event.SWITCH_SIDES`
   at the end of the `NEW_GAME` handler, and with an electronic board only once the pieces
   stand ready: setting them up is a `NEW_GAME` of its own and would give White back.
@@ -2094,6 +2119,8 @@ rights as `unclear`; do not guess a licence.
 - `boardview/`
   - shows on the display where pieces have to go, and the lamps of an app (fork
     feature)
+- `playername.py`
+  - name of the user in the game (fork feature)
 - `gamekeys.py`, `web/picoweb/static/js/game-keys.js`
   - new game with a colour, draw offer, resigning on the main page (fork feature)
 

@@ -61,6 +61,7 @@ from accounts.web import Guard, LoginTransform, handlers as account_handlers  # 
 from appliance import common as appliance
 import licenses
 import pairing_ipc
+import playername  # fork: whose name stands in the game
 from appliance.web import ApplianceTransform, handlers as appliance_handlers, start_update as start_appliance_update
 from boardview.picture import way_of_hints  # fork: which pieces stand wrong
 from clockview.web import handlers as chess_clock_handlers  # fork: chess clock, see docs/chessclock.md
@@ -1280,10 +1281,12 @@ class ChannelHandler(ServerRequestHandler):
             except (TypeError, ValueError):
                 pos960 = 518
             side = self.get_argument("side", "")
-            if side in ("white", "black"):  # fork: the player has chosen, see gamekeys.py
-                await Observable.fire(Event.NEW_GAME(pos960=pos960, side=side))
+            # fork: the player has chosen a side, and the game gets the name of who has signed in, see gamekeys.py
+            player = await self.application.settings["guard"].name(self)
+            if side in ("white", "black"):
+                await Observable.fire(Event.NEW_GAME(pos960=pos960, side=side, player=player))
             else:
-                await Observable.fire(Event.NEW_GAME(pos960=pos960))
+                await Observable.fire(Event.NEW_GAME(pos960=pos960, player=player))
         elif action == "tutor_watch":
             active = self.get_argument("active", "false").lower() == "true"
             current = _tutor_settings_from_shared(self.shared)
@@ -1730,9 +1733,6 @@ class ChannelHandler(ServerRequestHandler):
             name = self.get_argument("name", "").strip()
             elo = self.get_argument("elo", "").strip()
             if name:
-                if "system_info" not in self.shared:
-                    self.shared["system_info"] = {}
-                self.shared["system_info"]["user_name"] = name
                 write_picochess_ini("pgn-user", name)
                 logger.info("web set_player: name=%r", name)
             if elo:
@@ -1742,9 +1742,6 @@ class ChannelHandler(ServerRequestHandler):
                         elo_int = 1500
                 except (TypeError, ValueError):
                     elo_int = 1500
-                if "system_info" not in self.shared:
-                    self.shared["system_info"] = {}
-                self.shared["system_info"]["user_elo"] = str(elo_int)
                 write_picochess_ini("pgn-elo", str(elo_int))
                 logger.info("web set_player: elo=%r", elo_int)
             # Broadcast the updated values to all connected webclient tabs so
@@ -1755,6 +1752,7 @@ class ChannelHandler(ServerRequestHandler):
             if elo:
                 update["user_elo"] = str(elo_int)
             if update:
+                update = playername.set_own(self.shared, update)  # fork: the game may have the name of a user
                 EventHandler.write_to_clients({"event": "SystemInfo", "msg": update})
         elif action == "phone_speaker":
             enabled = self.get_argument("enabled", "false").lower() in ("1", "true", "yes", "on")
@@ -4064,6 +4062,11 @@ class WebDisplay(DisplayMsg):
 
         # switch-case
         if isinstance(message, Message.START_NEW_GAME):
+            renamed = playername.give_name(self.shared, message)  # fork: somebody else plays now
+            if renamed:
+                WebDisplay.user_elo_sav = renamed["user_elo"]
+                now = {key: self.shared["system_info"].get(key) for key in renamed}  # in OBSERVE two others play
+                EventHandler.write_to_clients({"event": "SystemInfo", "msg": now})
             if message.game.ply():
                 self._forget_black()  # fork: a game was loaded instead of beginning one with Black
             # Clear stale analysis so clients don't keep showing the previous
@@ -4076,7 +4079,7 @@ class WebDisplay(DisplayMsg):
             self.starttime = datetime.datetime.now().strftime("%H:%M:%S")
             if ModeInfo.get_pgn_mode():
                 keep_these_headers = self.shared["headers"]
-            elif message.newgame:
+            elif message.newgame or renamed:
                 keep_these_headers = None
             else:
                 # #78 and #55 just a new position, keep headers
@@ -4096,7 +4099,7 @@ class WebDisplay(DisplayMsg):
             self._set_pending_engine_move(False)
             self.shared["last_dgt_move_msg"] = result
             EventHandler.write_to_clients(result)
-            if message.newgame:
+            if message.newgame or renamed:
                 # issue #55 - dont reset headers if its not a real new game
                 _build_headers()
                 _send_headers()
@@ -4133,6 +4136,7 @@ class WebDisplay(DisplayMsg):
                 "rspeed" in message.info and message.info["rspeed"] != self.shared["system_info"].get("rspeed")
             )
             self.shared["system_info"].update(message.info)
+            playername.note_news(self.shared, message.info)  # fork
             # Let the web client know whether a physical board is connected so it
             # can make the diagram read-only when appropriate.
             self.shared["system_info"]["has_board"] = ModeInfo.get_eboard_type() != EBoardType.NOEBOARD
@@ -4186,11 +4190,16 @@ class WebDisplay(DisplayMsg):
                     "event": "SystemInfo",
                     "msg": {
                         **_current_engine_metadata(self.shared),
+                        "engine_ready": True,  # fork: a new game may wait for it, see game-keys.js
                         "is_mame": message.is_mame,
                         "mame_capabilities": dict(message.mame_capabilities),
                     },
                 }
             )
+
+        elif isinstance(message, Message.ENGINE_FAIL):  # fork: the engine of before goes on
+            metadata = _current_engine_metadata(self.shared)
+            EventHandler.write_to_clients({"event": "SystemInfo", "msg": {**metadata, "engine_ready": False}})
 
         elif isinstance(message, Message.STARTUP_INFO):
             self.shared["game_info"] = message.info.copy()

@@ -41,7 +41,7 @@ function open(fetch) {
         _picoSystemInfo: {}, analysis: false,
         localizeSanPieceLetters: (san) => san, analysisClockLanguage: () => 'en', isAnalysisClockMode: () => analysing,
         isCurrentPicoLivePosition: () => window.currentPosition === window.fenHash.last,
-        dispatchEvent: () => {}, matchMedia: () => ({ matches: false, addEventListener: () => {} }), PicoBoardHints: { words: '' }, PicoGame: { drawIsOffered: () => offered, isOver: () => false },
+        dispatchEvent: () => {}, matchMedia: () => ({ matches: false, addEventListener: () => {} }), PicoBoardHints: { words: '' }, PicoGame: { ownSide: () => 'white', drawIsOffered: () => offered, isOver: () => false, isOff: () => false },
         loadGame(lines, options) {
             window.livePgnTreeActive = (options || {}).livePgnTree !== false;
             window.gameHistory = tree(lines.moves, lines.headers.Result);

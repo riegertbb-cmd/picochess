@@ -52,7 +52,9 @@
     }
 
     function look(status, who) {
-        if ((status === 401 || status === 403) && (who === 'user' || who === 'admin')) { offer(who); }
+        if ((status !== 401 && status !== 403) || (who !== 'user' && who !== 'admin')) { return; }
+        // The menu of the main page says it itself, see static/js/account-strip.js
+        if (document.dispatchEvent(new CustomEvent('picologin', { detail: who, cancelable: true }))) { offer(who); }
     }
 
     var fetchBefore = window.fetch;
