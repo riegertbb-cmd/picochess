@@ -28,7 +28,9 @@ whose licence is not known; that file stays where it is, without a link. No nati
 
 New files, CC BY-SA 4.0: `manual/short-manual-{en,de,nl,fr,es,it}.md`.
 
-Modified files of this fork: `tests/test_web_words.py`.
+The French keyboard on the display now has â î ô û ë ï as well.
+
+Modified files of this fork: `appliance/appliance.js`, `tests/test_appliance.py`, `tests/test_web_words.py`.
 
 Modified files of the original program: `server.py`, `web/picoweb/templates/help.html`.
 
