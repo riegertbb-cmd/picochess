@@ -28,8 +28,8 @@ Weg mit den wenigsten Handgriffen.
 ## Wann es etwas sagt
 
 - **Nicht, solange du ziehst.** Der Hinweis kommt erst, wenn die Figuren eineinhalb Sekunden lang falsch stehen. Hast du
-  nur eine Figur in der Hand oder erst einen Teil des Zuges gemacht, wartet er fünf Sekunden. Fehlt bei der
-  Rochade nur noch der Turm, sagt er das. Auch wenn du Züge zurücknimmst, wartet er fünf Sekunden.
+  nur eine Figur in der Hand oder erst einen Teil des Zuges gemacht, wartet er vier Sekunden. Fehlt bei der
+  Rochade nur noch der Turm, sagt er das. Auch wenn du Züge zurücknimmst, wartet er vier Sekunden.
   Hast du einen Zug fertig gemacht, geht ein Hinweis, der schon zu sehen war, sofort weg. Darfst du statt des
   angesagten Zuges einen anderen ausführen (Alternativzug, Training), wartet er neun Sekunden.
 - Während PicoChess eine Partie lädt oder die letzte fortsetzt, bleibt er still.
@@ -42,6 +42,28 @@ Weg mit den wenigsten Handgriffen.
 
 Willst du das gewohnte Brett sehen, tippe auf die Ansicht. Sie kommt erst wieder, nachdem die Figuren einmal richtig
 standen.
+
+## Mit dem König aufgeben
+
+*In short: put your own king on a wrong square. After four seconds PicoChess names a square; leave the king there for
+three seconds and you resign. Both kings on d4, e4, d5, e5 end the game as well: both on light squares means White wins,
+both on dark squares Black wins, side by side on the same rank is a draw. Neither works on Lichess.*
+
+In einer Partie gegen die Engine kannst du am Brett aufgeben, ohne eine Taste zu drücken:
+
+- **Eigenen König danebenstellen.** Steht er vier Sekunden lang auf einem Feld, auf das er nicht darf, ergänzt der
+  Hinweis „Zum Aufgeben König auf g4", und die Uhr zeigt `aufgeben g4`. Welches Feld es ist, steht erst dann fest: Es
+  ist frei, und kein Zug des Königs führt dorthin. Lass den König dort drei Sekunden stehen, dann hast du aufgegeben.
+  Stellst du ihn zurück, geht die Partie weiter.
+- **Beide Könige in die Mitte** (d4, e4, d5, e5). Andere Figuren dürfen stehen bleiben; nur was auf den beiden Feldern
+  steht, nimmst du weg. Beide auf weißen Feldern heißt: Weiß gewinnt. Beide auf schwarzen: Schwarz gewinnt. Nebeneinander
+  auf derselben Reihe: Remis. Stehen auf der vierten und fünften Reihe noch andere Figuren, muss das eine Sekunde so
+  bleiben, und die übrigen Figuren müssen wie in der Partie stehen. So endet keine Partie beim Wegräumen.
+
+Beides geht nicht auf Lichess und nicht, solange das Uhrmenü offen ist. Stand einer der Könige schon in der Mitte und der
+andere direkt daneben, zählt das Zeichen nur wie früher, also mit sonst leerer vierter und fünfter Reihe: Es könnte auch ein
+verbotener Zug sein. In Atomschach und Räuberschach gilt für die Mitte immer die alte Regel, weil sich Könige dort berühren
+dürfen. In Räuberschach nennt PicoChess kein Feld zum Aufgeben. Bei „Aufstellhilfe: aus" zeigt nur die Uhr das Feld.
 
 ## Wenn eine Schach-App das Brett benutzt
 

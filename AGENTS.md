@@ -2039,6 +2039,22 @@ because setting the pieces up is a new game of its own.
 - The rating belongs to `own_name`. PicoChess says it again before every game and after a change of the engine
   (`update_elo_display()`), so what comes with `SYSTEM_INFO` goes through `playername.note_news()`.
 - Names do not go into the log: `pgn.py` logs moves without headers.
+## Ending A Game With The Kings (Fork Feature)
+
+`kingsign.py` watches the kings on the board during a game (guide: `docs/board-hints.md`). It reads the
+state like `BoardHelp` and only fires `Event.DRAWRESIGN`; the sign of the original (`_drawresign()` in
+`dgt/display.py`) stays as it is and is taken at once.
+
+- Kings in the centre among other pieces count only after a rest, and only if the other pieces stand as in the
+  game (`centre_is_meant()`). A king that takes one step to the other one is no sign: it may be a wrong move. In
+  `KINGS_MAY_TOUCH` only the sign of the original counts.
+- The square on which the own king resigns is chosen anew each time, stays the same as long as the king stands
+  wrong, and must never be one that the king could reach by a move, a takeback or castling (`squares_of_king()`).
+  It counts only after it was named, and never without a running game against an engine.
+- Never on Lichess: a resignation there cannot be taken back.
+- The spoken form of the square is missing until there are recordings for it.
+- `dispatcher.py`: when the time of a text is over, `display_hash` is cleared. Otherwise the same text is
+  swallowed the next time ("set pieces"), or stays on the clock (`tests/test_dispatcher_texts.py`).
 
 ## Starting And Ending A Game On The Page (Fork Feature)
 
@@ -2121,6 +2137,8 @@ rights as `unclear`; do not guess a licence.
     feature)
 - `playername.py`
   - name of the user in the game (fork feature)
+- `kingsign.py`
+  - resigning with the kings on the board (fork feature)
 - `gamekeys.py`, `web/picoweb/static/js/game-keys.js`
   - new game with a colour, draw offer, resigning on the main page (fork feature)
 

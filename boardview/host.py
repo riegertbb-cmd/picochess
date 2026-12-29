@@ -34,6 +34,7 @@ import chess
 
 from boardview.follow import Follower, Known, in_hand, is_finished, known_from_app, wrong_for_app
 from boardview.picture import WAYS, picture, way_of_hints
+from boardview.texts import TEXTS
 from dgt.util import EBoard, Mode, PicoCoach
 from server import EventHandler
 from trainer.gate import trainer_on, trainer_picture
@@ -66,6 +67,21 @@ def without_hints(method: Callable[..., Awaitable[Any]]) -> Callable[..., Awaita
             return await method(main, *args, **kwargs)
 
     return quiet
+
+
+def known_position(state: Any, asked: bool = False, other: bool = False) -> Known:
+    """Return where the pieces should stand in the game of PicoChess, with the move that was announced."""
+    position, board = chess.BaseBoard(state.get_board_fen()), state.get_move_check_board()
+    if asked and state.set_position_ack_target_fen:
+        target = state.set_position_ack_target_fen.split(" ")[0]
+        if target != position.board_fen():
+            return Known(chess.BaseBoard(target), asked=True)
+    if state.done_computer_fen is None:
+        return Known(position, board, asked=asked)
+    after, move = chess.BaseBoard(state.done_computer_fen.split(" ")[0]), state.done_move
+    if not board.is_legal(move):
+        return Known(position, None, None, after, asked)
+    return Known(position, board, move, after, asked, other)
 
 
 class BoardHelp:
@@ -196,16 +212,21 @@ class BoardHelp:
         language, over = self._language(), bool(state.game_declared)
         coach = bool(state.coach_triggered) and self._coach_is_asked()
         other, announced = self._other_move_counts(), state.done_computer_fen
+        offer = self.shared.get("resign_offer")  # kingsign.py: where the own king resigns, and whether it stands there
         if not self._is_new(
-            "game", way, language, standing, state.get_fen(), announced, asked, target_fen, over, coach, other
+            "game", way, language, standing, state.get_fen(), announced, asked, target_fen, over, coach, other, offer
         ):
             return self.shared.get("board_view")
-        pieces, known = chess.BaseBoard(standing), self._known(asked, other)
+        pieces, known = chess.BaseBoard(standing), known_position(state, asked, other)
         target, wait = self._follower.look(pieces, known, lambda: over or bool(state.check_game_state()))
         if target is None or coach and in_hand(pieces, target):  # a lifted piece asks for the coach
             return None
         anew = wait is not None and is_finished(pieces, known)
-        return self._finish(picture(pieces, target, language=language, wait=wait, anew=anew), way)
+        shown = picture(pieces, target, language=language, wait=wait, anew=anew)
+        if offer is not None:
+            words = TEXTS.get(language, TEXTS["en"])
+            shown["say"] += ". " + words["resigning" if offer[1] else "resign"].format(target=offer[0])
+        return self._finish(shown, way)
 
     def _coach_is_asked(self) -> bool:
         """Return whether a lifted piece is a question. The main loop also notes it when there is no coach."""
@@ -220,21 +241,6 @@ class BoardHelp:
         if not self.main.state.dgtmenu.get_game_altmove():
             return False
         return not (self.main.online_mode() or self.main.emulation_mode() or self.main.pgn_mode())
-
-    def _known(self, asked: bool, other: bool) -> Known:
-        """Return where the pieces should stand, with the move that was announced."""
-        state = self.main.state
-        position, board = chess.BaseBoard(state.get_board_fen()), state.get_move_check_board()
-        if asked and state.set_position_ack_target_fen:
-            target = state.set_position_ack_target_fen.split(" ")[0]
-            if target != position.board_fen():
-                return Known(chess.BaseBoard(target), asked=True)
-        if state.done_computer_fen is None:
-            return Known(position, board, asked=asked)
-        after, move = chess.BaseBoard(state.done_computer_fen.split(" ")[0]), state.done_move
-        if not board.is_legal(move):
-            return Known(position, None, None, after, asked)
-        return Known(position, board, move, after, asked, other)
 
 
 def install(main: Any) -> BoardHelp:

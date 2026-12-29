@@ -31,8 +31,8 @@ import chess
 
 from boardview.compare import hand_moves, plan
 
-#: Milliseconds before a hint, if a piece may still be in the hand. The clock says "set pieces" after four seconds.
-HAND_WAIT = 5000
+#: Milliseconds before a hint, if a piece may still be in the hand. The clock says "set pieces" at the same time.
+HAND_WAIT = 4000
 #: The same if another move than the announced one may be taken over. In training that takes PicoChess seven seconds.
 OTHER_MOVE_WAIT = 9000
 #: More missing pieces than this are not in a hand.

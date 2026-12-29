@@ -45,6 +45,7 @@ from pgn import Emailer, PgnDisplay, ModeInfo
 from server import WebDisplay, WebServer, WebVr, EventHandler
 from clockview.controller import ClockController  # fork: chess clock, see docs/chessclock.md
 from boardview.host import install as install_board_help  # fork: shows which pieces stand wrong
+from kingsign import install as install_king_signs  # fork: resigning with the kings on the board
 from twoplayers.host import install as install_two_players  # fork: the board works the chess clock
 from lichess.links import install as install_lichess_links  # fork: the Lichess account of each user
 from accounts.service import install as install_accounts  # fork: who may sign in on other devices, see docs/accounts.md
@@ -566,6 +567,7 @@ async def main() -> None:
     shared["game_running"] = functools.partial(appliance_game_running, my_main)  # fork: no word of updates then
     install_two_players(my_main, chess_clock)
     install_board_help(my_main)
+    install_king_signs(my_main)
     trainer = install_trainer(my_main)
     trainer.grenze = args.trainer_max_players  # before the players are read
     accounts = install_accounts(my_main)
