@@ -607,6 +607,75 @@
   },
   {
    "section": "voices",
+   "id": "fork-voice-en",
+   "name": "en: fork announcements (computer voice en_US-ljspeech)",
+   "version": "",
+   "author": "made for this fork with Piper, voice en_US-ljspeech-medium",
+   "license": "GPL-3.0-or-later (recordings: public domain (LJ Speech); trained from scratch)",
+   "source": "talker/fork-voices/en",
+   "status": "clear",
+   "texts": [
+    "GPL-3.0"
+   ]
+  },
+  {
+   "section": "voices",
+   "id": "fork-voice-nl",
+   "name": "nl: fork announcements (computer voice nl_NL-ronnie)",
+   "version": "",
+   "author": "made for this fork with Piper, voice nl_NL-ronnie-medium",
+   "license": "GPL-3.0-or-later (recordings: CC0; base voice nl_BE-rdh CC0)",
+   "source": "talker/fork-voices/nl",
+   "status": "clear",
+   "texts": [
+    "GPL-3.0",
+    "CC0-1.0"
+   ]
+  },
+  {
+   "section": "voices",
+   "id": "fork-voice-fr",
+   "name": "fr: fork announcements (computer voice fr_FR-gilles)",
+   "version": "",
+   "author": "made for this fork with Piper, voice fr_FR-gilles-medium",
+   "license": "GPL-3.0-or-later (recordings: CC0 (CSS10 French); base voice nl_BE-rdh CC0)",
+   "source": "talker/fork-voices/fr",
+   "status": "clear",
+   "texts": [
+    "GPL-3.0",
+    "CC0-1.0"
+   ]
+  },
+  {
+   "section": "voices",
+   "id": "fork-voice-es",
+   "name": "es: fork announcements (computer voice es_ES-davefx)",
+   "version": "",
+   "author": "made for this fork with Piper, voice es_ES-davefx-medium",
+   "license": "GPL-3.0-or-later (recordings: CC0; base voice nl_BE-rdh CC0)",
+   "source": "talker/fork-voices/es",
+   "status": "clear",
+   "texts": [
+    "GPL-3.0",
+    "CC0-1.0"
+   ]
+  },
+  {
+   "section": "voices",
+   "id": "fork-voice-it",
+   "name": "it: fork announcements (computer voice it_IT-paola)",
+   "version": "",
+   "author": "made for this fork with Piper, voice it_IT-paola-medium; base voice after Cori Samuel, Hi-Fi TTS (NVIDIA), CC BY 4.0",
+   "license": "GPL-3.0-or-later (recordings: CC0; base voice en_US-hifi_tts_92 CC BY 4.0)",
+   "source": "talker/fork-voices/it",
+   "status": "clear",
+   "texts": [
+    "GPL-3.0",
+    "CC-BY-4.0"
+   ]
+  },
+  {
+   "section": "voices",
    "id": "de-christina",
    "name": "de: christina",
    "version": "",
