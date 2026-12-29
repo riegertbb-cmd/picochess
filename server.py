@@ -91,6 +91,7 @@ from eboard.eboard import EBoard as EBoardProtocol
 from pgn import ModeInfo, add_picotutor_variations_to_game, game_with_legal_pending_move, replay_variant_board
 import picotutor_constants as picotutor_c
 from web import words as page_words
+from web import settings_help
 
 
 def _supports_linux_host_integration(system_name: str | None = None) -> bool:
@@ -1052,7 +1053,7 @@ def _parse_ini_entries(lines):
         if not match:
             comment_match = INI_COMMENT_RE.match(line)
             if comment_match:
-                pending_help.append(comment_match.group(1).strip())
+                pending_help.append(comment_match.group(1).lstrip("#").strip())  # fork: "## text"
             else:
                 pending_help = []
             continue
@@ -1070,8 +1071,12 @@ def _parse_ini_entries(lines):
         if key not in entries:
             entries[key] = data
         else:
+            # fork: a setting often stands twice, explained and commented out, then set without a word
+            data["help"] = help_text or entries[key]["help"]
             if enabled or not entries[key]["enabled"]:
                 entries[key] = data
+            else:
+                entries[key]["help"] = data["help"]
         pending_help = []
     return entries
 
@@ -3023,12 +3028,14 @@ class SettingsDataHandler(ServerRequestHandler):
         if not _require_auth_if_remote(self, "Settings"):
             return
         _, _, entries, _ = _load_ini_entries()
+        language = appliance.ini_setting(Path(__file__).parent, "language", "en")
+        translated = settings_help.explanations(language)  # fork: English is what the ini file says itself
         payload = [
             {
                 "key": item["key"],
                 "value": item["value"],
                 "enabled": item["enabled"],
-                "help": item.get("help", ""),
+                "help": translated.get(item["key"], item.get("help", "")),
             }
             for item in entries
         ]

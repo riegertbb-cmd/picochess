@@ -181,7 +181,9 @@
     /** A date of the server (year-month-day) in the way the language writes it. */
     function day(date) {
         var parts = String(date || '').split('-');
-        return document.body.dataset.language === 'de' && parts.length === 3 ? parts[2] + '.' + parts[1] + '.' + parts[0] : date;
+        // English keeps year-month-day, which nobody can read the wrong way round
+        var between = { de: '.', nl: '-', fr: '/', es: '/', it: '/' }[document.body.dataset.language];
+        return between && parts.length === 3 ? parts.reverse().join(between) : date;
     }
 
     /** A picture of a player as SVG. */

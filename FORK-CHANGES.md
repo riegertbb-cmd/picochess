@@ -1175,3 +1175,17 @@ Modified files of this fork: the user manuals in `manual/`, `AGENTS.md`, `web/AG
 Modified files of the original program: `web/picoweb/static/js/app.js` (its sound moved to the new file),
 `web/picoweb/templates/clock.html`, `web/picoweb/templates/settings.html`, `web/menu_translate.py`,
 `server.py`, `picotalker.py`, `picochess.py`, `configuration.py` (help), the five `picochess.ini.example-*` (comments).
+
+## 2026-12-29: Letzte Reste der Übersetzung / the last words that were English
+
+The explanations on the settings page come in all six languages, the word for "Freeze" on the chess clock too, and the
+trainer writes a date the way the language does (English keeps year-month-day).
+
+New files with a GPL-3.0-or-later header: `web/settings_help/` (`__init__.py` and `de`, `nl`, `fr`, `es`, `it`.txt, after
+the comments of `picochess.ini`), `tests/test_settings_help.py`.
+
+Modified files of this fork: `clockview/chessclock.html`, `web/words/ui.json`, `web/picoweb/static/js/trainer.js`,
+`web/AGENTS.md`.
+
+Modified file of the original program: `server.py` (the settings page gets the explanation in its language,
+and shows it also where a setting stands twice in the ini file).
