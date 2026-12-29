@@ -146,6 +146,19 @@ body > .scroll-portrait { display: none; }
     font-weight: 600;
     line-height: 1.25;
 }
+.iv-head { position: relative; }
+.iv-head .iv-icon { flex-shrink: 0; width: 1em; height: 1em; }
+.iv-account {  /* over the head of the own clock and what is below it, so that a finger finds it */
+    position: absolute;
+    inset: -8px -10px auto;
+    height: 68px;
+    padding: 0;
+    border: 0;
+    background: none;
+    touch-action: manipulation;
+    cursor: pointer;
+}
+.iv-account:focus-visible { outline: 3px solid var(--iv-blue); outline-offset: -3px; }
 .iv-name {
     min-width: 0;
     overflow: hidden;

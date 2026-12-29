@@ -17,6 +17,7 @@
 
     // Own drawings, 24 x 24, drawn with the colour of the text
     var ICONS = {
+        user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21c0-4.4 3.6-7 8-7s8 2.6 8 7',
         hint: 'M9 18h6M10 21h4M8.5 14.5A6 6 0 1 1 15.5 14.5c-.6.6-.9 1.2-.9 2H9.4c0-.8-.3-1.4-.9-2z',
         pause: 'M8 5v14M16 5v14',
         play: 'M7 5l12 7-12 7z',
@@ -230,6 +231,14 @@
         part.toNow.addEventListener('click', pressing('DgtSyncBtn'));
 
         clock(root, 'white');
+        // At the own name: who has signed in. The button lies over the whole head of the clock, big enough for a finger.
+        part.person = icon('user');
+        part.account = make('button', 'iv-account');
+        part.account.type = 'button';
+        part.account.addEventListener('click', function (event) {
+            event.stopPropagation();
+            window.PicoAccount.openAt(part.account);
+        });
         part.moves = make('div', 'iv-moves', root);
 
         var more = make('div', 'iv-more', root);
@@ -606,6 +615,15 @@
         });
     }
 
+    /** Marks the name of the player, where a tap signs in or out. */
+    function markOwnName() {
+        var head = part[(window.PicoGame.ownSide() || 'white') + 'Name'].parentNode;
+        part.account.setAttribute('aria-label', t('account.title'));
+        if (part.account.parentNode === head) { return; }
+        head.insertBefore(part.person, head.firstChild);
+        head.appendChild(part.account);
+    }
+
     function showMoves(live) {
         var signature = live.fen + (words['ivory.white'] || '');
         if (part.moves.dataset.shows === signature) { return; }
@@ -629,7 +647,8 @@
         var system = window._picoSystemInfo || {};
         var symbol = byId('clockPauseResumeBtn').querySelector('.fa').classList;
         var over = window.PicoGame.isOver();
-        var locked = window.lichessFairPlayLock();
+        var game = window.PicoGame;
+        var locked = game.isOff('help');
         if (over || locked) {
             changeKey(part.pause, 'pause', 'pause');
         } else if (symbol.contains('fa-random')) {
@@ -641,11 +660,10 @@
         } else {
             changeKey(part.pause, 'play', live.move || system.game_started ? 'resume' : 'start');
         }
-        // Neither help nor a takeback nor another clock while Lichess or a chess app has the board
         part.hint.disabled = part.evaluation.disabled = locked;
-        part.takeback.disabled = locked || !live.move;
-        part.pause.disabled = over || locked;
-        part.sides.disabled = locked || over;
+        part.takeback.disabled = game.isOff('takeback');
+        part.pause.disabled = game.isOff('pause');
+        part.sides.disabled = game.isOff('sides');
         part.draw.disabled = byId('drawBtn').disabled;
         part.draw.classList.toggle('iv-attention', byId('drawBtn').classList.contains('gk-attention'));  // an offer waits
         part.resign.disabled = byId('resignBtn').disabled;
@@ -685,6 +703,7 @@
         setText(part.sayMove, said.move || '');
         part.say.classList.toggle('iv-large', !!said.large);
         part.toNow.hidden = !said.back;
+        markOwnName();
         showClocks(live, runningGame().result);
         showMoves(live);
         showKeys(live);

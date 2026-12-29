@@ -20,6 +20,34 @@ Die Änderungen dieses Forks stammen von Andreas Rieger (GitHub: `riegertbb-cmd`
 und Claude (KI von Anthropic). „riegertbb-cmd“ in den Dateiköpfen steht für
 Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 
+## 2026-12-29: The name of the user in the game
+
+Who starts a new game on a page after signing in stands in it with that name, on the page and in the saved PGN. In all other
+cases it is the name of `pgn-user`, as before. A name that is changed in the menu also survives a change of the mode. The
+rating (`pgn-elo`) stays with that name only; other players have a dash.
+
+New files (GPL-3.0-or-later): `playername.py`, `tests/test_playername.py`.
+
+Modified files of the original program: `server.py`, `picostate.py`, `pgn.py`, `dgt/api.py`,
+`web/picoweb/templates/clock.html`. Also changed: `gamekeys.py`, `accounts/web.py`, `tests/test_game_keys.py`,
+`docs/accounts.md`, `AGENTS.md`.
+
+## 2026-12-29: The menu says when something was refused, and signing in and out is at hand
+
+After the first test on a real board. "Change" in the question for a new game leads back to it, with the colour kept. A
+choice that PicoChess refuses leaves the menu open, says so there and is made after signing in. The menu shows who has
+signed in, with the keys to sign in and out; so does a tap on the own name in the clock. The keys of the page and the
+tiles of the menu are locked by the same rule, and the menu shows what was changed on the clock or on another device.
+
+New files (GPL-3.0-or-later): `web/account_texts.py`, `web/picoweb/static/js/account-strip.js`,
+`web/picoweb/static/css/account-strip.css`, `tests/account_strip_test.js`, `tests/test_account_strip.py`.
+
+Modified files of the original program: `server.py`, `web/menu_translate.py`, `web/picoweb/static/js/app.js`,
+`web/picoweb/templates/clock.html`, `tests/test_server.py`. Also changed: `accounts/login.js`, `web/game_texts.py`,
+`web/picoweb/static/js/game-keys.js`, `web/picoweb/static/js/ivory.js`, `web/picoweb/static/css/ivory.css`,
+`tests/game_keys_test.js`, `tests/ivory_page_test.js`, `tests/test_ivory.py`, `docs/accounts.md`, `docs/look.md`,
+`AGENTS.md`.
+
 ## 2026-12-29: Ansagen in weiteren Sprachen / the announcements of this fork in five more languages
 
 The Lichess and chess trainer announcements are now spoken in English, Dutch, French, Spanish and Italian too

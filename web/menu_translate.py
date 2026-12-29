@@ -15,6 +15,7 @@ from __future__ import annotations
 from string import Formatter
 
 from boardview.texts import MENU_TEXTS as BOARD_VIEW_TEXTS
+from web.account_texts import ACCOUNT_TEXTS
 from web.game_texts import GAME_TEXTS
 from web.ivory_texts import IVORY_TEXTS
 from web.sound_texts import SOUND_TEXTS
@@ -1054,6 +1055,7 @@ for _language, _texts in (
     *BOARD_VIEW_TEXTS.items(),
     *GAME_TEXTS.items(),
     *SOUND_TEXTS.items(),
+    *ACCOUNT_TEXTS.items(),
 ):
     (ENGLISH if _language == "en" else TRANSLATIONS[_language]).update(_texts)
 

@@ -30,7 +30,8 @@ Schwarz“, auch auf einem Brett in Naturholz; eine andere Brettfarbe bleibt.
 Drei Tasten stehen in beiden Aussehen auf der Partieseite, dieselben Befehle auch im Menü unter **Partie**:
 
 - **Neue Partie:** Du wählst Weiß, Schwarz oder Zufall und siehst Gegner und Bedenkzeit; „Ändern“ führt zur
-  jeweiligen Menüseite. Mit Schwarz eröffnet die Engine, sobald die Figuren auf dem elektronischen Brett in der
+  jeweiligen Menüseite und nach der Auswahl oder mit „Zurück“ wieder in diese Frage; die Farbe bleibt gewählt. Lädt die
+  neue Engine noch, wartet „Partie starten“, bis sie bereit ist. Mit Schwarz eröffnet die Engine, sobald die Figuren auf dem elektronischen Brett in der
   Grundstellung stehen, und das Brett auf der Seite dreht sich um. Stellst du die Figuren später ohne diese Taste
   neu auf, hast du wie gewohnt Weiß.
 - **Remis:** Gegen eine Engine entscheidet sie nach der Bewertung bei ihrem letzten Zug. Sie nimmt an, wenn sie um
@@ -53,9 +54,21 @@ wechselt.
 Bietet dein Gegner Remis an, steht das im blauen Streifen, die Taste „Remis“ ist blau und fragt, ob du annimmst. Neue Partien beginnst du auf der [Lichess-Seite](lichess.md). Solange eine Schach-App das Brett benutzt, gehört die
 Partie der [App](appboard.md).
 
+## Einstellungen im Menü
+
+Das Menü schließt sich nach einer Auswahl erst, wenn PicoChess sie angenommen hat. Lehnt es sie ab, bleibt das Menü offen,
+ein roter Streifen sagt warum, und markiert ist wieder, was wirklich gilt. Auf einem Gerät ohne Anmeldung steht schon
+vorher unter der Kopfzeile, dass Einstellungen erst nach dem Anmelden zu ändern sind; siehe
+[accounts.md](accounts.md). Läuft gerade Lichess, eine Lektion oder eine Schach-App, steht dort, was so lange ruht.
+
+Die Tasten der Partieseite und die Felder unter **Partie** tun dasselbe und sind gleichzeitig gesperrt. Was an der Uhr oder
+auf einem anderen Gerät geändert wird, zeigt das Menü beim Öffnen und auch, während es offen ist.
+
 ## Partieseite
 
 - **Uhren:** Oben die Seite, die auf dem Brett oben steht, unten die andere. Wer am Zug ist, trägt das blaue Schild.
+  Ein Tipp auf den eigenen Namen (mit dem kleinen Kopf davor) öffnet ein Feld zum Abmelden, zum Anmelden und zur Seite
+  „Benutzer“. Die Uhr läuft dabei weiter.
 - **Blauer Streifen:** der letzte Zug in Worten und groß in Kurzschrift, dazu alles, was die Uhr sonst meldet.
   Schaust du dir eine frühere Stellung oder eine Partie aus der Liste an, steht dort der Knopf zurück zur
   aktuellen. Ein angesagter Zug der Engine bleibt stehen, bis er auf dem Brett ausgeführt ist.

@@ -164,6 +164,8 @@ class ChannelTest(unittest.IsolatedAsyncioTestCase):
     async def _fired(self, **arguments) -> list:
         handler = ChannelHandler.__new__(ChannelHandler)
         handler.shared = {}
+        guard = SimpleNamespace(name=AsyncMock(return_value="Ada"))
+        handler.application = Mock(settings={"guard": guard})
         with (
             patch.object(ChannelHandler, "get_argument", lambda _, name, default=None: arguments.get(name, default)),
             patch.object(ChannelHandler, "write", Mock()),
@@ -177,6 +179,7 @@ class ChannelTest(unittest.IsolatedAsyncioTestCase):
             (event,) = await self._fired(action="new_game", side=side)
             self.assertIsInstance(event, Event.NEW_GAME)
             self.assertEqual((518, wanted), (event.pos960, getattr(event, "side", "")), side)
+            self.assertEqual("Ada", event.player)
 
     async def test_a_draw_offer(self):
         (event,) = await self._fired(action="offer_draw")

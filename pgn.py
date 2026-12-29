@@ -853,8 +853,8 @@ class PgnDisplay(DisplayMsg):
         save_signature = pgn_game.accept(chess.pgn.StringExporter(headers=True, comments=True, variations=True))
         logger.debug(
             "Comparing current save signature to last save signature:\nCurrent Game: %s\nLast Saved Game: %s",
-            pgn_game,
-            self.last_saved_game,
+            pgn_game.mainline_moves(),  # fork: without the headers, they name a player who may be a child
+            self.last_saved_game and self.last_saved_game.mainline_moves(),
         )
         if save_signature == self.last_saved_game_signature:
             logger.debug("Current game is the same as last saved game, skipping")

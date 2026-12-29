@@ -30,6 +30,7 @@ import chess
 from dgt.api import Event, Message
 from dgt.util import EBoard, GameResult, Mode, PlayMode
 from lichess.host import lichess_online
+from pgn import ModeInfo
 from server import EventHandler
 from utilities import DisplayMsg, Observable
 from web.game_texts import DRAW_REFUSED_TEXT_ID
@@ -84,6 +85,7 @@ def note_new_game(main: Any, event: Any) -> bool:
     side = getattr(event, "side", "")
     wish = getattr(state, "black_wish", None)
     generation = state.game_generation  # already that of the new game
+    _note_player(state, event)
     if side:
         state.black_wish = BlackWish(generation) if side == "black" else None
         _tell_pages(main, side == "black")
@@ -98,6 +100,21 @@ def note_new_game(main: Any, event: Any) -> bool:
     state.black_wish = BlackWish(generation) if still_wanted else None
     _tell_pages(main, still_wanted)
     return False
+
+
+def _note_player(state: Any, event: Any) -> None:
+    """Remember whose game begins (playername.py).
+
+    A page tells it. Pieces that are set up on the board belong to the game that was started just before;
+    after a game that was played somebody else may sit there, and nobody has signed in at the board.
+    """
+    player = getattr(event, "player", None)
+    if player is not None:
+        state.player = player
+    elif getattr(state, "player", "") and (
+        state.game.move_stack or state.game_declared or ModeInfo.get_game_ending() != "*"
+    ):
+        state.player = ""
 
 
 def _tell_pages(main: Any, comes: bool) -> None:

@@ -43,18 +43,19 @@ function open(info) {
     page.document = {
         body, activeElement: body, contains: () => true, createElement: (tag) => new Element(page, tag),
         getElementById: (id) => ids[id] || body.all().find((one) => one.id === id) || null,
-        querySelectorAll: () => [],
+        querySelectorAll: () => [], querySelector: () => page.clockMenu || null,
         addEventListener: (name, then, capture) => { assert(name === 'keydown' && capture); page.keys = then; },
         removeEventListener: (name, then) => { assert.strictEqual(page.keys, then); page.keys = null; }
     };
-    ['newGameBtn', 'drawBtn', 'resignBtn', 'flipOrientationBtn', 'clockPauseResumeBtn'].forEach((id) => { ids[id] = new Element(page, 'button'); });
+    ['newGameBtn', 'drawBtn', 'resignBtn', 'flipOrientationBtn', 'clockPauseResumeBtn', 'clockSwitchSidesBtn', 'clockHintBtn',
+        'clockEvalBtn'].forEach((id) => { ids[id] = new Element(page, 'button'); });
     ids.flipOrientationBtn.addEventListener('click', () => {
         const state = page.window.chessground1.state;
         state.orientation = state.orientation === 'white' ? 'black' : 'white';
     });
     page.window = {
         _picoSystemInfo: info, location: { href: '' }, chessground1: { state: { orientation: 'white' } },
-        picoOverlay: { close() { page.closed++; }, openAt(id) { page.opened.push(id); } }
+        picoOverlay: { close() { page.closed++; }, openAt(id, then, note) { page.opened.push(id); page.back = then; page.note = note; } }
     };
     new Function('window', 'document', 'performance', 'fetch', 'setTimeout', 'clearTimeout', source)(
         page.window, page.document, { now: () => page.now },
@@ -347,6 +348,67 @@ const tests = {
             const page = open(info);
             assert.deepStrictEqual([!page.ids.resignBtn.disabled, !page.ids.drawBtn.disabled], [end, draw], JSON.stringify(info));
         });
+    },
+
+    async 'the menu leads back to the question with the colour that was chosen'() {
+        const page = open(playing({ engine_name: 'One', time_label: '5 min' }));
+        page.ids.newGameBtn.click();
+        page.dialog().all().find((one) => one.className.includes('gk-side-black')).click();
+        page.dialog().all().filter((one) => one.className === 'gk-change')[1].click();
+        assert.deepStrictEqual([page.opened, page.note, page.dialog()], [['ovl-time'], 'black', undefined]);
+        page.window._picoSystemInfo.time_label = '10 min';
+        page.back();
+        assert(page.words().includes('10 min'));
+        const pressed = page.dialog().all().filter((one) => one.getAttribute('aria-pressed') === 'true');
+        assert(pressed.length === 1 && pressed[0].className.includes('gk-side-black'));
+        await page.press('play.start');
+        assert.deepStrictEqual(page.sent, ['/channel action=new_game&side=black']);
+    },
+
+    'a new game waits for the engine that was just chosen'() {
+        const page = open(playing({ engine_name: 'One', time_label: '5 min' }));
+        const start = () => page.dialog().all().find((one) => one.className.includes('gk-main'));
+        page.window.PicoGame.engineChosen();
+        page.ids.newGameBtn.click();
+        assert(start().disabled && page.words().includes('play.loading'));
+        page.window._picoSystemInfo.engine_name = 'Two';
+        page.window.PicoGame.engineReady(false);
+        assert(!start().disabled && page.words().includes('Two') && !page.document.getElementById('gk-toast'));
+
+        page.window.PicoGame.engineChosen();
+        page.window.PicoGame.engineReady(true);
+        assert.strictEqual(page.document.getElementById('gk-toast').textContent, 'play.engine_failed');
+        page.wait(5000);
+        page.window.PicoGame.engineReady(true);  // crashed later
+        assert(!page.document.getElementById('gk-toast'));
+
+        page.window.PicoGame.engineChosen();
+        page.window.PicoGame.engineChosen(true);  // refused
+        page.window.PicoGame.refresh();
+        assert(!start().disabled);
+        page.window.PicoGame.engineChosen();
+        page.window.PicoGame.refresh();
+        assert(start().disabled);
+        page.wait(31000);  // nobody says anything: better a game than a key that never works
+        assert(!start().disabled);
+    },
+
+    'the keys for help rest while somebody else has the board, except in the menu of the clock'() {
+        const keys = ['clockHintBtn', 'clockEvalBtn', 'clockSwitchSidesBtn', 'clockPauseResumeBtn'];
+        const off = (page) => keys.map((id) => Boolean(page.ids[id].disabled));
+        const page = open(playing());
+        assert.deepStrictEqual(off(page), [false, false, false, false]);
+        assert(page.window.PicoGame.isOff('takeback'), 'no move yet');
+        page.window.fenHash = { last: { fen: '', move: {} } };
+        assert(!page.window.PicoGame.isOff('takeback'));
+        page.tell({ game_over: true });
+        assert.deepStrictEqual(off(page), [false, false, true, true]);
+        page.tell({ game_over: false, trainer: { enabled: true } });
+        assert.deepStrictEqual(off(page), [true, true, true, true]);
+        assert(page.window.PicoGame.isOff('takeback'));
+        page.clockMenu = {};
+        page.window.PicoGame.refresh();
+        assert.deepStrictEqual(off(page), [false, false, false, true]);
     },
 
     async 'a question whose game has ended meanwhile goes away'() {

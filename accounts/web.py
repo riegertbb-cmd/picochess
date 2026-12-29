@@ -163,6 +163,17 @@ class Guard:
             return {"may_add": False, "confirm": []}
         return await accounts.adding(visitor)
 
+    async def name(self, handler: Any) -> str:
+        """Return the name of the user who sends this request, empty for the display and for everybody else."""
+        visitor, accounts = self.visitor(handler), self.accounts
+        if visitor is None or not visitor.kennung or accounts is None:
+            return ""
+        try:
+            overview = await accounts.overview(visitor)
+        except AccountError:
+            return ""
+        return next((user["name"] for user in overview["users"] if user["kennung"] == visitor.kennung), "")
+
     @property
     def nobody_yet(self) -> bool:
         """Whether PicoChess has no administrator who could sign in. False while it does not know."""

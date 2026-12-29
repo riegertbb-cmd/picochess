@@ -1884,6 +1884,7 @@ function setClockMenuActive(active) {
         forwardButton.title = active ? 'DGT clock menu enter or down' : 'Open DGT clock menu';
         forwardButton.setAttribute('aria-label', forwardButton.title);
     }
+    window.PicoGame.refresh();  // fork: these keys work the menu now, or the game again
 }
 
 function clockButton1() {
@@ -4021,6 +4022,10 @@ $(function () {
                         applyLichessFairPlayLock();
                         applyInitialWebExploreBoardPolicy();
                         window.PicoSound.info(data.msg);  // fork
+                        document.dispatchEvent(new CustomEvent('picoinfo', {detail: data.msg}));  // fork: clock.html
+                        if (Object.prototype.hasOwnProperty.call(data.msg, 'engine_ready')) {
+                            window.PicoGame.engineReady(!data.msg.engine_ready);  // fork
+                        }
                         if (Object.prototype.hasOwnProperty.call(data.msg, 'language')) {
                             document.dispatchEvent(new CustomEvent('picolanguage'));  // fork: clock.html
                         }

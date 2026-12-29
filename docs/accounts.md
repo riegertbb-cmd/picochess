@@ -80,6 +80,28 @@ ein Verwalter noch einmal vergeben.
 das Passwort eines Verwalters ändern und dann alles erlauben. Das fällt auf, denn das alte Passwort gilt nicht mehr und alle
 Geräte dieses Verwalters sind abgemeldet.
 
+## Auf der Partieseite an- und abmelden
+
+- Unter der Kopfzeile des Menüs steht, wer angemeldet ist, daneben **Abmelden** oder **Anmelden**. Im Aussehen „Elfenbein und
+  Schwarz“ geht es auch mit einem Tipp auf den eigenen Namen in der Uhr.
+- Wer ohne das Recht dazu etwas auswählt, sieht im Menü „Nicht geändert“ und meldet sich von dort an. Die Auswahl wird
+  danach übernommen, wenn die Anmeldung im selben Browserfenster innerhalb von zehn Minuten gelingt. Das gilt nur für
+  Einstellungen wie Engine, Bedenkzeit, Modus, Tutor und Stimme, nie für Ausschalten, Neustart oder etwas in der Partie.
+- Am Schachcomputer selbst steht dort nichts, weil sich niemand anmelden muss.
+
+## Dein Name in der Partie
+
+*In short: a new game started by somebody who has signed in carries that name, on the page and in the PGN. Without signing
+in, at the display and for games started on the board, it is the name of `pgn-user`.*
+
+- Startest du auf einem angemeldeten Gerät eine **neue Partie**, steht dein Name in der Uhr, im Verlauf und in der
+  gespeicherten PGN-Datei. Er gilt für diese Partie, auch wenn du dich dabei abmeldest.
+- Startest du ohne Anmeldung, am Display oder durch Aufstellen der Figuren nach einer gespielten Partie, steht dort der
+  Name aus `picochess.ini` (`pgn-user`, im Menü unter **Partie > Spielerinfo**). Die Anmeldung ändert ihn nicht.
+- Die Wertungszahl gehört zu diesem eingestellten Namen. Bei anderen steht ein Strich.
+- Die laufende Partie sieht jeder im Heimnetz, also auch den Namen. Hast du in `picochess.ini` eine Mail-Adresse
+  eingetragen, geht er mit den Partien dorthin.
+
 ## Die Seite Benutzer
 
 Zu finden unter **Menü > System > Benutzer**, im Trainer unter **Benutzer und Passwörter** oder unter `/users`.
