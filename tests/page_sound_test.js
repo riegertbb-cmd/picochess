@@ -32,6 +32,7 @@ function open(options) {
     page.window = {
         location: { hostname: page.host },
         localStorage: { getItem: (key) => page.saved[key] || null, setItem: (key, value) => { page.saved[key] = value; } },
+        addEventListener: (name, then) => { (page.listeners[name] = page.listeners[name] || []).push(then); },
         setTimeout: (then, time) => { page.timers.push({ then, at: page.now + time }); return page.timers.length; },
         clearTimeout: (id) => { if (id) { page.timers[id - 1].then = null; } },
         speechSynthesis: { cancel() {}, getVoices: () => [{ lang: 'en-US' }, { lang: 'de_DE', name: 'Anna' }], speak: (one) => page.spoken.push(one) },
@@ -158,6 +159,38 @@ const tests = {
         assert.deepStrictEqual([page.sound.isOn(), page.muted, page.sent.pop()], [false, true, { sound: false }]);
         page.tap();
         assert.strictEqual(page.sound.isOn(), true);
+    },
+
+    async 'of two pages of one browser only one speaks'() {
+        const saved = {};
+        const first = open({ saved });
+        const second = open({ saved });
+        first.connect();
+        first.key();
+        await settle();
+        const said = saved['pico-sound-page'];
+        second.key();
+        await settle();
+        const change = { key: 'pico-sound-page', newValue: saved['pico-sound-page'] };
+        assert.notStrictEqual(change.newValue, said);
+        first.listeners.storage.forEach((then) => then(change));
+        first.clip('one');
+        assert.deepStrictEqual([first.sound.isOn(), first.muted, first.heard(), first.sent.pop(), saved['pico-sound']],
+            [false, true, [], { sound: false }, 'on']);
+        // looked at again, the first page takes over
+        first.listeners.visibilitychange.forEach((then) => then());
+        assert.deepStrictEqual([first.sound.isOn(), first.sent.pop(), saved['pico-sound-page']], [true, { sound: true }, said]);
+    },
+
+    async 'a page does not take over when the sound was switched off elsewhere'() {
+        const saved = {};
+        const first = open({ saved });
+        first.key();
+        await settle();
+        first.listeners.storage.forEach((then) => then({ key: 'pico-sound-page', newValue: 'another' }));
+        saved['pico-sound'] = 'off';
+        first.listeners.visibilitychange.forEach((then) => then());
+        assert.strictEqual(first.sound.isOn(), false);
     },
 
     'the display of the chess computer has no sound of its own'() {

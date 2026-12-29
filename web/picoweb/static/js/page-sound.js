@@ -5,11 +5,13 @@
 //
 // The sound key is all it takes. The page tells the server whether it wants to speak, and the server then sends it the
 // clips of the chosen speaker. Only when no speaker is chosen does the browser speak with a voice of its own.
+// Of several pages that one browser has open, only one speaks: the one that was turned on or looked at last.
 // Rules: AGENTS.md, "PicoTalker Web Audio Routing". Tests: tests/page_sound_test.js.
 (function () {
     'use strict';
 
     var SAVED = 'pico-sound';     // this browser remembers what was chosen
+    var SPEAKER = 'pico-sound-page';  // and which of its pages speaks
     var LONGEST = 10000;          // a clip whose length is not known yet may take this long (ms)
     var TOO_OLD = 20000;          // what has waited longer than this belongs to a move that is long over
     var SAME_TAP = 700;           // the tap that lets the page speak may have been meant for the sound key
@@ -21,6 +23,8 @@
     var on = false;               // this page speaks
     var waiting = false;          // it would like to, but the browser asks for a tap first
     var tapped = -SAME_TAP;       // when such a tap came
+    var me = String(Math.random());
+    var quiet = false;            // another page of this browser speaks in its place
     var recorded = true;          // PicoChess has a speaker with clips
     var language = 'en';
     var words = {};
@@ -122,13 +126,19 @@
 
     /* ── on and off ───────────────────────────────── */
 
+    function claim() {
+        try { window.localStorage.setItem(SPEAKER, me); } catch (error) { /* a private window */ }
+    }
+
     function set(wanted) {
         waiting = false;
+        quiet = false;
         remember(wanted);
         if (on !== wanted) {
             on = wanted;
             silence();
             if (on) {  // now, during the tap: later the browser may not allow it any more
+                claim();
                 play(SILENCE, 1).catch(function (error) {
                     if (error && error.name === 'NotAllowedError') { askForTap(); }
                 });
@@ -142,6 +152,15 @@
         silence();
         on = false;
         waiting = true;
+        tellServer();
+        show();
+    }
+
+    /** Another page of this browser speaks now. What was chosen stays as it is. */
+    function makeWay() {
+        silence();
+        on = false;
+        quiet = true;
         tellServer();
         show();
     }
@@ -242,7 +261,13 @@
 
     show();
     if (!remote()) { return; }  // at the chess computer itself its loudspeaker speaks
-    document.addEventListener('visibilitychange', function () { if (!document.hidden) { forgetOld(); } });
+    document.addEventListener('visibilitychange', function () {
+        if (document.hidden) { return; }
+        if (quiet && remembered()) { set(true); } else { forgetOld(); }
+    });
+    window.addEventListener('storage', function (event) {
+        if (event.key === SPEAKER && event.newValue !== me && on) { makeWay(); }
+    });
     // A touch of the chess board makes no click, so both
     document.addEventListener('pointerup', onTap, true);
     document.addEventListener('click', onTap, true);

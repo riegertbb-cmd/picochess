@@ -173,6 +173,7 @@ routing when changing audio, server, or web-client code.
   the server over its websocket (`{"sound": true}`, again after every reconnect), and `EventHandler.write_sound()`
   sends the clips to those pages only. Pages on localhost never ask: at the chess computer its own speaker speaks,
   controlled by the normal voice, volume, and audio-backend settings.
+- Of several pages that one browser has open, only one speaks: the one turned on or looked at last.
 - `web-audio-backend-remote` (menu: "Only phone/PC speaks") only decides whether the chess computer is silent while a
   page speaks. It defaults to `False`, and it never turns the sound of a page on or off when it is merely repeated.
 - Audio routing scenarios in `PicoTalkerDisplay.sound_player()`:
