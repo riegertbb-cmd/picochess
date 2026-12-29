@@ -20,6 +20,21 @@ Die Änderungen dieses Forks stammen von Andreas Rieger (GitHub: `riegertbb-cmd`
 und Claude (KI von Anthropic). „riegertbb-cmd“ in den Dateiköpfen steht für
 Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 
+## 2026-12-29: Uhrtexte in sechs Sprachen / the clock texts of this fork in six languages
+
+The clock texts of Lichess, the app board, the chess trainer, the declined draw and missing ROMs are now in Dutch,
+French, Spanish and Italian as well (before: English there). Translated with Claude; no native speaker has read them.
+
+New files with a GPL-3.0-or-later header: `dgt/fork_texts.py`, `tests/test_fork_clock_texts.py`.
+
+Modified files of this fork: `trainer/host.py`, `tests/test_appboard.py`, `tests/test_game_keys.py`,
+`tests/test_lichess.py`, `tests/test_trainer_host.py`, `AGENTS.md`.
+
+The keyboard on the display has a layout for each language (QWERTY, QWERTZ, AZERTY, with the accented letters):
+`appliance/appliance.js`, `tests/test_appliance.py`.
+
+Modified files of the original program: `dgt/translate.py`.
+
 ## 2026-12-27: Every user plays on Lichess with their own account
 
 One token file on the computer served everybody in the home network. Now each user of PicoChess connects

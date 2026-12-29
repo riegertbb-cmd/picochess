@@ -202,8 +202,17 @@
 
     /* -- keyboard on the display -- */
 
+    // fork: the letters of each language of PicoChess, with the accented ones it needs most
+    var LETTERS = {
+        en: ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'],
+        de: ['qwertzuiopü', 'asdfghjklöä', 'yxcvbnmß'],
+        nl: ['qwertyuiopë', 'asdfghjklï', 'zxcvbnmé'],
+        fr: ['azertyuiopé', 'qsdfghjklmè', 'wxcvbnàçêù'],
+        es: ['qwertyuiopá', 'asdfghjklñé', 'zxcvbnmíóú'],
+        it: ['qwertyuiopè', 'asdfghjklàò', 'zxcvbnméìù']
+    };
     function letters() {
-        return german() ? ['qwertzuiopü', 'asdfghjklöä', 'yxcvbnmß'] : ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
+        return LETTERS[window.picoWords ? window.picoWords.lang : settings.language] || LETTERS.en;
     }
     var LAYERS = {
         digits: ['1234567890', '-/:;()&@"\'', '.,?!+=#%'],

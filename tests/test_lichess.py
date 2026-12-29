@@ -3352,7 +3352,7 @@ class LichessClockTextTest(unittest.IsolatedAsyncioTestCase):
         dutch = DgtTranslate("none", 0, "nl", "version").text("K20_lichess_drawoffer")
         self.assertEqual("Remis ?", german.medium_text)
         self.assertEqual("draw ?", english.medium_text)
-        self.assertEqual("draw ?", dutch.medium_text)  # no translation yet: English
+        self.assertEqual("Remise ?", dutch.medium_text)  # dgt/fork_texts.py
         self.assertEqual("Su 15+10", DgtTranslate("none", 0, "de", "version").text("B00_lichess_seek", "15+10").medium_text)
         # what the clock shows after "Su 15+10" was chosen
         self.assertEqual("Suche...", DgtTranslate("none", 0, "de", "version").text("C10_seeking").medium_text)
