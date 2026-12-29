@@ -102,7 +102,7 @@ class PageTest(unittest.TestCase):
             for text, length in zip(form[1:], (11, 8, 6)):
                 self.assertLessEqual(len(text), length, text)
                 self.assertTrue(text.isascii(), text)
-        for language, words in (("en", "Draw declined"), ("de", "Remis abgelehnt"), ("fr", "Draw declined")):
+        for language, words in (("en", "Draw declined"), ("de", "Remis abgelehnt"), ("fr", "Nulle refusée")):
             translate = DgtTranslate("none", 0, language, "test")
             self.assertEqual(words, translate.text(DRAW_REFUSED_TEXT_ID).web_text)
 

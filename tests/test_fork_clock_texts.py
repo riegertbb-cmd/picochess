@@ -1,0 +1,64 @@
+# Copyright (C) 2026 riegertbb-cmd and PicoChess contributors
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program. If not, see <http://www.gnu.org/licenses/>.
+
+"""The clock texts of this fork exist in every language of the clock."""
+
+import unittest
+
+import retro_roms
+from appboard.texts import CLOCK_TEXTS as APPBOARD
+from dgt import fork_texts
+from dgt.translate import DgtTranslate
+from lichess.texts import CLOCK_TEXTS as LICHESS
+from trainer.texte import UHRTEXTE
+
+LIMITS = (38, 11, 8, 6)
+
+
+def ids() -> set:
+    return (
+        set(LICHESS)
+        | set(APPBOARD)
+        | {f"trainer_{name}" for name in UHRTEXTE}
+        | {retro_roms.CLOCK_TEXT_ID, "draw_refused"}
+    )
+
+
+class ForkClockTextsTest(unittest.TestCase):
+    def test_every_text_has_every_language(self):
+        self.assertEqual(set(fork_texts.TEXTS), ids())
+
+    def test_the_forms_fit_the_clocks(self):
+        for text_id in fork_texts.TEXTS:
+            # what is filled in: squares of the app board, else a time control
+            argument = "" if text_id == "appboard_squares" else "10+5"
+            for language in fork_texts.LANGUAGES:
+                forms = fork_texts.forms(text_id, language, argument)
+                self.assertEqual(len(forms), 4)
+                for place, (form, limit) in enumerate(zip(forms, LIMITS)):
+                    if place == 0 or text_id != "lichess_seek":  # a long time control is cut off
+                        self.assertLessEqual(len(form), limit, f"{text_id} {language} {form!r}")
+                    if place:
+                        self.assertTrue(form.isascii(), f"{text_id} {language} {form!r}")
+
+    def test_the_clock_speaks_the_language_that_is_set(self):
+        translate = DgtTranslate("none", 0, "fr", "4")
+        self.assertEqual(translate.text("K20_lichess_error").large_text, "erreur")
+        self.assertEqual(translate.text("K20_appboard_waiting").medium_text, "attend")
+        self.assertEqual(translate.text("B00_lichess_seek", "10+5").large_text, "Cherche 10+")
+        translate.set_language("it")
+        self.assertEqual(translate.text("K20_draw_refused").small_text, "nopatt")
+        translate.set_language("de")
+        self.assertEqual(translate.text("K20_lichess_error").large_text, "Fehler")

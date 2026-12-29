@@ -668,10 +668,15 @@ class AnsageTest(Fall):
         self.assertEqual(texte_, [("Du bist dran", "Dein Zug", False), ("Nicht erlaubt", "Verboten", False), ("Figuren zurückstellen", "Zurueck", True)])
         self.assertEqual(self.said[-2:], ["trainer_verboten.ogg", "trainer_zurueck.ogg"])
 
-    async def test_english_for_everybody_else(self):
-        self.main.state.dgttranslate.language = "fr"
+    async def test_english(self):
+        self.main.state.dgttranslate.language = "en"
         await self.starte(aufgabe="P1-04")
         self.assertEqual(self.texte_der_uhr(), ["Chess trainer", "Set up the pieces"])
+
+    async def test_the_other_languages(self):
+        self.main.state.dgttranslate.language = "fr"
+        await self.starte(aufgabe="P1-04")
+        self.assertEqual(self.texte_der_uhr(), ["Entraîneur d'échecs", "Place les pièces"])
 
     async def test_an_open_menu_is_closed_for_the_lesson(self):
         """What is chosen there is noted before the main loop is asked, so nothing may be chosen."""
