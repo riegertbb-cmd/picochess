@@ -20,6 +20,15 @@ Die Änderungen dieses Forks stammen von Andreas Rieger (GitHub: `riegertbb-cmd`
 und Claude (KI von Anthropic). „riegertbb-cmd“ in den Dateiköpfen steht für
 Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 
+## 2026-12-29: The DGT clock starts in time after the cable of the board was out
+
+When the board came back, a running clock sometimes told its time before its version. PicoChess then asked for the
+version twice, set the clock up twice, and the welcome texts kept it from starting: in a game on Lichess it showed up to
+ten seconds too much until they were over. It is set up once now.
+
+Modified file of the original program: `dgt/board.py`. New file (GPL-3.0-or-later): `tests/test_dgt_board_clock.py`.
+Also changed: `AGENTS.md`.
+
 ## 2026-12-27: Every user plays on Lichess with their own account
 
 One token file on the computer served everybody in the home network. Now each user of PicoChess connects

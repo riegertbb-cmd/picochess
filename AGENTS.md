@@ -157,6 +157,10 @@ rules when changing DGT board or web clock code.
 - The web clock in `server.py` intentionally keeps fractional elapsed-time
   carry between `_runclock()` ticks. Do not replace it with per-tick rounding
   or "subtract exactly 1 second per callback" logic.
+- Fork: a running clock that comes back with the board can tell its time before
+  its version. It is then asked twice and answers twice. `dgt/board.py` sets it up
+  once only; a second set of welcome texts would keep it from starting for ten
+  seconds (`tests/test_dgt_board_clock.py`).
 
 ## PicoTalker Web Audio Routing
 
