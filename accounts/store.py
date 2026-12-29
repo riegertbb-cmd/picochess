@@ -49,7 +49,7 @@ from typing import Any, Callable, Dict, Optional, Tuple, Union
 logger = logging.getLogger(__name__)
 
 FORMAT = "picochess-zugang"
-VERSION = 1
+VERSION = 2
 FILE = "zugang.json"
 CODE_FILE = "einrichtungscode"
 MAX_BYTES = 4 * 1024 * 1024
@@ -89,6 +89,8 @@ class Account:
     admin: bool = False
     #: the password is long enough for an administrator
     strong: bool = False
+    #: may add users although only administrators and chosen users may
+    may_add: bool = False
 
 
 @dataclass(frozen=True)
@@ -194,6 +196,8 @@ class Store:
         #: replaced as a whole and never changed, so that ``who`` needs no lock
         self._accounts: Dict[str, Account] = {}
         self._logins: Dict[str, Login] = {}
+        #: every user may add users, not only administrators and those with ``Account.may_add``
+        self.everyone_adds = False
         #: the file was written by a later program: nobody can sign in, and nothing is written over it
         self.newer = False
 
@@ -206,7 +210,7 @@ class Store:
             for file in (path, path.with_name(FILE + ".bak")):
                 try:
                     with open(file, "rb") as handle:
-                        accounts, logins = _parse(handle.read(MAX_BYTES + 1))
+                        accounts, logins, everyone_adds = _parse(handle.read(MAX_BYTES + 1))
                 except FileNotFoundError:
                     continue
                 except _Newer:
@@ -216,19 +220,27 @@ class Store:
                 except (OSError, ValueError) as exc:
                     logger.warning("accounts: %s cannot be used: %s", file.name, exc)
                     continue
-                self._accounts, self._logins = accounts, logins
+                self._accounts, self._logins, self.everyone_adds = accounts, logins, everyone_adds
                 return
 
-    def _save(self, accounts: Dict[str, Account], logins: Dict[str, Login]) -> None:
+    def _save(self, accounts: Dict[str, Account], logins: Dict[str, Login], everyone_adds: Optional[bool] = None) -> None:
         """Write a new state and take it over. Raises AccountError and changes nothing if that fails."""
         if self.newer:
             raise AccountError("newer")
+        everyone = self.everyone_adds if everyone_adds is None else everyone_adds
+        # As long as nobody has used what came with version 2, an older program can go on with the file:
+        # an update that is taken back must not lock everybody out.
+        plain = not everyone and not any(one.may_add for one in accounts.values())
         content = json.dumps(
             {
                 "format": FORMAT,
-                "version": VERSION,
+                "version": 1 if plain else VERSION,
+                **({} if plain else {"jeder_legt_an": everyone}),
                 "konten": {
-                    kennung: {"passwort": one.password, "verwalter": one.admin, "stark": one.strong}
+                    kennung: {
+                        "passwort": one.password, "verwalter": one.admin, "stark": one.strong,
+                        **({"legt_an": True} if one.may_add else {}),
+                    }
                     for kennung, one in accounts.items()
                 },
                 "anmeldungen": {digest: {"kennung": one.kennung, "zuletzt": one.used} for digest, one in logins.items()},
@@ -248,7 +260,7 @@ class Store:
         except OSError as exc:
             logger.error("accounts: cannot be saved: %s", exc)
             raise AccountError("disk") from exc
-        self._accounts, self._logins = accounts, logins
+        self._accounts, self._logins, self.everyone_adds = accounts, logins, everyone
 
     # --- accounts
 
@@ -257,6 +269,10 @@ class Store:
 
     def admins(self) -> set:
         return {kennung for kennung, one in self._accounts.items() if one.admin}
+
+    def adders(self) -> set:
+        """Return the users who may add users whatever the setting is."""
+        return {kennung for kennung, one in self._accounts.items() if one.admin or one.may_add}
 
     def logins_of(self, kennung: str) -> int:
         return sum(one.kennung == kennung for one in self._logins.values())
@@ -268,6 +284,8 @@ class Store:
         password = check_password(password, admin)
         account = Account(hash_password(password), admin, len(password) >= MIN_ADMIN_PASSWORD)
         with self._lock:
+            before = self._accounts.get(kennung)
+            account = replace(account, may_add=before is not None and before.may_add)
             self._save({**self._accounts, kennung: account}, self._without(kennung))
 
     def set_admin(self, kennung: str, admin: bool) -> None:
@@ -278,6 +296,17 @@ class Store:
             if admin and not account.strong:
                 raise AccountError("password_short_admin")
             self._save({**self._accounts, kennung: replace(account, admin=admin)}, self._logins)
+
+    def set_may_add(self, kennung: str, may_add: bool) -> None:
+        with self._lock:
+            account = self._accounts.get(kennung)
+            if account is None:
+                raise AccountError("no_password")
+            self._save({**self._accounts, kennung: replace(account, may_add=may_add)}, self._logins)
+
+    def set_everyone_adds(self, everyone: bool) -> None:
+        with self._lock:
+            self._save(self._accounts, self._logins, everyone)
 
     def forget(self, *kennungen: str) -> None:
         """Take the password and every signed-in device of these users away."""
@@ -381,7 +410,7 @@ class _Newer(Exception):
     pass
 
 
-def _parse(content: bytes) -> Tuple[Dict[str, Account], Dict[str, Login]]:
+def _parse(content: bytes) -> Tuple[Dict[str, Account], Dict[str, Login], bool]:
     """Read the content of the file. Raises ValueError for what is none, _Newer for one of a later program."""
     if len(content) > MAX_BYTES:
         raise ValueError("too large")
@@ -395,7 +424,7 @@ def _parse(content: bytes) -> Tuple[Dict[str, Account], Dict[str, Login]]:
         for kennung, one in data["konten"].items():
             if not _KENNUNG.match(kennung) or not _HASH.match(one["passwort"]):
                 raise ValueError("an account")
-            accounts[kennung] = Account(one["passwort"], one["verwalter"] is True, one["stark"] is True)
+            accounts[kennung] = Account(one["passwort"], one["verwalter"] is True, one["stark"] is True, one.get("legt_an") is True)
         logins = {}
         for digest, one in data["anmeldungen"].items():
             if not _DIGEST.match(digest) or not _KENNUNG.match(one["kennung"]):
@@ -403,4 +432,4 @@ def _parse(content: bytes) -> Tuple[Dict[str, Account], Dict[str, Login]]:
             logins[digest] = Login(one["kennung"], date.fromisoformat(one["zuletzt"]).isoformat())
     except (KeyError, TypeError, AttributeError, RecursionError) as exc:
         raise ValueError(f"not as it has to be ({type(exc).__name__})") from exc
-    return accounts, logins
+    return accounts, logins, data.get("jeder_legt_an") is True

@@ -1911,7 +1911,7 @@ The package `accounts/` decides who may do what from another device; the guide i
   an administrator, the trainer for any user. A new page that is not for everybody calls
   one of them in every method, after a wait once more. A merge from upstream must not bring
   back `WWW-Authenticate`: the browser would ask for the user of the Raspberry Pi again.
-- The display may do everything. `appliance.common.is_here()` alone decides what that is: an
+- The display may do everything, except give rights (see below). `appliance.common.is_here()` alone decides what that is: an
   address of this computer and its name in `Host`, because a web site can lead its own name to
   127.0.0.1. Whatever would put a proxy on the computer in front of PicoChess gives
   everybody these rights.
@@ -1926,6 +1926,12 @@ The package `accounts/` decides who may do what from another device; the guide i
 - `Guard` never waits: `who()` reads memory only. Passwords are compared in a thread, one
   at a time, and only through `Accounts._guess()`, which holds up who guesses. Compare no
   password or code anywhere else.
+- At the display nobody is signed in (`Visitor.here`). Once there is an administrator, whatever gives a right asks there for
+  the password of somebody who has it (`_confirm`, `_ask_for_rights`): adding users unless `everyone_adds`, the setting itself,
+  `may_add`, administrators. A new action that gives a right belongs there too. Only a new password stays free, the way out
+  for a forgotten one; the owner of the project decided this.
+- A player is added through `Accounts.add()` only, from `/users` and from the trainer. Who may add users gets no other right:
+  no rights, no password of others, no name that is taken (several of one name keep each other from signing in).
 - The setup code opens everything. It is shown on the display (`/users/status` for a local
   request only) and on the terminal, never in a log, a URL or an answer to another device.
   Without an administrator it counts without limit, else for `CODE_SECONDS`.
@@ -1936,7 +1942,9 @@ The package `accounts/` decides who may do what from another device; the guide i
   (`_ask_again()`), except on the display: a phone left lying about must not be enough.
 - A device that is limited to one player cannot take the name of another player.
 - `Store` writes a new state as a whole, keeps the file of before and never writes over one
-  of a later version. A new field needs a new `VERSION`. `python -m accounts` runs beside
+  of a later version. A new field needs a new `VERSION`; the file keeps the old number as long as nobody has used the
+  field, or an update that is taken back would lock everybody out. With a file of a later version nobody adds a user
+  (`Accounts.add()`): who may is in a file that this program cannot read. `python -m accounts` runs beside
   PicoChess and touches the code file only.
 - Names are put into pages with `textContent`. `after_login()` keeps `/login?next=` from
   leading to another web site. A changing request needs the same origin.

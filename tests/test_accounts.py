@@ -41,6 +41,7 @@ from accounts import __main__ as command
 from accounts import service, store, texts, web
 from accounts.service import Accounts, Brake, Visitor, source
 from accounts.store import AccountError, Store
+from trainer.host import TrainerHost
 from trainer.spieler import SpielerFehler, Spielerverzeichnis
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -207,6 +208,30 @@ class StoreTest(FolderTest):
         for kennung in ("", "../x", "0000000A", "0000000a\n"):
             self.refused("unknown", self.store.set_password, kennung, "passwort1", True)
 
+    def test_who_may_add_users_stays(self):
+        self.store.set_password(ADA, "passwort1", True)
+        self.store.set_password(BEN, "abcd", False)
+        self.refused("no_password", self.store.set_may_add, "0000000c", True)
+        self.assertEqual((self.store.everyone_adds, self.store.adders()), (False, {ADA}))
+
+        def version():
+            return json.loads((self.folder / store.FILE).read_text())["version"]
+
+        self.assertEqual(version(), 1)  # an update that is taken back can go on with it
+        self.store.set_may_add(BEN, True)
+        self.store.set_password(BEN, "neues", False)
+        self.assertEqual((version(), self.again().adders(), self.again().everyone_adds), (2, {ADA, BEN}, False))
+        self.store.set_everyone_adds(True)
+        self.store.sign_in(BEN)
+        self.store.set_may_add(BEN, False)
+        self.assertEqual((version(), self.again().adders(), self.again().everyone_adds), (2, {ADA}, True))
+        self.store.set_everyone_adds(False)
+        self.assertEqual((version(), self.again().everyone_adds), (1, False))
+        self.store.set_may_add(BEN, True)
+        self.store.forget(BEN)
+        self.store.set_password(BEN, "abcd", False)
+        self.assertEqual(self.again().adders(), {ADA})
+
     def test_a_damaged_file_gives_way_to_the_one_before(self):
         self.store.set_password(ADA, "passwort1", True)
         self.store.set_password(BEN, "abcd", False)
@@ -232,7 +257,7 @@ class StoreTest(FolderTest):
     def test_a_file_of_a_later_version_stays_as_it_is(self):
         self.store.set_password(ADA, "passwort1", True)
         path = self.folder / store.FILE
-        path.write_bytes(path.read_bytes().replace(b'"version": 1', b'"version": 2'))
+        path.write_bytes(path.read_bytes().replace(b'"version": 1', b'"version": 3'))
         before = path.read_bytes()
         again = self.again()
         self.assertTrue(again.newer)
@@ -377,7 +402,8 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
         self.trainer = Trainer(self.folder)
         self.clock = Clock(0.0)
         self.accounts = Accounts(self.trainer, now=self.clock)
-        self.here = Visitor("", True)
+        self.here = Visitor("", True)  # somebody who may do everything without being asked
+        self.display = Visitor("", True, here=True)
 
     async def refused(self, reason, job):
         with self.assertRaises((AccountError, SpielerFehler)) as caught:
@@ -495,8 +521,10 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
     async def test_what_a_player_may_do(self):
         _, ada = await self.first()
         ben = Visitor(await self.add(), False)
+        await self.refused("may_not_add", self.accounts.change(ben, {"action": "add", "name": "Eva"}, PHONE))
         for wish in (
-            {"action": "add", "name": "Eva"}, {"action": "admin", "kennung": ben.kennung, "on": True},
+            {"action": "may_add", "kennung": ben.kennung, "on": True}, {"action": "adding", "everyone": True},
+            {"action": "first", "name": "Eva", "password": "passwort1"}, {"action": "admin", "kennung": ben.kennung, "on": True},
             {"action": "password", "kennung": ada.kennung, "password": "passwort9"}, {"action": "remove", "kennung": ben.kennung},
             {"action": "sign_out_all", "kennung": ada.kennung}, {"action": "password", "password": "abcd"}, {},
         ):
@@ -529,6 +557,111 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
         await self.accounts.change(self.here, {"action": "remove", "kennung": ada.kennung}, "")
         await self.refused("wrong", self.accounts.sign_in("Ada", "passwort1", PHONE))
         self.assertEqual(len(self.trainer.players.liste()), 2)  # the player stays
+
+    async def names(self):
+        return sorted(user["name"] for user in (await self.accounts.overview(self.here))["users"])
+
+    async def test_who_may_add_users(self):
+        _, ada = await self.first()
+        ben, eva = Visitor(await self.add(), False), Visitor(await self.add("Eva", "abcd"), False)
+        nobody = Visitor(await self.add("Uwe", ""), False)  # has no password, so this device cannot be signed in
+        for one, may in ((ada, True), (self.here, True), (ben, False), (Visitor("-", False), False), (nobody, False)):
+            self.assertEqual(await self.accounts.adding(one), {"may_add": may, "confirm": []})
+        await self.accounts.change(ada, {"action": "may_add", "kennung": ben.kennung, "on": True}, PHONE)
+        self.assertEqual([(await self.accounts.overview(one))["may_add"] for one in (ben, eva)], [True, False])
+        await self.accounts.change(ben, {"action": "add", "name": "Tom", "password": "abcd"}, PHONE)
+        await self.refused("may_not_add", self.accounts.change(eva, {"action": "add", "name": "Pia"}, PHONE))
+        await self.accounts.change(ada, {"action": "adding", "everyone": True}, PHONE)
+        await self.accounts.change(eva, {"action": "add", "name": "Pia"}, PHONE)
+        for one in (Visitor("-", False), nobody):
+            await self.refused("may_not_add", self.accounts.change(one, {"action": "add", "name": "Max"}, PHONE))
+        self.assertEqual(await self.names(), ["Ada", "Ben", "Eva", "Pia", "Tom", "Uwe"])
+        await self.accounts.change(ada, {"action": "adding", "everyone": False}, PHONE)
+        await self.accounts.change(ada, {"action": "may_add", "kennung": ben.kennung, "on": False}, PHONE)
+        for one in (ben, eva):
+            await self.refused("may_not_add", self.accounts.change(one, {"action": "add", "name": "Max"}, PHONE))
+        await self.refused("no_password", self.accounts.change(ada, {"action": "may_add", "kennung": nobody.kennung, "on": True}, PHONE))
+
+    async def test_who_may_add_users_gets_no_other_right(self):
+        _, ada = await self.first()
+        ben = Visitor(await self.add(), False)
+        await self.accounts.change(ada, {"action": "may_add", "kennung": ben.kennung, "on": True}, PHONE)
+        for everyone in (False, True):
+            await self.accounts.change(ada, {"action": "adding", "everyone": everyone}, PHONE)
+            for name in ("ada", " Ada ", "\uff21da", "Ben"):  # else several of one name would keep that user from signing in
+                await self.refused("name_vergeben", self.accounts.change(ben, {"action": "add", "name": name, "password": "abcd"}, PHONE))
+            wish = {"action": "add", "name": f"Neu {everyone}", "password": "abcd", "admin": True, "may_add": True, "on": True}
+            await self.accounts.change(ben, wish, PHONE)
+            new = next(user for user in (await self.accounts.overview(ada))["users"] if user["name"] == wish["name"])
+            self.assertEqual((new["admin"], new["may_add"], new["password"]), (False, False, True))
+            for wish in (
+                {"action": "admin", "kennung": new["kennung"], "on": True}, {"action": "may_add", "kennung": new["kennung"], "on": True},
+                {"action": "password", "kennung": new["kennung"], "password": "neues"}, {"action": "remove", "kennung": new["kennung"]},
+                {"action": "adding", "everyone": True},
+            ):
+                await self.refused("admin_only", self.accounts.change(ben, wish, PHONE))
+            self.assertEqual([user["name"] for user in (await self.accounts.overview(ben))["users"]], ["Ben"])
+        await self.accounts.change(ada, {"action": "add", "name": "Ben"}, PHONE)  # an administrator may
+        await self.refused("name", self.accounts.change(ben, {"action": "add", "name": ["x"]}, PHONE))
+        await self.refused("sign_in", self.accounts.add(None, "Max", None, None, PHONE, lambda: self.fail("added")))
+
+    async def test_the_display_asks_who_allows_it(self):
+        await self.accounts.change(self.display, {"action": "add", "name": "Kim"}, "")  # nobody could allow it yet
+        self.assertEqual(await self.accounts.adding(self.display), {"may_add": True, "confirm": []})
+        _, ada = await self.first()
+        ben, eva = await self.add(), await self.add("Eva", "evas")
+        await self.accounts.change(ada, {"action": "may_add", "kennung": ben, "on": True}, PHONE)
+        self.assertEqual((await self.accounts.overview(self.display))["confirm"], sorted([ada.kennung, ben]))
+        before = await self.names()
+        wish = {"action": "add", "name": "Tom"}
+        for by, old in ((None, None), (eva, "evas"), ("0000000f", "abcd"), (["x"], "abcd")):
+            await self.refused("confirm", self.accounts.change(self.display, {**wish, "by": by, "old": old}, "127.0.0.1"))
+        for old in (None, "", "falsch", "passwort1"):
+            await self.refused("password_wrong", self.accounts.change(self.display, {**wish, "by": ben, "old": old}, "127.0.0.1"))
+        self.assertEqual(await self.names(), before)
+        await self.accounts.change(self.display, {**wish, "by": ben, "old": "abcd"}, "127.0.0.1")
+        await self.refused("name_vergeben", self.accounts.change(self.display, {**wish, "by": ben, "old": "abcd"}, "127.0.0.1"))
+        await self.accounts.change(self.display, {**wish, "by": ada.kennung, "old": "passwort1"}, "127.0.0.1")
+        self.trainer.players.loeschen(ben)  # in the bin nobody allows anything
+        self.assertEqual((await self.accounts.adding(self.display))["confirm"], [ada.kennung])
+        await self.refused("confirm", self.accounts.change(self.display, {**wish, "by": ben, "old": "abcd"}, "127.0.0.1"))
+        await self.accounts.change(ada, {"action": "adding", "everyone": True}, PHONE)
+        await self.accounts.change(self.display, {"action": "add", "name": "Max"}, "127.0.0.1")
+        self.assertEqual(await self.names(), ["Ada", "Eva", "Kim", "Max", "Tom", "Tom"])
+
+    async def test_nobody_makes_themselves_an_administrator_at_the_display(self):
+        _, ada = await self.first()
+        ben, eva = await self.add(password="abcdefgh"), await self.add("Eva", "abcdefgh")
+        for kennung, what in ((eva, "admin"), (ben, "may_add")):
+            await self.accounts.change(ada, {"action": what, "kennung": kennung, "on": True, "old": "passwort1"}, PHONE)
+        wishes = [
+            {"action": "admin", "kennung": ben, "on": True}, {"action": "admin", "kennung": eva, "on": False},
+            {"action": "may_add", "kennung": eva, "on": True}, {"action": "adding", "everyone": True}, {"action": "remove", "kennung": eva},
+        ]
+        before = (self.folder / store.FILE).read_text()
+        for number, wish in enumerate(wishes):
+            await self.refused("confirm_admin", self.accounts.change(self.display, wish, ""))
+            await self.refused("confirm_admin", self.accounts.change(self.display, {**wish, "by": ben, "old": "abcdefgh"}, ""))
+            await self.refused("password_wrong", self.accounts.change(self.display, {**wish, "by": ada.kennung, "old": "x"}, f"10.0.0.{number}"))
+        await self.refused("request", self.accounts.change(self.display, {"action": "first", "name": "Ben", "password": "passwort2"}, ""))
+        self.assertEqual((self.folder / store.FILE).read_text(), before)
+        for wish in wishes:
+            await self.accounts.change(self.display, {**wish, "by": ada.kennung, "old": "passwort1"}, "")
+        # the way out for a forgotten password stays open
+        await self.accounts.change(self.display, {"action": "password", "kennung": ada.kennung, "password": "passwort2"}, "")
+        await self.accounts.sign_in("Ada", "passwort2", PHONE)
+
+    async def test_the_first_administrator_at_the_display(self):
+        await self.accounts.prepare()
+        kennung = self.trainer.players.anlegen("Ada", None, "kinder").kennung
+        wish = {"action": "first", "name": "ada", "password": "passwort1"}
+        await self.refused("request", self.accounts.change(self.here, wish, ""))  # only there
+        await self.refused("password_short_admin", self.accounts.change(self.display, {**wish, "password": "kurz"}, ""))
+        await self.refused("name", self.accounts.change(self.display, {**wish, "name": " "}, ""))
+        await self.accounts.change(self.display, wish, "")
+        self.assertEqual(self.accounts.who(await self.accounts.sign_in("Ada", "passwort1", PHONE)), Visitor(kennung, True))
+        self.assertFalse((self.folder / store.CODE_FILE).exists())
+        await self.refused("request", self.accounts.change(self.display, {**wish, "name": "Eva"}, ""))
 
     async def test_a_phone_left_lying_about_takes_nobody_over(self):
         """Whoever finds the phone of an administrator cannot make a lasting way in, nor lock one out."""
@@ -621,13 +754,23 @@ class ServiceTest(unittest.IsolatedAsyncioTestCase):
         await self.refused("wrong", self.accounts.sign_in("Ada", "passwort1", PHONE))
 
     async def test_a_later_version_opens_no_way_in(self):
-        (self.folder / store.FILE).write_text(json.dumps({"format": store.FORMAT, "version": 2}))
+        (self.folder / store.FILE).write_text(json.dumps({"format": store.FORMAT, "version": store.VERSION + 1}))
         await self.accounts.prepare()
         self.assertFalse(self.accounts.nobody_yet)
         self.assertEqual(await self.accounts.code(), "")
         code = store.write_code(self.folder, store.time.time())
         await self.refused("newer", self.accounts.set_up(code, "Ada", "passwort1", PHONE))
         await self.refused("newer", self.accounts.sign_in("Ada", "passwort1", PHONE))
+        # Nobody knows who may add users then, so nobody does: neither at the display nor in the trainer.
+        for visitor in (self.display, self.here):
+            await self.refused("newer", self.accounts.change(visitor, {"action": "add", "name": "Tom"}, ""))
+            await self.refused("newer", self.accounts.add(visitor, "Tom", None, None, "", lambda: self.fail("added")))
+        await self.refused("newer", self.accounts.change(self.display, {"action": "first", "name": "Ada", "password": "passwort1"}, ""))
+        for wish in ({"action": "adding", "everyone": True}, {"action": "password", "kennung": "0000000a", "password": "abcd"}):
+            with self.assertRaises(AccountError):
+                await self.accounts.change(self.display, wish, "")
+        self.assertEqual(self.trainer.players.liste(), [])
+        self.assertEqual(json.loads((self.folder / store.FILE).read_text())["version"], store.VERSION + 1)
 
     async def test_the_start_never_fails(self):
         for error in (AccountError("disk"), RuntimeError("what")):
@@ -713,8 +856,15 @@ class WebTest(tornado.testing.AsyncHTTPTestCase):
         self.assertEqual(answer.code, 200, answer.body)
         return self.cookie_of(answer)
 
+    def kennung(self, name):
+        return next(one.kennung for one in self.trainer.players.liste() if one.name == name)
+
     def add_ben(self):
-        self.assertEqual(self.here("/users/action", {"action": "add", "name": "Ben", "password": "abcd"}).code, 200)
+        wish = {"action": "add", "name": "Ben", "password": "abcd"}
+        if json.loads(self.here("/users/status").body)["has_admin"]:
+            self.assertEqual(self.here("/users/action", wish).code, 409)
+            wish = {**wish, "by": self.kennung("Ada"), "old": "passwort1"}
+        self.assertEqual(self.here("/users/action", wish).code, 200)
         return self.cookie_of(self.ask("/login/action", {"action": "in", "name": "Ben", "password": "abcd"}))
 
     def test_the_way_from_nothing_to_the_settings(self):
@@ -771,6 +921,40 @@ class WebTest(tornado.testing.AsyncHTTPTestCase):
         self.assertEqual([one["name"] for one in there["spieler"]], ["Ada", "Ben"])
         self.assertEqual(there["ich"], there["spieler"][0]["kennung"])
         self.assertNotIn("ich", here)
+
+    def test_adding_a_player_on_the_page_of_the_trainer(self):
+        def rules(answer):
+            return json.loads(answer.body)["anlegen"]
+
+        self.assertEqual(rules(self.here("/trainer/spieler")), {"darf": True, "mit": []})
+        ada = self.set_up()
+        ben = self.add_ben()
+        one = self.kennung("Ada")
+        self.assertEqual(rules(self.here("/trainer/spieler")), {"darf": True, "mit": [one]})
+        self.assertEqual(rules(self.ask("/trainer/spieler", cookie=ada)), {"darf": True, "mit": []})
+        self.assertEqual(rules(self.ask("/trainer/spieler", cookie=ben)), {"darf": False, "mit": []})
+        real = TrainerHost(types.SimpleNamespace(shared={}))
+        real.verzeichnis, real.konten = self.trainer.verzeichnis, self.accounts
+        self.shared["trainer"].spieler_aktion = real.spieler_aktion
+
+        def add(name, **more):
+            return {"aktion": "anlegen", "name": name, "altersstufe": "kinder", **more}
+
+        answer = self.here("/trainer/spieler", add("Eva"))
+        self.assertEqual((answer.code, json.loads(answer.body)["grund"]), (409, "confirm"))
+        answer = self.here("/trainer/spieler", add("Eva", von=one, passwort="falsch"))
+        self.assertEqual((answer.code, json.loads(answer.body)["grund"]), (409, "password_wrong"))
+        self.assertEqual(self.here("/trainer/spieler", add("Eva", von=one, passwort="passwort1")).code, 200)
+        self.assertEqual(self.ask("/trainer/spieler", add("Tom"), cookie=ada).code, 200)
+        answer = self.ask("/trainer/spieler", add("Pia"), cookie=ben)
+        self.assertEqual((answer.code, json.loads(answer.body)["grund"]), (403, "may_not_add"))
+        self.assertEqual(self.ask("/users/action", {"action": "adding", "everyone": True}, cookie=ada).code, 200)
+        answer = self.ask("/trainer/spieler", add("Pia"), cookie=ben)
+        self.assertEqual((answer.code, [player["name"] for player in json.loads(answer.body)["spieler"]]), (200, ["Ben"]))
+        self.assertEqual(self.ask("/trainer/spieler", add("Ada"), cookie=ben).code, 409)
+        self.assertEqual(self.here("/trainer/spieler", add("Max")).code, 200)
+        self.assertEqual(self.ask("/trainer/spieler", add("Uwe")).code, 401)
+        self.assertEqual([player.name for player in self.trainer.players.liste()], ["Ada", "Ben", "Eva", "Max", "Pia", "Tom"])
 
     def test_nobody_gets_nothing(self):
         for path in ("/settings", "/upload", "/trainer/status", "/trainer/spieler", "/users/status", "/users"):
@@ -1000,7 +1184,7 @@ class TextsTest(unittest.TestCase):
     def test_every_reason_has_words_and_every_word_a_reason(self):
         code = "".join((ROOT / "accounts" / name).read_text(encoding="utf-8") for name in ("store.py", "service.py", "web.py"))
         used = set(re.findall(r'(?:AccountError|refuse|texts\.say)\(\s*"(\w+)"', code))
-        used |= {"password_short", "password_short_admin", "admin_only", "sign_in"}  # chosen between two
+        used |= {"password_short", "password_short_admin", "admin_only", "sign_in", "confirm"}  # chosen between two
         self.assertEqual(used, set(texts.REASONS))
         for key, words in texts.REASONS.items():
             self.assertEqual(len(words), 2)
