@@ -46,6 +46,7 @@ import pairing_ipc
 from appboard.host import appboard_on
 from boardview import hand_moves, picture, plan
 from boardview.picture import way_of_hints
+from dgt import fork_texts
 from dgt.api import Dgt, Event, Message
 from dgt.util import BeepLevel, EBoard, Mode, flip_board_fen
 from lichess.host import lichess_online
@@ -757,7 +758,8 @@ class TrainerHost:
         state = self.main.state
         if state.dgtmenu.inside_main_menu() and not im_menue:
             return  # the next button would act on an entry that nobody sees any more
-        formen = texte.UHRTEXTE[ansage][1 if self._sprache() == "de" else 0]
+        sprache = self._sprache()
+        formen = fork_texts.forms(f"trainer_{ansage}", sprache) or texte.UHRTEXTE[ansage][1 if sprache == "de" else 0]
         text = Dgt.DISPLAY_TEXT(
             web_text=formen[0],
             large_text=formen[1],
