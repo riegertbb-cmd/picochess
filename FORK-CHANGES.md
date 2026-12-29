@@ -34,6 +34,15 @@ Modified files of this fork: `appliance/appliance.js`, `tests/test_appliance.py`
 
 Modified files of the original program: `server.py`, `web/picoweb/templates/help.html`.
 
+## 2026-12-29: The DGT clock starts in time after the cable of the board was out
+
+When the board came back, a running clock sometimes told its time before its version. PicoChess then asked for the
+version twice, set the clock up twice, and the welcome texts kept it from starting: in a game on Lichess it showed up to
+ten seconds too much until they were over. It is set up once now, also when a retry makes the board answer twice.
+
+Modified file of the original program: `dgt/board.py`. New file (GPL-3.0-or-later): `tests/test_dgt_board_clock.py`.
+Also changed: `AGENTS.md`.
+
 ## 2026-12-29: Uhrtexte in sechs Sprachen / the clock texts of this fork in six languages
 
 The clock texts of Lichess, the app board, the chess trainer, the declined draw and missing ROMs are now in Dutch,
