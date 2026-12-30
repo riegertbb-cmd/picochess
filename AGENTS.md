@@ -1542,6 +1542,11 @@ that a computer without the appliance behaves as upstream does.
 - `config.txt` and `cmdline.txt` are changed by `appliance/boot.py` only: a marked block,
   a backup beside each file, and the same result however often it runs. One exception: when somebody chooses the country
   for the Wi-Fi, `raspi-config` (called by `appliance/wifi.py`) puts its word into `cmdline.txt`; `boot.py` leaves it there.
+- `fan=pwm` is controlled by the kernel through `appliance/picochess-fan.dts`, never by PicoChess, so that it works without
+  it. Whatever goes wrong there has to end in full speed: the firmware sets GPIO 12 high, and the overlay is
+  asked for only when it is there. Level 0 switches the PWM unit off, which leaves the pin low, so an inverted signal
+  is not offered. `refresh_fan()` brings a new overlay to an appliance with an update. The headphone jack of the
+  Raspberry Pi shares the clock of the PWM unit.
 - `install-appliance.sh` may break off anywhere and be run again. It checks what is
   there instead of remembering what it did, fetches engines into a folder of their own
   and moves only complete ones into place, and ends with a check of its own. Exit codes:

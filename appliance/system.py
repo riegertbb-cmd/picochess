@@ -55,7 +55,7 @@ OPTIONS = {
     "zoom": None,
     "cursor": ("auto", "show", "hide"),
     "sound": ("keep", "wm8960"),
-    "fan": ("off", "steps", "switch"),
+    "fan": ("off", "steps", "switch", "pwm"),
     "quiet": ("off", "on"),
     "branch": None,
     "url": None,
@@ -282,6 +282,7 @@ def refresh(source: Path, config: Config) -> None:
     allow_bluetooth_helper(config)
     allow_devices(config.user)
     note_engine_sources(config)
+    boot.refresh_fan(config)
     systemctl("daemon-reload")
     systemctl("enable", *ALWAYS)
     set_linger(config.user, True)
@@ -405,6 +406,7 @@ def remove() -> list[str]:
     user = Config.load().user
     for message in boot.apply(Config()):  # the defaults: no fan, the usual start
         print(message)
+    boot.refresh_fan(Config())  # only now, when config.txt does not ask for it any more
     for unit in (KIOSK_UNIT, SOUND_UNIT, *ALWAYS):
         systemctl("disable", "--now", unit, check=False)
     for path in (ROOT / UNITS).glob("picochess-appliance-*.service"):

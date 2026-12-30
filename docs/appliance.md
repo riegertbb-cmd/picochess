@@ -61,7 +61,7 @@ neuen Installation.
 | `rotate=` | `auto` | Bild drehen: `auto`, `0`, `90`, `180`, `270`. `auto` dreht ein hochkantes eingebautes Display ins Querformat. |
 | `zoom=` | `1` | Größe der Darstellung, `0.5` bis `3` |
 | `sound=` | `keep` | `wm8960`: Audio-HAT mit WM8960 einrichten; `keep`: Ton lassen, wie er ist |
-| `fan=` | `off` | Lüfter mit Steuerleitung an GPIO 14: `steps` (vier Drehzahlen), `switch` (an oder aus), `off` |
+| `fan=` | `off` | `pwm`: Lüfter mit vier Adern, PWM-Leitung an GPIO 12 (nur Raspberry Pi 4). Lüfter mit Steuerleitung an GPIO 14: `steps` (vier Drehzahlen), `switch` (an oder aus). `off`: keiner |
 | `quiet=` | `off` | `on`: keine Textzeilen auf dem Display, während der Computer startet |
 
 Eine einzelne Einstellung ändert man später zum Beispiel so:
@@ -109,7 +109,35 @@ Originalprogramm räumt er den Ordner der Schachprogramme samt eigener Einträge
 lädt beim nächsten Start das große Paket. Wer das große Paket möchte, nimmt den Weg oben, der
 Vorhandenes erhält.
 
-**Lüfter.** Für den Raspberry Pi 4 Case Fan: Rot an 5 V, Schwarz an GND, Blau an GPIO 14.
+**Lüfter mit vier Adern (`fan=pwm`).** Gemacht für den Noctua NF-A4x10 5V PWM am Raspberry Pi 4:
+
+| Ader | Pin | |
+| --- | --- | --- |
+| Gelb | 4 | 5 V |
+| Schwarz | 6 | GND |
+| Blau | 32 | GPIO 12, PWM mit 25 kHz |
+| Grün | frei | Drehzahlsignal, wird nicht gelesen |
+
+- **Vor dem Anschließen messen:** Der Lüfter zieht Blau innen auf 3,3 oder 5 V hoch
+  ([Noctua](https://cdn.noctua.at/preview/media/Noctua_PWM_specifications_white_paper.pdf)). Gelb und Schwarz
+  anschließen, Blau frei lassen und die Spannung zwischen Blau und Schwarz messen. Bis 3,4 V darf Blau
+  direkt an den Pi. Sonst gehört ein Pegelwandler dazwischen, der das Signal **nicht umkehrt**, zum
+  Beispiel ein 74AHCT125 an 5 V mit 10 kOhm von seinem Eingang nach 3,3 V.
+- **Drehzahl:** Unter 50 Grad steht der Lüfter. Ab 55 Grad läuft er mit 30 %, ab 60 mit 45 %, ab 67,5 mit
+  65 % und ab 75 Grad voll. Zurück geht es jeweils 5 Grad tiefer.
+- **Beim Einschalten** läuft er kurz voll, bis der Kernel die Steuerung übernimmt. Er läuft auch voll,
+  wenn die Steuerung nicht geladen werden kann. Danach regelt der Kernel ohne PicoChess; stürzt PicoChess ab,
+  ändert sich nichts. Hängt das ganze System, bleibt die letzte Drehzahl, auch „aus“; gegen Überhitzung
+  drosselt der Pi sich dann selbst.
+- **Ton:** Das Audio-HAT (`sound=wm8960`) stört nicht. Die Kopfhörerbuchse des Pi hängt am selben Takt wie
+  die Lüftersteuerung und sollte mit `fan=pwm` nicht benutzt werden.
+- **Nachsehen:** `cat /sys/class/thermal/cooling_device*/type` nennt `pwm-fan`, `cat /sys/class/hwmon/hwmon*/pwm1`
+  die Stärke von 0 bis 255. Die Seite „Netzwerk und System“ zeigt die Stufe.
+
+Mit echtem Lüfter und echtem Pi ist `fan=pwm` noch nicht erprobt, nur mit dem Kernel von Raspberry Pi OS in
+einem nachgebildeten Computer.
+
+**Lüfter mit drei Adern (`fan=steps`).** Für den Raspberry Pi 4 Case Fan: Rot an 5 V, Schwarz an GND, Blau an GPIO 14.
 Mit `steps` läuft er ab 55 Grad langsam und ab 60, 67,5 und 75 Grad jeweils schneller, mit
 `switch` ab 60 Grad voll. GPIO 14 ist sonst die serielle Schnittstelle; sie wird dafür
 abgeschaltet.
@@ -292,6 +320,7 @@ sudo /opt/picochess/install-appliance.sh            # alles noch einmal prüfen 
 | `install-appliance.sh` | prüfen, PicoChess installieren, Pakete holen, Ergebnis prüfen |
 | `appliance/system.py` | Dienste, Rechte und Browser-Regeln einrichten, auffrischen und entfernen |
 | `appliance/boot.py` | `config.txt` und `cmdline.txt` für Lüfter, Ton und stillen Start |
+| `appliance/picochess-fan.dts` | Steuerung eines Lüfters mit vier Adern, für den Kernel |
 | `appliance/kiosk.py` | Display suchen, labwc und Chromium starten und beobachten, eigene Startseite |
 | `appliance/update.py` | nach Updates suchen, einspielen, zurückkehren |
 | `appliance/web.py`, `update.html`, `appliance.js` | Update-Seite, Meldung, Bildschirmtastatur |

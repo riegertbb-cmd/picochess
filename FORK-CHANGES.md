@@ -1227,3 +1227,13 @@ Modified files of this fork: `clockview/chessclock.html`, `web/words/ui.json`, `
 
 Modified file of the original program: `server.py` (the settings page gets the explanation in its language,
 and shows it also where a setting stands twice in the ini file).
+
+## 2026-12-30: Lüfter mit vier Adern / a fan with four wires
+
+`fan=pwm` of `install-appliance.sh` controls a fan such as the Noctua NF-A4x10 5V PWM by hardware PWM (25 kHz) at GPIO 12 of a
+Raspberry Pi 4. It stands still while the computer is cool. The settings for the fan at GPIO 14 stay as they were.
+
+New file with a GPL-3.0-or-later header: `appliance/picochess-fan.dts`.
+
+Modified files of this fork: `appliance/boot.py`, `appliance/system.py`, `appliance/packages.txt`, `install-appliance.sh`,
+`docs/appliance.md`, `docs/chessclock.md`, `tests/test_appliance.py`, `AGENTS.md`.

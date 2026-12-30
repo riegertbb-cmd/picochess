@@ -1,0 +1,107 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+/*
+ * Copyright (C) 2026 riegertbb-cmd and PicoChess contributors
+ *
+ * Device tree overlay for a fan with four wires and its PWM wire at GPIO 12 (pin 32) of a
+ * Raspberry Pi 4, such as the Noctua NF-A4x10 5V PWM. boot.py translates it with dtc and
+ * loads it from config.txt.
+ *
+ * The hardware makes the signal: 25 kHz, what the specification of such fans asks for
+ * (21 to 28 kHz). The kernel sets the speed by the temperature, so it does not need PicoChess.
+ *
+ * - Below 50 degrees the fan stands still, from 55 degrees on it runs. The slowest speed is
+ *   30 %; a fan like this need not start below 20 %.
+ * - The pin belongs to the fan and not to the PWM unit. So it stays as the firmware has set
+ *   it (gpio=12 in config.txt: full speed) until the driver of the fan takes over. With the
+ *   pin at the PWM unit the fan would stop in between.
+ * - There is no variant for a level shifter that turns the signal round. The driver switches the
+ *   PWM unit off for level 0; behind such a level shifter that would not mean "off" for certain.
+ */
+/dts-v1/;
+/plugin/;
+
+/ {
+	compatible = "brcm,bcm2835";
+
+	fragment@0 {
+		target = <&gpio>;
+		__overlay__ {
+			picochess_fan_pins: picochess_fan_pins {
+				brcm,pins = <12>;
+				brcm,function = <4>; /* Alt0: PWM0, channel 0 */
+				brcm,pull = <0>;
+			};
+		};
+	};
+
+	fragment@1 {
+		target = <&pwm>;
+		__overlay__ {
+			#pwm-cells = <3>;
+			status = "okay";
+		};
+	};
+
+	fragment@2 {
+		target-path = "/";
+		__overlay__ {
+			picochess_fan: picochess-fan {
+				compatible = "pwm-fan";
+				pinctrl-names = "default";
+				pinctrl-0 = <&picochess_fan_pins>;
+				pwms = <&pwm 0 40000 0>; /* channel, 40000 ns = 25 kHz */
+				#cooling-cells = <2>;
+				cooling-levels = <0 77 115 166 255>; /* off, 30, 45, 65, 100 % */
+			};
+		};
+	};
+
+	fragment@3 {
+		target = <&thermal_trips>;
+		__overlay__ {
+			/* the temperatures of pwm-gpio-fan, in thousandths of a degree */
+			picochess_fan1: picochess-fan1 {
+				temperature = <55000>;
+				hysteresis = <5000>;
+				type = "active";
+			};
+			picochess_fan2: picochess-fan2 {
+				temperature = <60000>;
+				hysteresis = <5000>;
+				type = "active";
+			};
+			picochess_fan3: picochess-fan3 {
+				temperature = <67500>;
+				hysteresis = <5000>;
+				type = "active";
+			};
+			picochess_fan4: picochess-fan4 {
+				temperature = <75000>;
+				hysteresis = <5000>;
+				type = "active";
+			};
+		};
+	};
+
+	fragment@4 {
+		target = <&cooling_maps>;
+		__overlay__ {
+			picochess-fan1 {
+				trip = <&picochess_fan1>;
+				cooling-device = <&picochess_fan 0 1>;
+			};
+			picochess-fan2 {
+				trip = <&picochess_fan2>;
+				cooling-device = <&picochess_fan 1 2>;
+			};
+			picochess-fan3 {
+				trip = <&picochess_fan3>;
+				cooling-device = <&picochess_fan 2 3>;
+			};
+			picochess-fan4 {
+				trip = <&picochess_fan4>;
+				cooling-device = <&picochess_fan 3 4>;
+			};
+		};
+	};
+};
