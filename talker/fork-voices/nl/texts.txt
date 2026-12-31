@@ -14,6 +14,7 @@ lichess_seekerror = Het zoeken is mislukt.
 lichess_toofast = Deze partij is te snel voor het bord.
 lichess_variant = Op het bord kan alleen gewoon schaak met een klok.
 lichess_refused = Dat is nu niet mogelijk.
+lichess_noboard = Er is geen bord verbonden.
 lichess_error = Lie-tsjes meldt een fout.
 lichess_is_off = Lie-tsjes is uitgeschakeld.
 trainer_aufbauen = Bouw de stelling op.

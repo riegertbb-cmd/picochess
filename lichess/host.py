@@ -128,6 +128,24 @@ def lichess_blocks_event(event: Any, game_in_progress: bool) -> bool:
     return False
 
 
+def lichess_board_problem(main: Any) -> str:
+    """Return why the electronic board cannot be played on now, or "" when it can.
+
+    Only values of the driver are read. Its question ``is_connected()`` is not harmless, see
+    ``_treiber_weiss()`` in ``trainer/host.py``. Every driver sets its value when the board has
+    answered, not when a port was opened, and takes it back when the board is gone.
+    """
+    if getattr(main, "board_type", EBoard.NOEBOARD) == EBoard.NOEBOARD:
+        return "Lichess needs an electronic board"
+    driver = getattr(main, "dgtboard", None)
+    # The Citrine and the OSA boards keep it under another name. The Citrine opens its port without an
+    # answer; what counts there is that it has said something.
+    there = getattr(driver, "connected", getattr(driver, "_connected", False)) and getattr(driver, "_heard", True)
+    if there:
+        return ""
+    return "connect the electronic board first"
+
+
 def lichess_online(main: Any) -> bool:
     """Return whether Lichess is switched on for this main loop."""
     session = getattr(main, "lichess", None)
@@ -318,11 +336,15 @@ class LichessHostMixin:
             }
         return self.lichess.status()
 
-    async def lichess_enable(self, player: str = "") -> str:
+    async def lichess_enable(self, player: str = "", at_start: bool = False) -> str:
         """Switch Lichess on for a user. Returns "" or a short reason why not.
 
         lichess/web.py has made sure that ``player`` is who asks. Without one (the clock on
         the table, the start of PicoChess) it is who allows that without a password.
+
+        Without a board nobody can play. At the start of PicoChess (``at_start``) the board only
+        has to be one that may still answer: it takes a moment. The engines are locked at once all the
+        same, because a game may have been running before the start.
         """
         if self.lichess_online():
             return "somebody else plays on Lichess" if player and self.shared["lichess_links"].playing != player else ""
@@ -342,6 +364,9 @@ class LichessHostMixin:
             or self.legacy_online_engine()  # type: ignore[attr-defined]
         ):
             return "select a normal chess engine first"
+        problem = lichess_board_problem(self)
+        if problem and not (at_start and self.board_type != EBoard.NOEBOARD):  # type: ignore[attr-defined]
+            return problem
         links = self.shared["lichess_links"]  # the accounts of the users, see links.py
         player = player or links.clock_player()
         link = links.get(player)
@@ -444,11 +469,15 @@ class LichessHostMixin:
                 self._lichess_switching = asyncio.Lock()
             async with self._lichess_switching:
                 if action == "on":
-                    error = await self.lichess_enable(str(getattr(event, "player", "") or ""))
+                    error = await self.lichess_enable(
+                        str(getattr(event, "player", "") or ""), bool(getattr(event, "at_start", False))
+                    )
                 else:
                     error = await self.lichess_disable()
         elif session is None or not session.enabled:
             error = "Lichess is switched off"
+        elif action in ("seek", "challenge_yes") and lichess_board_problem(self):
+            error = lichess_board_problem(self)  # an opponent would wait for moves that nobody can make
         elif action == "seek":
             try:
                 minutes = int(getattr(event, "minutes", 0) or 0)
@@ -486,7 +515,8 @@ class LichessHostMixin:
             self._lichess_message_state = self.lichess_status()["state"]
             logger.info("lichess command %s refused: %s", action, error)
             if getattr(event, "from_clock", False):
-                await self.lichess_notice("refused")  # the clock has no page that shows the reason
+                # the clock has no page that shows the reason; a missing board is the one that can be helped at once
+                await self.lichess_notice("no board" if error == lichess_board_problem(self) else "refused")
         self.lichess_status_changed()
 
     async def lichess_shutdown(self) -> None:

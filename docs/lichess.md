@@ -7,14 +7,14 @@ with Lichess" (or type in a personal token with the single scope `board:play`) a
 switch Lichess on. While it is on, every engine in PicoChess is locked.*
 
 Mit dieser Erweiterung spielst du auf [lichess.org](https://lichess.org) gegen
-Menschen, direkt vom Brett aus. Es braucht dafür weder DGT LiveChess noch einen
+Menschen, direkt vom Brett aus. Gespielt wird nur mit angeschlossenem elektronischem Brett. Es braucht dafür weder DGT LiveChess noch einen
 zweiten Rechner. Die Züge des Gegners erscheinen wie sonst die Züge der Engine
 auf der Uhr und werden angesagt, die Bedenkzeit auf der Uhr kommt vom
 Lichess-Server.
 
 ## Was du brauchst
 
-- Ein Brett, das PicoChess liest. Diese Anleitung beschreibt es mit DGT-Brett und
+- Ein elektronisches Brett, das PicoChess liest. Ohne Brett lässt sich Lichess nicht einschalten. Diese Anleitung beschreibt es mit DGT-Brett und
   DGT 3000. Mit anderen Brettern geht es genauso; statt der Uhr zeigen Display oder
   Browser Züge und Zeiten, und die Lampen des Bretts zeigen den Zug des Gegners. Was
   bei welchem Brett anders ist, steht in [boards.md](boards.md).
@@ -104,6 +104,14 @@ mit der alten „Online"-Engine). Die Uhr zeigt „Lichess" und „login...", bi
 Verbindung steht; dann erscheinen wieder die Zeiten. Bleibt „login..." stehen,
 hat der Pi keine Verbindung zu Lichess. Er versucht es von selbst weiter.
 
+**Nur mit Brett:** Ist kein elektronisches Brett verbunden oder als Brett-Typ „kein Brett"
+eingestellt, bleibt Lichess aus. Auch einen Gegner suchen oder eine Herausforderung annehmen geht
+dann nicht. Die Seite nennt den Grund und zeigt von selbst, wenn das Brett wieder da ist; die Uhr
+zeigt „kein Brett", und die Stimme sagt es an. Dein Lichess-Konto kannst du auch ohne Brett
+verbinden. Mit `lichess = true` schaltet PicoChess Lichess beim Start schon ein, während das Brett
+sich noch meldet, damit in einer laufenden Partie keine Engine rechnet; einen Gegner findest du
+erst, wenn das Brett da ist.
+
 Eine angefangene Partie gegen die Engine ist mit dem Einschalten zu Ende: Die
 Engine zieht nicht mehr, und sobald eine Lichess-Partie beginnt, speichert
 PicoChess die alte als abgebrochen. Deine eigene Bedenkzeit-Einstellung für
@@ -111,7 +119,7 @@ Engine-Partien bleibt erhalten und gilt nach dem Ausschalten wieder.
 
 ## Spielen
 
-- **Gegner suchen:** auf der Seite oder im Uhrmenü eine Bedenkzeit wählen
+- **Gegner suchen:** Die Suche findet nur Menschen. Auf der Seite oder im Uhrmenü eine Bedenkzeit wählen
   (10+0, 10+5, 15+10, 30+0, 30+20). Gewertete Partien gibt es nur über die
   Seite; von der Uhr aus sucht PicoChess immer ungewertet. Solange die Suche
   läuft, zeigt die Uhr „Suche...". Lehnt Lichess sie ab, zum Beispiel wegen einer
@@ -334,6 +342,8 @@ Die Sperre gilt ab dem Einschalten, auch wenn gerade keine Partie läuft.
 | „Lichess kennt dieses Token nicht" (Seite) | Es wurde bei Lichess gelöscht oder nicht ganz eingetippt. |
 | „darf nicht am Brett spielen" (Seite) | Dem Token fehlt das Recht `board:play`. Ein neues anlegen. |
 | „Das hat zu lange gedauert" (Seite) | Zwischen „Mit Lichess verbinden" und der Erlaubnis lagen mehr als 15 Minuten, oder PicoChess wurde neu gestartet. Noch einmal beginnen. |
+| „kein Brett" (Uhr) / „Es ist kein Brett verbunden" (Seite) | Das elektronische Brett anschließen und einschalten. Findet PicoChess es, verschwindet der Hinweis. |
+| „Lichess braucht ein elektronisches Brett" (Seite) | Als Brett-Typ ist „kein Brett" eingestellt (Menü > System > E-Brett-Typ). |
 | „login..." bleibt stehen (Uhr) / „Verbinde…" (Seite) | Der Pi erreicht Lichess nicht. WLAN und Internet prüfen; er versucht es von selbst weiter. |
 | „login error" (Uhr) / „lässt PicoChess mit diesem Konto nicht mehr spielen" (Seite) | Das Konto trennen und neu verbinden. |
 | „zu schnell" | Die Partie ist für die Brett-Schnittstelle zu schnell (Blitz oder Bullet). |

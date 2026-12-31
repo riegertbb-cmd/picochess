@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import functools
 import hashlib
 import json
 import logging
@@ -429,11 +430,12 @@ class Links:
 
 def install(main: Any) -> Links:
     """Make the accounts of this main loop, after ``accounts.service.install``."""
-    from lichess.host import lichess_token_path
+    from lichess.host import lichess_board_problem, lichess_token_path
 
     base_url = str(getattr(main.args, "lichess_url", "") or "https://lichess.org")
     links = Links(base_url=base_url, device_file=lichess_token_path(main.args))
     links.load()
     main.shared["lichess_links"] = links
     main.shared["accounts"].links = links
+    main.shared["lichess_board"] = functools.partial(lichess_board_problem, main)  # asked anew each time
     return links

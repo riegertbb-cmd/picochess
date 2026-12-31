@@ -35,6 +35,12 @@
         return own ? own.replace('{n}', number) : message;
     }
 
+    // How the board stands is asked every time, so an older answer about it is out of date.
+    var ABOUT_THE_BOARD = ['Lichess needs an electronic board', 'connect the electronic board first'];
+    function isAboutTheBoard(words) {
+        return ABOUT_THE_BOARD.some(function (reason) { return ownWords(reason) === words; });
+    }
+
     function user() {
         return ((now && now.users) || []).filter(function (one) { return one.kennung === chosen; })[0] || null;
     }
@@ -162,19 +168,26 @@
         byId('state').textContent = t('s_' + state) + (state === 'seeking' && status.seeking ? ' ' + status.seeking : '');
         byId('account').textContent = status.account || '';
         var problem = said || ownWords(status.message || status.error || '');
+        if (isAboutTheBoard(problem)) { problem = ''; }
+        var noBoard = Boolean(status.board);
+        byId('board-note').textContent = noBoard ? ownWords(status.board) : '';
+        show('board-note', noBoard);
+        show('how-box', !playing && !busy);
+        show('how-link', !status.kiosk);
         var message = problem || good;
         byId('message').textContent = message;
         byId('message').classList.toggle('good', !problem);
         show('message', Boolean(message));
-        byId('btn-on').disabled = Boolean(status.enabled) || !user() || !user().account;
+        byId('btn-on').disabled = noBoard || Boolean(status.enabled) || !user() || !user().account;
         byId('btn-off').disabled = !status.enabled || playing || !status.may_switch_off;
         show('seek-box', Boolean(status.enabled) && !playing && !busy && state !== 'error');
         byId('btn-cancel').disabled = state !== 'seeking';
         Array.prototype.forEach.call(document.querySelectorAll('#presets button'), function (button) {
-            button.disabled = state !== 'idle';
+            button.disabled = noBoard || state !== 'idle';
         });
         var challenge = status.challenge;
         show('challenge-box', Boolean(challenge) && Boolean(status.enabled) && !playing);
+        byId('btn-accept').disabled = noBoard;
         if (challenge) {
             byId('c-from').textContent = (challenge.from || '?') + (challenge.rating ? ' (' + challenge.rating + ')' : '');
             byId('c-clock').textContent = challenge.clock + ', ' + t(challenge.rated ? 'ratedyes' : 'ratedno');

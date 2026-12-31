@@ -138,6 +138,10 @@ CLOCK_TEXTS: dict[str, tuple[tuple[str, str, str, str], tuple[str, str, str, str
         ("Not possible right now", "not now", "not now", "notnow"),
         ("Geht gerade nicht", "geht nicht", "gehtnich", "nein"),
     ),
+    "lichess_noboard": (
+        ("No electronic board connected", "no board", "no board", "no brd"),
+        ("Kein elektronisches Brett verbunden", "kein Brett", "k. Brett", "kbrett"),
+    ),
 }
 
 # what the session and the host call a notice -> text id
@@ -156,6 +160,7 @@ NOTICE_TEXT_IDS = {
     "draw err": "lichess_error",
     "error": "lichess_error",
     "refused": "lichess_refused",
+    "no board": "lichess_noboard",
 }
 
 # The Lichess submenu of the clock: (action, text id, text argument, minutes, increment).

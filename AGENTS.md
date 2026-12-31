@@ -1287,6 +1287,11 @@ small, because upstream is merged into this fork by merge commit.
   guarded with `self.online_mode() and not lichess_online(self)`. Use the
   module function `lichess_online(main)`; tests call `MainLoop` methods on
   duck-typed stubs that have no mixin attributes.
+- Nobody plays on Lichess without an electronic board. `lichess_board_problem()` in `lichess/host.py` is the only
+  place that decides it, for "on", "seek" and "challenge_yes"; the page asks it with every status. It reads the
+  values of the drivers and never calls `is_connected()`. Only at the start of PicoChess (`at_start`) Lichess is
+  switched on before the board has answered: the engines have to be locked before the first position arrives.
+  Whatever ends a game (resign, abort, off) and connecting an account work without a board.
 - Incoming challenges are only offered, never answered automatically. The
   session keeps the one pending challenge that the board can play (standard
   chess, clock, start position); accepting or declining happens only on the

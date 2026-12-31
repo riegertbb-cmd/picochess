@@ -615,7 +615,7 @@ async def main() -> None:
     non_main_tasks.add(main_loop.create_task(accounts.prepare()))  # fork: a setup code if nobody can sign in yet
     my_main.lichess_status_changed()  # tell the web pages that Lichess is off
     if getattr(args, "lichess", False):
-        await Observable.fire(Event.LICHESS(action="on"))
+        await Observable.fire(Event.LICHESS(action="on", at_start=True))
     my_main.appboard_status_changed()
     if getattr(args, "app_board", ""):
         await Observable.fire(Event.APPBOARD(action="on", value=args.app_board, from_clock=False))

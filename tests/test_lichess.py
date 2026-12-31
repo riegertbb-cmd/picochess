@@ -42,6 +42,7 @@ from lichess.host import (
     OWN_MOVE_REST,
     LichessHostMixin,
     lichess_blocks_event,
+    lichess_board_problem,
     lichess_online,
 )
 from lichess.links import Link, Links
@@ -1541,7 +1542,7 @@ class LichessTokenTest(unittest.IsolatedAsyncioTestCase):
         host.shared = {"lichess_links": links}
         host.state = types.SimpleNamespace(dgtmenu=None, variant="chess", interaction_mode=Mode.NORMAL)
         host.args = types.SimpleNamespace()
-        host.lichess = None
+        host.lichess, host.board_type, host.dgtboard = None, EBoard.DGT, types.SimpleNamespace(connected=True)
         host.pgn_mode = host.emulation_mode = host.legacy_online_engine = lambda: False
         self.assertEqual("choose who plays", await host.lichess_enable())
         self.assertEqual("no Lichess account is connected", await host.lichess_enable("0000000c"))
@@ -1560,7 +1561,119 @@ def _host_stub(shared: dict, state=None):
     links._links = {PLAYER: Link(TOKEN, "BoardPlayer", here=True)}
     host.state = state
     host.lichess = types.SimpleNamespace(enabled=True, game_in_progress=False, game=None)  # type: ignore[assignment]
+    host.board_type = EBoard.DGT  # type: ignore[attr-defined]
+    host.dgtboard = types.SimpleNamespace(connected=True)  # type: ignore[attr-defined]
     return host
+
+
+class LichessNeedsABoardTest(unittest.IsolatedAsyncioTestCase):
+    """Without an electronic board that answers nobody gets into a game."""
+
+    AWAY = "connect the electronic board first"
+    NONE = "Lichess needs an electronic board"
+
+    def _host(self, board_type=EBoard.DGT, connected=False):
+        host = _host_stub({}, types.SimpleNamespace(interaction_mode=Mode.NORMAL, variant="chess", dgtmenu=None))
+        host.board_type, host.dgtboard.connected = board_type, connected
+        host.args = types.SimpleNamespace(lichess_url="")
+        host.pgn_mode = host.emulation_mode = host.legacy_online_engine = lambda: False
+        host.lichess_notice, host.lichess_status_changed = AsyncMock(), Mock()
+        return host
+
+    async def test_every_driver_says_whether_its_board_is_there(self):
+        """The drivers themselves, not stand-ins: a new name for the value would lock everybody out."""
+        from dgt.board import DgtBoard
+        from eboard.certabo.board import CertaboBoard
+        from eboard.chesslink.board import ChessLinkBoard
+        from eboard.chessnut.board import ChessnutBoard
+        from eboard.citrine.board import NovagBoard
+        from eboard.ichessone.board import IChessOneBoard
+        from eboard.osa.board import OsaBoard
+
+        loop = asyncio.get_running_loop()
+        boards = {
+            EBoard.DGT: DgtBoard("", True, False, True, loop, 0),
+            EBoard.CERTABO: CertaboBoard(loop),
+            EBoard.CHESSLINK: ChessLinkBoard(loop),
+            EBoard.CHESSNUT: ChessnutBoard(loop),
+            EBoard.ICHESSONE: IChessOneBoard(loop),
+            EBoard.CITRINE: NovagBoard(loop),
+            EBoard.OSA: OsaBoard(loop),
+        }
+        self.assertEqual(set(EBoard) - {EBoard.NOEBOARD}, set(boards))
+        for board_type, driver in boards.items():
+            main = types.SimpleNamespace(board_type=board_type, dgtboard=driver)
+            driver.is_connected = Mock(side_effect=AssertionError("asking the driver of a DGT board starts a search"))
+            self.assertEqual(self.AWAY, lichess_board_problem(main), board_type)
+            name = "connected" if hasattr(driver, "connected") else "_connected"
+            self.assertIs(False, getattr(driver, name), board_type)
+            setattr(driver, name, True)
+            if board_type == EBoard.CITRINE:  # its port is open, but it has not said anything yet
+                self.assertEqual(self.AWAY, lichess_board_problem(main))
+                driver._heard = True
+            self.assertEqual("", lichess_board_problem(main), board_type)
+            main.board_type = EBoard.NOEBOARD
+            self.assertEqual(self.NONE, lichess_board_problem(main))
+        self.assertEqual(self.NONE, lichess_board_problem(object()))
+
+    async def test_lichess_stays_off(self):
+        for board_type, reason in ((EBoard.DGT, self.AWAY), (EBoard.NOEBOARD, self.NONE)):
+            for from_clock in (False, True):
+                host = self._host(board_type)
+                host.lichess = None
+                await host.lichess_handle_action(Event.LICHESS(action="on", player=PLAYER, from_clock=from_clock))
+                self.assertEqual(reason, host._lichess_message)
+                self.assertIsNone(host.lichess)
+                self.assertFalse(FairPlayLock.active())
+                self.assertEqual([(("no board",),)] if from_clock else [], host.lichess_notice.await_args_list)
+
+    async def test_at_the_start_the_board_may_still_come(self):
+        self.addCleanup(FairPlayLock.set_active, False)
+        self.addCleanup(ModeInfo.set_online_mode, mode=False)
+        for board_type, on in ((EBoard.DGT, True), (EBoard.NOEBOARD, False)):
+            host = self._host(board_type)
+            host.lichess, host.state = None, Mock(interaction_mode=Mode.NORMAL, variant="chess", picotutor=None)
+            host._invalidate_engine_search_results = host.cancel_brain_hint_timer = Mock()
+            host.stop_search_and_clock = host._start_or_stop_analysis_as_needed = AsyncMock()
+            host._clear_set_position_ack = Mock()
+            host._lichess_uncover_clock_menu, host._lichess_remember_time_control = AsyncMock(), Mock()
+            with (
+                patch("lichess.host.LichessSession"),
+                patch("lichess.links.write_file"),
+                patch("lichess.host.DisplayMsg.show", new_callable=AsyncMock),
+            ):
+                await host.lichess_handle_action(Event.LICHESS(action="on", at_start=True))
+            self.assertEqual("" if on else self.NONE, host._lichess_message)
+            self.assertEqual(on, FairPlayLock.active())  # a game may have been running before the start
+            FairPlayLock.set_active(False)
+
+    async def test_no_new_opponent_without_a_board(self):
+        for action in ("seek", "challenge_yes"):
+            host = self._host()
+            host.lichess = Mock(enabled=True, status=lambda: {"state": "idle"})
+            await host.lichess_handle_action(Event.LICHESS(action=action, minutes=10, increment=5, from_clock=True))
+            self.assertEqual(self.AWAY, host._lichess_message)
+            host.lichess.seek.assert_not_called()
+            host.lichess.answer_challenge.assert_not_called()
+            host.lichess_notice.assert_awaited_once_with("no board")
+
+    async def test_a_running_game_can_be_ended_without_a_board(self):
+        for action, method in (
+            ("resign", "resign"), ("abort", "abort"), ("draw", "offer_or_accept_draw"),
+            ("cancel_seek", "cancel_seek"), ("challenge_no", "answer_challenge"),
+        ):
+            host = self._host()
+            host.lichess_text_over = AsyncMock()
+            host.lichess = Mock(enabled=True, **{method: AsyncMock(return_value="")})
+            await host.lichess_handle_action(Event.LICHESS(action=action))
+            getattr(host.lichess, method).assert_awaited_once()
+            self.assertEqual("", host._lichess_message)
+
+    async def test_another_refusal_does_not_speak_of_the_board(self):
+        host = self._host()
+        host.lichess = Mock(enabled=True, status=lambda: {"state": "idle"}, resign=AsyncMock(return_value="no game"))
+        await host.lichess_handle_action(Event.LICHESS(action="resign", from_clock=True))
+        host.lichess_notice.assert_awaited_once_with("refused")
 
 
 class LichessGameEndTest(unittest.IsolatedAsyncioTestCase):
@@ -2355,7 +2468,7 @@ class LichessBoardSetupTest(unittest.IsolatedAsyncioTestCase):
         host.lichess = None
         log: list = []
 
-        async def enable(player=""):
+        async def enable(player="", _at_start=False):
             log.append(f"on {player}")
             await asyncio.sleep(0.01)
             log.append("done")

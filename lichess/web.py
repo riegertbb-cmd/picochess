@@ -83,6 +83,12 @@ def state(shared: Optional[dict]) -> Dict[str, Any]:
     return dict(status) if isinstance(status, dict) else {"enabled": False, "state": "off"}
 
 
+def board_problem(shared: Optional[dict]) -> str:
+    """Return why nobody can play on the electronic board now, or ""."""
+    ask: Optional[Callable[[], str]] = (shared or {}).get("lichess_board")
+    return ask() if ask is not None else ""
+
+
 def _links(shared: Optional[dict]) -> Optional[Links]:
     return (shared or {}).get("lichess_links")
 
@@ -225,6 +231,7 @@ def handlers(base: Any, shared: Optional[dict], guard: Guard, foreign: Callable[
             self.answer(
                 {
                     **status,
+                    "board": board_problem(shared),
                     "ready": accounts.ready,
                     "at_device": here,
                     # Chromium on the display of an appliance shows only pages of PicoChess
@@ -279,6 +286,9 @@ def handlers(base: Any, shared: Optional[dict], guard: Guard, foreign: Callable[
                 if state(shared).get("state") == "playing":
                     self.refuse("finish the Lichess game first")
                     return
+            if action in ("on", "seek", "challenge_yes") and board_problem(shared):
+                self.refuse(board_problem(shared))  # the main loop would refuse it too, but later
+                return
             rated = self.get_argument("rated", "false").lower() in ("1", "true", "yes", "on")
             await Observable.fire(
                 Event.LICHESS(action=action, minutes=minutes, increment=increment, rated=rated, player=player)

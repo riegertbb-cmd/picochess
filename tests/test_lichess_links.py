@@ -438,6 +438,22 @@ class WebTest(test_accounts.WebTest):
         self.plays("")
         self.assertNotIn(self.ask("/channel", "action=move&fen=x&source=e2&target=e4", **kind).code, (401, 403))
 
+    def test_without_a_board(self):
+        """The page says it at once, and an account can be connected all the same."""
+        away = "connect the electronic board first"
+        problem = [away]
+        self.shared["lichess_board"] = lambda: problem[0]
+        self.assertEqual((200, ""), self.account("token", self.ben, token=BENS))
+        self.assertEqual(away, self.status(self.ben)["board"])
+        for action in ("on", "seek", "challenge_yes"):
+            self.assertEqual((409, away), self.tell(action, self.ben))
+            self.fired.assert_not_awaited()
+        for action in ("off", "resign", "cancel_seek", "challenge_no"):
+            self.assertEqual((200, ""), self.tell(action, self.ben))
+        problem[0] = ""
+        self.assertEqual("", self.status(self.ben)["board"])
+        self.assertEqual((200, ""), self.tell("on", self.ben))
+
     def test_another_web_site(self):
         for origin in ("http://evil.example", "null"):
             answer = self.ask("/lichess/account", {"action": "remove"}, cookie=self.ben, Origin=origin)
@@ -549,6 +565,7 @@ class HooksTest(unittest.TestCase):
     def test_hooks(self):
         for name, hook in (
             ("picochess.py", "install_lichess_links(my_main)"),
+            ("picochess.py", 'Observable.fire(Event.LICHESS(action="on", at_start=True))'),
             ("server.py", "may_play_on_lichess(self, self.shared)"),
             ("server.py", "lichess_handlers("),
         ):

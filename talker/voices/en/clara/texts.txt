@@ -193,6 +193,7 @@ lichess_seekerror = The search has failed.
 lichess_toofast = This game is too fast for the board.
 lichess_variant = The board only plays standard chess with a clock.
 lichess_refused = That is not possible right now.
+lichess_noboard = No electronic board is connected.
 lichess_error = Lee chess reports an error.
 lichess_is_off = Lee chess is switched off.
 trainer_aufbauen = Set up the position.
