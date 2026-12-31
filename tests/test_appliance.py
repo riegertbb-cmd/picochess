@@ -746,6 +746,11 @@ class BootTest(ApplianceTestCase):
         self.assertFalse(overlay.exists())
         self.assertEqual(["pwm-gpio-fan"], [path.stem for path in overlay.parent.iterdir()])
 
+    def test_every_temperature_asks_for_one_level_of_the_fan(self):
+        text = (ROOT / "appliance/picochess-fan.dts").read_text(encoding="utf-8")
+        levels = re.findall(r"cooling-device = <&picochess_fan (\d) (\d)>", text)
+        self.assertEqual([("1", "1"), ("2", "2"), ("3", "3"), ("4", "4")], levels)
+
     def test_from_the_old_fan_to_the_new_one(self):
         self.write("boot/overlays/picochess-fan.dtbo", "")
         never = self.apply(fan="pwm")

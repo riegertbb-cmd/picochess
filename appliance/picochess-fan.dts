@@ -14,6 +14,8 @@
  * - The pin belongs to the fan and not to the PWM unit. So it stays as the firmware has set
  *   it (gpio=12 in config.txt: full speed) until the driver of the fan takes over. With the
  *   pin at the PWM unit the fan would stop in between.
+ * - Every temperature asks for one fixed level (1 1, not 0 1). The kernel goes one step for each
+ *   new reading, and with a range it would stay a level too low after a sudden rise.
  * - There is no variant for a level shifter that turns the signal round. The driver switches the
  *   PWM unit off for level 0; behind such a level shifter that would not mean "off" for certain.
  */
@@ -88,19 +90,19 @@
 		__overlay__ {
 			picochess-fan1 {
 				trip = <&picochess_fan1>;
-				cooling-device = <&picochess_fan 0 1>;
+				cooling-device = <&picochess_fan 1 1>;
 			};
 			picochess-fan2 {
 				trip = <&picochess_fan2>;
-				cooling-device = <&picochess_fan 1 2>;
+				cooling-device = <&picochess_fan 2 2>;
 			};
 			picochess-fan3 {
 				trip = <&picochess_fan3>;
-				cooling-device = <&picochess_fan 2 3>;
+				cooling-device = <&picochess_fan 3 3>;
 			};
 			picochess-fan4 {
 				trip = <&picochess_fan4>;
-				cooling-device = <&picochess_fan 3 4>;
+				cooling-device = <&picochess_fan 4 4>;
 			};
 		};
 	};
