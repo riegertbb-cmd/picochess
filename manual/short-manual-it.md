@@ -39,11 +39,15 @@ a3 fino a h3 scelgono i libri da 1 a 8 del tuo elenco, a4 fino a h4 i libri da 9
 
 ## Abbandono o patta (re al centro)
 
-La 4ª e la 5ª traversa devono essere per il resto vuote.
+Gli altri pezzi possono restare; libera solo le due case di arrivo. Se sulla 4ª e sulla 5ª traversa ci sono altri pezzi, lascia i re per un momento e gli altri pezzi come nella partita. Se un re era già al centro e all'altro basta un passo per affiancarlo, queste due traverse devono essere per il resto vuote.
 
 - Vince il Bianco: re in d5 ed e4
 - Vince il Nero: re in d4 ed e5
 - Patta: i re affiancati in d4 ed e4, oppure in d5 ed e5
+
+**Abbandonare solo con il proprio re** (contro il computer): mettilo su una casa in cui non può andare. Dopo circa quattro secondi il display e l'orologio indicano una casa. Lascia lì il re per tre secondi e hai abbandonato. Se lo rimetti al suo posto, la partita continua.
+
+Nessuna delle due cose funziona su Lichess o con il menu dell'orologio aperto.
 
 ## Spegnere e riavviare
 

@@ -39,11 +39,15 @@ a3 bis h3 wählen die Bücher 1 bis 8 deiner Buchliste, a4 bis h4 die Bücher 9 
 
 ## Aufgeben oder Remis (Könige in der Mitte)
 
-Die 4. und 5. Reihe müssen sonst leer sein.
+Andere Figuren dürfen stehen bleiben; räume nur die beiden Zielfelder frei. Stehen auf der 4. und 5. Reihe noch andere Figuren, lass die Könige kurz stehen und die übrigen Figuren wie in der Partie. Stand ein König schon in der Mitte und muss der andere nur einen Schritt neben ihn, müssen diese beiden Reihen sonst leer sein.
 
 - Weiß gewinnt: Könige auf d5 und e4
 - Schwarz gewinnt: Könige auf d4 und e5
 - Remis: die Könige nebeneinander auf d4 und e4 oder auf d5 und e5
+
+**Nur mit dem eigenen König aufgeben** (gegen den Computer): Stell ihn auf ein Feld, auf das er nicht ziehen darf. Nach etwa vier Sekunden nennen Display und Uhr ein Feld. Lass den König dort drei Sekunden stehen, dann hast du aufgegeben. Stellst du ihn zurück, geht die Partie weiter.
+
+Auf Lichess und bei offenem Uhrmenü geht beides nicht.
 
 ## Ausschalten und Neustart
 
