@@ -131,6 +131,21 @@ class HeadersTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual("Player", (await self.begin())[0], "a message that says nothing about it")
         self.assertEqual(("Player", "1500"), await self.begin("Player") and tuple((await self.begin())[:2]), "the owner has a rating")
 
+    async def test_the_name_comes_during_the_game(self):
+        await self.begin()
+        for player, name, elo in (("Ada", "Ada", "-"), ("", "Player", "1500")):
+            self.pages.reset_mock()
+            await self.display.task(Message.PLAYER_NAME(player=player))
+            events = [call.args[0] for call in self.pages.call_args_list]
+            self.assertIn({"event": "SystemInfo", "msg": {"user_name": name, "user_elo": elo}}, events)
+            self.assertEqual([name], [event["headers"]["White"] for event in events if event["event"] == "Header"])
+            seen = chess.pgn.read_game(io.StringIO(self.shared["last_dgt_move_msg"]["pgn"])).headers
+            for headers in (seen, self.shared["headers"]):  # the page, and what the saved PGN takes over
+                self.assertEqual((name, elo, "Lc0"), (headers["White"], headers["WhiteElo"], headers["Black"]))
+            self.pages.reset_mock()
+            await self.display.task(Message.PLAYER_NAME(player=player))
+            self.pages.assert_not_called()
+
     async def test_a_change_of_the_mode_keeps_it(self):
         await self.begin("Ada")
         for mode in (Mode.PONDER, Mode.OBSERVE, Mode.REMOTE, Mode.NORMAL):

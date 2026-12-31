@@ -3945,14 +3945,17 @@ $(function () {
         // restores the analysis display without any extra client logic.
         var wsReconnectDelay = 2000; // start at 2 s, doubles each attempt
         var wsReconnectTimer = null;
+        var connectedBefore = false;
 
         function connectWebSocket() {
-            var ws = new WebSocket('ws://' + location.host + '/event');
+            // Fork: PicoChess has to know a page that was opened from one that has lost its connection (presence.py)
+            var ws = new WebSocket('ws://' + location.host + '/event' + (connectedBefore ? '?again=1' : ''));
             var receivedSystemInfo = false;
 
             ws.onopen = function () {
                 // Reset backoff on successful connection.
                 wsReconnectDelay = 2000;
+                connectedBefore = true;
                 window.PicoSound.connected(ws);  // fork: a new connection does not know that this page speaks
                 // A server restart creates a fresh websocket while this page
                 // keeps its old HTTP-derived clock, engine and menu state.

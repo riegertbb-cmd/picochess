@@ -53,6 +53,18 @@ Changed: `lichess/{host,links,page_texts,texts,web}.py`, `dgt/fork_texts.py`, `w
 `docs/lichess.md`, `AGENTS.md`. Modified files of the original program: `dgt/api.py`, `picochess.py`,
 `eboard/osa/board.py`.
 
+## 2026-12-31: Der Name steht sofort in der Partie / the name is in the game at once
+
+Whoever opens the page of the game and has signed in gets their name into the game at once, not only with a new game
+started there. It never replaces another user who is playing. While `pgn-user` is only "Player", the one user who has the
+page open stands in, also for games begun on the board. See `docs/accounts.md`.
+
+New files (GPL-3.0-or-later): `presence.py`, `tests/test_presence.py`.
+
+Modified files of the original program: `server.py`, `picochess.py`, `dgt/api.py`, `web/picoweb/static/js/app.js`,
+`web/picoweb/templates/clock.html`, `web/picoweb/templates/retro_clock.html`. Also changed: `gamekeys.py`,
+`docs/accounts.md`, `AGENTS.md`, tests.
+
 ## 2026-12-31: Klang der Signaltöne wählbar / the sound of the tones can be chosen
 
 The tones that are played instead of beeps (`beep-config = sample`) come in four sounds now: wooden blocks (default),
