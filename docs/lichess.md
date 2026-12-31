@@ -260,14 +260,18 @@ Computerstimme der Sprache an, siehe
 [`talker/fork-voices/README.md`](../talker/fork-voices/README.md).
 
 „Thorsten" spricht außerdem jeden Zug als einen ganzen Satz („Springer f3",
-„Dame schlägt d8", „E-Bauer schlägt d5"). Die anderen Sprecher setzen einen
-Zug aus einzelnen Wörtern zusammen.
+„Dame schlägt den Turm auf d8", „Bauer E schlägt den Springer auf d5"). Die
+anderen Sprecher setzen einen Zug aus einzelnen Wörtern zusammen.
 
 Die Rochade spricht „Thorsten" als „Rochade" mit ch wie in „Dach". Wer lieber
 „Roschade" hört, wählt im Menü Ton > Ansagen „Aussprache der Rochade" oder
 trägt in `picochess.ini` ein:
 
     castling-voice = roschade
+
+Dort stellst du auch ein, wie ein Zug klingt: mit oder ohne „Bauer", beim Schlagen
+„Dame schlägt den Turm auf F drei" oder „Dame schlägt Turm, F drei", mit oder ohne
+Ursprungsfeld, und ob die Rochaden kurz und lang oder klein und groß heißen.
 
 Deine eigenen Züge sagt PicoChess ab Werk nicht an, nur Schach, Matt und Remis
 danach. Das ändert im selben Menü „Eigene Züge ansagen"

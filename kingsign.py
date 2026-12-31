@@ -37,12 +37,12 @@ import chess
 from boardview.follow import Known, differ
 from boardview.host import WITHOUT_PIECES, known_position
 from boardview.texts import RESIGN_TEXT_ID
-from dgt.api import Event
+from dgt.api import Event, Message
 from dgt.util import EBoard, GameResult, Mode, PlayMode
 from pgn import ModeInfo
 from trainer.gate import trainer_on
 from twoplayers.host import two_players_have_pieces
-from utilities import DispatchDgt, Observable
+from utilities import DispatchDgt, DisplayMsg, Observable
 
 #: Seconds between two looks.
 LOOK_EVERY = 0.25
@@ -153,6 +153,7 @@ class KingSigns:
     def __init__(self, main: Any) -> None:
         self.main = main
         self.offer: chess.Square | None = None  # where the own king resigns
+        self._said: chess.Square | None = None  # the square that the voice has named
         self._on_it: float | None = None  # since when the king stands there
         self._wrong: float | None = None  # since when it stands wrong
         self._game: tuple[str, str] = ("", "")
@@ -173,6 +174,9 @@ class KingSigns:
                     await Observable.fire(Event.DRAWRESIGN(result=result))
                 elif self.offer is not None and self._on_it is None and now >= self._next_text:
                     self._next_text = now + SAY_EVERY
+                    if self._said != self.offer:  # the voice names a square once, the clock again and again
+                        self._said = self.offer
+                        await DisplayMsg.show(Message.RESIGN_SQUARE(square=chess.square_name(self.offer)))
                     text = self.main.state.dgttranslate.text(f"N20_{RESIGN_TEXT_ID}", chess.square_name(self.offer))
                     text.wait = True
                     await DispatchDgt.fire(text)
@@ -184,7 +188,7 @@ class KingSigns:
             await asyncio.sleep(LOOK_EVERY)
 
     def _forget(self) -> None:
-        self.offer = self._on_it = self._wrong = None
+        self.offer = self._said = self._on_it = self._wrong = None
         self._next_text = 0.0
         self.main.shared["resign_offer"] = None
 

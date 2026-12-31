@@ -4,7 +4,10 @@
 
 allow-onboard-without-auth = Wifi instellen zonder aanmelden vanaf privéadressen toestaan, tot PicoChess een beheerder heeft (docs/accounts.md).
 alt-move = In de modi Normaal en „Ponderen aan” mag een andere zet voor PicoChess direct worden uitgevoerd. Standaard uit.
+announce-captures = Uitspraak bij slaan: natural ("dame slaat de toren op F drie", standaard) of brief ("dame slaat toren, F drie"). Geldt voor de:thorsten, en:clara, en:kristin en de stem van de browser.
+announce-origin = Bij elke zet ook het beginveld noemen ("paard van G een naar F drie"). Anders alleen als twee gelijke stukken daarheen kunnen. Standaard uit.
 announce-own-moves = Ook je eigen zetten uitspreken. De zetten van de tegenstander worden altijd uitgesproken, net als schaak, mat en remise na een eigen zet. Standaard uit.
+announce-pawn = Pionzetten met het woord "pion" uitspreken ("pion, E vier", standaard) of alleen met het veld. Geldt voor de:thorsten, en:clara, en:kristin en de stem van de browser.
 audio-backend = Weergave van de stem: native (standaard) of sox. sox voor systemen met alleen ALSA of als je de SoX-speler verkiest.
 beep-config = Pieptonen van de DGTPi of geluidsbestanden: none (geen), some (enkele), all (alle) of sample (eigen ogg-bestanden in talker/voices/en/beeper).
 beep-some-level = Alleen bij beep-config = some: welke gebeurtenissen piepen, als som van 1 (terugnemen, einde, nieuwe partij, computerzet, stukken zetten), 2 (knoppen), 4 (damemenu), 8 (bevestigingen). Bij sample: 0 uit, 1 zetbevestiging, 2 ook knoppen.
@@ -13,6 +16,7 @@ board-type = Soort elektronisch bord: certabo, chesslink, chessnut, citrine (dgt
 book = Openingsboek bij de start, pad vanuit de PicoChess-map. Standaard boek h (h-varied.bin).
 bt-pair-pin = Standaard-pincode als een telefoon bij het koppelen om een code vraagt (experimenteel).
 bt-pair-timeout = Tijdslimiet voor koppelen in seconden (standaard 40, hoogstens 300).
+castling-name = Namen van de rokades: short (kort en lang, standaard) of small (klein en groot). Geldt voor de:thorsten, en:clara, en:kristin en de stem van de browser.
 castling-voice = Uitspraak van de rokade bij stemmen met beide opnamen (de:thorsten): rochade (standaard) of roschade.
 clockside = Kant van de klok bij DGT3000/DGTPi (standaard links). Wisselt de getoonde tijden van wit en zwart.
 comment-factor = Kans op gesproken en geschreven commentaar in procenten (0-100, standaard 100). Vraagt een stem met commentaar.

@@ -3,9 +3,12 @@
 The free English speaker of the fork
 [riegertbb-cmd/picochess](https://github.com/riegertbb-cmd/picochess). It has
 every announcement of PicoChess, the notices of this fork (`lichess_*.ogg`,
-`trainer_*.ogg`) and 820 whole moves in one clip (`knight-f-3.ogg`,
-`e-takes-d-5.ogg`), like the German speaker
+`trainer_*.ogg`) and 1355 joined clips that say a move as a sentence
+(`knight-f-3.ogg`, `queen-takes-the-rook.ogg` + `on-f-3.ogg`,
+`knight-from-g-1.ogg` + `to-f-3.ogg`), like the German speaker
 [`thorsten`](../../de/thorsten/README.md), where the technique is described.
+The English words of these sentences stand in `WORDING` of `build/make_voice.py`.
+With `castling-name = small` it says "castles short" and "castles long".
 
 It is the default of a new installation, and it stands in when a chosen
 English speaker is no longer there ([`docs/voices.md`](../../../../docs/voices.md)).
@@ -62,9 +65,13 @@ thanks, not because a licence requires it.
 
 `ffmpeg` has to be installed. What is spoken stands in `texts.txt`.
 
-The last check was on 2026-12-31 with the speech recogniser Whisper (`small.en`
-of [faster-whisper](https://github.com/SYSTRAN/faster-whisper)): it understood
-994 of the 999 spoken clips. The five others are the single letters "A" and "E",
-which it repeats, "Black wins", heard as "Black winds", and twice "en passant",
-which it needs to expect. All 820 whole moves were understood.
-A recogniser hears no odd accent or intonation; only listening does that.
+The last check was on 2026-12-31 with the speech recogniser Whisper (`base.en`
+and `small.en` of
+[faster-whisper](https://github.com/SYSTRAN/faster-whisper)). Clips that it
+did not understand were made again. In the end it understood the single words
+and announcements except for the single letters "A" and "E", which it repeats,
+"Black wins", heard as "Black winds", and twice "en passant", which it needs
+to expect. Of the joined clips it heard 1295 test sentences that contain every
+clip at least once ("Knight from G one to C four"), and it understood all of
+them. A recogniser hears no odd accent or intonation; only listening does
+that.

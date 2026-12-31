@@ -1844,6 +1844,17 @@ asyncio.run(main())
 class CrashTest(unittest.TestCase):
     """A program that is killed while it saves again and again."""
 
+    @staticmethod
+    def _saved_moves(path: str) -> int:
+        """Return how many moves the file holds that the running program writes, -1 without one."""
+        if not os.path.exists(path):
+            return -1
+        clock = ClockStore(path).load()
+        if clock is None:
+            return -1
+        snapshot = clock.snapshot(0)
+        return snapshot.side(W).moves + snapshot.side(B).moves
+
     def test_the_saved_clock_is_whole_whenever_the_program_dies(self):
         import subprocess
         import sys
@@ -1854,8 +1865,9 @@ class CrashTest(unittest.TestCase):
                 path = os.path.join(folder, "clock.json")
                 process = subprocess.Popen([sys.executable, "-c", CRASHING_PROGRAM, path], cwd=root)
                 try:
+                    # a slow disk may need longer for the first saves than the program for its moves
                     deadline = time.monotonic() + 20
-                    while not os.path.exists(path) and time.monotonic() < deadline:
+                    while self._saved_moves(path) <= 5 and time.monotonic() < deadline:
                         time.sleep(0.01)
                     time.sleep(wait)
                     self.assertIsNone(process.poll(), "the program ended by itself")

@@ -2,14 +2,17 @@
 # License: GPL-3.0-or-later (see LICENSE)
 """Fork: the free English speakers "clara" and "kristin", and the calculated tones."""
 
+import asyncio
+import os
 import re
 import sys
 import unittest
 from pathlib import Path
 
+import chess
 from configobj import ConfigObj  # type: ignore
 
-from picotalker import FORK_VOICES, PicoTalkerDisplay
+from picotalker import FORK_VOICES, PicoTalker, PicoTalkerDisplay
 
 REPO = Path(__file__).resolve().parents[1]
 ENGLISH = REPO / "talker" / "voices" / "en"
@@ -21,6 +24,22 @@ try:
     import make_voice  # type: ignore[import-not-found]
 finally:
     sys.path.pop(0)
+
+
+class WeakWordTest(unittest.TestCase):
+    """English says "to" in another way when a word follows: the place of the cut is found all the same."""
+
+    class _Voice:
+        def phonemize(self, text):
+            return [list(re.sub("to$", "tuu", text.lower()))]
+
+    def test_the_end_of_the_weak_word_counts(self):
+        sounds = list("nait to ef.")
+        self.assertEqual(7, make_voice.after_sounds_of(self._Voice(), sounds, "nait to "))
+
+    def test_another_word_is_an_error(self):
+        with self.assertRaises(ValueError):
+            make_voice.after_sounds_of(self._Voice(), list("nait at ef."), "nait to ")
 
 
 class ClaraVoiceTest(unittest.TestCase):
@@ -40,11 +59,37 @@ class ClaraVoiceTest(unittest.TestCase):
 
     def test_whole_moves_in_english(self):
         joined = make_voice.joined_texts(self.texts, "en")
-        self.assertEqual(820, len(joined))
+        self.assertEqual(1355, len(joined))
         self.assertEqual("Knight, {F} three.", joined["knight-f-3"])
-        self.assertEqual("Queen takes {[[ ˈeɪ ]]} one.", joined["queen-takes-a-1"])
-        self.assertEqual("{E} takes {D} five.", joined["e-takes-d-5"])
+        self.assertEqual("Pawn, {[[ ˈeɪ ]]} four.", joined["pawn-a-4"])
+        self.assertEqual("<Knight from {G} one> to {E} four.", joined["knight-from-g-1"])
+        self.assertEqual("<Queen takes the rook> on {E} four.", joined["queen-takes-the-rook"])
+        self.assertEqual("<{E} pawn takes knight,> {E} four.", joined["e-pawn-takes-knight"])
+        self.assertEqual("Knight takes the pawn <on {F} three.>", joined["on-f-3"])
+        self.assertEqual("<To resign, put the king> on {E} four.", joined["resign-king"])
         self.assertEqual("Becomes a Queen.", joined["promote-queen"])
+
+    def test_the_names_and_the_loudness_are_those_of_thorsten(self):
+        """movespeech.py asks every speaker for the same clips, and those of one sentence have to be equally loud."""
+        german = make_voice.read_texts(REPO / "talker" / "voices" / "de" / "thorsten" / "texts.txt")
+        joined = make_voice.joined_texts(self.texts, "en")
+        self.assertEqual(set(make_voice.joined_texts(german)), set(joined))
+        for name in joined:
+            gain = PicoTalkerDisplay._read_replaygain_track_gain(str(self.folder / f"{name}.ogg"))
+            self.assertEqual(make_voice.JOINED_GAIN, gain, name)
+
+    def test_a_capture_is_one_sentence(self):
+        cwd = os.getcwd()
+        os.chdir(REPO)  # voice paths are relative to the program folder
+        self.addCleanup(os.chdir, cwd)
+        board = chess.Board("4k3/8/8/8/8/5r2/8/3QK3 w - - 0 1")
+        board.push_san("Qxf3")
+        talker = PicoTalker(f"en:{self.NAME}", 1.0, asyncio.Queue())
+        self.assertTrue(asyncio.run(talker.talk(PicoTalkerDisplay.say_last_move(board))))
+        self.assertEqual(
+            tuple(f"talker/voices/en/{self.NAME}/{clip}.ogg" for clip in ("queen-takes-the-rook", "on-f-3")),
+            talker.sound_queue.get_nowait(),
+        )
 
     def test_the_notices_of_this_fork_are_the_same_everywhere(self):
         for name, text in make_voice.read_texts(REPO / FORK_VOICES / "en" / "texts.txt").items():

@@ -1335,20 +1335,29 @@ small, because upstream is merged into this fork by merge commit.
   a voice whose chain includes non-commercial or research-only recordings.
 - A speaker may have joined clips that speak several parts of an
   announcement in one go, named after the parts with hyphens
-  (`knight-f-3.ogg`, `queen-takes-d-8.ogg`, `e-4.ogg`). `PicoTalker.join_parts()`
+  (`knight-f-3.ogg`, `e-4.ogg`, `on-f-3.ogg`). `PicoTalker.join_parts()`
   replaces the longest run of parts by such a clip when the chosen speaker has
   it (a leading `t_` of a part is ignored) and otherwise leaves the parts
-  alone, so `say_last_move()` and the other callers keep building plain part
-  lists. Do not put a hyphen into the name of an ordinary clip. Only
+  alone. Do not put a hyphen into the name of an ordinary clip. Only
   `talker/voices/de/thorsten` and `talker/voices/en/{clara,kristin}` have joined clips; `build/make_voice.py` builds
   them from the words in `texts.txt`.
-- A speaker may have a second clip for a pronunciation variant, named
+- How a move is worded is decided in `movespeech.py` only. `say_last_move()` and
+  `say_tutor_move()` still return the plain words of the original; their first word
+  carries the move (`as_move()`), and a speaker who has all clips that `clips()` names says
+  these instead. One missing clip means words, never half a sentence. `test_movespeech.py`
+  checks that every move in every style has its clips. `page-sound.js` words moves in
+  the same way for the voice of the browser; change both together.
+- A sentence made of several clips is one item of the talker queue, a tuple. It is played by one
+  call of SoX and goes to a page as one clip: a pause of a tenth of a second between "schlägt den
+  Turm" and "auf F drei" would be heard. Such clips are cut out of a whole sentence between two
+  sounds; do not record them alone.
+- A speaker may have further clips for a variant, named
   `<clip>_<variant>.ogg`. `PicoTalker.with_variant()` plays it instead of the
   ordinary clip when the variant is chosen and the speaker has the clip; other
-  speakers are not affected. The only variant is `roschade`, chosen with the
-  setting `castling-voice` (default `rochade`), for the four castling clips of
-  `talker/voices/de/thorsten`. `PicoTalker.variant` is one value for all
-  speakers, set once by `PicoTalkerDisplay`.
+  speakers are not affected. The variants are `roschade` (`castling-voice`), `small`
+  (`castling-name`) and `small_roschade`, for the castling clips of
+  `talker/voices/de/thorsten`. `PicoTalker.variant` and `PicoTalker.style` are one value for all
+  speakers, taken from `announcements.py` before each announcement.
 - Every user of `accounts/` has a Lichess account of their own, `lichess/links.py`. A token
   is a secret: never in `picochess.ini`, a log, an exception text, status data, a page or a
   commit. It lies in `~/.local/share/picochess-lichess/`, one file for a user, outside the folder
@@ -2246,7 +2255,8 @@ state like `BoardHelp` and only fires `Event.DRAWRESIGN`; the sign of the origin
   takes most of a second. The `DRAWRESIGN` handler in `mainloop.py` therefore looks at `game_declared` again after
   it has stopped the clock, or the result would be declared and the rating changed twice.
 - A Sentio and a Citrine do not tell where a king stands that is not part of a move: no sign there (`docs/boards.md`).
-- The spoken form of the square is missing until there are recordings for it.
+- The voice names the square once (`Message.RESIGN_SQUARE`), the clock again and again. Speakers without the clips
+  (`resign-king.ogg`, `on-f-3.ogg`) stay silent.
 - `dispatcher.py`: when the time of a text is over, `display_hash` is cleared. Otherwise the same text is
   swallowed the next time ("set pieces"), or stays on the clock (`tests/test_dispatcher_texts.py`).
 
@@ -2335,6 +2345,8 @@ rights as `unclear`; do not guess a licence.
   - name of the user in the game (fork feature)
 - `kingsign.py`
   - resigning with the kings on the board (fork feature)
+- `movespeech.py`, `announcements.py`
+  - how moves are worded, and the choices for it (fork feature)
 - `gamekeys.py`, `web/picoweb/static/js/game-keys.js`
   - new game with a colour, draw offer, resigning on the main page (fork feature)
 

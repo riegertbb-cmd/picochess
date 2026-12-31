@@ -8,24 +8,36 @@ fork (`lichess_*.ogg`), the short answers of its chess trainer
 
 The clips are computer speech. Nobody was recorded for this folder.
 
-## Whole moves in one clip
+## Whole moves
 
 PicoChess builds a move announcement from parts: "Springer", "F", "drei".
-Played one after the other, that sounds chopped. This speaker therefore also
-has 820 joined clips that speak a whole move as one sentence. A joined clip is
-named after the parts it replaces, with hyphens: `knight-f-3.ogg`,
-`queen-takes-d-8.ogg`, `e-takes-d-5.ogg`, `e-4.ogg`, `promote-queen.ogg`.
-PicoChess plays a joined clip wherever a speaker has one and falls back to
-the parts otherwise, for example for a move that has to name its start square
-("Springer B, D sieben") and for every other speaker. "Schach" stays a clip of
-its own after the move.
+Played one after the other, that sounds chopped. This speaker therefore has
+1355 joined clips, named with hyphens, that speak a move as a sentence:
 
-A joined clip may say more than its parts: a pawn capture is spoken as
-"E-Bauer schlägt D fünf" and a promotion as "Umwandlung in Dame", because the
-bare parts ("E schlägt", "wird Dame") run together into one unclear word. A
-move without a capture has a short pause after the piece ("Springer, F
+- whole in one clip: `knight-f-3.ogg` ("Springer, F drei"), `pawn-e-4.ogg`
+  ("Bauer, E vier"), `e-4.ogg` ("E vier"), `promote-queen.ogg` ("Umwandlung in
+  Dame");
+- made of two or three clips, because there would be thousands of whole
+  sentences: `queen-takes-the-rook.ogg` + `on-f-3.ogg` ("Dame schlägt den Turm"
+  "auf F drei"), `queen-takes-rook.ogg` + `f-3.ogg`, `knight-from-g-1.ogg` +
+  `to-f-3.ogg` ("Springer von G eins" "nach F drei"), `knight-at-g-1.ogg`
+  ("Springer G eins") when two knights can go there, `takes-the-bishop.ogg` in
+  the middle of a sentence, `resign-king.ogg` ("Zum Aufgeben: König").
+
+`movespeech.py` chooses them, following the menu Sound > Announcements. "Schach"
+stays a clip of its own after the move, and every other speaker says the parts.
+
+The clips that are put together are cut out of whole sentences. The voice
+model tells how long each of its sounds lasts, so `build/make_voice.py` cuts
+exactly between two sounds, at the quietest place there. In its texts angle
+brackets mark what is kept: `<Dame schlägt den Turm> auf {E} vier.`
+All joined clips carry the same ReplayGain (`JOINED_GAIN`). Measured for each
+clip, it would make the square softer than the words before it.
+
+A move without a capture has a short pause after the piece ("Springer, F
 drei"), the same for all pieces: without it the ending of "König" swallows
-the letter that follows.
+the letter that follows. "C" has an open vowel; with the vowel that the voice
+would take, "C fünf" was heard as "zieh fünf".
 
 The letter of the square is spoken 2.4 times as long as the voice would
 speak it by itself, which is only about a tenth of a second. For that,
@@ -37,7 +49,13 @@ length ("D" becomes "Deeh"): a held "d" is heard as "g". The breath of "H"
 is held five times as long, because "Hah" and "A" sound alike otherwise.
 "G" and "D" sound alike too: inside a move "G" is set on harder, with a
 breath after it, and held longer, while "D" is short (`LETTER_IN_A_MOVE`; a
-part written as `{D*1.5}` has a length of its own).
+part written as `{D*1.5}` has a length of its own). Right after a word ("von G
+eins") that breath makes a "W" of it, so there "G" is a plain, long one
+(`LETTER_AFTER_A_WORD`).
+
+When two pawns can take, the file is named: `e-pawn-takes-the-knight.ogg` ("Bauer
+E schlägt den Springer"). After "A", "B", "D", "G" and "H" there is a short pause
+(`pause_after_pawn` in `WORDING`), because these letters run into "schlägt" otherwise.
 
 The joined clips are not listed in `texts.txt`. `build/make_voice.py` builds
 their texts from the words of the table, so a changed word changes them too.
@@ -47,7 +65,9 @@ their texts from the words of the table, so a changed word changes them too.
 German says both "Rochade" (with "ch" as in "Dach") and "Roschade". The clips
 `castlekingside.ogg`, `castlequeenside.ogg` and their `t_` forms say the
 first; the clips with the ending `_roschade` say the second. PicoChess plays
-the second when `picochess.ini` has `castling-voice = roschade`.
+the second when `picochess.ini` has `castling-voice = roschade`. The clips with
+`_small` say "kleine" and "große" instead of "kurze" and "lange Rochade"
+(`castling-name = small`).
 
 ## How the clips were made
 
@@ -123,12 +143,12 @@ spelling of Piper, for a word that the speech program stresses wrongly.
 
 The speech program does not speak a text the same way twice. The clips here
 were checked by letting a speech recogniser (Whisper "small") write down what
-it hears: the letters, numbers and piece names inside whole move
-announcements, and every joined clip. Clips it misheard were made again, up
-to ten times. Of the 820 joined clips it then wrote down 804 as intended. It
-does not confirm 11 of the 16 captures of the g-pawn, `g-8`, `knight-g-6`,
-`knight-g-8`, `king-d-7` and `rook-a-8`. It often writes the harder "G" as
-"K"; chess has no k-file, so that cannot be mistaken for another square.
+it hears, and clips it misheard were made again, up to nine times. Clips that
+are put together were heard as about 900 whole moves; most squares were written
+down as intended, and no "G" as "W". In the 80 captures that name the file of a
+pawn it understands every letter, each before two squares.
+It is no good judge of single words between chess terms, though: it often
+writes "Schlägtame" for "schlägt Dame", or "i5" for "E5".
 The twelve clips of the chess trainer were checked the same way, and all were
 written down as intended. "Richtig!" alone was heard as "Wichtig!" two times
 out of three, so that clip says "Ja, richtig!".

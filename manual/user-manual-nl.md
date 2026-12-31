@@ -651,9 +651,22 @@ De voorkeuren voor gesproken zetten. Elke keuze geldt meteen en blijft bewaard.
   zetten van de tegenstander, en na je eigen zetten alleen schaak, mat of
   remise. Aanwijzingen vallen hier niet onder. Bij het naspelen van een partij
   wordt elke zet genoemd.
-- **Uitspraak van de rokade**: hoe het Duitse woord klinkt. De tegel verschijnt
-  alleen als de gekozen spreker beide opnamen heeft, op dit moment de Duitse
-  spreker "thorsten".
+- **“Pion” meezeggen**: standaard "pion, E vier", anders alleen "E vier".
+- **Slaan uitspreken**: volledig ("dame slaat de toren op F drie") of kort
+  ("dame slaat toren, F drie"). Kunnen twee pionnen slaan, dan wordt ook de lijn
+  genoemd.
+- **Beginveld meezeggen**: standaard uit. Als het aan staat, noemt elke
+  aankondiging het veld waar het stuk vandaan komt ("paard van G een naar F
+  drie"). Kunnen twee gelijke stukken naar een veld, dan wordt het altijd
+  genoemd.
+- **Naam van de rokades**: kort en lang, of klein en groot.
+- **Uitspraak van de rokade**: hoe het Duitse woord klinkt.
+
+De laatste vijf tegels verschijnen alleen als de gekozen spreker de opnamen
+heeft: alle bij "thorsten" (Duits), alle behalve de laatste bij "clara" en
+"kristin" (Engels). Na een tik hoor je een
+voorbeeld. Is er geen spreker gekozen en spreekt de browser, dan verschijnen ze
+allemaal behalve de laatste.
 
 Is de spelerstem gedempt, dan wordt na eigen zetten niets gezegd.
 

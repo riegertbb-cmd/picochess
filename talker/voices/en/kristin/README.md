@@ -2,7 +2,7 @@
 
 The second free English speaker of the fork
 [riegertbb-cmd/picochess](https://github.com/riegertbb-cmd/picochess), with
-the same announcements and whole moves as [`clara`](../clara/README.md), only
+the same announcements and moves as [`clara`](../clara/README.md), only
 in another voice. The default stays `clara`; choose this one under
 Sound > Comp Voice or with `computer-voice = en:kristin`.
 
@@ -54,10 +54,13 @@ out of thanks, not because a licence requires it.
 
 `ffmpeg` has to be installed. What is spoken stands in `texts.txt`.
 
-The last check was on 2026-12-31 with the speech recogniser Whisper (`small.en`
-of [faster-whisper](https://github.com/SYSTRAN/faster-whisper)). Clips that it
-did not understand were made again. In the end it understood 993 of the 999
-spoken clips, among them all 820 whole moves. The others are the letter
-"A", which it repeats, "White wins" and "Black wins", heard as "winds", twice
-"en passant" and "Draw offer", which it needs to expect. A recogniser hears no
+The last check was on 2026-12-31 with the speech recogniser Whisper (`base.en`
+and `small.en` of
+[faster-whisper](https://github.com/SYSTRAN/faster-whisper)). Clips that it
+did not understand were made again. The single words and announcements were
+understood except for the letter "A", which it repeats, "White wins" and
+"Black wins", heard as "winds", twice "en passant" and "Draw offer", which it
+needs to expect. Of the joined clips it heard 1295 test sentences that contain
+every clip at least once ("Knight from G one to C four"), and it understood
+1294; in the last one the "to" after "eight" gets lost. A recogniser hears no
 odd accent or intonation; only listening does that.

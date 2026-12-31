@@ -655,9 +655,23 @@ reste enregistré.
   que les coups de l'adversaire et, après les vôtres, seulement l'échec, le mat
   ou la nulle. Les indications ne sont pas concernées. Quand une partie est
   rejouée, chaque coup est annoncé.
-- **Prononciation du roque** : la façon de dire le mot allemand. La tuile
-  n'apparaît que si la voix choisie possède les deux enregistrements,
-  actuellement la voix allemande « thorsten ».
+- **Dire « pion »** : d'origine « pion, E quatre », sinon seulement « E quatre
+  ».
+- **Annoncer les prises** : en entier (« dame prend la tour en F trois ») ou en
+  bref (« dame prend tour, F trois »). Si deux pions peuvent prendre, la colonne
+  est dite aussi.
+- **Dire la case de départ** : désactivé d'origine. Activé, chaque annonce nomme
+  la case d'où vient la pièce (« cavalier de G un en F trois »). Si deux pièces
+  du même type peuvent aller sur une case, elle est toujours dite.
+- **Nom des roques** : petit et grand, ou court et long. La voix allemande dit «
+  kurz » et « lang », ou « klein » et « groß ».
+- **Prononciation du roque** : la façon de dire le mot allemand.
+
+Les cinq dernières tuiles n'apparaissent que si la voix choisie possède les
+enregistrements : toutes avec « thorsten » (allemand), toutes sauf la dernière avec
+« clara » et « kristin » (anglais). Après un appui,
+vous entendez un exemple. Si aucune voix n'est choisie et que le navigateur
+parle, toutes apparaissent sauf la dernière.
 
 Si la voix du joueur est muette, rien n'est dit après vos propres coups.
 

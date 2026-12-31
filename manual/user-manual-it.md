@@ -657,9 +657,21 @@ salvata.
   allora solo le mosse dell'avversario e, dopo le tue, solo scacco, matto o
   patta. I suggerimenti non cambiano. Quando si rivede una partita viene
   annunciata ogni mossa.
-- **Pronuncia dell'arrocco**: come si dice la parola tedesca. Il riquadro appare
-  solo se la voce scelta ha entrambe le registrazioni, per ora la voce tedesca
-  "thorsten".
+- **Dire «pedone»**: in origine «pedone, E quattro», altrimenti solo «E
+  quattro».
+- **Annunciare le catture**: per esteso («donna cattura la torre in F tre») o in
+  breve («donna cattura torre, F tre»). Se possono catturare due pedoni, viene
+  detta anche la colonna.
+- **Dire la casa di partenza**: disattivato in origine. Se attivo, ogni annuncio
+  nomina la casa da cui viene il pezzo («cavallo da G uno in F tre»). Se due
+  pezzi uguali possono andare su una casa, viene sempre detta.
+- **Nome degli arrocchi**: corto e lungo, o piccolo e grande.
+- **Pronuncia dell'arrocco**: come si dice la parola tedesca.
+
+Gli ultimi cinque riquadri appaiono solo se la voce scelta ha le registrazioni:
+tutti con "thorsten" (tedesco), tutti tranne l'ultimo con "clara" e "kristin"
+(inglese). Dopo un tocco si sente un esempio. Se non è
+scelta alcuna voce e parla il browser, appaiono tutti tranne l'ultimo.
 
 Se la voce giocatore è muta, dopo le tue mosse non viene detto nulla.
 

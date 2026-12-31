@@ -4,7 +4,10 @@
 
 allow-onboard-without-auth = Autoriser la configuration du Wi-Fi sans connexion depuis des adresses privées, tant que PicoChess n'a pas d'administrateur (docs/accounts.md).
 alt-move = Dans les modes Normal et « Réflexion active », un autre coup peut être joué directement pour PicoChess. Désactivé par défaut.
+announce-captures = Annonce des prises : natural (« dame prend la tour en F trois », par défaut) ou brief (« dame prend tour, F trois »). Vaut pour de:thorsten, en:clara, en:kristin et la voix du navigateur.
+announce-origin = Dire aussi la case de départ à chaque coup (« cavalier de G un en F trois »). Sinon seulement si deux pièces du même type peuvent y aller. Désactivé par défaut.
 announce-own-moves = Annoncer aussi vos propres coups. Les coups de l'adversaire sont toujours annoncés, de même que l'échec, le mat et la nulle après un de vos coups. Désactivé par défaut.
+announce-pawn = Dire le mot « pion » avec les coups de pion (« pion, E quatre », par défaut) ou seulement la case. Vaut pour de:thorsten, en:clara, en:kristin et la voix du navigateur.
 audio-backend = Lecture de la voix : native (par défaut) ou sox. sox pour les systèmes ALSA seuls ou si vous préférez SoX.
 beep-config = Bips du DGTPi ou sons enregistrés : none (aucun), some (certains), all (tous) ou sample (fichiers ogg dans talker/voices/en/beeper).
 beep-some-level = Seulement avec beep-config = some : événements sonores, somme de 1 (reprise, fin, nouvelle partie, coup de l'ordinateur, placer les pièces), 2 (boutons), 4 (menu par la dame), 8 (confirmations). Avec sample : 0 aucun, 1 coups, 2 aussi boutons.
@@ -13,6 +16,7 @@ board-type = Type d'échiquier : certabo, chesslink, chessnut, citrine (dgt-port
 book = Livre d'ouvertures au démarrage, chemin relatif au dossier PicoChess. Par défaut le livre h (h-varied.bin).
 bt-pair-pin = Code par défaut quand un téléphone le demande à l'appairage (expérimental).
 bt-pair-timeout = Délai d'appairage en secondes (40 par défaut, 300 au plus).
+castling-name = Noms des roques : short (petit et grand, par défaut) ou small (court et long). Avec la voix allemande de:thorsten : « kurz, lang » ou « klein, groß », avec en:clara et en:kristin : « king side, queen side » ou « short, long ».
 castling-voice = Prononciation du roque pour les voix ayant les deux enregistrements (de:thorsten) : rochade (par défaut) ou roschade.
 clockside = Côté de la pendule DGT3000/DGTPi (gauche par défaut). Échange les temps affichés des Blancs et des Noirs.
 comment-factor = Probabilité des commentaires dits et écrits en pour cent (0-100, 100 par défaut). Il faut une voix avec commentaires.
