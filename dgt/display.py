@@ -32,6 +32,7 @@ from dgt.api import Dgt, Event, Message
 from dgt.board import Rev2Info
 from dgt.translate import DgtTranslate
 from lichess.texts import clock_is_corrected, lichess_is_on
+from lichess.texts import take_position as lichess_take_position
 from lichess.texts import waiting_text_id as lichess_waiting_text_id
 from trainer.gate import trainer_take_message  # fork: see docs/trainer.md
 from twoplayers.host import two_players_take_message
@@ -767,14 +768,14 @@ class DgtDisplay(AppBoardClockMixin, DisplayMsg):
         elif fen in shutdown_map:
             logger.debug("map: shutdown")
             if self.have_seen_a_fen:
-                await self._power_off()
+                await self._power_off(dev="board")  # fork: see lichess_refuses_end()
             else:
                 logger.debug("map: shutdown ignored on first fen seen")
                 await DisplayMsg.show(Message.WRONG_FEN())
         elif fen in reboot_map:
             logger.debug("map: reboot")
             if self.have_seen_a_fen:
-                await self._reboot()
+                await self._reboot(dev="board")  # fork
             else:
                 logger.debug("map: reboot ignored on first fen seen")
                 await DisplayMsg.show(Message.WRONG_FEN())
@@ -1409,6 +1410,8 @@ class DgtDisplay(AppBoardClockMixin, DisplayMsg):
             return  # fork: a position for the game of two players beside the chess clock
         if trainer_take_message(message, self):
             return  # fork: a position for a lesson of the chess trainer
+        if lichess_take_position(message, self):
+            return  # fork: Lichess is played on the screen, see lichess/screen.py
         if lichess_is_on() and isinstance(
             message, (Message.CLOCK_STOP, Message.COMPUTER_MOVE, Message.GAME_ENDS, Message.START_NEW_GAME)
         ):
@@ -1715,6 +1718,7 @@ class DgtDisplay(AppBoardClockMixin, DisplayMsg):
                     self.dgtmenu.inside_updt_menu()
                     or self.dgtmenu.inside_main_menu()
                     or self.dgtmenu.is_no_eboard_spinner_suppressed()
+                    or lichess_is_on()  # fork: the times go on, and the pages ask what to do
                 ):
                     await DispatchDgt.fire(message.text)
 

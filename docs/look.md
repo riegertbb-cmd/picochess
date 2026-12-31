@@ -33,7 +33,7 @@ Drei Tasten stehen in beiden Aussehen auf der Partieseite, dieselben Befehle auc
   jeweiligen Menüseite und nach der Auswahl oder mit „Zurück“ wieder in diese Frage; die Farbe bleibt gewählt. Lädt die
   neue Engine noch, wartet „Partie starten“, bis sie bereit ist. Mit Schwarz eröffnet die Engine, sobald die Figuren auf dem elektronischen Brett in der
   Grundstellung stehen, und das Brett auf der Seite dreht sich um. Stellst du die Figuren später ohne diese Taste
-  neu auf, hast du wie gewohnt Weiß.
+  neu auf, hast du wie gewohnt Weiß. „Gegen Menschen (Lichess)“ führt zur Lichess-Seite.
 - **Remis:** Gegen eine Engine entscheidet sie nach der Bewertung bei ihrem letzten Zug. Sie nimmt an, wenn sie um
   mindestens anderthalb Bauern schlechter steht, ab dem 30. Zug auch, wenn die Stellung ausgeglichen ist oder sie
   schlechter steht. Sonst erscheint „Remis abgelehnt“, und die Partie geht weiter. Alte Schachcomputer und Engines,
@@ -51,7 +51,8 @@ sobald deine Farbe wechselt, und beim Öffnen gleich richtig. Von Hand gedreht b
 wechselt.
 
 **In einer Lichess-Partie** gehen Remis und Aufgeben an Lichess (vor dem zweiten Zug heißt es „Partie abbrechen“).
-Bietet dein Gegner Remis an, steht das im blauen Streifen, die Taste „Remis“ ist blau und fragt, ob du annimmst. Neue Partien beginnst du auf der [Lichess-Seite](lichess.md). Solange eine Schach-App das Brett benutzt, gehört die
+Bietet dein Gegner Remis an, steht das im blauen Streifen, die Taste „Remis“ ist blau und fragt, ob du annimmst. Die Brettseite zeigt dann nur Lichess,
+mit „Gegner suchen“ und der roten Taste „Lichess aus“ ([Anleitung](lichess.md#die-brettseite-solange-lichess-an-ist)). Solange eine Schach-App das Brett benutzt, gehört die
 Partie der [App](appboard.md).
 
 ## Einstellungen im Menü

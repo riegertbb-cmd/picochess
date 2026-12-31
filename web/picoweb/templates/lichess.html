@@ -48,6 +48,7 @@
         dt { color: var(--muted); }
         dd { margin: 0; overflow-wrap: anywhere; }
         p { margin: .6rem 0; }
+        #how-link a { display: inline-block; padding: .4rem 0; color: var(--accent); }
         .field { display: block; margin-top: .7rem; }
         .field input, .field select { display: block; width: 100%; margin-top: .3rem; padding: .6rem .7rem; font: inherit;
                  color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: .5rem; }
@@ -72,6 +73,11 @@
         <div class="state" id="state">…</div>
         <div class="muted" id="account"></div>
         <div class="error hidden" id="message"></div>
+        <div class="error hidden" id="board-note"></div>
+        <div class="hidden" id="to-board">
+            <p data-t="back_text"></p>
+            <button data-action="play_board" data-t="to_board">Change to the board</button>
+        </div>
         <label class="field hidden" id="player-box"><span data-t="who">Who plays?</span> <select id="player"></select></label>
         <div class="row" id="switch" style="margin-top:.8rem">
             <button class="primary" id="btn-on" data-action="on" data-t="on">Switch on</button>
@@ -86,6 +92,13 @@
             </div>
         </form>
         <p class="muted" id="lock-note" data-t="lock"></p>
+    </section>
+
+    <section id="how-box" class="hidden">
+        <h2 data-t="how">How you play here</h2>
+        <p data-t="how_people"></p>
+        <p data-t="how_computer"></p>
+        <p id="how-link"><a href="https://lichess.org/" target="_blank" rel="noopener noreferrer" data-t="open_lichess">Open lichess.org</a></p>
     </section>
 
     <section id="account-box" class="hidden">
@@ -123,7 +136,7 @@
             <dt data-t="color">You play</dt><dd id="c-color"></dd>
         </dl>
         <div class="row" style="margin-top:.8rem">
-            <button class="primary" data-action="challenge_yes" data-t="accept">Accept</button>
+            <button class="primary" id="btn-accept" data-action="challenge_yes" data-t="accept">Accept</button>
             <button data-action="challenge_no" data-t="decline">Decline</button>
         </div>
     </section>
@@ -168,6 +181,6 @@
     </section>
 </main>
 <script>window.PicoLichessWords = {% raw words %};</script>
-<script src="/static/js/lichess.js?v=1"></script>
+<script src="/static/js/lichess.js?v=3"></script>
 </body>
 </html>

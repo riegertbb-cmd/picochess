@@ -40,6 +40,7 @@ from clockhands import flag_falls
 from dgt.api import Event, Message
 from dgt.util import EBoard, GameResult, Mode, PicoCoach, PicoComment, PlayMode, TimeMode
 from lichess.http import LichessHttp
+from lichess.screen import NO_BOARD_THERE, LichessScreenMixin, lichess_board_problem, lichess_move_problem, lichess_on_screen
 from lichess.session import LichessGame, LichessSession
 from lichess.texts import (
     NOTICE_TEXT_IDS,
@@ -64,6 +65,8 @@ LICHESS_EVENT_MARK = "_lichess_internal"
 # is stopped first); the announced move of the opponent is taken at once.
 OWN_MOVE_REST = 1.5
 ANNOUNCED_MOVE_REST = 0.5
+# What the player answers when the board is gone or there again, see screen.py
+BOARD_ACTIONS = ("play_screen", "stay_screen", "play_board", "board_wait", "board_ask", "board_anew")
 RESULT_WITHIN = 5  # seconds in which the end of a game at the server is always declared here
 RESULT_SHOWN_FOR = 2.0  # before a new game takes the result off the clock
 
@@ -94,6 +97,10 @@ def lichess_token_path(args: Any) -> str:
 # These only prepare the change of the engine or of the mode that follows at once, and that
 # is refused and answered. A level with options of its own is one for the present engine.
 LICHESS_FORERUNNERS = (Event.LEVEL, Event.SET_PGN_REPLAY_TUTOR_REGENERATION)
+
+
+# On the screen the pieces of the board move nothing
+FROM_THE_BOARD = (Event.FEN, Event.KEYBOARD_FEN, Event.KEYBOARD_MOVE)
 
 
 def lichess_blocks_event(event: Any, game_in_progress: bool) -> bool:
@@ -134,7 +141,7 @@ def lichess_online(main: Any) -> bool:
     return session is not None and session.enabled
 
 
-class LichessHostMixin:
+class LichessHostMixin(LichessScreenMixin):
     """Lichess support for MainLoop. See the module text."""
 
     lichess: LichessSession | None = None
@@ -171,6 +178,15 @@ class LichessHostMixin:
 
     async def lichess_gate_event(self, event: Any) -> bool:
         """What MainLoop asks for every event while Lichess is on. True: the event was refused."""
+        if lichess_on_screen(self) and isinstance(event, FROM_THE_BOARD):
+            return True  # reported before the change to the screen
+        if isinstance(event, Event.REMOTE_MOVE) and not self._lichess_screen_may_move():
+            logger.info("ignoring a move of the page: nobody waits for one of the player")
+            return True
+        if self.lichess_refuses_end(event):
+            await self.lichess_notice("game on")
+            await DisplayMsg.show(Message.EXIT_MENU())
+            return True
         if isinstance(event, Event.NEW_GAME):
             if self._lichess_end_is_due() and not getattr(event, LICHESS_EVENT_MARK, False):
                 # The result comes first, else the game would be announced and saved as
@@ -307,6 +323,7 @@ class LichessHostMixin:
     def lichess_status(self) -> dict[str, Any]:
         if self.lichess is None:
             return {
+                **self.lichess_board_status(),
                 "enabled": False,
                 "state": "off",
                 "account": "",
@@ -316,13 +333,20 @@ class LichessHostMixin:
                 "game": None,
                 "challenge": None,
             }
-        return self.lichess.status()
+        return {**self.lichess_board_status(), **self.lichess.status()}
 
-    async def lichess_enable(self, player: str = "") -> str:
+    async def lichess_enable(
+        self, player: str = "", at_start: bool = False, screen: bool = False, resume: bool = False
+    ) -> str:
         """Switch Lichess on for a user. Returns "" or a short reason why not.
 
         lichess/web.py has made sure that ``player`` is who asks. Without one (the clock on
         the table, the start of PicoChess) it is who allows that without a password.
+
+        Without a board nobody can play, unless the player wants to move the pieces on the ``screen``.
+        At the start of PicoChess (``at_start``) the board only has to be one that may still answer: it
+        takes a moment. The engines are locked at once all the same, because a game may have been running
+        before the start; ``resume`` means that Lichess comes back only for that one.
         """
         if self.lichess_online():
             return "somebody else plays on Lichess" if player and self.shared["lichess_links"].playing != player else ""
@@ -342,6 +366,9 @@ class LichessHostMixin:
             or self.legacy_online_engine()  # type: ignore[attr-defined]
         ):
             return "select a normal chess engine first"
+        problem = lichess_board_problem(self)
+        if problem and not screen and not (at_start and problem == NO_BOARD_THERE):
+            return problem
         links = self.shared["lichess_links"]  # the accounts of the users, see links.py
         player = player or links.clock_player()
         link = links.get(player)
@@ -381,6 +408,9 @@ class LichessHostMixin:
         )
         self.state.server_clock_provider = self._lichess_clock
         self.lichess = LichessSession(http, self)  # type: ignore[arg-type]
+        self._lichess_start_watching(resume)
+        if problem and screen:
+            await self._lichess_to_screen()
         await DisplayMsg.show(Message.SHOW_TEXT(text_string="Lichess"))
         await DisplayMsg.show(Message.ONLINE_LOGIN())  # before the connection can take it off again
         login_text_shown()
@@ -404,8 +434,12 @@ class LichessHostMixin:
                 break
             await asyncio.sleep(0.1)  # the result of the game that has just ended comes first
         await self._lichess_close_open_end()
+        await self._lichess_stop_watching(forget=True)
+        await session.decline_before_leaving()
         await session.stop()
         self.lichess = None
+        was_on_screen = lichess_on_screen(self)
+        self._lichess_leave_screen()
         self.shared["lichess_links"].stopped()
         self._lichess_set_headers(None)
         self._lichess_board_game = ""
@@ -427,7 +461,29 @@ class LichessHostMixin:
         logger.info("lichess switched off")
         await self.lichess_notice("Lichess off")
         await self._lichess_begin_new_game()
+        if was_on_screen and not lichess_board_problem(self):
+            # The board was not listened to: PicoChess looks at the pieces once, as if they were reported now
+            pieces = self.state.dgtmenu.get_dgt_fen()
+            if pieces and pieces not in (chess.STARTING_BOARD_FEN, self.state.game.board_fen()):
+                await Observable.fire(Event.FEN(fen=pieces))
         return ""
+
+    async def lichess_leave(self, how: str) -> str:
+        """Switch Lichess off, and give a running game up first if the player has said so.
+
+        ``how`` is "resign", "abort" (only before both have moved) or "" for no game. The answer of
+        Lichess comes first: the engines stay locked as long as the game may still be running.
+        """
+        session = self.lichess
+        if session is not None and session.game_in_progress and how in ("resign", "abort"):
+            error = await (session.resign() if how == "resign" else session.abort())
+            if error:
+                return error
+            for _tenth in range(RESULT_WITHIN * 10):
+                if not session.game_in_progress:
+                    break
+                await asyncio.sleep(0.1)
+        return await self.lichess_disable()
 
     async def lichess_handle_action(self, event: Any) -> None:
         """Run a command from the web page and remember why it was refused, if it was."""
@@ -435,7 +491,10 @@ class LichessHostMixin:
         session = self.lichess
         if session is not None:
             session.seek_error = ""  # with the next command the last search is old news
-        error = ""
+        self._lichess_idle_since = None  # somebody is there
+        if not getattr(event, "at_start", False):
+            self._lichess_resume_until = None  # and wants Lichess for more than the game before the restart
+        error = why = ""
         if action in ("on", "off"):
             # Every event has a task of its own, and switching takes a moment. A second "on" would begin
             # another connection, perhaps with the account of somebody else, and the end of an "off"
@@ -444,11 +503,23 @@ class LichessHostMixin:
                 self._lichess_switching = asyncio.Lock()
             async with self._lichess_switching:
                 if action == "on":
-                    error = await self.lichess_enable(str(getattr(event, "player", "") or ""))
+                    error = await self.lichess_enable(
+                        str(getattr(event, "player", "") or ""),
+                        bool(getattr(event, "at_start", False)),
+                        bool(getattr(event, "screen", False)),
+                        bool(getattr(event, "resume", False)),
+                    )
                 else:
-                    error = await self.lichess_disable()
+                    error = await self.lichess_leave(str(getattr(event, "how", "") or ""))
+                    why = "" if error else str(getattr(event, "why", "") or "")
+                    if getattr(event, "resume", False) and not error:
+                        await self._lichess_engine_answers()
         elif session is None or not session.enabled:
             error = "Lichess is switched off"
+        elif action in BOARD_ACTIONS:
+            error = await self.lichess_board_action(action)
+        elif action in ("seek", "challenge_yes") and lichess_move_problem(self):
+            error = lichess_move_problem(self)  # an opponent would wait for moves that nobody can make
         elif action == "seek":
             try:
                 minutes = int(getattr(event, "minutes", 0) or 0)
@@ -481,18 +552,30 @@ class LichessHostMixin:
             error = await session.answer_challenge(False)
         else:
             error = "unknown command"
-        self._lichess_message = error
+        self._lichess_message = error or why
+        if why:
+            self._lichess_message_state = self.lichess_status()["state"]
         if error:
             self._lichess_message_state = self.lichess_status()["state"]
             logger.info("lichess command %s refused: %s", action, error)
             if getattr(event, "from_clock", False):
-                await self.lichess_notice("refused")  # the clock has no page that shows the reason
+                # the clock has no page that shows the reason; a missing board is the one that can be helped at once
+                await self.lichess_notice("no board" if error == lichess_move_problem(self) else "refused")
         self.lichess_status_changed()
+
+    async def _lichess_engine_answers(self) -> None:
+        """Lichess was on for a moment after the start, and nobody had asked for it.
+
+        The player may have begun a game against the engine meanwhile, which could not answer.
+        """
+        if self.state.game.move_stack and self.state.is_not_user_turn():
+            await Observable.fire(Event.PAUSE_RESUME())
 
     async def lichess_shutdown(self) -> None:
         """Close the connections when PicoChess exits."""
         session = self.lichess
         if session is not None:
+            await self._lichess_stop_watching(forget=not session.game_in_progress)
             await session.stop()
 
     # --------------------------------------------------- hooks from MainLoop
@@ -959,4 +1042,9 @@ class LichessHostMixin:
             menu.focus_lichess()  # the menu button of the clock now opens the Lichess entries
         self.shared.setdefault("system_info", {})
         self.shared["system_info"]["lichess"] = status
-        EventHandler.write_to_clients({"event": "SystemInfo", "msg": {"lichess": status}})
+        news: dict[str, Any] = {"lichess": status}
+        has_board = ModeInfo.get_eboard_type() != EBoard.NOEBOARD and not status["screen"]
+        if self.shared["system_info"].get("has_board", has_board) != has_board:
+            # the pages take moves from now on, or not any more
+            self.shared["system_info"]["has_board"] = news["has_board"] = has_board
+        EventHandler.write_to_clients({"event": "SystemInfo", "msg": news})

@@ -155,7 +155,7 @@ class HooksTest(unittest.TestCase):
         used -= {"location", "dispatchEvent", "matchMedia", "Chess"}  # of the browser and of chess960.min.js
         for name in used:
             declared = rf"(?m)^(?:var|function) (?:\w+, )*{name}\b|window\.{name} ="
-            self.assertTrue(re.search(declared, APP + PAGE + HINTS), name)
+            self.assertTrue(re.search(declared, APP + PAGE + HINTS + read("web/picoweb/static/js/lichess-view.js")), name)
 
     def test_the_words_that_are_translated_are_those_of_the_page(self):
         block = re.search(r"var ENGLISH = \{(.*?)\};", SCRIPT, re.S).group(1)

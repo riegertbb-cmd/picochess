@@ -32,6 +32,7 @@ from accounts import store
 from lichess import page_texts, web
 from lichess.http import LichessHttp
 from lichess.links import OAUTH, TYPED, Link, LinkError, Links
+from lichess.view_texts import ON_BOTH_PAGES, for_lichess_page
 from tests import test_accounts
 from tests.lichess_fake import TOKEN, FakeLichess
 
@@ -406,6 +407,8 @@ class WebTest(test_accounts.WebTest):
         self.assertEqual(401, self.tell("resign", self.ben)[0])
         self.assertEqual("playing", self.status(here=True)["state"])  # signing out ends no game
         self.plays("Ben", "idle")
+        body = urlencode({"action": "off", "how": "resign"})  # nobody but the player resigns, should a game begin just now
+        self.assertEqual(409, self.ask("/lichess/action", body, cookie=self.ada, Content_Type="application/x-www-form-urlencoded").code)
         self.assertEqual((200, ""), self.tell("off", self.ada))  # an administrator
         self.assertTrue(self.status(self.ada)["may_switch_off"])
         self.plays("Ada", "idle")
@@ -437,6 +440,22 @@ class WebTest(test_accounts.WebTest):
                 self.fired.assert_not_awaited()
         self.plays("")
         self.assertNotIn(self.ask("/channel", "action=move&fen=x&source=e2&target=e4", **kind).code, (401, 403))
+
+    def test_without_a_board(self):
+        """The page says it at once, and an account can be connected all the same."""
+        away = "connect the electronic board first"
+        problem = [away]
+        self.shared["lichess_board"] = lambda: problem[0]
+        self.assertEqual((200, ""), self.account("token", self.ben, token=BENS))
+        self.assertEqual(away, self.status(self.ben)["board"])
+        for action in ("on", "seek", "challenge_yes"):
+            self.assertEqual((409, away), self.tell(action, self.ben))
+            self.fired.assert_not_awaited()
+        for action in ("off", "resign", "cancel_seek", "challenge_no"):
+            self.assertEqual((200, ""), self.tell(action, self.ben))
+        problem[0] = ""
+        self.assertEqual("", self.status(self.ben)["board"])
+        self.assertEqual((200, ""), self.tell("on", self.ben))
 
     def test_another_web_site(self):
         for origin in ("http://evil.example", "null"):
@@ -503,7 +522,7 @@ class WebTest(test_accounts.WebTest):
             page = answer.body.decode()
             self.assertIn(f'<html lang="{language}">', page)
             words = json.loads(re.search(r"window.PicoLichessWords = (.*);</script>", page).group(1))
-            self.assertEqual(page_texts.page(language), words["page"])
+            self.assertEqual({**page_texts.page(language), **for_lichess_page(language)}, words["page"])
         self.assertEqual("DENY", answer.headers["X-Frame-Options"])
         self.assertEqual("no-store", answer.headers["Cache-Control"])
 
@@ -535,7 +554,8 @@ class TextsTest(unittest.TestCase):
         script = (ROOT / "web/picoweb/static/js/lichess.js").read_text(encoding="utf-8")
         used = set(re.findall(r'data-t="(\w+)"', template)) | set(re.findall(r"\bt\('(\w+)'", script))
         used -= {"s_", "st_", "confirm_"}
-        self.assertEqual(set(), used - set(page_texts.PAGE))
+        self.assertEqual(set(), used - set(page_texts.PAGE) - set(ON_BOTH_PAGES))
+        self.assertEqual(set(), set(ON_BOTH_PAGES) & set(page_texts.PAGE))
         for state in ("off", "connecting", "idle", "seeking", "playing", "error", "busy"):
             self.assertIn("s_" + state, page_texts.PAGE)
         ids = set(re.findall(r'id="([\w-]+)"', template))
@@ -549,6 +569,7 @@ class HooksTest(unittest.TestCase):
     def test_hooks(self):
         for name, hook in (
             ("picochess.py", "install_lichess_links(my_main)"),
+            ("picochess.py", "lichess_start_event(my_main,"),
             ("server.py", "may_play_on_lichess(self, self.shared)"),
             ("server.py", "lichess_handlers("),
         ):

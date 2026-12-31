@@ -1,20 +1,20 @@
 # Lichess direkt in PicoChess spielen
 
 *English summary: this fork can play games on lichess.org straight from the
-electronic board through the Lichess Board API. Every user of PicoChess plays with
+electronic board, or without one on the screen, through the Lichess Board API. Every user of PicoChess plays with
 their own account: open `http://<your-pi>/lichess` on a phone, sign in, tap "Connect
 with Lichess" (or type in a personal token with the single scope `board:play`) and
 switch Lichess on. While it is on, every engine in PicoChess is locked.*
 
 Mit dieser Erweiterung spielst du auf [lichess.org](https://lichess.org) gegen
-Menschen, direkt vom Brett aus. Es braucht dafür weder DGT LiveChess noch einen
-zweiten Rechner. Die Züge des Gegners erscheinen wie sonst die Züge der Engine
+Menschen, direkt vom Brett aus, ohne Brett auch [am Bildschirm](#am-bildschirm-spielen). Es braucht dafür weder DGT
+LiveChess noch einen zweiten Rechner. Die Züge des Gegners erscheinen wie sonst die Züge der Engine
 auf der Uhr und werden angesagt, die Bedenkzeit auf der Uhr kommt vom
 Lichess-Server.
 
 ## Was du brauchst
 
-- Ein Brett, das PicoChess liest. Diese Anleitung beschreibt es mit DGT-Brett und
+- Am besten ein elektronisches Brett, das PicoChess liest. Ohne Brett ziehst du am Bildschirm. Diese Anleitung beschreibt es mit DGT-Brett und
   DGT 3000. Mit anderen Brettern geht es genauso; statt der Uhr zeigen Display oder
   Browser Züge und Zeiten, und die Lampen des Bretts zeigen den Zug des Gegners. Was
   bei welchem Brett anders ist, steht in [boards.md](boards.md).
@@ -104,6 +104,14 @@ mit der alten „Online"-Engine). Die Uhr zeigt „Lichess" und „login...", bi
 Verbindung steht; dann erscheinen wieder die Zeiten. Bleibt „login..." stehen,
 hat der Pi keine Verbindung zu Lichess. Er versucht es von selbst weiter.
 
+**Ohne Brett:** Ist kein elektronisches Brett verbunden, fragt die Seite beim Einschalten, ob du am
+Bildschirm spielen willst (siehe „Am Bildschirm spielen"). An der Uhr geht das nicht: Sie zeigt „kein
+Brett", und die Stimme sagt es an. Dein Lichess-Konto kannst du auch ohne Brett verbinden. Mit
+`lichess = true` schaltet PicoChess Lichess beim Start schon ein, während das Brett sich noch meldet,
+damit in einer laufenden Partie keine Engine rechnet. Antwortet es nach 20 Sekunden nicht, kommt dieselbe Frage.
+
+**Läuft eine Partie gegen die Engine,** fragt die Seite vorher nach.
+
 Eine angefangene Partie gegen die Engine ist mit dem Einschalten zu Ende: Die
 Engine zieht nicht mehr, und sobald eine Lichess-Partie beginnt, speichert
 PicoChess die alte als abgebrochen. Deine eigene Bedenkzeit-Einstellung für
@@ -111,7 +119,7 @@ Engine-Partien bleibt erhalten und gilt nach dem Ausschalten wieder.
 
 ## Spielen
 
-- **Gegner suchen:** auf der Seite oder im Uhrmenü eine Bedenkzeit wählen
+- **Gegner suchen:** Die Suche findet nur Menschen. Auf der Seite oder im Uhrmenü eine Bedenkzeit wählen
   (10+0, 10+5, 15+10, 30+0, 30+20). Gewertete Partien gibt es nur über die
   Seite; von der Uhr aus sucht PicoChess immer ungewertet. Solange die Suche
   läuft, zeigt die Uhr „Suche...". Lehnt Lichess sie ab, zum Beispiel wegen einer
@@ -218,8 +226,52 @@ Engine-Partien bleibt erhalten und gilt nach dem Ausschalten wieder.
   Grundstellung (etwa weil die Partie vor deinem ersten Zug abgebrochen wurde),
   meldet PicoChess erst das Ergebnis und dann von selbst „neues Spiel".
 
-Zum normalen Spiel gegen die Engine zurück: auf der Seite „Ausschalten" oder
-im Uhrmenü „Lichess aus". Das geht erst, wenn die Lichess-Partie beendet ist.
+## Die Brettseite, solange Lichess an ist
+
+Die Hauptseite zeigt dann nur Lichess: deinen Namen mit dem Lichess-Konto, den Gegner, die Zeiten und in
+einer Zeile, was gerade geschieht. Engine, Tipps, Bewertung und Pause gibt es dort nicht. Unten stehen
+
+- **Gegner suchen** mit den fünf Bedenkzeiten und der Wahl „Gewertete Partie". Stehen die Figuren nicht in
+  der Grundstellung, sagt die Seite das vorher. Nach einer Partie heißt die Taste „Neuer Gegner".
+- **Remis** und **Aufgeben** in einer Partie.
+- **Lichess aus**, rot. Ohne Partie geht es sofort; eine laufende Suche endet dabei, und eine offene
+  Herausforderung wird abgelehnt. Läuft eine Partie, fragt PicoChess: weiterspielen, Remis anbieten oder
+  aufgeben und ausschalten. Ganz am Anfang lässt sie sich stattdessen abbrechen; dann zählt sie nicht.
+
+Dieselbe Seite öffnet sich, wenn du bei „Neue Partie" auf „Gegen Menschen (Lichess)" tippst und einschaltest.
+Vor dem Ausschalten oder Neustarten des Geräts warnt PicoChess, wenn auf Lichess noch eine Partie läuft. Im
+Uhrmenü zeigt die Uhr dann „Partie an"; wer denselben Eintrag gleich noch einmal wählt, schaltet trotzdem aus.
+Auch zwei Damen auf dem Brett schalten erst beim zweiten Mal aus.
+
+An der Uhr geht das Ausschalten mit „Lichess aus", aber erst nach der Partie.
+
+Spielt und sucht 30 Minuten lang niemand, schaltet sich Lichess von selbst aus. Sonst blieben alle Engines
+gesperrt, ohne dass jemand weiß, warum.
+
+## Am Bildschirm spielen
+
+Ohne Brett ziehst du die Figuren am Display oder Handy. Weil Lichess nichts zurücknimmt, fragt PicoChess nach
+jedem Zug: „e2-e4 ziehen?" Wer das nicht braucht, schaltet im Lichess-Feld (im Aussehen „Elfenbein und Schwarz"
+unter „Verlauf") „Züge vor dem Senden bestätigen" aus; das gilt nur für dieses Gerät. Es zählt immer nur eins, das Brett oder der Bildschirm.
+
+**Das Brett fällt mitten in der Partie aus** (Kabel ab, Akku leer): Nach drei Sekunden sagt die Stimme es an, und
+die Seite fragt. Deine Zeit läuft bei Lichess weiter; die Seite zeigt sie dabei an.
+
+- **Warten, ich stecke es an:** Kommt das Brett zurück, geht es ohne weitere Frage weiter.
+- **Verbindung neu aufbauen** (DGT): PicoChess schließt die Schnittstelle und öffnet sie neu. Andere Bretter sucht
+  PicoChess ohnehin laufend von selbst.
+- **Am Bildschirm weiterspielen**
+- **Remis anbieten, Aufgeben** oder ganz am Anfang **Partie abbrechen**
+
+Von selbst geschieht nichts. Eine laufende Suche endet, damit kein Gegner vergeblich wartet.
+
+**Das Brett kommt dazu,** während du am Bildschirm spielst: Die Seite fragt, ob du dort bleibst oder aufs Brett
+wechselst. Zum Wechseln müssen alle Figuren wie in der Partie stehen, und bist du am Zug, geht das Aufstellen von
+deiner Zeit ab. Die Seite zeigt die Felder, die noch nicht stimmen. Bis alles passt, schickt das Brett keinen Zug,
+und du kannst weiter am Bildschirm ziehen. Eine Novag Citrine und OSA-Bretter führen die Partie selbst; auf sie
+wechselst du erst nach der Partie.
+
+Ein Brett, das an einem noch eingesteckten Adapter ausgeschaltet wird, bemerkt PicoChess nur bei DGT.
 
 ## Das Lichess-Menü der Uhr
 
@@ -334,13 +386,16 @@ Die Sperre gilt ab dem Einschalten, auch wenn gerade keine Partie läuft.
 | „Lichess kennt dieses Token nicht" (Seite) | Es wurde bei Lichess gelöscht oder nicht ganz eingetippt. |
 | „darf nicht am Brett spielen" (Seite) | Dem Token fehlt das Recht `board:play`. Ein neues anlegen. |
 | „Das hat zu lange gedauert" (Seite) | Zwischen „Mit Lichess verbinden" und der Erlaubnis lagen mehr als 15 Minuten, oder PicoChess wurde neu gestartet. Noch einmal beginnen. |
+| „kein Brett" (Uhr) / „Es ist kein Brett verbunden" (Seite) | Das elektronische Brett anschließen und einschalten, oder auf der Seite „Am Bildschirm spielen" wählen. |
+| „Es ist kein elektronisches Brett eingestellt" (Seite) | Als Brett-Typ ist „kein Brett" eingestellt (Menü > System > E-Brett-Typ). Du spielst dann am Bildschirm. |
+| „Lichess wurde ausgeschaltet, weil 30 Minuten lang niemand gespielt hat" (Seite) | Einfach wieder einschalten. |
 | „login..." bleibt stehen (Uhr) / „Verbinde…" (Seite) | Der Pi erreicht Lichess nicht. WLAN und Internet prüfen; er versucht es von selbst weiter. |
 | „login error" (Uhr) / „lässt PicoChess mit diesem Konto nicht mehr spielen" (Seite) | Das Konto trennen und neu verbinden. |
 | „zu schnell" | Die Partie ist für die Brett-Schnittstelle zu schnell (Blitz oder Bullet). |
 | „nur Standard" | Keine Standardpartie aus der Grundstellung mit Uhr. Oft ist es die Bedenkzeit „Unbegrenzt", die Lichess gegen den Computer und gegen Freunde vorschlägt. |
 | „Zug Fehler" | Lichess hat einen Zug abgelehnt; PicoChess stellt die Stellung des Servers wieder her. |
 | „geht nicht" | Der Befehl passt gerade nicht, zum Beispiel Annehmen ohne Herausforderung oder ein Remisangebot, das Lichess nicht weitergibt. Den Grund nennt die Seite. |
-| „Ausschalten geht erst, wenn die Lichess-Partie beendet ist" (Seite) | Lichess lässt sich während einer Partie nicht ausschalten. |
+| „Ausschalten geht erst, wenn die Lichess-Partie beendet ist" (Seite) | An der Uhr geht das Ausschalten nur ohne Partie, auf der Seite mit einer Rückfrage. |
 | „Partie abgebrochen" gleich zu Beginn | Lichess hat die Partie beendet, weil ein erster Zug zu spät kam (siehe „Der erste Zug eilt"). |
 
 Die Seite spricht die Sprache von PicoChess (`language` in `picochess.ini`), auch bei den Gründen. Antworten des Lichess-Servers selbst erscheinen auf Englisch,
@@ -349,13 +404,13 @@ bis auf die wichtigsten (Spielsperre, zu viele Anfragen).
 Bei Verbindungsabbrüchen versucht PicoChess es von selbst erneut, während
 einer Partie spätestens alle vier Sekunden, und gleicht danach Stellung und
 Uhr mit dem Server ab. Ein Zug, den du ohne Verbindung machst, geht hinaus,
-sobald sie wieder steht. Solange die Verbindung fehlt, zeigt die Uhr nichts
-davon an; die Zeit läuft beim Server weiter. Hat der Gegner inzwischen
+sobald sie wieder steht. Solange die Verbindung fehlt, steht auf der Brettseite
+„Verbindung weg, wird wieder aufgebaut …"; die Uhr zeigt nichts davon an. Die Zeit läuft beim Server weiter. Hat der Gegner inzwischen
 gezogen, sagt die Uhr seinen Zug wenige Sekunden nach der Rückkehr des Netzes
 an.
 
-Startet der Pi mitten in einer Partie neu und steht `lichess = true` in
-`picochess.ini`, übernimmt PicoChess die Partie wieder. Hat der Gegner
+Startet der Pi mitten in einer Partie neu, übernimmt PicoChess sie wieder, am Brett oder am
+Bildschirm, wie vorher gespielt wurde. Ist die Partie inzwischen zu Ende, bleibt Lichess aus. Hat der Gegner
 inzwischen gezogen und stehen die Figuren noch wie vor seinem Zug, sagt die
 Uhr den Zug an wie jeden anderen.
 

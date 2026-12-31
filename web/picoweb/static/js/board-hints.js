@@ -70,7 +70,8 @@
     }
 
     function draw() {
-        var trying = window.webExploreMovesActive === true;  // moves of the browser, not of the pieces
+        // moves of the browser, not of the pieces; or Lichess is on, and the game before it is not shown
+        var trying = window.webExploreMovesActive === true || (window.PicoLichess && window.PicoLichess.isBlank());
         if (!latest || (!latest.stay && (tapped || trying))) {
             if (view) { view.clear(); }
             return;

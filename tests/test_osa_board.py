@@ -1,11 +1,14 @@
 import asyncio
+import types
 import unittest
 from unittest.mock import AsyncMock, patch
 
 import chess
 
 from dgt.api import Message
+from dgt.util import EBoard
 from eboard.osa.board import OsaBoard, OsaDisplay, _osa_to_move
+from lichess.host import lichess_board_problem
 from utilities import msgdisplay_devices
 
 
@@ -162,6 +165,19 @@ class TestOsaReconnect(unittest.IsolatedAsyncioTestCase):
 
         board._open_port = open_port
         return board
+
+    async def test_an_open_port_without_an_answer_is_no_board(self):
+        """Fork: Lichess asks for this, the port of an adapter opens without a board behind it."""
+        board = OsaBoard(asyncio.get_running_loop())
+        main = types.SimpleNamespace(board_type=EBoard.OSA, dgtboard=board)
+        for sent, there in ((b"", False), (b">\x17", True)):
+            board._connected, board._reader = True, asyncio.StreamReader()
+            board._reader.feed_data(sent)
+            reading = asyncio.create_task(board._read_loop())
+            await asyncio.sleep(0.01)
+            self.assertEqual(there, lichess_board_problem(main) == "")
+            reading.cancel()
+            await reading
 
     async def _play_engine_move(self, board):
         move = chess.Move.from_uci("e7e5")

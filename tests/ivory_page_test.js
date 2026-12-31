@@ -41,7 +41,8 @@ function open(fetch) {
         _picoSystemInfo: {}, analysis: false,
         localizeSanPieceLetters: (san) => san, analysisClockLanguage: () => 'en', isAnalysisClockMode: () => analysing,
         isCurrentPicoLivePosition: () => window.currentPosition === window.fenHash.last,
-        dispatchEvent: () => {}, matchMedia: () => ({ matches: false, addEventListener: () => {} }), PicoBoardHints: { words: '' }, PicoGame: { ownSide: () => 'white', drawIsOffered: () => offered, isOver: () => false, isOff: () => false },
+        dispatchEvent: () => {}, matchMedia: () => ({ matches: false, addEventListener: () => {} }), PicoBoardHints: { words: '' },
+        PicoLichess: { line: () => lichess.line, isOn: () => Boolean(lichess.line), isBlank: () => lichess.blank, nobody: () => 'nobody', account: () => 'Account', searchWord: () => 'game.new' }, PicoGame: { ownSide: () => 'white', drawIsOffered: () => offered, isOver: () => false, isOff: () => false },
         loadGame(lines, options) {
             window.livePgnTreeActive = (options || {}).livePgnTree !== false;
             window.gameHistory = tree(lines.moves, lines.headers.Result);
@@ -51,6 +52,7 @@ function open(fetch) {
     };
     let analysing = false;
     let offered = false;
+    const lichess = { line: '', blank: false };
     ['highlightBoard', 'removeHighlights', 'updateStatus', 'updateWebExploreButton', 'syncClockControls',
         'setClockMenuActive', 'getAllInfo'].forEach((name) => { window[name] = () => {}; });
     /** Moves as [from, to, san] or complete ones, one after the other. */

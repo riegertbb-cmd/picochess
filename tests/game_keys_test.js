@@ -55,6 +55,7 @@ function open(info) {
     });
     page.window = {
         _picoSystemInfo: info, location: { href: '' }, chessground1: { state: { orientation: 'white' } },
+        PicoLichess: { refresh() {}, search() { page.searches = (page.searches || 0) + 1; } },
         picoOverlay: { close() { page.closed++; }, openAt(id, then, note) { page.opened.push(id); page.back = then; page.note = note; } }
     };
     new Function('window', 'document', 'performance', 'fetch', 'setTimeout', 'clearTimeout', source)(
@@ -298,8 +299,16 @@ const tests = {
             '/lichess/action action=abort', '/lichess/action action=resign', '/channel action=offer_draw'
         ]);
         page.ids.newGameBtn.click();
-        await page.press('play.to_lichess');
+        assert.deepStrictEqual([page.searches, page.dialog()], [1, undefined], 'lichess-view.js asks instead');
+    },
+
+    async 'a new game can be one against people'() {
+        const page = open(playing({ game_started: false }));
+        page.window.PicoGame.setWords({ 'lv.against_people': 'against people' });
+        page.ids.newGameBtn.click();
+        await page.press('against people');
         assert.strictEqual(page.window.location.href, '/lichess');
+        assert.deepStrictEqual(page.sent, []);
     },
 
     async 'an app has its games for itself'() {

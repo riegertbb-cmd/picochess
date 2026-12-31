@@ -50,6 +50,7 @@ from dgt.api import Event
 from lichess import page_texts
 from lichess.links import LinkError, Links
 from lichess.session import SEEK_PRESETS
+from lichess.view_texts import for_lichess_page
 from utilities import Observable
 
 logger = logging.getLogger(__name__)
@@ -69,6 +70,12 @@ ACTIONS = (
     "takeback_no",
     "challenge_yes",
     "challenge_no",
+    "play_screen",
+    "stay_screen",
+    "play_board",
+    "board_wait",
+    "board_ask",
+    "board_anew",
 )
 
 
@@ -81,6 +88,19 @@ def state(shared: Optional[dict]) -> Dict[str, Any]:
     """Return what the main loop has published. It never contains a token."""
     status = ((shared or {}).get("system_info") or {}).get("lichess")
     return dict(status) if isinstance(status, dict) else {"enabled": False, "state": "off"}
+
+
+def engine_game(shared: Optional[dict]) -> bool:
+    """Return whether a game against the engine is going on that Lichess would end."""
+    info = (shared or {}).get("system_info") or {}
+    playing = info.get("interaction_mode") in ("normal", "brain", "training")
+    return playing and bool(info.get("game_started")) and not info.get("game_over") and not state(shared).get("enabled")
+
+
+def board_problem(shared: Optional[dict]) -> str:
+    """Return why nobody can play on the electronic board now, or ""."""
+    ask: Optional[Callable[[], str]] = (shared or {}).get("lichess_board")
+    return ask() if ask is not None else ""
 
 
 def _links(shared: Optional[dict]) -> Optional[Links]:
@@ -176,7 +196,7 @@ def handlers(base: Any, shared: Optional[dict], guard: Guard, foreign: Callable[
             chosen = language()
             self.set_header("Cache-Control", "no-store")
             self.set_header("X-Frame-Options", "DENY")  # no other site shows it in a frame and has it tapped on
-            words = {"page": page_texts.page(chosen), "reasons": page_texts.reasons(chosen)}
+            words = {"page": {**page_texts.page(chosen), **for_lichess_page(chosen)}, "reasons": page_texts.reasons(chosen)}
             self.render(
                 str(FOLDER / "web/picoweb/templates/lichess.html"),
                 theme=theme,
@@ -225,6 +245,8 @@ def handlers(base: Any, shared: Optional[dict], guard: Guard, foreign: Callable[
             self.answer(
                 {
                     **status,
+                    "board": board_problem(shared),
+                    "engine_game": engine_game(shared),  # asked about before Lichess is switched on
                     "ready": accounts.ready,
                     "at_device": here,
                     # Chromium on the display of an appliance shows only pages of PicoChess
@@ -276,12 +298,28 @@ def handlers(base: Any, shared: Optional[dict], guard: Guard, foreign: Callable[
                 if state(shared).get("enabled") and not (action == "off" and visitor is not None and visitor.admin):
                     self.refuse("somebody else plays on Lichess", 403)
                     return
-                if state(shared).get("state") == "playing":
+                if state(shared).get("state") == "playing" or self.get_argument("how", ""):  # resigning is for the player only
                     self.refuse("finish the Lichess game first")
                     return
+            screen = self.get_argument("screen", "") == "1" if action == "on" else state(shared).get("screen")
+            how = self.get_argument("how", "")
+            if how not in ("", "resign", "abort") or how and action != "off":
+                self.refuse("unknown command", 400)
+                return
+            if action in ("on", "seek", "challenge_yes") and not screen and board_problem(shared):
+                self.refuse(board_problem(shared))  # the main loop would refuse it too, but later
+                return
             rated = self.get_argument("rated", "false").lower() in ("1", "true", "yes", "on")
             await Observable.fire(
-                Event.LICHESS(action=action, minutes=minutes, increment=increment, rated=rated, player=player)
+                Event.LICHESS(
+                    action=action,
+                    minutes=minutes,
+                    increment=increment,
+                    rated=rated,
+                    player=player,
+                    screen=bool(screen),
+                    how=how,
+                )
             )
             self.answer({"success": True})
 

@@ -195,6 +195,18 @@ TEXTS: Dict[str, Tuple[Forms, Forms, Forms, Forms]] = {
         ("Ahora no es posible", "ahora no", "ahora no", "ahorno"),
         ("Ora non è possibile", "ora no", "ora no", "ora no"),
     ),
+    "lichess_gameon": (
+        ("Je Lichess-partij loopt nog", "loopt nog", "partij", "partij"),
+        ("La partie Lichess est en cours", "en cours", "en cours", "cours"),
+        ("Tu partida de Lichess sigue", "sigue", "sigue", "sigue"),
+        ("La partita Lichess è in corso", "in corso", "in corso", "corso"),
+    ),
+    "lichess_noboard": (
+        ("Geen elektronisch bord verbonden", "geen bord", "geenbord", "gnbord"),
+        ("Aucun échiquier connecté", "pas plateau", "pas plat", "noplat"),
+        ("Ningún tablero conectado", "sin tablero", "sin tabl", "sintab"),
+        ("Nessuna scacchiera collegata", "no scacch.", "noscacch", "noscac"),
+    ),
     # the board for chess apps
     "appboard_menu": (
         ("Bord voor schaak-apps", "App-bord", "AppBord", "appbrd"),

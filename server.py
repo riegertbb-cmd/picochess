@@ -4415,7 +4415,10 @@ class WebDisplay(DisplayMsg):
             playername.note_news(self.shared, message.info)  # fork
             # Let the web client know whether a physical board is connected so it
             # can make the diagram read-only when appropriate.
-            self.shared["system_info"]["has_board"] = ModeInfo.get_eboard_type() != EBoardType.NOEBOARD
+            self.shared["system_info"]["has_board"] = (
+                ModeInfo.get_eboard_type() != EBoardType.NOEBOARD
+                and not _lichess_status(self.shared).get("screen")  # fork: the moves are made on the page
+            )
             if "rdisplay" in message.info:
                 EventHandler.write_to_clients({"event": "SystemInfo", "msg": {"rdisplay": message.info["rdisplay"]}})
             # store old/original values of everything from start

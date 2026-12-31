@@ -559,7 +559,8 @@
     <script type="text/javascript" src="/static/js/chess960.min.js"></script>
     <script type="text/javascript" src="/static/js/chessground.min.js"></script>
     <link rel="stylesheet" href="/static/css/boardview.css?v=1" />
-    <link rel="stylesheet" href="/static/css/game-keys.css?v=3" />
+    <link rel="stylesheet" href="/static/css/game-keys.css?v=4" />
+    <link rel="stylesheet" href="/static/css/lichess-view.css?v=2" />
     <link rel="stylesheet" href="/static/css/account-strip.css?v=1" />
     {% if look == 'ivory' %}
     <script>
@@ -569,7 +570,7 @@
         }
     </script>
     <link rel="stylesheet" href="/static/css/clock-dial.css?v=1" />
-    <link rel="stylesheet" href="/static/css/ivory.css?v=8" />
+    <link rel="stylesheet" href="/static/css/ivory.css?v=9" />
     {% end %}
 </head>
 
@@ -709,6 +710,7 @@
                             <button type="button" id="newGameBtn" class="gk-key"><i class="fa fa-plus-square-o" aria-hidden="true"></i><span data-gk="game.new">New Game</span></button>
                             <button type="button" id="drawBtn" class="gk-key" disabled><i class="fa fa-adjust" aria-hidden="true"></i><span data-gk="game.draw">Draw</span></button>
                             <button type="button" id="resignBtn" class="gk-key" disabled><i class="fa fa-flag-o" aria-hidden="true"></i><span data-gk="game.resign">Resign</span></button>
+                            <button type="button" id="lichessOffBtn" class="gk-key lv-off" hidden><i class="fa fa-times" aria-hidden="true"></i><span data-gk="lv.off">Lichess off</span></button>
                         </div>
 
                         <!-- ── MOVE LIST ─────────────────────────────────── -->
@@ -897,15 +899,16 @@
         </script>
         {% if look == 'ivory' %}
         <script type="text/javascript" src="/static/js/clock-dial.js?v=1"></script>
-        <script type="text/javascript" src="/static/js/ivory.js?v=8"></script>
+        <script type="text/javascript" src="/static/js/ivory.js?v=9"></script>
         {% end %}
         <script type="text/javascript" src="/static/js/boardview.js?v=1"></script>
-        <script type="text/javascript" src="/static/js/board-hints.js?v=1"></script>
-        <script type="text/javascript" src="/static/js/game-keys.js?v=4"></script>
+        <script type="text/javascript" src="/static/js/board-hints.js?v=2"></script>
+        <script type="text/javascript" src="/static/js/lichess-view.js?v=2"></script>
+        <script type="text/javascript" src="/static/js/game-keys.js?v=5"></script>
         <script type="text/javascript" src="/static/js/stay-awake.js?v=1"></script>
         <script type="text/javascript" src="/static/js/account-strip.js?v=4"></script>
         <script type="text/javascript" src="/static/js/page-sound.js?v=4"></script>
-        <script type="text/javascript" src="/static/js/app.js?v=37-442"></script>
+        <script type="text/javascript" src="/static/js/app.js?v=39-442"></script>
         <script>
             document.addEventListener('DOMContentLoaded', function () {
                 // Script del input de movimientos
@@ -1208,6 +1211,7 @@
                 menuTextMap = settings.menu_text;
                 menuCatalog = settings.menu_catalog || {};
                 window.PicoGame.setWords(menuCatalog);
+                window.PicoLichess.setWords(menuCatalog);  // fork
                 window.PicoSound.setWords(menuCatalog, settings.language);
                 window.PicoAccount.setWords(menuCatalog);
                 translateStaticMenu();
@@ -4101,7 +4105,12 @@
                     var action = item.value;
                     if (action === 'sys_update'   && window.picoWebConfig.appliance) { window.location.href = '/update'; return; }
                     if (cat === 'eboard') {
-                        post('action=' + action)
+                        // fork: another board starts PicoChess anew, and the time of a Lichess game goes on
+                        (window.PicoLichess.runs() ? window.PicoAsk({
+                            title: item.label + '?', text: menuKey('lv.ends'),
+                            choices: [{word: menuKey('play.cancel')}, {word: item.label, value: 'yes', kind: 'danger'}]
+                        }) : Promise.resolve('yes'))
+                            .then(function(yes) { return yes ? post('action=' + action) : true; })
                             .then(function(response) {
                                 if (response === true) return;  // fork: refused, and the strip of the menu says why
                                 if (!response || !response.ok) throw new Error('Eboard setting failed');
@@ -4117,8 +4126,10 @@
                         return;
                     }
                     var question = {sys_shutdown: 'system.shutdown_confirm', sys_reboot: 'system.reboot_confirm'}[action];
-                    var sure = !question ? Promise.resolve(true) : window.PicoAsk({  // fork: a dialog of the page
-                        title: menuKey(question),
+                    var ends = window.PicoLichess.runs() && /^sys_(shutdown|reboot|exit|update)/.test(action);  // fork
+                    var sure = !question && !ends ? Promise.resolve(true) : window.PicoAsk({  // fork: a dialog of the page
+                        title: question ? menuKey(question) : item.label + '?',
+                        text: ends ? menuKey('lv.ends') : '',
                         choices: [{word: menuKey('play.cancel')}, {word: item.label, value: 'yes', kind: 'danger'}]
                     });
                     sure.then(function(yes) {

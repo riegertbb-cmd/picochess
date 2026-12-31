@@ -15,6 +15,7 @@ from __future__ import annotations
 from string import Formatter
 
 from boardview.texts import MENU_TEXTS as BOARD_VIEW_TEXTS
+from lichess.view_texts import LICHESS_TEXTS
 from web.account_texts import ACCOUNT_TEXTS
 from web.game_texts import GAME_TEXTS
 from web.ivory_texts import IVORY_TEXTS
@@ -1105,6 +1106,7 @@ for _language, _texts in (
     *IVORY_TEXTS.items(),
     *BOARD_VIEW_TEXTS.items(),
     *GAME_TEXTS.items(),
+    *LICHESS_TEXTS.items(),
     *SOUND_TEXTS.items(),
     *ACCOUNT_TEXTS.items(),
 ):
