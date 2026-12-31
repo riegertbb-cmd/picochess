@@ -2723,4 +2723,17 @@ html[data-theme="dark"] .promotion-overlay square {
     min-height: 44px;
     font-size: 1.35rem;
     line-height: 1;
+    /* fork: drawn like the row beside it, not like a button of the browser */
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+}
+
+.pico-engine-favorite:hover {
+    background: rgba(255, 255, 255, 0.08);
+}
+
+.pico-engine-favorite[aria-pressed="true"] {
+    color: #f5c542;
 }
