@@ -39,11 +39,15 @@ a3 tot h3 kiezen de boeken 1 tot 8 uit je boekenlijst, a4 tot h4 de boeken 9 tot
 
 ## Opgeven of remise (koningen in het midden)
 
-De 4e en 5e rij moeten verder leeg zijn.
+Andere stukken mogen blijven staan; maak alleen de twee doelvelden vrij. Staan er nog andere stukken op de 4e en 5e rij, laat de koningen dan even staan en de overige stukken zoals in de partij. Stond een koning al in het midden en hoeft de andere maar één stap te doen om ernaast te staan, dan moeten die twee rijen verder leeg zijn.
 
 - Wit wint: koningen op d5 en e4
 - Zwart wint: koningen op d4 en e5
 - Remise: de koningen naast elkaar op d4 en e4, of op d5 en e5
+
+**Opgeven met alleen je eigen koning** (tegen de computer): zet hem op een veld waar hij niet heen mag. Na ongeveer vier seconden noemen het scherm en de klok een ander veld. Zet de koning daar neer en laat hem drie seconden staan, dan heb je opgegeven. Zet je hem terug, dan gaat de partij verder.
+
+Geen van beide werkt terwijl het klokmenu open is. Op Lichess geeft niemand zo op; alleen het remiseteken met verder lege 4e en 5e rij werkt daar: het biedt remise aan of neemt een aanbod van de tegenstander aan.
 
 ## Uitschakelen en opnieuw starten
 
