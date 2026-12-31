@@ -636,6 +636,11 @@ l’allemand, le néerlandais, le français, l’espagnol et l’italien.
 
 Choisit la voix de l’ordinateur ou du moteur pour les annonces vocales des coups
 et la sortie de PicoTalker. Muet désactive cette voix.
+Les voix `clara` et `kristin` (anglais) et `thorsten` (allemand) font partie de PicoChess et
+ont toutes les annonces. Si la voix choisie n’existe plus, l’une d’elles ou
+une autre voix de la langue la remplace. Une étoile signale les voix que vous
+avez ajoutées vous-même ; il vous revient de vérifier que vous avez le droit
+de les utiliser. Voir `docs/voices.md`.
 
 ### Voix joueur
 
@@ -663,7 +668,8 @@ reste enregistré.
 - **Prononciation du roque** : la façon de dire le mot allemand.
 
 Les cinq dernières tuiles n'apparaissent que si la voix choisie possède les
-enregistrements, actuellement la voix allemande « thorsten ». Après un appui,
+enregistrements : toutes avec « thorsten » (allemand), toutes sauf la dernière avec
+« clara » et « kristin » (anglais). Après un appui,
 vous entendez un exemple. Si aucune voix n'est choisie et que le navigateur
 parle, toutes apparaissent sauf la dernière.
 

@@ -49,6 +49,7 @@ except Exception as exc:  # pragma: no cover - missing native deps
     NATIVE_AUDIO_IMPORT_ERROR = exc
 
 import chess  # type: ignore
+import speakers
 from utilities import DisplayMsg
 from audio_volume import set_system_volume
 from dgt.api import Message
@@ -107,12 +108,16 @@ class PicoTalker(object):
         logger.debug("molli voice pfad calc.")
         try:
             (localisation_id, voice_name) = localisation_id_voice.split(":")
-            voice_path = "talker/voices/" + localisation_id + "/" + voice_name
-            if Path(voice_path).exists():
-                self.voice_path = voice_path
-            else:
-                logger.warning("voice path [%s] doesnt exist", voice_path)
+            # fork: a speaker who is gone is replaced, so that PicoChess does not fall silent
+            speaker = speakers.choose(localisation_id, voice_name)
+            if speaker:
+                self.voice_path = "talker/voices/" + speaker
+            if speaker != localisation_id + "/" + voice_name and voice_name != speakers.MUTE:
+                logger.warning("no voice %s, taking %s", localisation_id_voice, speaker or "none")
         except ValueError:
+            stand_in = speakers.resolve(localisation_id_voice)  # unchanged if it means "nobody"
+            if stand_in != localisation_id_voice:
+                self.voice_path = "talker/voices/" + str(stand_in).replace(":", "/")
             logger.warning("not valid voice parameter: %s", localisation_id_voice)
         logger.debug("voice pfad: [%s]", self.voice_path)
         self.joined_clips = self._find_joined_clips()
@@ -179,6 +184,17 @@ class PicoTalker(object):
             return False
         return Path(self.voice_path, f"{Path(part).stem}_{variant}.ogg").is_file()
 
+    def _folder_for(self, parts, folder: str) -> str:
+        """Fork: the speaker's folder, or that of the free speaker if the speaker has nothing of this to say."""
+        own = Path(folder)
+        # a tuple is a sentence made of the speaker's own clips
+        if own.name == speakers.NO_SPEECH or not parts or any(
+            isinstance(part, tuple) or (own / part).is_file() for part in parts
+        ):
+            return folder
+        free = speakers.free_folder(own.parent.name)
+        return free.as_posix() if free and any((free / part).is_file() for part in parts) else folder
+
     async def talk(self, sounds) -> bool:
         """Speak out the sound part - return True if at least one voice file found"""
         if not self.voice_path:
@@ -186,12 +202,14 @@ class PicoTalker(object):
             return False
 
         result = False
-        for part in self.join_parts(self.with_variant(sounds)):
+        parts = self.join_parts(self.with_variant(sounds))
+        folder = self._folder_for(parts, self.voice_path)
+        for part in parts:
             if isinstance(part, tuple):  # fork: a sentence made of several clips, they are there
                 await self.sound_queue.put(tuple(f"{self.voice_path}/{clip}" for clip in part))
                 result = True
                 continue
-            voice_file = self.voice_path + "/" + part
+            voice_file = folder + "/" + part
             if Path(voice_file).is_file():
                 # put in common queue in PicoTalkerDisplay to play one sound at a time
                 await self.sound_queue.put(voice_file)

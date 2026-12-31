@@ -639,6 +639,11 @@ Englisch, Deutsch, Niederländisch, Französisch, Spanisch und Italienisch.
 
 Wählt den Sprecher der Computer- bzw. Engine-Stimme für gesprochene Zugansagen
 und die Ausgabe von PicoTalker. Stumm deaktiviert diese Stimme.
+Die Sprecher `clara` und `kristin` (Englisch) und `thorsten` (Deutsch) gehören zu PicoChess
+und haben alle Ansagen. Gibt es den gewählten Sprecher nicht mehr, springt
+einer von ihnen oder ein anderer Sprecher der Sprache ein. Ein Stern
+kennzeichnet Sprecher, die du selbst nachgerüstet hast; für die Rechte daran
+bist du selbst verantwortlich. Siehe `docs/voices.md`.
 
 ### Spielerstimme
 
@@ -663,8 +668,8 @@ gespeichert.
 - **Aussprache der Rochade**: „Rochade“ mit ch wie in „Dach“ oder „Roschade“.
 
 Die letzten fünf Kacheln erscheinen nur, wenn der gewählte Sprecher die
-Aufnahmen hat, zurzeit der deutsche Sprecher „thorsten“. Nach dem Antippen hörst
-du ein Beispiel. Ist kein Sprecher gewählt und spricht der Browser, erscheinen
+Aufnahmen hat: alle bei „thorsten“ (Deutsch), alle bis auf die letzte bei
+„clara“ und „kristin“ (Englisch). Nach dem Antippen hörst du ein Beispiel. Ist kein Sprecher gewählt und spricht der Browser, erscheinen
 alle bis auf die letzte.
 
 Ist die Spielerstimme stumm, wird nach eigenen Zügen nichts gesagt.

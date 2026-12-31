@@ -639,6 +639,10 @@ comprendono inglese, tedesco, olandese, francese, spagnolo e italiano.
 
 Seleziona la voce del computer/motore per gli annunci parlati delle mosse e per
 l'audio di PicoTalker. Muto disattiva questa voce.
+Le voci `clara` e `kristin` (inglese) e `thorsten` (tedesco) fanno parte di PicoChess e
+hanno tutti gli annunci. Se la voce scelta non esiste più, la sostituisce una
+di queste o un'altra voce della lingua. Un asterisco indica le voci aggiunte
+da te; sei responsabile del diritto di usarle. Vedi `docs/voices.md`.
 
 ### Voce giocatore
 
@@ -664,8 +668,9 @@ salvata.
 - **Nome degli arrocchi**: corto e lungo, o piccolo e grande.
 - **Pronuncia dell'arrocco**: come si dice la parola tedesca.
 
-Gli ultimi cinque riquadri appaiono solo se la voce scelta ha le registrazioni,
-per ora la voce tedesca "thorsten". Dopo un tocco si sente un esempio. Se non è
+Gli ultimi cinque riquadri appaiono solo se la voce scelta ha le registrazioni:
+tutti con "thorsten" (tedesco), tutti tranne l'ultimo con "clara" e "kristin"
+(inglese). Dopo un tocco si sente un esempio. Se non è
 scelta alcuna voce e parla il browser, appaiono tutti tranne l'ultimo.
 
 Se la voce giocatore è muta, dopo le tue mosse non viene detto nulla.

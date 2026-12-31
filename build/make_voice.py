@@ -39,15 +39,16 @@ import sys
 import tempfile
 import wave
 from pathlib import Path
-from typing import Optional
+from typing import Any, Optional
 
 SAMPLE_RATE = 44100  # as the other PicoChess speakers
 TARGET_RMS_DB = -16.0
 PEAK_LIMIT_DB = -1.0
+SOFT_DB = -17.3  # a joined clip whose speech is softer than this is made as loud as EVEN_DB
+EVEN_DB = -16.0
 EDGE_SECONDS = 0.03  # silence kept before and after the speech
 SILENCE_DB = -45.0
 TONE_CLIP = "set_pieces_sound"  # a signal, not speech
-PROMOTION = "Umwandlung in"  # a joined clip says more than the single word "promote"
 LETTER_LENGTH = 2.4  # the letter of the square in a joined clip is spoken this much longer
 BOS, EOS, PAD = "^", "$", "_"  # the marks Piper puts around and between the sounds of a sentence
 # Sounds that are not held: a long "d" is heard as "g", so "D" becomes "Deeh". The hiss of "C" stays short, too.
@@ -63,18 +64,47 @@ LETTER_IN_A_MOVE = {
 }
 # After a word without a pause between them ("von G eins") that breath makes "G" sound like "W": a plain, long "G" there.
 LETTER_AFTER_A_WORD = {**LETTER_IN_A_MOVE, "g": (None, 2.8)}
-# The piece that is taken, in a full sentence and in a brief one.
-TAKEN = {
-    "pawn": ("den Bauern", "Bauer"),
-    "knight": ("den Springer", "Springer"),
-    "bishop": ("den Läufer", "Läufer"),
-    "rook": ("den Turm", "Turm"),
-    "queen": ("die Dame", "Dame"),
-}
-FILE_PAWN = "Bauer {letter}"  # the letter comes last: an "E" that begins a sentence is hard to understand
 LETTER_OF_A_PAWN = {**LETTER_AFTER_A_WORD, "d": (None, 2.6), "e": (None, 2.0)}  # a short "D" is heard as "die" there
-PAUSE_AFTER_PAWN = "abdgh"  # these run into the next word without a pause ("A schlägt" is heard as a word of its own)
-RESIGN = "Zum Aufgeben: König"  # then the square follows
+# What differs from language to language in the joined clips. Another language needs its row before a speaker of it can
+# have such clips. "letters": letters that need care in a move, after a word, and of a pawn that takes; "length": how much
+# longer a letter is spoken; "taken": the piece that is taken, in a full sentence and in a brief one; "promotion": more
+# than the single word "promote"; "pause_after_pawn": files that run into the next word without a pause ("A schlägt" is
+# heard as a word of its own); "resign": the square follows; "even":
+# whether clips that came out too soft are made as loud as the others.
+WORDING: dict[str, dict[str, Any]] = {
+    "de": {
+        "letters": (LETTER_IN_A_MOVE, LETTER_AFTER_A_WORD, LETTER_OF_A_PAWN),
+        "length": LETTER_LENGTH,
+        "from": "von",
+        "to": "nach",
+        "on": "auf",
+        "taken": {
+            "pawn": ("den Bauern", "Bauer"),
+            "knight": ("den Springer", "Springer"),
+            "bishop": ("den Läufer", "Läufer"),
+            "rook": ("den Turm", "Turm"),
+            "queen": ("die Dame", "Dame"),
+        },
+        "file_pawn": "Bauer {letter}",  # the letter comes last: an "E" that begins a sentence is hard to understand
+        "pause_after_pawn": "abdgh",
+        "promotion": "Umwandlung in",
+        "resign": "Zum Aufgeben: König",
+        "even": False,  # no clip of "thorsten" is too soft
+    },
+    "en": {
+        "letters": ({}, {}, {}),
+        "length": 1.4,
+        "from": "from",
+        "to": "to",
+        "on": "on",
+        "taken": {piece: (f"the {piece}", piece) for piece in ("pawn", "knight", "bishop", "rook", "queen")},
+        "file_pawn": "{letter} pawn",
+        "pause_after_pawn": "",
+        "promotion": "Becomes a",
+        "resign": "To resign, put the king",
+        "even": True,
+    },
+}
 SEAM_SECONDS = 0.015  # silence where a clip was cut out of a sentence, and another one goes on
 COMMA_SECONDS = 0.1  # the same after a comma
 # ReplayGain in dB of all joined clips, about the median of what is measured. The clips are levelled already, and one
@@ -106,7 +136,7 @@ def split_lead_in(text: str):
     A single letter is too short for a voice to speak clearly. With a lead-in
     the voice speaks ``und, D!`` and the lead-in is cut away at the first pause.
     """
-    match = re.fullmatch(r"\[(.+?)\]\s*(.+)", text)
+    match = re.fullmatch(r"\[(?!\[)(.+?)\]\s*(.+)", text)  # not a phonetic spelling, [[ ... ]]
     if not match:
         return "", text
     if re.search(r"[,;:.!?]\s+\S", match.group(2)):
@@ -154,7 +184,7 @@ def plain_words(text: str) -> str:
     return split_lead_in(split_speed(text)[0])[1].rstrip(".!:?")
 
 
-def joined_texts(texts: dict) -> dict:
+def joined_texts(texts: dict, language: str = "de") -> dict:
     """Return the clips that speak a whole move or a part of it in one go, such as ``knight-f-3``.
 
     PicoChess builds a move announcement from parts: "knight", "f", "3". A
@@ -171,6 +201,9 @@ def joined_texts(texts: dict) -> dict:
     if "knight" not in texts:  # a table with the notices of this fork only has no moves
         return {}
     word = {name: plain_words(text) for name, text in texts.items()}
+    say = WORDING[language]
+    in_a_move, after_a_word, of_a_pawn = say["letters"]
+    taken_words = say["taken"]
     files, ranks = "abcdefgh", "12345678"
 
     def letter(file: str, special: dict) -> str:
@@ -187,35 +220,35 @@ def joined_texts(texts: dict) -> dict:
     for file in files:
         for rank in ranks:
             name = f"{file}-{rank}"
-            square = f"{letter(file, LETTER_IN_A_MOVE)} {word[rank]}"
+            square = f"{letter(file, in_a_move)} {word[rank]}"
             joined[name] = square + "."
             for piece in (*pieces, "pawn"):
                 # a short pause after the piece, the same for all pieces: without it
                 # the end of "König" swallows the letter ("König Hah" sounds like "König G")
                 joined[f"{piece}-{name}"] = f"{word[piece]}, {square}."
-            square, other = f"{letter(file, LETTER_AFTER_A_WORD)} {word[rank]}", example(name)
-            joined[f"to-{name}"] = f"{word['knight']} von {other} <nach {square}.>"
-            joined[f"on-{name}"] = f"{word['knight']} {word['takes']} {TAKEN['pawn'][0]} <auf {square}.>"
+            square, other = f"{letter(file, after_a_word)} {word[rank]}", example(name)
+            joined[f"to-{name}"] = f"{word['knight']} {say['from']} {other} <{say['to']} {square}.>"
+            joined[f"on-{name}"] = f"{word['knight']} {word['takes']} {taken_words['pawn'][0]} <{say['on']} {square}.>"
             for piece in (*pieces, "pawn"):
                 if piece == "pawn" and rank in "18":  # no pawn comes from there
                     continue
-                joined[f"{piece}-from-{name}"] = f"<{word[piece]} von {square}> nach {other}."
+                joined[f"{piece}-from-{name}"] = f"<{word[piece]} {say['from']} {square}> {say['to']} {other}."
                 if piece not in ("king", "pawn"):  # of these there may be two that can go to a square
-                    joined[f"{piece}-at-{name}"] = f"<{word[piece]} {square}> nach {other}."
+                    joined[f"{piece}-at-{name}"] = f"<{word[piece]} {square}> {say['to']} {other}."
     somewhere = example("")
     takers = {piece: word[piece] for piece in (*pieces, "pawn")}
     for file in files:
-        pause = "," if file in PAUSE_AFTER_PAWN else ""
-        takers[f"{file}-pawn"] = FILE_PAWN.format(letter=letter(file, LETTER_OF_A_PAWN)) + pause
-    for taken, (full, brief) in TAKEN.items():
-        joined[f"takes-the-{taken}"] = f"{word['knight']}, <{word['takes']} {full}> auf {somewhere}."
+        pause = "," if file in say["pause_after_pawn"] else ""
+        takers[f"{file}-pawn"] = say["file_pawn"].format(letter=letter(file, of_a_pawn)) + pause
+    for taken, (full, brief) in taken_words.items():
+        joined[f"takes-the-{taken}"] = f"{word['knight']}, <{word['takes']} {full}> {say['on']} {somewhere}."
         joined[f"takes-{taken}"] = f"{word['knight']}, <{word['takes']} {brief},> {somewhere}."
         for taker, words in takers.items():
-            joined[f"{taker}-takes-the-{taken}"] = f"<{words} {word['takes']} {full}> auf {somewhere}."
+            joined[f"{taker}-takes-the-{taken}"] = f"<{words} {word['takes']} {full}> {say['on']} {somewhere}."
             joined[f"{taker}-takes-{taken}"] = f"<{words} {word['takes']} {brief},> {somewhere}."
-    joined["resign-king"] = f"<{RESIGN}> auf {somewhere}."
+    joined["resign-king"] = f"<{say['resign']}> {say['on']} {somewhere}."
     for piece in ("queen", "rook", "bishop", "knight"):
-        joined[f"promote-{piece}"] = f"{PROMOTION} {word[piece]}."
+        joined[f"promote-{piece}"] = f"{say['promotion']} {word[piece]}."
     return joined
 
 
@@ -232,9 +265,15 @@ def after_sounds_of(voice, sounds, text: str) -> int:
     def spoken(some):
         return [(index, sound) for index, sound in enumerate(some) if sound not in "ˈˌ ,.:"]
 
-    begin = spoken(voice.phonemize(without_brackets(text))[0]) if text.strip(" <") else []
+    begun = voice.phonemize(without_brackets(text).rstrip())[0] if text.strip(" <") else []
+    begin = spoken(begun)
     whole = spoken(sounds)
     if [sound for _, sound in whole[:len(begin)]] != [sound for _, sound in begin]:
+        # the last word may be weaker when another one follows, as "to" in English: then its end counts
+        words, there = ("".join(some).translate(dict.fromkeys(map(ord, "ˈˌ,.:"))).split(" ") for some in (begun, sounds))
+        last = len(words) - 1
+        if words[:last] == there[:last] and len(there) > len(words) and there[last][:1] == words[last][:1]:
+            return [index for index, sound in enumerate(sounds) if sound == " "][last]
         raise ValueError(f"the speech program pronounces '{text}' differently inside the sentence")
     return whole[len(begin) - 1][0] + 1 if begin else 0
 
@@ -362,6 +401,45 @@ def trim_and_level(samples):
     return audio * gain
 
 
+def spoken_level(audio, rate: int) -> float:
+    """Return the loudness of what is spoken in dB, without the pauses."""
+    import numpy
+
+    step = int(rate * 0.02)
+    frames = numpy.array([math.sqrt(float(numpy.mean(audio[start: start + step] ** 2)))
+                          for start in range(0, len(audio) - step, step)])
+    frames = frames[frames > frames.max() * 0.1]
+    return 10 * math.log10(float(numpy.mean(frames**2)))
+
+
+def held_peaks(audio, rate: int):
+    """Return the speech with its highest peaks turned down smoothly, never above the limit."""
+    import numpy
+
+    reach = int(rate * 0.005)
+    limit = 10 ** (PEAK_LIMIT_DB / 20)
+    wanted = numpy.minimum(1.0, limit / numpy.maximum(numpy.abs(audio), 1e-9))
+    padded = numpy.pad(wanted, 2 * reach, constant_values=1.0)
+    lowest = numpy.lib.stride_tricks.sliding_window_view(padded, 2 * reach + 1).min(axis=1)
+    window = numpy.hanning(2 * reach + 3)[1:-1]
+    return audio * numpy.convolve(lowest, window / window.sum(), mode="valid")
+
+
+def even_level(audio, rate: int):
+    """Return the clip of a sentence made of two clips as loud as the others.
+
+    A few high peaks keep some words soft ("knight" of clara). Beside the other half of the sentence that would be heard
+    as a jump. Only such clips are changed, the others come back as they are.
+    """
+    if spoken_level(audio, rate) >= SOFT_DB:
+        return audio
+    louder, gain = audio, 1.0
+    for _ in range(8):
+        gain *= 10 ** ((EVEN_DB - spoken_level(louder, rate)) / 20)
+        louder = held_peaks(audio * gain, rate)
+    return louder
+
+
 def edges_of(text: str) -> tuple[float, float]:
     """Return the seconds of silence before and after the clip of this text."""
     end = EDGE_SECONDS
@@ -441,8 +519,8 @@ def main() -> int:
     parser.add_argument("--voice", required=True, type=Path, help="speaker folder with texts.txt; clips go there")
     parser.add_argument("--only", nargs="*", default=[], help="make only these clips")
     parser.add_argument("--length-scale", type=float, default=1.0, help="above 1 speaks more slowly")
-    parser.add_argument("--letter-length", type=float, default=LETTER_LENGTH,
-                        help="how much longer a part in curly brackets is spoken")
+    parser.add_argument("--letter-length", type=float, default=None,
+                        help="how much longer a part in curly brackets is spoken (by default as the language needs it)")
     args = parser.parse_args()
 
     card = args.model.parent / "MODEL_CARD"
@@ -456,7 +534,12 @@ def main() -> int:
     from piper import PiperVoice, SynthesisConfig  # type: ignore[import-not-found]
 
     texts = read_texts(args.voice / "texts.txt")
-    joined = joined_texts(texts)
+    language = args.voice.resolve().parent.name  # talker/voices/<language>/<speaker>
+    if "knight" in texts and language not in WORDING:
+        print(f"No wording of whole moves for the language '{language}', see WORDING.", file=sys.stderr)
+        return 2
+    letter_length = args.letter_length or WORDING.get(language, WORDING["de"])["length"]
+    joined = joined_texts(texts, language)
     texts.update(joined)
     # the signal belongs to a whole speaker only
     names = args.only or ([*texts, TONE_CLIP] if joined else [*texts])
@@ -480,8 +563,11 @@ def main() -> int:
             if lead_in:
                 raise ValueError(f"{name}: a text has either a lead-in or a longer part: {texts[name]}")
             session = session or session_with_sound_lengths(args.model)
-            samples = speak_with_sound_lengths(voice, session, text, args.letter_length, args.length_scale * slower)
-            write_ogg(trim_and_level(samples), voice.config.sample_rate, target, edges_of(text), gain)
+            samples = speak_with_sound_lengths(voice, session, text, letter_length, args.length_scale * slower)
+            audio = trim_and_level(samples)
+            if name in joined and WORDING[language]["even"]:
+                audio = even_level(audio, voice.config.sample_rate)
+            write_ogg(audio, voice.config.sample_rate, target, edges_of(text), gain)
             continue
         config = SynthesisConfig(length_scale=args.length_scale * slower)
         chunks = list(voice.synthesize(f"{lead_in} {text}".strip(), syn_config=config))

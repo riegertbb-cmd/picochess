@@ -68,6 +68,7 @@ from announcements import CHOICES as ANNOUNCEMENTS  # fork: the menu Sound > Ann
 from appliance import common as appliance
 import licenses
 import pairing_ipc
+import speakers  # fork: which speakers there are
 import playername  # fork: whose name stands in the game
 from appliance.web import ApplianceTransform, handlers as appliance_handlers, start_update as start_appliance_update
 from boardview.picture import way_of_hints  # fork: which pieces stand wrong
@@ -468,6 +469,11 @@ def _voice_parts_from_config(config, key: str) -> tuple[str, str]:
         lang, speaker = raw.split(":", 1)
         return lang.strip().lower(), speaker.strip()
     return "", raw
+
+
+def _speaking_voice(config, key: str) -> tuple[str, str]:
+    """Fork: like _voice_parts_from_config(), with the speaker who stands in when the chosen one is gone."""
+    return _voice_parts_from_config({key: speakers.resolve(str(config.get(key, "")))}, key)
 
 
 def _voice_type_and_ini_key(value: str):
@@ -2385,20 +2391,13 @@ class InfoHandler(ServerRequestHandler):
         if action == "get_voices":
             # Return available speakers for the current language.
             # Speakers are sub-directories of talker/voices/{lang}/.
-            voices_base = os.path.join(os.path.dirname(__file__), "talker", "voices")
             dgttranslate = self.shared.get("dgttranslate")
             if dgttranslate:
                 lang = getattr(dgttranslate, "language", "en")
             else:
                 lang = str(_get_picochess_config().get("language", "en")).lower()
-            lang_dir = os.path.join(voices_base, lang)
-            speakers = []
-            if os.path.isdir(lang_dir):
-                for entry in sorted(os.listdir(lang_dir)):
-                    if os.path.isdir(os.path.join(lang_dir, entry)) and not entry.startswith("."):
-                        speakers.append(entry)
             self.set_header("Content-Type", "application/json")
-            self.write(json.dumps({"lang": lang, "speakers": speakers}))
+            self.write(json.dumps({"lang": lang, "speakers": speakers.names(lang), "added": speakers.added(lang)}))
         if action == "get_current_settings":
             # Return current picker values so the overlay can pre-mark selections.
             settings = {}
@@ -2482,8 +2481,8 @@ class InfoHandler(ServerRequestHandler):
                     "on",
                 )
                 # Current voice speakers (stored as "lang:speaker"; missing/None means muted)
-                comp_voice_lang, comp_voice = _voice_parts_from_config(config, "computer-voice")
-                user_voice_lang, user_voice = _voice_parts_from_config(config, "user-voice")
+                comp_voice_lang, comp_voice = _speaking_voice(config, "computer-voice")
+                user_voice_lang, user_voice = _speaking_voice(config, "user-voice")
                 settings["comp_voice"] = comp_voice
                 settings["comp_voice_lang"] = comp_voice_lang
                 settings["user_voice"] = user_voice

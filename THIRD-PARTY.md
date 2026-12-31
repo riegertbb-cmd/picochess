@@ -100,6 +100,8 @@ Status: on record = belegt, likely = wahrscheinlich, unclear = ungeklärt, restr
 | Component / Bestandteil | Version / Version | Author / Urheber | Licence / Lizenz | Source / Quelle | Status / Stand |
 |---|---|---|---|---|---|
 | de: thorsten (computer voice) | – | made for this fork with Piper; voice after Thorsten-Voice by Thorsten Müller | GPL-3.0-or-later (recordings CC0) | talker/voices/de/thorsten | on record |
+| en: clara (computer voice) | – | made for this fork with Piper, voice en_US-ljspeech-medium; recordings: LJ Speech, read by Linda Johnson (LibriVox) | GPL-3.0-or-later (recordings: public domain (LJ Speech); trained from scratch) | talker/voices/en/clara | on record |
+| en: kristin (computer voice) | – | made for this fork with Piper, voice en_US-kristin-medium; recordings: LibriVox, chosen by Bryce Beattie | GPL-3.0-or-later (recordings: public domain (LibriVox); trained from scratch) | talker/voices/en/kristin | on record |
 | en: fork announcements (computer voice en_US-ljspeech) | – | made for this fork with Piper, voice en_US-ljspeech-medium | GPL-3.0-or-later (recordings: public domain (LJ Speech); trained from scratch) | talker/fork-voices/en | on record |
 | nl: fork announcements (computer voice nl_NL-ronnie) | – | made for this fork with Piper, voice nl_NL-ronnie-medium | GPL-3.0-or-later (recordings: CC0; base voice nl_BE-rdh CC0) | talker/fork-voices/nl | on record |
 | fr: fork announcements (computer voice fr_FR-gilles) | – | made for this fork with Piper, voice fr_FR-gilles-medium | GPL-3.0-or-later (recordings: CC0 (CSS10 French); base voice nl_BE-rdh CC0) | talker/fork-voices/fr | on record |
@@ -110,7 +112,7 @@ Status: on record = belegt, likely = wahrscheinlich, unclear = ungeklärt, restr
 | de: janniclas | – | Jan-Niclas Hartl | unknown | talker/voices | unclear |
 | de: young_man | – | unknown | unknown | talker/voices | unclear |
 | en: al | – | unknown | unknown | talker/voices | unclear |
-| en: beeper | – | Dirk M. | unknown | talker/voices | unclear |
+| en: beeper (calculated tones) | – | made for this fork by build/make_tones.py | GPL-3.0-or-later | talker/voices/en/beeper | on record |
 | en: boris | – | unknown | unknown | talker/voices | unclear |
 | en: christina | – | Christina ten Thij-Mucciaccio | unknown | talker/voices | unclear |
 | en: daniel | – | unknown | unknown | talker/voices | unclear |

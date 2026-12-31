@@ -258,6 +258,20 @@ routing when changing audio, server, or web-client code.
 - Keep native and SoX backend behavior separate. SoX changes should not alter
   native playback except when native playback already falls back to SoX.
 
+## Speakers (Fork)
+
+`speakers.py` is the only place that knows which speakers there are (guide: [`docs/voices.md`](docs/voices.md)).
+
+- PicoChess never falls silent because a speaker is gone: `choose()` finds one who stands in. Only "mute" and the tones
+  of `en:beeper` have nobody. The setting itself is not changed, so that the speaker is back when the folder is.
+- `FREE` names the speaker of a language who stands in. These have a free licence and all clips, as `en/kristin` has, and
+  belong to every installation. A new clip that `picotalker.py` asks for needs its line in `texts.txt` of `thorsten`,
+  `clara` and `kristin`; tests compare them.
+- `voices.ini` is written once at the installation. Read the menu from `menu()`, never from that file alone.
+- A speaker that is not in `licenses/components.json` was added by the user; the page shows a note about the rights.
+- The tones are calculated by `build/make_tones.py`. Do not add recorded ones.
+- `build/make_voice.py` needs a row in `WORDING` for each language that has whole moves in one clip.
+
 ## Audio Debug Runbook (Trixie/PipeWire)
 
 Use this short runbook before changing audio code:
@@ -1314,7 +1328,7 @@ small, because upstream is merged into this fork by merge commit.
   speaks `lichess_<id>.ogg` for a `K20_lichess_<id>` text only when the chosen
   speaker or `talker/fork-voices` has that clip (`talk_if_recorded`); otherwise
   it stays silent without a warning. Of the speakers only
-  `talker/voices/de/thorsten` has these clips. They
+  `talker/voices/de/thorsten` and `talker/voices/en/{clara,kristin}` have these clips. They
   are computer speech made by `build/make_voice.py` from `texts.txt` in that
   folder. Before making clips with another voice file, follow its licence
   chain to the end (see the README in that folder); do not commit clips from
@@ -1325,7 +1339,7 @@ small, because upstream is merged into this fork by merge commit.
   replaces the longest run of parts by such a clip when the chosen speaker has
   it (a leading `t_` of a part is ignored) and otherwise leaves the parts
   alone. Do not put a hyphen into the name of an ordinary clip. Only
-  `talker/voices/de/thorsten` has joined clips; `build/make_voice.py` builds
+  `talker/voices/de/thorsten` and `talker/voices/en/{clara,kristin}` have joined clips; `build/make_voice.py` builds
   them from the words in `texts.txt`.
 - How a move is worded is decided in `movespeech.py` only. `say_last_move()` and
   `say_tutor_move()` still return the plain words of the original; their first word
@@ -1336,13 +1350,13 @@ small, because upstream is merged into this fork by merge commit.
 - A sentence made of several clips is one item of the talker queue, a tuple. It is played by one
   call of SoX and goes to a page as one clip: a pause of a tenth of a second between "schlägt den
   Turm" and "auf F drei" would be heard. Such clips are cut out of a whole sentence between two
-  sounds; do not record them alone.
+  sounds; do not record them alone. The parts have to be equally loud: `even_level()` in `build/make_voice.py`.
 - A speaker may have further clips for a variant, named
   `<clip>_<variant>.ogg`. `PicoTalker.with_variant()` plays it instead of the
   ordinary clip when the variant is chosen and the speaker has the clip; other
   speakers are not affected. The variants are `roschade` (`castling-voice`), `small`
   (`castling-name`) and `small_roschade`, for the castling clips of
-  `talker/voices/de/thorsten`. `PicoTalker.variant` and `PicoTalker.style` are one value for all
+  `talker/voices/de/thorsten`; `clara` and `kristin` know `small` only. `PicoTalker.variant` and `PicoTalker.style` are one value for all
   speakers, taken from `announcements.py` before each announcement.
 - Every user of `accounts/` has a Lichess account of their own, `lichess/links.py`. A token
   is a secret: never in `picochess.ini`, a log, an exception text, status data, a page or a

@@ -20,6 +20,23 @@ Die Änderungen dieses Forks stammen von Andreas Rieger (GitHub: `riegertbb-cmd`
 und Claude (KI von Anthropic). „riegertbb-cmd“ in den Dateiköpfen steht für
 Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 
+## 2026-12-31: Eine freie englische Stimme, und es wird nicht mehr still / a free English speaker
+
+The English computer voices `clara` and `kristin` belong to PicoChess now, with all announcements and with moves as
+whole sentences ("Queen takes the rook on F three"), made from recordings in the public domain; `clara` is the default
+of a new installation. When a chosen speaker is gone, another one stands in: the free one of the language, any other of
+the language, or the English one. The clock menu shows the speakers that are there, also on a computer with an older
+`voices.ini`. The page marks speakers that the user has added and says that their rights are up to the user. The tones
+of the speaker `beeper` are calculated; the recorded ones are gone. See `docs/voices.md`.
+
+New files (GPL-3.0-or-later): `speakers.py`, `talker/voices/en/{clara,kristin}/`, `build/make_tones.py`, `docs/voices.md`,
+`tests/test_speakers.py`, `tests/test_voices_english.py`.
+
+Modified files of the original program: `picotalker.py`, `dgt/menu.py`, `server.py`, `voices-example.ini`,
+`picochess.ini.example-*`, `web/picoweb/templates/clock.html`, `manual/user-manual-*.md`, `README.md`. Replaced:
+`talker/voices/en/beeper/*.ogg`. Also changed: `build/make_voice.py`, `web/menu_translate.py`, `licenses/components.json`,
+`THIRD-PARTY.md`, `tests/test_voice_thorsten.py`, `AGENTS.md`.
+
 ## 2026-12-31: Moves are announced as people say them
 
 After the first test on a real board. The speaker "thorsten" and the voice of the browser say "Bauer, E vier", name the piece

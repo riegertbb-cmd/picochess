@@ -607,6 +607,32 @@
   },
   {
    "section": "voices",
+   "id": "en-clara",
+   "name": "en: clara (computer voice)",
+   "version": "",
+   "author": "made for this fork with Piper, voice en_US-ljspeech-medium; recordings: LJ Speech, read by Linda Johnson (LibriVox)",
+   "license": "GPL-3.0-or-later (recordings: public domain (LJ Speech); trained from scratch)",
+   "source": "talker/voices/en/clara",
+   "status": "clear",
+   "texts": [
+    "GPL-3.0"
+   ]
+  },
+  {
+   "section": "voices",
+   "id": "en-kristin",
+   "name": "en: kristin (computer voice)",
+   "version": "",
+   "author": "made for this fork with Piper, voice en_US-kristin-medium; recordings: LibriVox, chosen by Bryce Beattie",
+   "license": "GPL-3.0-or-later (recordings: public domain (LibriVox); trained from scratch)",
+   "source": "talker/voices/en/kristin",
+   "status": "clear",
+   "texts": [
+    "GPL-3.0"
+   ]
+  },
+  {
+   "section": "voices",
    "id": "fork-voice-en",
    "name": "en: fork announcements (computer voice en_US-ljspeech)",
    "version": "",
@@ -727,12 +753,15 @@
   {
    "section": "voices",
    "id": "en-beeper",
-   "name": "en: beeper",
+   "name": "en: beeper (calculated tones)",
    "version": "",
-   "author": "Dirk M.",
-   "license": "",
-   "source": "talker/voices",
-   "status": "unclear"
+   "author": "made for this fork by build/make_tones.py",
+   "license": "GPL-3.0-or-later",
+   "source": "talker/voices/en/beeper",
+   "status": "clear",
+   "texts": [
+    "GPL-3.0"
+   ]
   },
   {
    "section": "voices",

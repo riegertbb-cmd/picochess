@@ -15,17 +15,16 @@
 # You should have received a copy of the GNU General Public License
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
-import os
 import subprocess
 import logging
 import dgt.util
 import asyncio
 import time
-from configobj import ConfigObj  # type: ignore
 from collections import OrderedDict
 from typing import Dict, List, Set
 from pgn import ModeInfo
 import chess  # type: ignore
+import speakers
 from timecontrol import TimeControl
 from utilities import (
     Observable,
@@ -412,19 +411,19 @@ class DgtMenu(object):
         }
         self.menu_system_language = langs[self.dgttranslate.language]
 
-        self.voices_conf = ConfigObj("talker" + os.sep + "voices" + os.sep + "voices.ini")
+        self.voices_conf = speakers.menu()  # fork: voices.ini and what is really there
         self.menu_system_voice = Voice.COMP
         self.menu_system_voice_user_active = bool(user_voice)
         self.menu_system_voice_comp_active = bool(comp_voice)
         try:
-            (user_language_name, user_speaker_name) = user_voice.split(":")
+            (user_language_name, user_speaker_name) = (speakers.resolve(user_voice) or "").split(":")
             self.menu_system_voice_user_lang = self.voices_conf.keys().index(user_language_name)
             self.menu_system_voice_user_speak = self.voices_conf[user_language_name].keys().index(user_speaker_name)
         except (AttributeError, ValueError):  # None = "not set" throws an AttributeError
             self.menu_system_voice_user_lang = 0
             self.menu_system_voice_user_speak = 0
         try:
-            (comp_language_name, comp_speaker_name) = comp_voice.split(":")
+            (comp_language_name, comp_speaker_name) = (speakers.resolve(comp_voice) or "").split(":")
             self.menu_system_voice_comp_lang = self.voices_conf.keys().index(comp_language_name)
             self.menu_system_voice_comp_speak = self.voices_conf[comp_language_name].keys().index(comp_speaker_name)
         except (AttributeError, ValueError):  # None = "not set" throws an AttributeError

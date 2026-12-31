@@ -315,6 +315,9 @@ ENGLISH = {
     "system.battery": "Battery",
     "system.mute": "Mute",
     "system.no_voices_language": "No voices found for language {language}",
+    "system.voices_added": (
+        "* added by you, not part of PicoChess. You are responsible for your right to use it."
+    ),
     "system.failed_voices": "Failed to load voices",
     "system.playback_rate": "Playback rate (0 = slowest, 9 = fastest)",
     "system.slow": "slow",
@@ -446,6 +449,9 @@ GERMAN = {
     "system.external_ip": "IP (extern)", "system.location": "Standort", "system.battery": "Akku",
     "system.mute": "Stumm",
     "system.no_voices_language": "Keine Stimmen für Sprache {language} gefunden",
+    "system.voices_added": (
+        "* von dir nachgerüstet, gehört nicht zu PicoChess. Für die Rechte daran bist du selbst verantwortlich."
+    ),
     "system.failed_voices": "Stimmen konnten nicht geladen werden",
     "system.playback_rate": "Sprechtempo (0 = langsam, 9 = schnell)", "system.slow": "langsam",
     "system.fast": "schnell", "system.step_of": "Stufe {step} von 20",
@@ -927,6 +933,9 @@ DUTCH.update({
     "system.max": "Max", "system.native_backend": "Native (Wayland / PipeWire)",
     "system.native_backend_note": "Vereist pipewire-alsa · herstart PicoChess",
     "system.no_eboard": "Geen", "system.no_voices_language": "Geen stemmen gevonden voor taal {language}",
+    "system.voices_added": (
+        "* door jou toegevoegd, hoort niet bij PicoChess. Je bent zelf verantwoordelijk voor het recht om het te gebruiken."
+    ),
     "system.retro_info": "Retro-info", "system.settings_file": "Picochess.ini",
     "system.sox_backend": "SoX (X11 / verouderd)",
     "system.sox_backend_note": "Oudere afspeelbackend · herstart PicoChess",
@@ -967,6 +976,9 @@ FRENCH.update({
     "system.info": "Infos", "system.max": "Max", "system.native_backend": "Natif (Wayland / PipeWire)",
     "system.native_backend_note": "Nécessite pipewire-alsa · redémarrer PicoChess",
     "system.no_eboard": "Aucun", "system.no_voices_language": "Aucune voix trouvée pour la langue {language}",
+    "system.voices_added": (
+        "* ajoutée par vous, ne fait pas partie de PicoChess. Il vous revient de vérifier que vous avez le droit de l’utiliser."
+    ),
     "system.retro_info": "Infos rétro",
     "system.settings_file": "Picochess.ini", "system.sox_backend": "SoX (X11 / ancien)",
     "system.sox_backend_note": "Ancien moteur de lecture · redémarrer PicoChess",
@@ -1006,6 +1018,9 @@ SPANISH.update({
     "system.info": "Información", "system.max": "Máx.", "system.native_backend": "Nativo (Wayland / PipeWire)",
     "system.native_backend_note": "Necesita pipewire-alsa · reiniciar PicoChess",
     "system.no_eboard": "Ninguno", "system.no_voices_language": "No hay voces para el idioma {language}",
+    "system.voices_added": (
+        "* añadida por ti, no forma parte de PicoChess. Eres responsable de tener derecho a usarla."
+    ),
     "system.retro_info": "Información retro",
     "system.settings_file": "Picochess.ini", "system.sox_backend": "SoX (X11 / antiguo)",
     "system.sox_backend_note": "Sistema de reproducción antiguo · reiniciar PicoChess",
@@ -1045,6 +1060,9 @@ ITALIAN.update({
     "system.info": "Info", "system.max": "Max", "system.native_backend": "Nativo (Wayland / PipeWire)",
     "system.native_backend_note": "Richiede pipewire-alsa · riavvia PicoChess",
     "system.no_eboard": "Nessuna", "system.no_voices_language": "Nessuna voce per la lingua {language}",
+    "system.voices_added": (
+        "* aggiunta da te, non fa parte di PicoChess. Sei responsabile del diritto di usarla."
+    ),
     "system.retro_info": "Info retro",
     "system.settings_file": "Picochess.ini", "system.sox_backend": "SoX (X11 / legacy)",
     "system.sox_backend_note": "Backend di riproduzione precedente · riavvia PicoChess",

@@ -55,7 +55,7 @@ eins") that breath makes a "W" of it, so there "G" is a plain, long one
 
 When two pawns can take, the file is named: `e-pawn-takes-the-knight.ogg` ("Bauer
 E schlägt den Springer"). After "A", "B", "D", "G" and "H" there is a short pause
-(`PAUSE_AFTER_PAWN`), because these letters run into "schlägt" otherwise.
+(`pause_after_pawn` in `WORDING`), because these letters run into "schlägt" otherwise.
 
 The joined clips are not listed in `texts.txt`. `build/make_voice.py` builds
 their texts from the words of the table, so a changed word changes them too.

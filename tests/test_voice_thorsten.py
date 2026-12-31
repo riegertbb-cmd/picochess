@@ -165,9 +165,9 @@ class CastlingVariantTest(unittest.TestCase):
         self.picotalker.PicoTalker.variant = "roschade"
         self.assertEqual(["castlekingside.ogg"], self._spoken("christina", ["castlekingside.ogg"]))
 
-    def test_a_speaker_that_is_not_there_says_nothing(self):
+    def test_nobody_says_nothing(self):
         self.picotalker.PicoTalker.variant = "roschade"
-        talker = self.picotalker.PicoTalker("de:nobody", 1.0, asyncio.Queue())
+        talker = self.picotalker.PicoTalker("de:mute", 1.0, asyncio.Queue())
         self.assertEqual(set(), talker.joined_clips)  # and not what lies in the program folder
         self.assertEqual(["castlekingside.ogg"], talker.with_variant(["castlekingside.ogg"]))
         self.assertFalse(asyncio.run(talker.talk(["castlekingside.ogg"])))

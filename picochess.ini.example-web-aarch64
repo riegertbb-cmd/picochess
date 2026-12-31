@@ -196,10 +196,10 @@ log-level = warning
 ## Valid voice names are formed from 'talker/voices' folder structure. Please take a look there.
 ## If you want voice output, please uncomment these settings
 ## user-voice used for user moves announcement
-#user-voice = en:al
+#user-voice = en:clara
 ## computer-voice for computer moves announcement
-#computer-voice = en:christina
-computer-voice = en:christina
+#computer-voice = en:clara
+computer-voice = en:clara
 ## Increase, decrease the voice volume. Must be between 0 to 20. Default is 14 (70%)
 ## Each step is 5% starting from 0 towards 100%. Sets factor for both voices (user/computer)
 #volume-voice = 14
@@ -218,10 +218,11 @@ enable-setpieces-voice = True
 ## Fork: how castling is spoken by a speaker that has both clips (de:thorsten):
 ## rochade (default, "ch" as in "Dach") or roschade
 #castling-voice = roschade
-## Fork: the names of castling for a speaker that has both (de:thorsten): short (default: short and long, "kurze" and
-## "lange Rochade") or small ("kleine" and "große Rochade")
+## Fork: the names of castling for a speaker that has both: short (default) or small. de:thorsten says "kurze" and
+## "lange Rochade" or "kleine" and "große Rochade", en:clara and en:kristin "castles king side" and "queen side" or
+## "castles short" and "castles long".
 #castling-name = small
-## Fork: how a speaker that has the clips (de:thorsten) or the voice of the browser words a move.
+## Fork: how a speaker that has the clips (de:thorsten, en:clara, en:kristin) or the voice of the browser words a move.
 ## announce-pawn: "pawn, e 4" (default) or only "e 4"
 #announce-pawn = False
 ## announce-captures: natural (default, "queen takes the rook on f 3") or brief ("queen takes rook, f 3")
