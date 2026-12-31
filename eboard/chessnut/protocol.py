@@ -122,7 +122,8 @@ class Protocol(ParserCallback):
                 address = tr.search_board("Chessnut", btle)
                 if address is not None:
                     logger.debug(f"Found board at address {address}")
-                    self.config = {"address": address, "reversed": self.brd_reversed}
+                    # keep a user-set btle_iface
+                    self.config = {**(self.config or {}), "address": address, "reversed": self.brd_reversed}
                     self.trans = tr
                     self.write_configuration()
             else:
@@ -140,7 +141,8 @@ class Protocol(ParserCallback):
         else:
             self.trans.quit()
             logger.error(f"Connection to Chessnut at {address} FAILED.")
-            self.config = {"reversed": self.brd_reversed}
+            self.config.pop("address", None)
+            self.config["reversed"] = self.brd_reversed
             self.write_configuration()
             self.error_condition = True
 

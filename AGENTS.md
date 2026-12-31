@@ -24,6 +24,8 @@ The experimental MCP server lives in `mcp-server/`. Read
 limitations. Compatible AI clients can use it to inspect a running PicoChess,
 play moves, and exercise game, analysis, engine, and Tutor workflows through
 the same HTTP and WebSocket interfaces as the browser.
+[`docker-testing.md`](docker-testing.md) describes Docker containers that run a
+`noeboard` PicoChess for `aarch64` and `x86_64` for this purpose.
 
 Consider these tools for integration testing alongside the regression checks
 below. They require a running PicoChess instance; `make_move` requires
@@ -32,19 +34,39 @@ Use a test game for actions that replace or end games, overwrite save slots,
 or change persistent settings. MCP checks complement unit tests and do not
 replace physical board/clock testing.
 
+## Emulated E-Boards
+
+[`tools/dgt_bt_poc/README.md`](tools/dgt_bt_poc/README.md) describes emulated
+DGT boards (USB and Bluetooth) and Bluetooth LE boards (ChessLink, Chessnut,
+iChessOne) that run PicoChess's unmodified drivers in a Linux VM, amd64 or
+arm64 (a Lima VM on Apple Silicon). Use them for installer, service and
+eboard-connection changes; they do not cover real radio, the DGTPi clock or
+Raspberry Pi kernels.
+
 ## Wayland And Artwork
 
 Preserve the current X11 and Wayland split for retro/MAME artwork handling.
 
 - Keep X11 backward compatible. `xdotool` remains the X11 window-control path.
   Wayland work must not break the old X11 behavior.
-- Preserve the old X11 fullscreen fallback for MAME artwork: when
-  `rwindow=false`, X11 may still use the existing `xdotool` fullscreen toggle
-  after startup. Wayland should use MAME startup `-window`/`-nowindow` instead
-  of that fallback.
-- On Wayland, MAME startup window mode is controlled by `rwindow` passed as
-  `-window` or `-nowindow`. This startup behavior must not depend on
-  `ydotool`.
+- The NOEBOARD XWayland and native labwc overlays are exceptions to the next
+  two rules. With artwork active and a supported overlay, launch MAME with
+  `-window` and let the desktop manage fullscreen. On native labwc, entering
+  fullscreen uses `wlrctl`, and returning to windowed mode takes effect when
+  the MAME engine restarts. Native MAME fullscreen captures the pointer and
+  interferes with normal mouse and touchscreen events on the overlay.
+- Otherwise MAME startup window mode is controlled by `rwindow` passed as `-window` or
+  `-nowindow`, on X11 and Wayland alike: `-nowindow` starts MAME fullscreen
+  (confirmed on X11). Do not add a key-based fullscreen toggle after
+  startup; the old X11 Alt+F11 fallback only toggled MAME's FPS readout and
+  was removed. This startup behavior must not depend on `ydotool` or
+  `xdotool`.
+- The runtime Retro Window toggle focuses the MAME window by name
+  (`xdotool search --class mess` on X11, `wlrctl toplevel focus app_id:mess`
+  on Wayland, Alt+Tab only when `wlrctl` is missing) and then sends
+  Alt+Enter, MAME's fullscreen toggle. If focusing fails, the command must
+  stop with a nonzero exit before any key event, so the kiosk never gets
+  Alt+Enter.
 - `rdisplay = true` is the guard for artwork-related window switching.
   `rwindow` only controls whether MAME starts windowed or fullscreen.
 - Runtime artwork window control uses `window-control-backend` with values
@@ -60,10 +82,22 @@ Preserve the current X11 and Wayland split for retro/MAME artwork handling.
   work without changing the default-socket behavior.
 - Raspberry Pi OS Trixie defaults to Wayland with `labwc`, not Sway. Do not
   assume `swaymsg` is the default backend on Raspberry Pi.
+- Local NOEBOARD artwork gestures are independent of physical scan handling.
+  A deliberate web drag and return with any piece shows the current artwork.
+  Only enable switching when the helper identifies both windows. The MAME
+  overlay returns to the web client or advances the artwork view in place.
+  Keep GTK and desktop commands outside the shared asyncio loop.
+- Every physical or software `Message.DGT_FEN` carries `timestamp`, the local
+  monotonic time in seconds at message creation. Use this for scan intervals
+  so time spent in display queues does not affect gesture detection.
 - Preserve the artwork-switch and coach/evaluation timing split:
-  before the `set pieces` message is shown, any piece lifted and returned to
-  its original square switches artwork/web, including the king. This keeps
-  window switching available when the human player only has a king left.
+  a board-driven switch requires consecutive changed physical scans showing
+  one piece lifted and returned to its original square, with the rest of the
+  board unchanged and 120 ms to 15 s between the scans. Repeated scans,
+  software positions, and reconnects must not trigger the switch.
+- Before the `set pieces` message is shown, a confirmed lift-and-return of any
+  piece switches artwork/web, including the king. This keeps window switching
+  available when the human player only has a king left.
 - A king lift-and-return triggers coach/evaluation only after the user has held
   the king long enough for the `set pieces` message to be shown. If the king is
   returned before that message, treat it as an artwork/window switch instead.
@@ -107,6 +141,32 @@ Preserve the existing physical DGT eboard takeback behavior.
   existing switch-sides mechanism is the explicit control for that.
 - This rule is separate from web/menu explicit takeback behavior and from scan
   side-to-move correction.
+
+## Eboard Type Changes
+
+- The web and DGT menus save the selected eboard type for the next PicoChess
+  start. Keep the active board type tied to the interface initialized at startup.
+- On Windows and macOS, prompt the user to stop and start PicoChess through
+  its control panel when the saved type differs from the active type.
+- On Linux and Raspberry Pi, a changed eboard type fires `Event.RESTART`,
+  which runs the reboot cleanups and then exits with status 75 instead of
+  rebooting (issue #573). `RestartForceExitStatus=75` in `picochess.service`
+  makes systemd start PicoChess again without sudo. After the cleanup,
+  `picochess.py` ends the process with `os._exit()`: a board search thread,
+  for example for a missing Chessnut board, would otherwise keep it alive and
+  systemd would never restart it. When the main process
+  exits, systemd also ends the `rfcomm` child, so the next start pairs and
+  connects the board from scratch.
+- Before firing `Event.RESTART`, the web and DGT menus check with
+  `systemctl show` that `picochess.service` has that setting and that its
+  `MainPID` is this process. If either check fails (an older unit file or a
+  manually started PicoChess), keep running with the active board and show the
+  same "stop and start PicoChess" message as on Windows and macOS.
+- Leave the legacy kiosk browser open across the restart: it reconnects when
+  PicoChess is back.
+- The DGT Pi keeps the full reboot for eboard changes until a service restart
+  has been tested with its clock. System Restart, updates and engine updates
+  keep their own reboot or restart paths.
 
 ## Async Architecture
 
@@ -407,6 +467,11 @@ The tutor-side rule is:
 - `_should_run_tutor()` should stay cheap and policy-focused: tutor analysis
   runs only when analysis is enabled, coach or watcher is on, and PicoTutor is
   either analysing both sides or it is the user's turn on the tutor board.
+- PicoTutor analyses standard chess only. `tutor_analysis_allowed()` in
+  `analysis_policy.py` combines that rule with the PONDER exclusion. With a
+  chess variant selected, the selected engine supplies clock and web analysis;
+  switching back to standard chess resyncs Tutor to the current game before its
+  analysis resumes. Coach and Watcher menu settings stay unchanged.
 - `PicoTutor.start()` may start `best_engine` deep analysis and the shallow
   `obvious_engine` helper when tutor is active. The architecture rule is that
   tutor `best_engine` replaces the selected engine's deep `ContinuousAnalysis`
@@ -519,9 +584,9 @@ also honoring the timing-sensitive setup sequence required by MAME.
   `please wait` during backend and engine setup, then announce `new position`
   followed by `set pieces` once setup is ready for the user. Keep the pending
   state until the board matches and emit one `POSOK` acknowledgement when
-  synchronization completes. Currently arm this state only for Set Pos; reuse
-  it elsewhere only for another explicit workflow that knowingly waits for a
-  target board.
+  synchronization completes. MAME engine selection also arms this guard when
+  the last physical scan differs from its start position. Intermediate scans are
+  setup input until the target is reached, even if they look like legal moves.
 
 Explicit user-requested PGN saving is also a position-storage operation:
 
@@ -542,6 +607,10 @@ PGN loading has separate position, history, and mode rules:
 - `PicoStop` absent means load all applicable mainline moves; a positive value
   loads that many half-moves; `PicoStop "0"` deliberately loads no moves and
   leaves the board at the PGN root.
+- For ordinary Read Game, publish the PGN only through the loaded ply so
+  browser live move entry and MCP agree with the live FEN. Consume `PicoStop`
+  on this live copy so it does not truncate a later saved continuation.
+  Keep the original game and stop tag in `state.loaded_pgn_game` for replay.
 - A custom `FEN` must not by itself suppress moves. Start from the FEN and apply
   the mainline according to `PicoStop`, regardless of the selected engine.
 - Read Game applies the selected mainline moves for modern engines and MAME
@@ -707,6 +776,14 @@ the same code path.
 - Takeback is always allowed in PONDER. The normal MAME, online-engine, and
   takeback-lock restrictions apply to playing modes, not flexible analysis.
 
+## Pending Moves During Engine Selection
+
+A standard engine switch in the same game and variant keeps an announced
+physical-board move pending, including when startup falls back to the old
+engine. Preserve the clock move, LEDs and web confirmation until the board
+matches. Restore the clock move after setup only if still pending. Discard
+the previous engine's predicted reply.
+
 ## Selecting A MAME Engine Starts A New Game
 
 Switching to a MAME/retro emulation engine intentionally starts a new game
@@ -714,6 +791,11 @@ instead of continuing the current position and move history. This also applies
 when switching from one MAME engine to another. For standard chess, the board
 returns to the starting position with White to move and the user playing White.
 
+- When a MAME selection resets the game, immediately guard a known mismatch
+  on a connected placement-reporting board. Delay the Set Pieces prompt for
+  four seconds and release input silently if the board matches before then.
+  Skip this check for move-only Citrine and OSA boards and for noeboard. A later
+  engine selection cancels the previous check and clears its correction state.
 - This is expected behavior, not an engine-switch regression. AI agents doing
   manual, browser, or MCP testing must account for this reset and must not flag
   it as a bug or add tests that require the current game to survive selection
@@ -785,6 +867,21 @@ retro engine. A new such place in the original needs the second line too.
 - Keep the web menu and DGT/clock menu behavior aligned for Modern, Retro, and
   Special/Favorites catalogs.
 
+## Engine Favorites
+
+- `favorites.ini` remains the legacy Special catalog. Do not rename it or use
+  it to persist the user's starred engines.
+- Persist user favorites separately as the ordered `engine-favorites` list of
+  exact INI section names (`profile_id`). Unknown saved IDs are ignored.
+- Resolve duplicate profile IDs by catalog order (Modern, Retro, Special); the
+  first occurrence wins. Different IDs remain distinct even when they point to
+  the same executable.
+- Favorites is a flat read-only selection list on the DGT clock. Edit it with
+  the web star control without changing engines or resetting the game.
+- Keep the dynamic Favorites list in user order and omit its empty DGT menu
+  entry. Empty legacy `retro.ini` and `favorites.ini` files retain their
+  existing Modern fallback behavior.
+
 ## Tutor Behavior Outside PONDER
 
 - Non-`PONDER` modes keep their existing tutor behavior.
@@ -805,22 +902,62 @@ retro engine. A new such place in the original needs the second line too.
 
 ## Engine Resource Updates
 
+- Keep Linux runtime selection in `install-engines.sh` so fresh installs and
+  staged updates use the same archives. Older glibc or libstdc++ selects
+  v4.2.0 for small on both architectures and large including MAME on aarch64.
+  Retain the four historical assets listed in `install-engines.md` during cleanup.
+  Keep the updater's MAME startup check even for historical builds.
+- On older x86_64 runtimes, resolve a requested `large` package before backup
+  or download. Default to `small` interactively and reject unattended `large`.
+  Confirmed x86_64 large uses the same current engine and MAME archives as Trixie.
+  The main installer can run before cloning the repository. Keep its early
+  selection function in sync with the standalone engine installer.
+- Reject detected runtimes below glibc 2.34 or GLIBCXX_3.4.30 before
+  installing engines. Web and DGT engine updates must check the unattended
+  large selection before moving any resources. Only the main loop requests
+  reboot, after successful backup and scheduling of the engine update.
+
 - In `install-picochess.sh`, default/explicit `small` is for a fast initial
   installation. It must not back up, replace or downgrade existing engine
   resources. Only explicit `large` (including the legacy `lite` alias) requests
   the main installer's broad backup and reinstall. `noengines` skips both.
 - `install-engines.sh` installs missing resource directories. A clean reinstall
   using `move-engines-to-backup.sh` requires manual restoration of user data.
+  Roll back partial backup moves before returning failure. Keep the previous
+  backup separate so optional resources cannot leak into a later small backup.
+  Restore-all requires the architecture directory and skips absent optional
+  resources. Explicit single-resource restores still require the requested backup.
 - `update-engines.py` is the preservation workflow for existing Linux engine
   installations. Stage downloads before replacing live directories; preserve
-  collected ROMs, software-list subfolders, MAME settings and selected retro/
-  favorites menu entries. Refresh those entries from packaged catalog metadata
-  without expanding or reducing the user's selection.
+  ROMs and artwork absent from the package, software-list subfolders, MAME
+  settings, locally added engine binaries and their `engines.ini` entries,
+  and selected retro/favorites menu entries, including older entries absent
+  from the package. Refresh those menu entries from packaged catalog metadata
+  without expanding or reducing the user's selection. Packaged engine and
+  artwork files replace installed files at the same path, including Stockfish
+  and LC0; do not add version-based exceptions for local builds. Fork: no
+  installed ROM is replaced and none is added, unlike in the original; recommend
+  `./mess -verifyroms` after updating. Preserve installed
+  per-entry comment lines in retro/favorites menus, including `; Comments:`
+  notes, and include packaged comments for those selected entries.
 - Keep unique backups of replaced directories and roll back a failed directory
   replacement. Do not silently overwrite previous update backups, prune ROMs,
   or replace a user's retro selection with the pack's default/full catalog.
 - Packaged engine settings may be refreshed; retain their previous versions in
   the backup. Keep the preservation updater separate from clean installation.
+- The Windows and macOS installers install official prebuilt Lc0 as an
+  optional `Lc0` resource: the Windows CPU OpenBLAS build and, on macOS, the
+  universal binary with `Backend = blas` (Apple Accelerate). Keep OpenBLAS
+  as the installer default; an NVIDIA build is an explicit user choice in
+  `update-engine-resources.md`. Install the same catalog entries as Linux. On
+  Windows the extra entries are copies of `lc0.exe`, because symlinks need
+  administrator rights; macOS uses symlinks. Validate every entry with a real
+  search before installing, append catalog sections after Stockfish, and
+  treat a failed Lc0 step as a warning that leaves Stockfish usable.
+- Release archives are pinned by SHA-256 in the Linux, macOS and Windows
+  installers and verified before unpacking. Publish `SHA256SUMS` with every
+  release, and update the pinned values whenever an asset is added or
+  re-uploaded under an existing tag; never add a bypass for the check.
 - LC0 network weights are shared across architectures and operating systems.
   Install the complete archive only when the weights directory is missing.
   Do not inspect or repair individual networks. Refreshing weights requires
@@ -1033,7 +1170,7 @@ small, because upstream is merged into this fork by merge commit.
 - A DGT board reports a position once, when the pieces have come to rest. A
   move that stands on the board at a moment when PicoChess cannot use it would
   wait until a piece is touched again, with the clock running at Lichess. Two
-  things take it again. `_allow_early_user_fen_rescan()` in `mainloop.py`
+  things take it again. `_retry_early_user_fen()` in `mainloop.py`
   notices an own move that arrived while the opponent's move was still being
   taken over (the half second of `start_clock()`) and calls
   `lichess_early_move()`, which fires `Event.FEN` at once. And every round of
@@ -1049,8 +1186,8 @@ small, because upstream is merged into this fork by merge commit.
   that was taken back the king on e1 with the rook still on f1 would otherwise be
   sent as Rh1-f1. Keep `OWN_MOVE_REST` above the
   time an own move normally needs: the clock is stopped first, which takes most
-  of a second. The same race exists in engine games (PicoChess then waits for
-  the piece to be touched again); it is corrected for Lichess only.
+  of a second. In engine games `_retry_early_user_fen()` of the original program
+  does the same since v4.4.2.
 - The rounds of the session come every `RECONCILE_INTERVAL`. While PicoChess
   could not take something yet, the next round comes after `RETRY_INTERVAL`:
   `lichess_opponent_move()` or `lichess_clock_changed()` returned False, an
@@ -1550,8 +1687,15 @@ that a computer without the appliance behaves as upstream does.
 - `install-appliance.sh` may break off anywhere and be run again. It checks what is
   there instead of remembering what it did, fetches engines into a folder of their own
   and moves only complete ones into place, and ends with a check of its own. Exit codes:
-  0 done, 1 stopped with a reason, 2 wrong option. `install-picochess.sh` reports success
-  even when a step failed, so never rely on its exit code.
+  0 done, 1 stopped with a reason, 2 wrong option. `install-picochess.sh` tells only some
+  failed steps with its exit code, so never rely on it.
+- Scripts that the user may start as root lie in `/usr/local/libexec/picochess` and belong to root. The installer puts
+  them there; `install_bluetooth_scripts()` in `appliance/system.py` renews them with an update. A new one belongs into
+  `HELPERS` there, and its source into `SYSTEM_PATHS` of `appliance/update.py`. Never let a sudo rule name a file in the
+  PicoChess folder.
+- The Python of the system gets no rights (`setcap`) any more: `picochess.service` gives them to PicoChess alone
+  (`AmbientCapabilities`). `drop_python_rights()` takes the old ones away at the next start of the computer, except with a
+  DGT Pi, and only when the unit has that line.
 - Everything the kiosk installs comes from the package sources of the operating system,
   free software only.
 - `HooksTest` in `tests/test_appliance.py` checks the hooks in the upstream files. When
@@ -1686,6 +1830,8 @@ saying so until it was. The tests are in `tests/test_other_eboards.py`.
   uses the board (`serve_app()`) it reports positions like the other boards, because there a takeback
   of the player is no command and a move has to be compared with what the server or the app waits for.
   It has made a move of the opponent as soon as it shows it; the hand follows, unseen.
+  The original suppresses the numbered echo of such a move since v4.4.2. This fork does not: that echo is what tells
+  PicoChess that the move was made (`_handle_move_line()`). Keep it so in a merge.
 - The chips of a Certabo do not tell their colour. `CertaboCalibrator._is_turned()` and
   `Protocol._colours_are_wrong()` find out who sits where; `colours_confirmed` in its settings ends
   that once White has begun with the colours that were found. Without it a black piece that is
@@ -1943,6 +2089,8 @@ The package `accounts/` decides who may do what from another device; the guide i
   an administrator, the trainer for any user. A new page that is not for everybody calls
   one of them in every method, after a wait once more. A merge from upstream must not bring
   back `WWW-Authenticate`: the browser would ask for the user of the Raspberry Pi again.
+  `_require_auth_if_remote()` is a plain function here and a coroutine in the original since v4.4.2: take the `await` away
+  from every call that a merge brings, or the page fails with an exception.
 - The display may do everything, except give rights (see below). `appliance.common.is_here()` alone decides what that is: an
   address of this computer and its name in `Host`, because a web site can lead its own name to
   127.0.0.1. Whatever would put a proxy on the computer in front of PicoChess gives

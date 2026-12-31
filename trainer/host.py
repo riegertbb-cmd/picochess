@@ -78,6 +78,7 @@ PASSED_ON = (
     Event.BOARD_CONNECTION_RESTORED,
     Event.SHUTDOWN,
     Event.REBOOT,
+    Event.RESTART,
     Event.EXIT,
 )
 # These come by themselves, or only prepare something that is refused right after. Nobody waits for an answer.
@@ -1002,7 +1003,6 @@ class TrainerHost:
             await Observable.fire(Event.NEW_GAME(pos960=518))
         elif flip_board_fen(steine) == start:
             # As if the board reported it now: PicoChess sees who sits where, turns the board and begins a new game.
-            main.state.dgtmenu.allow_dgt_fen_rescan(start)
             await DisplayMsg.show(Message.DGT_FEN(fen=roh, raw=True))
         else:
             await Observable.fire(Event.FEN(fen=steine))

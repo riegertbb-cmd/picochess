@@ -1,18 +1,23 @@
 # Installing PicoChess on Windows
 
-The Windows installer prepares PicoChess and can install the small AMD64 engine
-pack. It does not install Windows services, scheduled tasks, drivers, firewall
+The Windows installer prepares PicoChess and can install official Stockfish
+and Lc0 for AMD64. It does not install Windows services, scheduled tasks, drivers, firewall
 rules, or Linux host integrations. It can use an existing repository checkout
 or clone the repository when the selected installation directory is absent or
 empty.
 
-The supported Python range is CPython 3.11 through 3.13 for x64/AMD64. The
-currently validated baseline is CPython 3.13 on 64-bit Windows.
+The supported Python range is CPython 3.11 through 3.15 for x64/AMD64. The
+currently validated baseline is CPython 3.15.3 on 64-bit Windows. A current
+patch release is recommended: 3.11.18, 3.12.16, 3.13.18, 3.14.10 and 3.15.2
+add the `ssl` denylist of known compromised certificates described in
+[CVE-2026-115557](https://nvd.nist.gov/vuln/detail/cve-2026-115557). Debian
+treats this as security feature work rather than a vulnerability, so Raspberry
+Pi and Debian Trixie installations keep running the system Python 3.13.5.
 
 ## Prerequisites
 
 - 64-bit Windows 10 or Windows 11.
-- CPython 3.11, 3.12, or 3.13 from
+- CPython 3.11, 3.12, 3.13, 3.14, or 3.15 from
   <https://www.python.org/downloads/windows/>. Select **Windows installer
   (64-bit)** for x64/AMD64, not **Windows installer (ARM64)**. Although both
   builds are 64-bit, the current Windows dependencies do not support ARM64.
@@ -62,7 +67,7 @@ only on a clean branch using a fast-forward-only pull:
 The default resource selection is:
 
 ```text
-Engines, Books, OpeningData, Games
+Engines, Lc0, Books, OpeningData, Games
 ```
 
 Select a subset or skip all resource downloads with:
@@ -117,16 +122,60 @@ before it can safely become an installer option.
 
 ## Engines and configuration
 
-The default resource selection downloads the small Windows AMD64 engine pack
-from the PicoChess v4.3.5 GitHub release and installs it under:
+The default resource selection downloads the official
+[Stockfish 19 Windows x86-64 universal build](https://github.com/official-stockfish/Stockfish/releases/tag/sf_19)
+and keeps its upstream file name. A separate PicoChess v4.4.1 metadata archive
+supplies only `engines.ini` and the Elo levels in
+`stockfish-windows-x86-64-universal.exe.uci`. Both downloads have pinned
+SHA-256 checksums, and Stockfish must answer the UCI handshake before anything
+is installed under:
 
 ```text
 engines\AMD64\
 ```
 
+An existing `engines\AMD64` directory is kept. If it does not contain the
+official Stockfish file, for example an earlier installation with
+`a-stockf.exe`, the installer warns and leaves it unchanged. Rerun with
+`-ForceResources` to back it up and install official Stockfish.
+
 The installer always preserves an existing `picochess.ini`. If it is missing,
 the installer copies `picochess.ini.example-web-AMD64` to `picochess.ini`. That
-example is configured for the bundled `a-stockf.exe` engine and web-only use.
+example uses `engines\AMD64\stockfish-windows-x86-64-universal.exe` as both the
+playing engine and `tutor-engine`, and is set up for web-only use. An earlier
+`picochess.ini` that names `a-stockf.exe` must be updated by hand after
+switching to the official Stockfish file.
+
+### Lc0
+
+The `Lc0` resource installs the official
+[Lc0 v0.32.1 CPU build with OpenBLAS](https://github.com/LeelaChessZero/lc0/releases/tag/v0.32.1)
+next to Stockfish in `engines\AMD64`. It adds the same catalog entries as
+Linux: `lc0.exe`, `classic.exe`, `elitev2.exe`, `maiav0321.exe` and
+`maia3.exe`. The extra entries are copies of `lc0.exe`, each with its own
+levels file from a PicoChess v4.4.1 metadata archive. When
+`engines\lc0_weights` is missing, the installer also downloads the shared
+`lc0_weights.tar.gz` (about 620 MB) and points the levels files at it. An
+existing weights folder is reused as it is.
+
+All downloads have pinned SHA-256 checksums. Before installing, each entry
+must complete a short search with its network. Lc0 is added to an existing
+`engines\AMD64` without changing Stockfish, and its catalog sections are
+appended after the existing ones. If the Lc0 step fails, the installer warns
+and continues; Stockfish remains usable. To install or retry only Lc0:
+
+```powershell
+.\install-picochess-windows.ps1 -Resources Lc0
+```
+
+To use an NVIDIA graphics card instead of OpenBLAS, see the
+[Windows and macOS Lc0 section](../update-engine-resources.md#windows-and-macos-lc0)
+of the engine update guide.
+
+To add an engine you already have, such as Fritz or another commercial UCI
+engine, next to Stockfish, see
+[Adding your own UCI engine](../add-own-engine.md). The guide includes a
+prompt for an AI coding assistant.
 
 To install the other resource packs without the engine, pass an explicit list:
 

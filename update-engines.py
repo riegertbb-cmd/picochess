@@ -71,17 +71,58 @@ def catalog(path):
     return parser, manufacturers
 
 
+def entry_comments(path):
+    """Collect comments belonging to entries, including comments before headers."""
+    comments = {}
+    if not path.is_file():
+        return comments
+    section = None
+    pending = []
+    after_blank = True
+    leading = False
+    for line in path.read_text(encoding="utf-8-sig").splitlines():
+        header = re.fullmatch(r"\s*\[([^\]]+)\]\s*", line)
+        if header:
+            if pending and section is not None and not leading:
+                comments.setdefault(section, []).extend(pending)
+                pending = []
+            section = header[1]
+            comments.setdefault(section, []).extend(pending)
+            pending = []
+            after_blank = False
+        elif line.lstrip().startswith((";", "#")):
+            if not re.fullmatch(r"; Manufacturer: (.+?)\s*", line):
+                if not pending:
+                    leading = after_blank
+                pending.append(line)
+        elif not line.strip():
+            if pending and section is not None and not leading:
+                comments.setdefault(section, []).extend(pending)
+                pending = []
+            after_blank = True
+        elif line.strip() and section is not None:
+            comments.setdefault(section, []).extend(pending)
+            pending = []
+            after_blank = False
+    if section is not None:
+        comments.setdefault(section, []).extend(pending)
+    return comments
+
+
 def preserve_menu(old_path, new_arch):
     """Keep selection/order, refreshing metadata from the downloaded catalogs."""
     if not old_path.is_file():
         return
     old, old_makers = catalog(old_path)
-    available, makers = {}, {}
+    old_comments = entry_comments(old_path)
+    available, makers, packaged_comments = {}, {}, {}
     for name in ("engines.ini", "retro.ini", "engines_ini/all_retro.ini"):
         current, current_makers = catalog(new_arch / name)
+        current_comments = entry_comments(new_arch / name)
         for section in current.sections():
             available[section] = dict(current[section])
             makers[section] = current_makers.get(section, "")
+            packaged_comments[section] = current_comments.get(section, [])
     rows = []
     for section in old.sections():
         if section not in available:
@@ -93,6 +134,9 @@ def preserve_menu(old_path, new_arch):
     for section, values, maker in rows:
         if grouped:
             text += f"; Manufacturer: {maker or 'Other'}\n"
+        comments = list(dict.fromkeys(old_comments.get(section, []) + packaged_comments.get(section, [])))
+        if comments:
+            text += "\n".join(comments) + "\n"
         single = configparser.ConfigParser(interpolation=None)
         single.optionxform = str
         single[section] = values
@@ -101,6 +145,35 @@ def preserve_menu(old_path, new_arch):
         text += output.getvalue()
     (new_arch / old_path.name).write_text(text, encoding="utf-8")
     print(f"Preserved {old_path.name}: {len(rows)} entries in their original order", flush=True)
+
+
+def preserve_extra_engines(old_path, new_path):
+    """Keep locally added engines visible when refreshing the packaged catalog."""
+    if not old_path.is_file():
+        return
+    old, old_makers = catalog(old_path)
+    packaged, _ = catalog(new_path)
+    comments = entry_comments(old_path)
+    additions = io.StringIO()
+    count = 0
+    for section in old.sections():
+        if section in packaged:
+            continue
+        maker = old_makers.get(section)
+        if maker:
+            additions.write(f"; Manufacturer: {maker}\n")
+        for comment in comments.get(section, []):
+            additions.write(f"{comment}\n")
+        single = configparser.ConfigParser(interpolation=None)
+        single.optionxform = str
+        single[section] = dict(old[section])
+        single.write(additions)
+        count += 1
+    if count:
+        with new_path.open("a", encoding="utf-8") as output:
+            output.write("\n# Locally added engines retained by update-engines.py\n")
+            output.write(additions.getvalue())
+        print(f"Preserved {count} locally added engines.ini entries", flush=True)
 
 
 def swap(engines, staged, backup, resources):
@@ -141,13 +214,13 @@ def validate_mame(path):
     if result.returncode:
         raise RuntimeError(
             "The downloaded MAME executable cannot run on this system. "
-            "The v4.4.0 builds need Trixie-compatible libraries; x86_64 also needs "
-            "libqt6gui6 and libqt6widgets6.\n" + result.stdout + result.stderr
+            "Current builds and historical x86_64 MAME need glibc 2.38 and GLIBCXX_3.4.32. "
+            "Current x86_64 builds also need libqt6gui6 and libqt6widgets6.\n" + result.stdout + result.stderr
         )
     print(result.stdout.splitlines()[0], flush=True)
 
 
-def update(repo, arch, variant, backup):
+def update(repo, arch, variant, backup, *, confirmed=False):
     engines = repo / "engines"
     with tempfile.TemporaryDirectory(prefix="staging-", dir=backup) as directory:
         staged_repo = Path(directory)
@@ -159,8 +232,11 @@ def update(repo, arch, variant, backup):
                 link = staged / name
                 link.parent.mkdir(parents=True, exist_ok=True)
                 link.symlink_to(engines / name, target_is_directory=True)
+        command = ["sh", str(repo / "install-engines.sh"), variant]
+        if confirmed:
+            command.append("--confirmed-limited")
         subprocess.run(
-            ["sh", str(repo / "install-engines.sh"), variant],
+            command,
             env={**os.environ, "REPO_DIR": str(staged_repo)}, check=True,
         )
         resources = [arch]
@@ -173,6 +249,8 @@ def update(repo, arch, variant, backup):
                 raise RuntimeError(f"Downloaded resource is missing or empty: {name}")
         if not (staged / arch / "engines.ini").is_file():
             raise RuntimeError("Downloaded engine pack has no engines.ini")
+        preserve_extra_engines(engines / arch / "engines.ini",
+                               staged / arch / "engines.ini")
         # Refresh menus before adding any older, unbundled files to the new tree.
         for menu in ("retro.ini", "favorites.ini"):
             preserve_menu(engines / arch / menu, staged / arch)
@@ -241,6 +319,20 @@ def main():
         ["systemctl", "is-active", "--quiet", "picochess"], capture_output=True, check=False,
     ).returncode == 0:
         parser.error("PicoChess is running. Stop it with sudo systemctl stop picochess")
+    # Resolve the package before creating a backup. Staging and swapping must
+    # use the same size, including when the user chooses small at the prompt.
+    confirmed = False
+    if args.variant:
+        selection = subprocess.run(
+            ["sh", str(repo / "install-engines.sh"), "--select-only", args.variant],
+            env={**os.environ, "REPO_DIR": str(repo)}, stdout=subprocess.PIPE, text=True,
+        )
+        if selection.returncode:
+            return 1
+        args.variant = selection.stdout.strip()
+        if args.variant not in ("small", "large"):
+            parser.error("Unexpected package selection from install-engines.sh")
+        confirmed = arch == "x86_64" and args.variant == "large"
     backup_root = repo / "engines" / ".update-backups"
     backup_root.mkdir(parents=True, exist_ok=True)
     with (backup_root / ".lock").open("w") as lock:
@@ -254,7 +346,7 @@ def main():
             if args.restore:
                 restore(repo, arch, args.restore.resolve(), backup)
             else:
-                update(repo, arch, args.variant, backup)
+                update(repo, arch, args.variant, backup, confirmed=confirmed)
         except (OSError, RuntimeError, ValueError, configparser.Error, subprocess.SubprocessError) as error:
             print(f"Update failed: {error}\nCheck the live resources and {backup} "
                   "before restarting PicoChess.", file=sys.stderr)

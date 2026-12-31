@@ -4,9 +4,10 @@ Installs the Windows PicoChess Python environment and portable data resources.
 
 .DESCRIPTION
 The installer can use the checkout containing this script or clone PicoChess
-into a user-selected directory. It creates a Python 3.11-3.13 AMD64 virtual environment,
+into a user-selected directory. It creates a Python 3.11-3.15 AMD64 virtual environment,
 installs requirements.txt, initializes writable runtime files, and optionally
-downloads the Windows engine pack, books, opening data, and games database data.
+downloads official Stockfish and Lc0 with PicoChess engine metadata, the
+shared Lc0 weights, books, opening data, and games database data.
 
 It deliberately does not install Windows services, scheduled tasks, drivers,
 firewall rules, or Linux host integrations.
@@ -16,8 +17,10 @@ PicoChess checkout to use or create. When omitted, the checkout containing
 this script is used if possible; otherwise %USERPROFILE%\PicoChess is used.
 
 .PARAMETER Resources
-Portable resource packs to install. The default is Engines, Books, OpeningData,
-Games.
+Portable resource packs to install. The default is Engines, Lc0, Books,
+OpeningData, Games. Lc0 also downloads the shared Lc0 weights (about 620 MB)
+when engines\lc0_weights is missing. A failed Lc0 installation is reported as
+a warning and leaves Stockfish usable.
 
 .PARAMETER SkipResources
 Do not download any resource packs.
@@ -44,7 +47,7 @@ Only inspect prerequisites and the selected existing checkout. Make no changes.
 param(
     [string]$InstallDir,
 
-    [string[]]$Resources = @("Engines", "Books", "OpeningData", "Games"),
+    [string[]]$Resources = @("Engines", "Lc0", "Books", "OpeningData", "Games"),
 
     [switch]$SkipResources,
     [switch]$UpdateRepo,
@@ -61,18 +64,56 @@ $repositoryUrl = "https://github.com/JohanSjoblom/picochess.git"
 $repositoryBranch = "master"
 $selectedResources = @()
 $resourceDefinitions = @{
+    # Official Stockfish is downloaded unmodified and keeps its upstream file
+    # name. PicoChess supplies only its catalog and level metadata.
     Engines = @{
-        Url = "https://github.com/JohanSjoblom/picochess/releases/download/v4.3.5/picochess-amd64-engines-small-v4.3.5.zip"
-        Archive = "picochess-amd64-engines-small-v4.3.5.zip"
-        ArchiveType = "Zip"
+        ArchiveType = "StarterEngine"
         Destination = "engines\AMD64"
-        Marker = "a-stockf.exe"
-        Sha256 = "B939C1C4D035BCC96B6C8B71769724DE8B1965AE71A2E98566C3F7B05055B9BC"
+        Marker = "stockfish-windows-x86-64-universal.exe"
+        Engine = @{
+            Url = "https://github.com/official-stockfish/Stockfish/releases/download/sf_19/stockfish-windows-x86-64-universal.zip"
+            Archive = "stockfish-windows-x86-64-universal.zip"
+            Sha256 = "3C8BF1F9EA66A09350A40DF4F632288285AC206D99F33AB5842C408FC30B48A7"
+            ArchivePath = "stockfish/stockfish-windows-x86-64-universal.exe"
+            LicensePath = "stockfish/Copying.txt"
+        }
+        Metadata = @{
+            Url = "https://github.com/JohanSjoblom/picochess/releases/download/v4.4.1/picochess-amd64-engines-metadata-v4.4.1.zip"
+            Archive = "picochess-amd64-engines-metadata-v4.4.1.zip"
+            Sha256 = "55AF2842A4E19DDC998AF61657AAFD81A3F35EE32893B774A02AFDEA99686A2F"
+        }
+    }
+    # Official Lc0 CPU (OpenBLAS) build. The extra catalog entries are copies of
+    # lc0.exe, because Windows symlinks need administrator rights.
+    Lc0 = @{
+        ArchiveType = "Lc0Engine"
+        Destination = "engines\AMD64"
+        Marker = "lc0.exe"
+        Profiles = @("classic.exe", "elitev2.exe", "maiav0321.exe", "maia3.exe")
+        Engine = @{
+            Url = "https://github.com/LeelaChessZero/lc0/releases/download/v0.32.1/lc0-v0.32.1-windows-cpu-openblas.zip"
+            Archive = "lc0-v0.32.1-windows-cpu-openblas.zip"
+            Sha256 = "B2CAA8443F0E0CB15CF76C335C53985F2973CD6438E77D3E2366CD21D2EFFA38"
+            Files = @("lc0.exe", "libopenblas.dll", "mimalloc-override.dll", "mimalloc-redirect.dll")
+        }
+        Metadata = @{
+            Url = "https://github.com/JohanSjoblom/picochess/releases/download/v4.4.1/picochess-amd64-lc0-metadata-v4.4.1.zip"
+            Archive = "picochess-amd64-lc0-metadata-v4.4.1.zip"
+            Sha256 = "D40FC71B549730605B74EA86877AE9B63DE4B7E90C173F13585736B456909459"
+        }
+        Weights = @{
+            Url = "https://github.com/JohanSjoblom/picochess/releases/download/v4.4.1/lc0_weights.tar.gz"
+            Archive = "lc0_weights.tar.gz"
+            Sha256 = "6B4D6B0C23FDD8F3E955A639B597AAEFA403452B692CE012C03145B35F84E66F"
+            Destination = "engines\lc0_weights"
+            Marker = "792013-192x15.txt"
+        }
     }
     Books = @{
         Url = "https://github.com/JohanSjoblom/picochess/releases/download/v4.2.0/books.tar.gz"
         Archive = "books.tar.gz"
         ArchiveType = "TarGz"
+        Sha256 = "9180E22FE93EF23E6538410584FD49CA098B885C2BF8E4AEC1BD11CA95268778"
         Destination = "books"
         Marker = "books.ini"
     }
@@ -80,6 +121,7 @@ $resourceDefinitions = @{
         Url = "https://github.com/JohanSjoblom/picochess/releases/download/v4.2.0/openingdata.tar.gz"
         Archive = "openingdata.tar.gz"
         ArchiveType = "TarGz"
+        Sha256 = "498FC77D8ABA7E56992F798CFC8CC375FE7F5B42D19634D7C77D8E38CBDE891E"
         Destination = "obooksrv"
         Marker = "opening.data"
     }
@@ -87,6 +129,7 @@ $resourceDefinitions = @{
         Url = "https://github.com/JohanSjoblom/picochess/releases/download/v4.2.0/gamesdb.tar.gz"
         Archive = "gamesdb.tar.gz"
         ArchiveType = "TarGz"
+        Sha256 = "7BAC6A0BF402DD1C23E7DA8DDF8A19F3391A6BE607470280671818E88C350C79"
         Destination = "gamesdb"
         Marker = "get_games.tcl"
     }
@@ -186,7 +229,7 @@ function Get-SupportedPython {
     }
     $launcher = Get-Command "py.exe" -ErrorAction SilentlyContinue
     if ($launcher) {
-        foreach ($version in @("3.13", "3.12", "3.11")) {
+        foreach ($version in @("3.15", "3.14", "3.13", "3.12", "3.11")) {
             $candidates += ,@{ File = $launcher.Source; Prefix = @("-$version"); ExistingVenv = $false }
         }
     }
@@ -217,11 +260,11 @@ function Get-SupportedPython {
         }
         if ($exitCode -ne 0 -and $candidate.ExistingVenv) {
             Write-Warning "The existing PicoChess virtual environment could not run its Python interpreter."
-            throw "Rerun this installer with -RecreateVenv after installing CPython 3.11-3.13 x64 (AMD64)."
+            throw "Rerun this installer with -RecreateVenv after installing CPython 3.11-3.15 x64 (AMD64)."
         }
         if ($exitCode -eq 0 -and $result.Count -gt 0) {
             $details = [string]$result[-1]
-            if ($details -match '^3\.(11|12|13)\|64\|AMD64$') {
+            if ($details -match '^3\.(11|12|13|14|15)\|64\|AMD64$') {
                 return @{
                     File = [string]$candidate.File
                     Prefix = @($candidate.Prefix)
@@ -230,7 +273,7 @@ function Get-SupportedPython {
             }
             $detectedPythons += $details
             if ($candidate.ExistingVenv) {
-                Write-Warning "The existing PicoChess virtual environment uses unsupported Python '$details'. PicoChess on Windows requires CPython 3.11-3.13 x64 (AMD64), not ARM64 or 32-bit Python."
+                Write-Warning "The existing PicoChess virtual environment uses unsupported Python '$details'. PicoChess on Windows requires CPython 3.11-3.15 x64 (AMD64), not ARM64 or 32-bit Python."
                 throw "Rerun this installer with -RecreateVenv after installing a supported x64 (AMD64) Python."
             }
         }
@@ -240,7 +283,7 @@ function Get-SupportedPython {
     if ($detectedSummary) {
         Write-Warning "Unsupported Python detected: $detectedSummary. ARM64 and 32-bit Python builds are not supported by the current Windows dependencies."
     }
-    throw "CPython 3.11-3.13 x64 (AMD64) was not found. Install the Windows '64-bit' build from python.org (not the 'ARM64' build), enable the Python launcher or PATH option, and rerun this installer."
+    throw "CPython 3.11-3.15 x64 (AMD64) was not found. Install the Windows '64-bit' build from python.org (not the 'ARM64' build), enable the Python launcher or PATH option, and rerun this installer."
 }
 
 function Ensure-Repository {
@@ -373,8 +416,291 @@ function Move-ResourceToBackup {
     $backupRoot = Join-Path $env:LOCALAPPDATA "PicoChess\backups\$timestamp"
     New-Item -ItemType Directory -Path $backupRoot -Force | Out-Null
     $backupPath = Join-Path $backupRoot $ResourceName
+    # Nested resources such as engines\AMD64 need their parent folder.
+    New-Item -ItemType Directory -Path (Split-Path -Parent $backupPath) -Force | Out-Null
     Move-Item -LiteralPath $ExistingPath -Destination $backupPath
     Write-Status "Existing resource moved to: $backupPath"
+}
+
+function Save-VerifiedDownload {
+    param(
+        [string]$Name,
+        [string]$Url,
+        [string]$OutFile,
+        [string]$Sha256
+    )
+
+    Invoke-WebRequest -Uri $Url -OutFile $OutFile -UseBasicParsing
+    if ($Sha256) {
+        # Avoid Get-FileHash: Windows PowerShell 5.1 started by an app launched
+        # from PowerShell 7 inherits its PSModulePath and cannot load it (#636).
+        $stream = [IO.File]::OpenRead($OutFile)
+        try {
+            $sha256Algorithm = [Security.Cryptography.SHA256]::Create()
+            $actualHash = [BitConverter]::ToString($sha256Algorithm.ComputeHash($stream)).Replace("-", "")
+        }
+        finally {
+            $stream.Dispose()
+        }
+        if ($actualHash -ne $Sha256) {
+            throw "$Name archive checksum mismatch. Expected $Sha256, received $actualHash."
+        }
+    }
+}
+
+function Install-StarterEngine {
+    param(
+        [hashtable]$Definition,
+        [string]$RepositoryPath,
+        [string]$TemporaryRoot,
+        [switch]$ReplaceExisting
+    )
+
+    $engineName = $Definition.Marker
+    $destination = Join-Path $RepositoryPath $Definition.Destination
+    if ((Test-Path -LiteralPath (Join-Path $destination $engineName)) -and -not $ReplaceExisting) {
+        Write-Status "Stockfish already installed; keeping $destination"
+        return
+    }
+    if ((Test-Path -LiteralPath $destination) -and -not $ReplaceExisting) {
+        # Keep user-installed engines. -ForceResources backs them up first.
+        Write-Warning "Keeping existing engine directory without $engineName`: $destination"
+        Write-Status "Rerun with -ForceResources to back it up and install official Stockfish."
+        return
+    }
+
+    $resourceRoot = Join-Path $TemporaryRoot "Engines"
+    $engineExtract = Join-Path $resourceRoot "engine"
+    $metadataExtract = Join-Path $resourceRoot "metadata"
+    $stageRoot = Join-Path $resourceRoot "stage"
+    New-Item -ItemType Directory -Path $engineExtract, $metadataExtract, $stageRoot -Force | Out-Null
+
+    Write-Step "Downloading official Stockfish for Windows"
+    $engineArchive = Join-Path $resourceRoot $Definition.Engine.Archive
+    Save-VerifiedDownload -Name "Stockfish" -Url $Definition.Engine.Url -OutFile $engineArchive -Sha256 $Definition.Engine.Sha256
+    Assert-SafeZipArchiveEntries -ArchivePath $engineArchive
+    Expand-Archive -LiteralPath $engineArchive -DestinationPath $engineExtract
+
+    $engineSource = Join-Path $engineExtract $Definition.Engine.ArchivePath
+    if (-not (Test-Path -LiteralPath $engineSource -PathType Leaf)) {
+        throw "Stockfish archive did not contain $($Definition.Engine.ArchivePath). Nothing was installed."
+    }
+    $stagedEngine = Join-Path $stageRoot $engineName
+    Copy-Item -LiteralPath $engineSource -Destination $stagedEngine
+    $licenseSource = Join-Path $engineExtract $Definition.Engine.LicensePath
+    if (Test-Path -LiteralPath $licenseSource -PathType Leaf) {
+        Copy-Item -LiteralPath $licenseSource -Destination (Join-Path $stageRoot "Copying.txt")
+    }
+
+    # The handshake also proves that this CPU can execute the downloaded binary.
+    # The leading empty line absorbs the BOM Windows PowerShell 5.1 writes to stdin.
+    $uciOutput = @("", "uci", "isready", "quit") | & $stagedEngine 2>&1 | ForEach-Object { ([string]$_).Trim() }
+    if ($LASTEXITCODE -ne 0 -or $uciOutput -notcontains "uciok" -or $uciOutput -notcontains "readyok") {
+        throw "Downloaded Stockfish did not complete the UCI handshake. Nothing was installed. Output: $($uciOutput -join ' | ')"
+    }
+    Write-Status "Stockfish answered uciok and readyok"
+
+    Write-Step "Downloading PicoChess Windows engine metadata"
+    $metadataArchive = Join-Path $resourceRoot $Definition.Metadata.Archive
+    Save-VerifiedDownload -Name "Engine metadata" -Url $Definition.Metadata.Url -OutFile $metadataArchive -Sha256 $Definition.Metadata.Sha256
+    Assert-SafeZipArchiveEntries -ArchivePath $metadataArchive
+    Expand-Archive -LiteralPath $metadataArchive -DestinationPath $metadataExtract
+    $catalog = Join-Path $metadataExtract "engines.ini"
+    $levels = Join-Path $metadataExtract "$engineName.uci"
+    if (-not (Test-Path -LiteralPath $catalog -PathType Leaf) -or -not (Test-Path -LiteralPath $levels -PathType Leaf)) {
+        throw "Engine metadata archive must contain engines.ini and $engineName.uci. Nothing was installed."
+    }
+    if (@(Get-ChildItem -LiteralPath $metadataExtract -Recurse -File -Filter "*.exe").Count -gt 0) {
+        throw "Engine metadata archive must not contain engine executables. Nothing was installed."
+    }
+    if (-not (Select-String -LiteralPath $catalog -SimpleMatch "[$engineName]" -Quiet)) {
+        throw "Engine catalog is missing [$engineName]. Nothing was installed."
+    }
+    if (-not (Select-String -LiteralPath $levels -SimpleMatch "[Elo@2200]" -Quiet)) {
+        throw "Engine levels are missing Elo@2200. Nothing was installed."
+    }
+    Copy-Item -Path (Join-Path $metadataExtract "*") -Destination $stageRoot -Recurse
+
+    if (Test-Path -LiteralPath $destination) {
+        Move-ResourceToBackup -ExistingPath $destination -ResourceName $Definition.Destination
+    }
+    New-Item -ItemType Directory -Path (Split-Path -Parent $destination) -Force | Out-Null
+    Move-Item -LiteralPath $stageRoot -Destination $destination
+    Write-Status "Stockfish installed in $destination"
+}
+
+function Install-Lc0Weights {
+    param(
+        [hashtable]$Definition,
+        [string]$RepositoryPath,
+        [string]$TarCommand,
+        [string]$TemporaryRoot
+    )
+
+    $destination = Join-Path $RepositoryPath $Definition.Destination
+    if (Test-Path -LiteralPath $destination) {
+        # Shared with other platforms; refreshing it means moving the whole folder away first.
+        Write-Status "Reusing existing Lc0 weights in $destination"
+        return
+    }
+    if (-not $TarCommand) {
+        throw "Windows tar.exe is required to extract the Lc0 weights."
+    }
+
+    $weightsRoot = Join-Path $TemporaryRoot "Lc0Weights"
+    $extractRoot = Join-Path $weightsRoot "extract"
+    New-Item -ItemType Directory -Path $extractRoot -Force | Out-Null
+    $archivePath = Join-Path $weightsRoot $Definition.Archive
+
+    Write-Step "Downloading Lc0 weights (about 620 MB)"
+    Save-VerifiedDownload -Name "Lc0 weights" -Url $Definition.Url -OutFile $archivePath -Sha256 $Definition.Sha256
+    Assert-SafeArchiveEntries -TarCommand $TarCommand -ArchivePath $archivePath
+    Invoke-Native -FilePath $TarCommand -ArgumentList @("-xzf", $archivePath, "-C", $extractRoot)
+    Remove-Item -LiteralPath $archivePath -Force
+    if (-not (Test-Path -LiteralPath (Join-Path $extractRoot $Definition.Marker) -PathType Leaf)) {
+        throw "Lc0 weights archive did not contain $($Definition.Marker)."
+    }
+    New-Item -ItemType Directory -Path (Split-Path -Parent $destination) -Force | Out-Null
+    Move-Item -LiteralPath $extractRoot -Destination $destination
+    Write-Status "Lc0 weights installed in $destination"
+}
+
+function Install-Lc0 {
+    param(
+        [hashtable]$Definition,
+        [string]$RepositoryPath,
+        [string]$TarCommand,
+        [string]$TemporaryRoot,
+        [string]$VenvPython,
+        [switch]$ReplaceExisting
+    )
+
+    $destination = Join-Path $RepositoryPath $Definition.Destination
+    if ((Test-Path -LiteralPath (Join-Path $destination $Definition.Marker)) -and -not $ReplaceExisting) {
+        Write-Status "Lc0 already installed; keeping $destination"
+        return
+    }
+
+    Install-Lc0Weights -Definition $Definition.Weights -RepositoryPath $RepositoryPath -TarCommand $TarCommand -TemporaryRoot $TemporaryRoot
+    $weightsPath = Join-Path $RepositoryPath $Definition.Weights.Destination
+
+    $resourceRoot = Join-Path $TemporaryRoot "Lc0"
+    $engineExtract = Join-Path $resourceRoot "engine"
+    $metadataExtract = Join-Path $resourceRoot "metadata"
+    $stageRoot = Join-Path $resourceRoot "stage"
+    New-Item -ItemType Directory -Path $engineExtract, $metadataExtract, $stageRoot -Force | Out-Null
+
+    Write-Step "Downloading official Lc0 for Windows (OpenBLAS)"
+    $engineArchive = Join-Path $resourceRoot $Definition.Engine.Archive
+    Save-VerifiedDownload -Name "Lc0" -Url $Definition.Engine.Url -OutFile $engineArchive -Sha256 $Definition.Engine.Sha256
+    Assert-SafeZipArchiveEntries -ArchivePath $engineArchive
+    Expand-Archive -LiteralPath $engineArchive -DestinationPath $engineExtract
+    foreach ($fileName in $Definition.Engine.Files) {
+        $source = Join-Path $engineExtract $fileName
+        if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
+            throw "Lc0 archive did not contain $fileName."
+        }
+        Copy-Item -LiteralPath $source -Destination $stageRoot
+    }
+    $engineLicense = Join-Path $engineExtract "COPYING"
+    if (Test-Path -LiteralPath $engineLicense -PathType Leaf) {
+        Copy-Item -LiteralPath $engineLicense -Destination (Join-Path $stageRoot "lc0-COPYING.txt")
+    }
+    foreach ($entryName in $Definition.Profiles) {
+        Copy-Item -LiteralPath (Join-Path $stageRoot $Definition.Marker) -Destination (Join-Path $stageRoot $entryName)
+    }
+
+    Write-Step "Downloading PicoChess Windows Lc0 metadata"
+    $metadataArchive = Join-Path $resourceRoot $Definition.Metadata.Archive
+    Save-VerifiedDownload -Name "Lc0 metadata" -Url $Definition.Metadata.Url -OutFile $metadataArchive -Sha256 $Definition.Metadata.Sha256
+    Assert-SafeZipArchiveEntries -ArchivePath $metadataArchive
+    Expand-Archive -LiteralPath $metadataArchive -DestinationPath $metadataExtract
+    if (@(Get-ChildItem -LiteralPath $metadataExtract -Recurse -File -Filter "*.exe").Count -gt 0) {
+        throw "Lc0 metadata archive must not contain engine executables."
+    }
+    $catalog = Join-Path $metadataExtract "engines.ini"
+    if (-not (Test-Path -LiteralPath $catalog -PathType Leaf)) {
+        throw "Lc0 metadata archive is missing engines.ini."
+    }
+
+    # The level files use the Linux weights path; point them at this installation.
+    $utf8 = New-Object System.Text.UTF8Encoding $false
+    $weightsPrefix = $weightsPath.TrimEnd('\') + '\'
+    foreach ($engineName in @($Definition.Marker) + $Definition.Profiles) {
+        $levelSource = Join-Path $metadataExtract "$engineName.uci"
+        if (-not (Test-Path -LiteralPath $levelSource -PathType Leaf)) {
+            throw "Lc0 metadata archive is missing $engineName.uci."
+        }
+        if (-not (Select-String -LiteralPath $catalog -SimpleMatch "[$engineName]" -Quiet)) {
+            throw "Lc0 catalog is missing [$engineName]."
+        }
+        $levels = [IO.File]::ReadAllText($levelSource).Replace("/opt/picochess/engines/lc0_weights/", $weightsPrefix)
+        if ($levels.Contains("/opt/")) {
+            throw "$engineName.uci still contains a Linux path after rewriting."
+        }
+        foreach ($match in [regex]::Matches($levels, '(?m)^\s*WeightsFile\s*=\s*(.+?)\s*$')) {
+            if (-not (Test-Path -LiteralPath $match.Groups[1].Value -PathType Leaf)) {
+                throw "$engineName.uci needs a network that is missing: $($match.Groups[1].Value)"
+            }
+        }
+        [IO.File]::WriteAllText((Join-Path $stageRoot "$engineName.uci"), $levels, $utf8)
+    }
+
+    Write-Step "Checking Lc0 with a short search for each catalog entry"
+    $checkScript = Join-Path $RepositoryPath "scripts\check-lc0-engines.py"
+    Invoke-Native -FilePath $VenvPython -ArgumentList @("-I", $checkScript, $stageRoot)
+
+    $stagedFiles = @(Get-ChildItem -LiteralPath $stageRoot -File)
+    $existing = @($stagedFiles | Where-Object { Test-Path -LiteralPath (Join-Path $destination $_.Name) })
+    if ($existing.Count -gt 0) {
+        if (-not $ReplaceExisting) {
+            throw "Files with Lc0 names already exist in ${destination}: $(($existing | ForEach-Object Name) -join ', '). Rerun with -ForceResources to back them up and replace them."
+        }
+        if (-not $env:LOCALAPPDATA) {
+            throw "LOCALAPPDATA is not available; cannot safely back up existing Lc0 files."
+        }
+        $backupPath = Join-Path $env:LOCALAPPDATA "PicoChess\backups\$(Get-Date -Format 'yyyyMMdd-HHmmss')\$($Definition.Destination)"
+        New-Item -ItemType Directory -Path $backupPath -Force | Out-Null
+        foreach ($file in $existing) {
+            Move-Item -LiteralPath (Join-Path $destination $file.Name) -Destination $backupPath
+        }
+        Write-Status "Existing Lc0 files moved to: $backupPath"
+    }
+
+    New-Item -ItemType Directory -Path $destination -Force | Out-Null
+    $installed = @()
+    try {
+        foreach ($file in $stagedFiles) {
+            $target = Join-Path $destination $file.Name
+            Copy-Item -LiteralPath $file.FullName -Destination $target
+            $installed += $target
+        }
+
+        # Append missing catalog sections after the existing ones, so Stockfish stays first.
+        $catalogTarget = Join-Path $destination "engines.ini"
+        $existingCatalog = ""
+        if (Test-Path -LiteralPath $catalogTarget) {
+            $existingCatalog = [IO.File]::ReadAllText($catalogTarget)
+        }
+        $sections = [regex]::Split([IO.File]::ReadAllText($catalog), '(?m)^(?=\[)') | Where-Object { $_.Trim() }
+        $missing = @($sections | Where-Object { -not $existingCatalog.Contains(($_ -split "`r?`n")[0].Trim()) })
+        if ($missing.Count -gt 0) {
+            $separator = ""
+            if ($existingCatalog -and -not $existingCatalog.EndsWith("`n")) {
+                $separator = "`n"
+            }
+            if ($existingCatalog) {
+                $separator += "`n"
+            }
+            [IO.File]::AppendAllText($catalogTarget, $separator + (($missing | ForEach-Object { $_.TrimEnd() }) -join "`n`n") + "`n", $utf8)
+        }
+    } catch {
+        foreach ($target in $installed) {
+            Remove-Item -LiteralPath $target -Force -ErrorAction SilentlyContinue
+        }
+        throw
+    }
+    Write-Status "Lc0 installed in $destination"
 }
 
 function Install-ResourcePack {
@@ -403,13 +729,7 @@ function Install-ResourcePack {
     New-Item -ItemType Directory -Path $extractRoot -Force | Out-Null
 
     Write-Step "Downloading $Name"
-    Invoke-WebRequest -Uri $Definition.Url -OutFile $archivePath -UseBasicParsing
-    if ($Definition.ContainsKey("Sha256")) {
-        $actualHash = (Get-FileHash -LiteralPath $archivePath -Algorithm SHA256).Hash
-        if ($actualHash -ne $Definition.Sha256) {
-            throw "$Name archive checksum mismatch. Expected $($Definition.Sha256), received $actualHash."
-        }
-    }
+    Save-VerifiedDownload -Name $Name -Url $Definition.Url -OutFile $archivePath -Sha256 $(if ($Definition.ContainsKey("Sha256")) { $Definition.Sha256 } else { $null })
 
     switch ($Definition.ArchiveType) {
         "Zip" {
@@ -535,13 +855,15 @@ try {
                 continue
             }
             if (-not $resourceDefinitions.ContainsKey($normalizedResource)) {
-                throw "Unknown resource '$normalizedResource'. Choose Engines, Books, OpeningData, or Games."
+                throw "Unknown resource '$normalizedResource'. Choose Engines, Lc0, Books, OpeningData, or Games."
             }
             if ($selectedResources -notcontains $normalizedResource) {
                 $selectedResources += $normalizedResource
             }
         }
     }
+    # Stockfish must be installed before Lc0 joins its engine folder.
+    $selectedResources = @(@("Engines", "Lc0", "Books", "OpeningData", "Games") | Where-Object { $selectedResources -contains $_ })
 
     $targetPath = Get-InstallPath -RequestedPath $InstallDir
     $gitCommand = Get-GitCommand
@@ -598,18 +920,36 @@ try {
 
     if (-not $SkipResources) {
         $tarCommand = $null
-        if (@($selectedResources | Where-Object { $resourceDefinitions[$_].ArchiveType -eq "TarGz" }).Count -gt 0) {
-            $tar = Get-Command "tar.exe" -ErrorAction SilentlyContinue
-            if (-not $tar) {
-                throw "Windows tar.exe is required to extract the selected tar.gz resource packs."
+        if (@($selectedResources | Where-Object { $resourceDefinitions[$_].ArchiveType -in @("TarGz", "Lc0Engine") }).Count -gt 0) {
+            # Prefer Windows' bsdtar: a GNU tar earlier on PATH (Git usr\bin) misreads C: paths.
+            $tarCommand = Join-Path $env:SystemRoot "System32\tar.exe"
+            if (-not (Test-Path -LiteralPath $tarCommand -PathType Leaf)) {
+                $tar = Get-Command "tar.exe" -ErrorAction SilentlyContinue
+                if (-not $tar) {
+                    throw "Windows tar.exe is required to extract the selected tar.gz resource packs."
+                }
+                $tarCommand = $tar.Source
             }
-            $tarCommand = $tar.Source
         }
         [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
         $temporaryRoot = Join-Path ([IO.Path]::GetTempPath()) ("picochess-windows-install-" + [Guid]::NewGuid().ToString("N"))
         New-Item -ItemType Directory -Path $temporaryRoot | Out-Null
         try {
             foreach ($resourceName in $selectedResources) {
+                if ($resourceDefinitions[$resourceName].ArchiveType -eq "StarterEngine") {
+                    Install-StarterEngine -Definition $resourceDefinitions[$resourceName] -RepositoryPath $targetPath -TemporaryRoot $temporaryRoot -ReplaceExisting:$ForceResources
+                    continue
+                }
+                if ($resourceDefinitions[$resourceName].ArchiveType -eq "Lc0Engine") {
+                    # Lc0 is optional: report a failure, but keep Stockfish and the other resources.
+                    try {
+                        Install-Lc0 -Definition $resourceDefinitions[$resourceName] -RepositoryPath $targetPath -TarCommand $tarCommand -TemporaryRoot $temporaryRoot -VenvPython $venvPython -ReplaceExisting:$ForceResources
+                    } catch {
+                        Write-Warning "Lc0 was not installed: $($_.Exception.Message)"
+                        Write-Status "Stockfish remains available. Fix the problem and rerun with -Resources Lc0."
+                    }
+                    continue
+                }
                 Install-ResourcePack -Name $resourceName -Definition $resourceDefinitions[$resourceName] -RepositoryPath $targetPath -TarCommand $tarCommand -TemporaryRoot $temporaryRoot -ReplaceExisting:$ForceResources
             }
         } finally {

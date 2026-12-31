@@ -687,6 +687,12 @@ aus, soweit dies unterstützt wird.
 Legt fest, ob die Retro-Grafik im Fenster oder im Vollbild startet, soweit dies
 unterstützt wird.
 
+### Retro-Ansicht
+
+Zeigt die nächste Artwork-Ansicht der Retro-Engine. Tippe noch einmal für die folgende.
+Hebe auf einem elektronischen Brett beide Könige an und stelle sie zurück, das bewirkt
+dasselbe. Die Ansicht bleibt für den nächsten Start dieser Engine erhalten.
+
 ### Retro-Info
 
 Zeigt die aktuellen Funktionsschalter der Retro-Engine an.

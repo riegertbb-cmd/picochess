@@ -28,13 +28,14 @@ import configparser
 import subprocess
 import asyncio
 import time
-from ctypes import cdll, c_int
+import ctypes
 
 from subprocess import Popen, PIPE
 
 from appliance import common as appliance
 from dgt.translate import DgtTranslate
 from dgt.api import Dgt, Message
+from dgt.pi_clock_service import CLOCK_LOCK, CLOCK_STOPPED, open_dgtpicom
 from dgt.util import game_ending_from_result
 
 from configobj import ConfigObj, ConfigObjError, DuplicateError  # type: ignore
@@ -44,7 +45,7 @@ from typing import MutableMapping, Optional
 from pathlib import Path
 
 # picochess version
-version = "4.4.0"
+version = "4.4.2"
 
 logger = logging.getLogger(__name__)
 
@@ -381,36 +382,52 @@ def checkout_tag(tag):
     do_popen(["pip3", "install", "-r", "requirements.txt"])
 
 
-def update_pico_engines():
-    """Update picochess engines from github resource (asset) files"""
+def update_pico_engines() -> bool:
+    """Schedule an unattended large install only after checking the runtime."""
     if platform.system() != "Linux":
-        logging.warning("engine updates are supported only on Linux")
-        return
+        logger.warning("engine updates are supported only on Linux")
+        return False
     if appliance.installed():  # fork: this way moves the engines away and fetches the package with ROMs
         logger.info("the engines of this computer stay as they are, see docs/appliance.md")
-        return
-    script_path = "/opt/picochess/move-engines-to-backup.sh"
+        return False
 
+    repo = Path("/opt/picochess")
     try:
-        result = subprocess.run(["/bin/sh", script_path], check=True, capture_output=True, text=True)
-        logger.debug("Engines successfully moved to backup. Proceeding to update pico")
-        logger.debug("Script output: %s", result.stdout)
-        # the purpose of above is just to empty the engines folder, now get new engines
-        update_pico_v4(reason="engines")  # triggers update which runs install-engines to get new engines
+        # The boot service has no terminal, even when PicoChess was started in one.
+        selection = subprocess.run(
+            ["/bin/sh", str(repo / "install-engines.sh"), "--select-only", "large"],
+            stdin=subprocess.DEVNULL, capture_output=True, text=True, check=True,
+        )
+        if selection.stdout.strip() != "large":
+            logger.error("Unexpected unattended engine selection: %s", selection.stdout)
+            return False
+        subprocess.run(["/bin/sh", str(repo / "move-engines-to-backup.sh")],
+                       check=True, capture_output=True, text=True)
+    except subprocess.CalledProcessError as error:
+        logger.error("Engine update cancelled: %s", error.stderr or error)
+        return False
+    except OSError:
+        logger.exception("Could not prepare engine update")
+        return False
 
-    except subprocess.CalledProcessError as e:
-        logger.debug("Error while running move-engines-to-backup.sh")
-        logger.debug("Return code: %s", e.returncode)
+    if update_pico_v4(reason="engines"):
+        return True
+    # The backup has already moved the live directories. No boot job will restore them.
+    try:
+        subprocess.run(["/bin/sh", str(repo / "restore-engines-from-backup.sh")], check=True)
+    except (OSError, subprocess.CalledProcessError):
+        logger.exception("Could not restore engines after failing to schedule the update")
+    return False
 
 
-def update_pico_v4(reason: Optional[str] = None):
-    """use the picochess-update.service and update on next boot"""
+def update_pico_v4(reason: Optional[str] = None) -> bool:
+    """Use picochess-update.service on the next boot."""
     if platform.system() != "Linux":
         logging.warning("PicoChess updates are supported only on Linux")
-        return
+        return False
     if not reason and appliance.installed():
         logger.info("this computer is updated from its display, see docs/appliance.md")
-        return
+        return False
     # Path to the update trigger flag
     flag_path = Path.home() / "run_picochess_update.flag"
     flag_reason = reason if reason else "pico"
@@ -419,8 +436,10 @@ def update_pico_v4(reason: Optional[str] = None):
     try:
         flag_path.write_text(flag_reason, encoding="utf-8")
         logger.info("Update flag '%s' created. Will run on next boot.", flag_reason)
-    except Exception:
-        logger.info("Failed to create update flag. Cannot update picochess on next boot.")
+        return True
+    except OSError:
+        logger.exception("Failed to create update flag. Cannot update picochess on next boot.")
+        return False
 
 
 def update_picochess_now(web_port: int | None = None):
@@ -510,37 +529,54 @@ def shutdown(dgtpi: bool, dev: str):
         os.system("sudo shutdown -h now")
 
 
+PR_CAP_AMBIENT = 47
+PR_CAP_AMBIENT_CLEAR_ALL = 4
+
+
+def drop_inherited_capabilities():
+    """Keep the capabilities picochess.service grants for this process only.
+
+    AmbientCapabilities would otherwise pass CAP_NET_BIND_SERVICE on to every
+    engine and script PicoChess starts. Clearing the ambient set leaves this
+    process's own capabilities in place.
+    """
+    if platform.system() != "Linux":
+        return
+    try:
+        ctypes.CDLL(None, use_errno=True).prctl(PR_CAP_AMBIENT, PR_CAP_AMBIENT_CLEAR_ALL, 0, 0, 0)
+    except (OSError, AttributeError) as e:
+        logging.debug("could not clear ambient capabilities: %s", e)
+
+
 def shutdown_dgtpi():
-    """Shutdown and close communication to DGTPI, clearing the clock screen."""
+    """Shutdown and close communication to DGTPI, clearing the clock screen.
+
+    Blocks for up to several clock-service timeouts: call it off the event loop.
+    """
     logging.debug("shutting down dgtpi system")
     try:
-        dgt_functions = cdll.LoadLibrary("etc/dgtpicom.so")
+        com = open_dgtpicom()
+        with CLOCK_LOCK:  # keep the clock driver's polling out of this sequence
+            # Init and configure
+            if com.init() < 0:
+                logging.debug("dgtpicom_init failed in shutdown")
+            if com.configure() < 0:
+                logging.debug("dgtpicom_configure may have failed in shutdown")
 
-        # Set function prototypes
-        dgt_functions.dgtpicom_init.restype = c_int
-        dgt_functions.dgtpicom_configure.restype = c_int
-        dgt_functions.dgtpicom_off.argtypes = [c_int]
-        dgt_functions.dgtpicom_off.restype = c_int
-        dgt_functions.dgtpicom_stop.restype = None
-
-        # Init and configure
-        if dgt_functions.dgtpicom_init() < 0:
-            logging.debug("dgtpicom_init failed in shutdown")
-        if dgt_functions.dgtpicom_configure() < 0:
-            logging.debug("dgtpicom_configure may have failed in shutdown")
-
-        time.sleep(0.2)  # allow clock to settle
-        max_retries = 3
-        for attempt in range(max_retries):
-            result = dgt_functions.dgtpicom_off(1)
-            if result == 0:
-                logging.debug("dgtpicom succesfully closed on attempt %d", attempt + 1)
-                break
-            else:
-                logging.debug("dgtpicom_off attempt %d failed with return code %s", attempt + 1, result)
+            time.sleep(0.2)  # allow clock to settle
+            max_retries = 3
+            for attempt in range(max_retries):
+                result = com.off(1)
+                if result == 0:
+                    logging.debug("dgtpicom succesfully closed on attempt %d", attempt + 1)
+                    break
+                else:
+                    logging.debug("dgtpicom_off attempt %d failed with return code %s", attempt + 1, result)
+                time.sleep(0.2)
+            com.stop()
+            # Still holding the lock: the clock driver makes no call after stop.
+            CLOCK_STOPPED.set()
             time.sleep(0.2)
-        dgt_functions.dgtpicom_stop()
-        time.sleep(0.2)
     except Exception as e:
         logging.error("Exception during shutdown_dgtpi: %s", e)
 
@@ -578,7 +614,7 @@ def reboot(dgtpi: bool, dev: str):
 
 def _get_internal_ip() -> Optional[str]:
     try:
-        iproute = subprocess.run(["ip", "-j", "route", "get", "8.8.8.8"], capture_output=True)
+        iproute = subprocess.run(["ip", "-j", "route", "get", "8.8.8.8"], capture_output=True, timeout=5)
         routes = json.loads(iproute.stdout)
         if routes:
             gateway = routes[0]["gateway"]
@@ -617,14 +653,66 @@ def get_location():
     return "?", None, None
 
 
-def write_picochess_ini(key: str, value):
+# picochess.service restarts PicoChess when it exits with this status (RestartForceExitStatus).
+RESTART_EXIT_STATUS = 75
+
+# Each saved eboard choice gets a number. A choice that a later one replaced while
+# systemctl answered must not restart PicoChess.
+_eboard_selection = 0
+
+
+def new_eboard_selection() -> int:
+    global _eboard_selection
+    _eboard_selection += 1
+    return _eboard_selection
+
+
+def is_latest_eboard_selection(selection: int) -> bool:
+    return selection == _eboard_selection
+
+
+async def eboard_change_requires_manual_restart(dgtpi: bool) -> bool:
+    """Return True when PicoChess cannot restart itself to use a new eboard type."""
+    system_name = platform.system()
+    if system_name != "Linux":
+        # Desktop launchers own the PicoChess process on Windows and macOS.
+        return True
+    if dgtpi:
+        return False  # the DGT Pi reboots instead
+    try:
+        process = await asyncio.create_subprocess_exec(
+            "systemctl",
+            "show",
+            "picochess",
+            "--property=MainPID,RestartForceExitStatus",
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+        )
+        stdout, _ = await asyncio.wait_for(process.communicate(), timeout=5)
+    except (OSError, asyncio.TimeoutError) as exc:
+        logging.warning("Cannot query picochess.service: %s", exc)
+        return True
+    service = dict(line.split("=", 1) for line in stdout.decode(errors="replace").splitlines() if "=" in line)
+    if service.get("MainPID") != str(os.getpid()):
+        logging.info("PicoChess was not started by picochess.service; the new eboard applies at the next start")
+        return True
+    if str(RESTART_EXIT_STATUS) not in service.get("RestartForceExitStatus", "").split():
+        logging.info("picochess.service is from an older installation; the new eboard applies at the next start")
+        return True
+    return False
+
+
+def write_picochess_ini(key: str, value) -> bool:
     """Update picochess.ini config file with key/value."""
     try:
-        config = ConfigObj("picochess.ini", default_encoding="utf8")
+        config = ConfigObj(os.path.join(os.path.dirname(__file__), "picochess.ini"), default_encoding="utf8")
         config[key] = value
         config.write()
     except (ConfigObjError, DuplicateError) as conf_exc:
         logging.exception(conf_exc)
+        return False
+    return True
 
 
 def set_window_control_backend_preference(backend: str) -> None:
@@ -636,6 +724,10 @@ def get_window_control_backend_preference() -> str:
     return _WINDOW_CONTROL_BACKEND_PREFERENCE
 
 
+def window_control_is_disabled(preference: str) -> bool:
+    return preference.strip().lower() in {"none", "off", "disabled"}
+
+
 def is_wayland_session() -> bool:
     preferred_backend = get_window_control_backend_preference()
     if preferred_backend in {"ydotool", "sway", "swaymsg"}:
@@ -645,18 +737,38 @@ def is_wayland_session() -> bool:
     return os.environ.get("XDG_SESSION_TYPE") == "wayland" or bool(os.environ.get("WAYLAND_DISPLAY"))
 
 
+# Window class (X11) and app_id (Wayland) of the MAME window: the binary in
+# engines/mame_emulation is "mess".
+_MAME_APP_ID = "mess"
+
+
+def _after_mame_focus(focus_cmd: str, keys_cmd: str) -> str:
+    """Send keys_cmd only once focus_cmd has brought MAME to the front.
+
+    If focusing fails, the keys would go to whatever window has focus (the
+    kiosk gets Alt+Enter), so the shell stops with a nonzero exit and a
+    message on stderr for the caller to log.
+    """
+    return (
+        f"{{ {focus_cmd}; }} || {{ echo 'could not focus the MAME window' >&2; exit 1; }}; "
+        f"sleep 0.3; {keys_cmd}"
+    )
+
+
+# Alt+Enter is MAME's own fullscreen toggle (F11 only shows its FPS readout).
+# MAME polls the keyboard once per frame and misses an instantaneous chord, so
+# each key is held for a moment.
 _WINDOW_COMMANDS = {
-    "toggle_fullscreen": "xdotool keydown alt key F11; sleep 0.2; xdotool keyup alt",
     "switch_window": "xdotool keydown alt key Tab; sleep 0.2; xdotool keyup alt",
-    "switch_window_toggle_fullscreen": (
-        "xdotool keydown alt key Tab; sleep 0.2; xdotool keyup alt; "
-        "sleep 0.2; xdotool keydown alt key F11; sleep 0.2; xdotool keyup alt"
+    "switch_window_toggle_fullscreen": _after_mame_focus(
+        f"xdotool search --class {_MAME_APP_ID} windowactivate",
+        "xdotool keydown alt; sleep 0.1; xdotool keydown Return; sleep 0.15; "
+        "xdotool keyup Return; sleep 0.1; xdotool keyup alt",
     ),
 }
 
 
 _WAYLAND_SWAY_COMMANDS = {
-    "toggle_fullscreen": "swaymsg --quiet fullscreen toggle",
     "switch_window": "swaymsg --quiet focus next",
     "switch_window_toggle_fullscreen": ("swaymsg --quiet focus next; sleep 0.2; swaymsg --quiet fullscreen toggle"),
 }
@@ -675,11 +787,26 @@ def _get_wayland_ydotool_commands() -> dict[str, str]:
     # Keep Alt pressed briefly after releasing Tab.  labwc may miss an
     # instantaneous chord, while this mirrors the proven X11 timing above.
     ydotool_alt_tab = f"{ydotool_prefix} key 56:1 15:1 15:0; " f"sleep 0.2; {ydotool_prefix} key 56:0"
-    ydotool_alt_f11 = f"{ydotool_prefix} key 56:1 87:1 87:0 56:0"
+    # Alt+Enter with each key held, see _WINDOW_COMMANDS.
+    ydotool_alt_enter = (
+        f"{ydotool_prefix} key 56:1; sleep 0.1; {ydotool_prefix} key 28:1; sleep 0.15; "
+        f"{ydotool_prefix} key 28:0; sleep 0.1; {ydotool_prefix} key 56:0"
+    )
+    if shutil.which("wlrctl"):
+        # Bring the MAME window to the front by name: Alt+Tab would send it
+        # behind the kiosk when it is already in front.
+        focus_mame = f"wlrctl toplevel focus app_id:{_MAME_APP_ID}"
+    else:
+        # Same Alt+Tab, but a failed press must not be hidden by the Alt
+        # release that follows it: Alt is still released, and the step fails
+        # if either call failed.
+        focus_mame = (
+            f"{ydotool_prefix} key 56:1 15:1 15:0; alt_tab_status=$?; "
+            f'sleep 0.2; {ydotool_prefix} key 56:0 && [ "$alt_tab_status" -eq 0 ]'
+        )
     return {
-        "toggle_fullscreen": ydotool_alt_f11,
         "switch_window": ydotool_alt_tab,
-        "switch_window_toggle_fullscreen": f"{ydotool_alt_tab}; sleep 0.2; {ydotool_alt_f11}",
+        "switch_window_toggle_fullscreen": _after_mame_focus(focus_mame, ydotool_alt_enter),
     }
 
 
@@ -691,7 +818,7 @@ def _choose_wayland_backend() -> Optional[str]:
     session_desktop = os.environ.get("XDG_SESSION_DESKTOP", "").lower()
     current_desktop = os.environ.get("XDG_CURRENT_DESKTOP", "").lower()
 
-    if requested_backend in {"none", "off", "disabled"}:
+    if window_control_is_disabled(requested_backend):
         return None
 
     if requested_backend in {"sway", "swaymsg"}:
@@ -737,7 +864,7 @@ def _get_wayland_window_command(action: str) -> Optional[str]:
 
 def get_window_command(action: str) -> Optional[str]:
     preferred_backend = get_window_control_backend_preference()
-    if preferred_backend in {"none", "off", "disabled"}:
+    if window_control_is_disabled(preferred_backend):
         logger.info("Window control disabled; skipping action '%s'", action)
         return None
     if preferred_backend == "xdotool":

@@ -139,8 +139,10 @@ class PicochessState:
         self.set_position_ack_pending = False
         self.set_position_ack_target_fen = ""
         self.set_position_ack_ready = False
+        self.set_position_ack_mame_start = False
         self.setpieces_switch_anchor_fen = ""
         self.setpieces_switch_armed = False
+        self.kings_lifted_fen = ""  # game position from which both kings were lifted (next artwork view)
         self.reset_auto = False
         self.searchmoves = AlternativeMover()
         self.seeking_flag = False
@@ -305,6 +307,9 @@ class PicochessState:
         scratch = self.game.copy(stack=False)
         scratch.turn = bool(turn)
         scratch.ep_square = None
+        if scratch.was_into_check():
+            # The side no longer to move would be in check: an illegal position for engines.
+            return False
         self.game = scratch
         return True
 
@@ -451,6 +456,19 @@ class PicochessState:
             self._racingkings_board.reset()
         elif self.variant == "antichess" and self._antichess_board is not None:
             self._antichess_board.reset()
+
+    def sync_variant_board(self) -> None:
+        """Rebuild the active variant board from the game root and move stack.
+
+        Call this after replacing ``self.game`` so the variant board describes
+        the same position and history.
+        """
+        variant_board = self.get_variant_board()
+        if variant_board is None:
+            return
+        variant_board.set_fen(self.game.root().fen())
+        for move in self.game.move_stack:
+            variant_board.push(move)
 
     def get_move_check_board(self):
         """Return the board to use for move legality checks.

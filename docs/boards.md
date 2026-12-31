@@ -88,11 +88,15 @@ es von da an.
 **Millennium.** Die Lampen sitzen an den Ecken der Felder. Zwischen zwei angezeigten Feldern, die nur eines
 auseinander liegen, sieht deshalb auch das mittlere beleuchtet aus. Uhr und Stimme nennen den Zug genau.
 
+Seit PicoChess 4.4.2 wird zuerst am USB-Kabel gesucht, danach über Bluetooth. Steckt das Kabel, wird also das Kabel benutzt.
+
 **Citrine.** Er führt die Partie selbst mit und meldet Züge als Text, keine Stellungen.
 
 - Den Zug des Gegners übernimmt PicoChess, sobald der Citrine ihn anzeigt; du machst ihn danach auf dem Brett. Einen anderen Zug
   kannst du von der Engine deshalb nicht mit der mittleren Taste verlangen.
-- Züge nimmst du einzeln zurück, den letzten zuerst.
+- Züge nimmst du auf dem Citrine selbst zurück, einzeln, den letzten zuerst. Einen Zug, den du auf der Seite
+  zurücknimmst, behält der Citrine.
+- Beginnst du auf der Seite eine neue Partie, beginnt auch der Citrine neu.
 - Spielst du Schwarz, sagt PicoChess ihm das beim Beginn der Partie. Dreh das Brett dann um.
 - Zeichen mit den Königen in der Brettmitte (Remis, Ende der Partie) meldet er nicht, und PicoChess nennt kein Feld,
   auf dem der eigene König aufgibt. Remis bietest du auf der Lichess-Seite oder im Menü an.

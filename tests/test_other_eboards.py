@@ -166,9 +166,14 @@ class ChessLinkCableTest(InEmptyFolder):
         # the name is imported at the next start
         self.assertIs(chess_link_usb, importlib.import_module(saved["transport"]))
 
-    def test_bluetooth_comes_first(self):
+    def test_cable_comes_first(self):
+        """Since PicoChess 4.4.2: a board with a cable answers at once, looking for Bluetooth takes seconds."""
         link, cable = self.search("aa:bb", "/dev/ttyUSB0")
-        cable.assert_not_called()
+        cable.assert_called_once()
+        self.assertIsInstance(link.trans, chess_link_usb.Transport)
+
+    def test_bluetooth_is_found_without_a_cable(self):
+        link, _cable = self.search("aa:bb", None)
         self.assertEqual("bluetooth", link.mill_config["transport"])
 
     def test_no_board_at_all(self):

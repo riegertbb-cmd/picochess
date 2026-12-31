@@ -138,7 +138,6 @@ class Fall(unittest.IsolatedAsyncioTestCase):
 
         menu = types.SimpleNamespace(
             dgt_fen=START,
-            rescan=None,
             in_menu=False,
             flip=False,
             engine_restart=False,
@@ -149,7 +148,6 @@ class Fall(unittest.IsolatedAsyncioTestCase):
             get_dgt_fen=lambda: menu.dgt_fen,
             get_flip_board=lambda: menu.flip,
             set_dgt_fen=lambda fen: setattr(menu, "dgt_fen", fen),
-            allow_dgt_fen_rescan=lambda fen: setattr(menu, "rescan", fen),
         )
         translate = types.SimpleNamespace(language="de", bl=lambda level: False, capital_text=lambda text: text)
         state = types.SimpleNamespace(
@@ -1019,7 +1017,7 @@ class EndeTest(Fall):
         await self.ruhe()
         self.assertEqual((self.host.stufe, self.fired), (AUS, []))
         self.assertEqual(self.shown_fens(), [(START, True)])
-        self.assertEqual(self.main.state.dgtmenu.rescan, START)
+        self.assertNotEqual(self.main.state.dgtmenu.get_dgt_fen(), START)  # or the display would skip it as known
 
     def shown_fens(self):
         return [(m.fen, m.raw) for m in self.shown if isinstance(m, Message.DGT_FEN)]
@@ -1035,7 +1033,7 @@ class EndeTest(Fall):
         # PicoChess gets the report of the board once more and turns the board itself
         erneut = [m for m in self.shown if isinstance(m, Message.DGT_FEN)]
         self.assertEqual([(m.fen, m.raw) for m in erneut], [(gedreht.board_fen(), True)])
-        self.assertEqual(self.main.state.dgtmenu.rescan, START)
+        self.assertNotEqual(self.main.state.dgtmenu.get_dgt_fen(), START)  # or the display would skip it as known
 
     async def test_the_way_back_is_shown_from_the_side_the_player_sets_up(self):
         await self.spiele()
