@@ -20,19 +20,31 @@ They are kept in picochess.ini and count at once. PicoTalkerDisplay asks here be
 them as "announcements" in the system info: a page that speaks with a voice of its browser follows them as well.
 """
 
-from typing import Callable, Optional
+from typing import Any, Callable, Optional
 
-CASTLING = ("rochade", "roschade")
+from movespeech import Style
+
+#: name of a choice -> (its line in picochess.ini, its values, the first one as delivered)
+CHOICES: dict[str, tuple[str, tuple[str, str]]] = {
+    "own_moves": ("announce-own-moves", ("false", "true")),
+    "pawn": ("announce-pawn", ("true", "false")),  # "pawn, e 4", not only "e 4"
+    "captures": ("announce-captures", ("natural", "brief")),  # "queen takes the rook on f 3" or "queen takes rook, f 3"
+    "origin": ("announce-origin", ("false", "true")),  # "knight from g 1 to f 3"
+    "castling_name": ("castling-name", ("short", "small")),  # short and long, or small and large
+    "castling": ("castling-voice", ("rochade", "roschade")),  # how the German word is pronounced
+}
 
 
 class Announcements:
     """Shared by the talker, which reads it, and the web server, which changes it."""
 
-    def __init__(self, shared: dict, castling: str = CASTLING[0], own_moves: bool = False):
+    def __init__(self, shared: dict, **chosen: Any):
         self.shared = shared
-        self.castling = castling if castling in CASTLING else CASTLING[0]
-        self.own_moves = bool(own_moves)
-        self.has_castling_choice = False  # does a chosen speaker have clips for both words?
+        self.chosen = {name: values[0] for name, (_, values) in CHOICES.items()}
+        for name, value in chosen.items():
+            if str(value).lower() in CHOICES[name][1]:
+                self.chosen[name] = str(value).lower()
+        self.offered: list[str] = []  # what the chosen speaker can say in both ways
         self.on_change: Optional[Callable[[str], None]] = None  # told which choice was changed
         self.tell: Optional[Callable[[dict], None]] = None  # brings news to the pages
         self.publish()
@@ -42,39 +54,46 @@ class Announcements:
 
         The moves of a game that is replayed are nobody's own.
         """
-        return self.own_moves or self.shared["system_info"].get("interaction_mode") == "pgnreplay"
+        replay = self.shared["system_info"].get("interaction_mode") == "pgnreplay"
+        return self.chosen["own_moves"] == "true" or replay
+
+    @property
+    def style(self) -> Style:
+        """How the talker words a move."""
+        return Style(
+            pawn=self.chosen["pawn"] == "true",
+            brief=self.chosen["captures"] == "brief",
+            origin=self.chosen["origin"] == "true",
+        )
+
+    @property
+    def variant(self) -> str:
+        """Which clips for castling are wanted, see PicoTalker.with_variant()."""
+        words = [self.chosen[name] for name in ("castling_name", "castling")]
+        return "_".join(word for word in words if word in ("small", "roschade"))
 
     def set(self, name: str, value: str) -> Optional[tuple[str, str]]:
         """Change one choice; the answer is what belongs into picochess.ini, None for something unknown."""
         value = str(value).strip().lower()
-        before = (self.own_moves, self.castling)
-        if name == "own_moves" and value in ("true", "false"):
-            self.own_moves = value == "true"
-            line = ("announce-own-moves", value)
-        elif name == "castling" and value in CASTLING:
-            self.castling = value
-            line = ("castling-voice", value)
-        else:
+        if name not in CHOICES or value not in CHOICES[name][1]:
             return None
-        if before == (self.own_moves, self.castling):
-            return line  # the settings page sends every line each time it is saved: nothing to tell or to let hear
-        self.publish()
-        if self.on_change:
-            self.on_change(name)
-        return line
+        if self.chosen[name] != value:  # the settings page sends every line each time it is saved
+            self.chosen[name] = value
+            self.publish()
+            if self.on_change:
+                self.on_change(name)
+        return CHOICES[name][0], value
 
-    def set_castling_choice(self, there: bool) -> None:
+    def set_offered(self, names: list[str]) -> None:
         """The speakers have changed."""
-        if self.has_castling_choice != there:
-            self.has_castling_choice = there
+        if self.offered != names:
+            self.offered = names
             self.publish()
 
     def publish(self) -> None:
-        news = {
-            "own_moves": self.own_moves,
-            "castling": self.castling,
-            "castling_choice": self.has_castling_choice,
-        }
+        news: dict[str, Any] = {"offered": list(self.offered)}
+        for name, value in self.chosen.items():
+            news[name] = value == "true" if value in ("true", "false") else value
         self.shared["system_info"]["announcements"] = news
         if self.tell:
             self.tell({"announcements": news})

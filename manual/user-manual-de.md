@@ -652,9 +652,20 @@ gespeichert.
 - **Eigene Züge ansagen**: ab Werk aus. PicoChess sagt dann nur die Züge des
   Gegners an, nach deinen eigenen nur Schach, Matt oder Remis. Hinweise sind
   davon nicht betroffen. Beim Nachspielen einer Partie wird jeder Zug angesagt.
+- **„Bauer“ mitsagen**: ab Werk „Bauer, E vier“, sonst nur „E vier“.
+- **Schlagen ansagen**: ausführlich („Dame schlägt den Turm auf F drei“) oder
+  knapp („Dame schlägt Turm, F drei“). Können zwei Bauern schlagen, wird die
+  Linie mitgesagt.
+- **Ursprungsfeld mitsagen**: ab Werk aus. Eingeschaltet nennt jede Ansage das
+  Feld, von dem die Figur kommt („Springer von G eins nach F drei“). Können zwei
+  gleiche Figuren auf ein Feld ziehen, wird es immer genannt.
+- **Name der Rochaden**: kurz und lang oder klein und groß.
 - **Aussprache der Rochade**: „Rochade“ mit ch wie in „Dach“ oder „Roschade“.
-  Die Kachel erscheint nur, wenn der gewählte Sprecher beide Aufnahmen hat,
-  zurzeit der deutsche Sprecher „thorsten“.
+
+Die letzten fünf Kacheln erscheinen nur, wenn der gewählte Sprecher die
+Aufnahmen hat, zurzeit der deutsche Sprecher „thorsten“. Nach dem Antippen hörst
+du ein Beispiel. Ist kein Sprecher gewählt und spricht der Browser, erscheinen
+alle bis auf die letzte.
 
 Ist die Spielerstimme stumm, wird nach eigenen Zügen nichts gesagt.
 

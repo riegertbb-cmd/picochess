@@ -20,6 +20,23 @@ Die Änderungen dieses Forks stammen von Andreas Rieger (GitHub: `riegertbb-cmd`
 und Claude (KI von Anthropic). „riegertbb-cmd“ in den Dateiköpfen steht für
 Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 
+## 2026-12-31: Moves are announced as people say them
+
+After the first test on a real board. The speaker "thorsten" and the voice of the browser say "Bauer, E vier", name the piece
+that is taken ("Dame schlägt den Turm auf F drei", or brief "Dame schlägt Turm, F drei") and, when two pieces can go to a
+square, the whole start square. The menu Sound > Announcements chooses the wording, also a start square with every move and
+"kleine/große Rochade" (`announce-pawn`, `announce-captures`, `announce-origin`, `castling-name`). The letter C is clearer,
+and the voice names the square on which the king resigns. The clips of a sentence are played without a pause between them.
+
+New files (GPL-3.0-or-later): `movespeech.py`, `tests/test_movespeech.py`, 975 clips in `talker/voices/de/thorsten`; 432 clips
+of captures there are gone, because captures are said in another way.
+
+Modified files of the original program: `picotalker.py`, `configuration.py`, `picochess.py`, `server.py`, `dgt/api.py`,
+`picochess.ini.example-*`, `web/picoweb/templates/clock.html`, `manual/user-manual-*.md`. Also changed: `announcements.py`,
+`kingsign.py`, `build/make_voice.py`, `talker/voices/de/thorsten/README.md` and `texts.txt`, `web/sound_texts.py`,
+`web/picoweb/static/js/page-sound.js`, `web/settings_help/*.txt`, `docs/lichess.md`, `docs/board-hints.md`, `AGENTS.md`,
+`tests/test_announcements.py`, `tests/test_voice_thorsten.py`, `tests/test_kingsign.py`, `tests/page_sound_test.js`.
+
 ## 2026-12-31: Hochladen nur von der eigenen Seite / uploads from the own page only
 
 A web page from elsewhere, open in a browser on the chess computer itself, could send a PGN file to PicoChess, because

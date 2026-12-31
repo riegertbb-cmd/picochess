@@ -64,6 +64,7 @@ from utilities import (
 from audio_volume import set_system_volume
 from lichess.web import handlers as lichess_handlers, may_play as may_play_on_lichess  # fork: see docs/lichess.md
 from accounts.web import Guard, LoginTransform, handlers as account_handlers  # fork: see docs/accounts.md
+from announcements import CHOICES as ANNOUNCEMENTS  # fork: the menu Sound > Announcements
 from appliance import common as appliance
 import licenses
 import pairing_ipc
@@ -3383,13 +3384,10 @@ class SettingsSaveHandler(ServerRequestHandler):
                 EventHandler.write_to_clients({"event": "SystemInfo", "msg": {"web_audio_backend_remote": enabled}})
 
             choices = self.shared.get("announcements")  # fork
-            for key, name, unset in (
-                ("announce-own-moves", "own_moves", "false"),
-                ("castling-voice", "castling", "rochade"),
-            ):
+            for name, (key, values) in ANNOUNCEMENTS.items():
                 if choices and key in entries_by_key:
                     entry = entries_by_key[key]
-                    value = str(entry["value"]).strip().lower() if entry["enabled"] else unset
+                    value = str(entry["value"]).strip().lower() if entry["enabled"] else values[0]
                     words = {"yes": "true", "1": "true", "on": "true", "no": "false", "0": "false", "off": "false"}
                     choices.set(name, words.get(value, value))
 

@@ -361,13 +361,16 @@ class RunTest(Table):
                 patch.object(kingsign.time, "monotonic", self.tick),
                 patch.object(kingsign.DispatchDgt, "fire", new=AsyncMock()) as clock,
                 patch.object(kingsign.Observable, "fire", new=AsyncMock()) as event,
+                patch.object(kingsign.DisplayMsg, "show", new=AsyncMock()) as voice,
             ):
                 self.put(with_kings(self.board, "a5"))
                 task = asyncio.create_task(self.signs.run())
                 await self.until(lambda: clock.await_count == 2)
                 self.assertGreaterEqual(self.now, 100 + WRONG_REST + kingsign.SAY_EVERY)
                 text = clock.await_args.args[0]
-                self.put(with_kings(self.board, self.main.shared["resign_offer"][0]))
+                square = self.main.shared["resign_offer"][0]
+                self.assertEqual([square], [call.args[0].square for call in voice.await_args_list], "said once")
+                self.put(with_kings(self.board, square))
                 await self.until(lambda: event.await_count)
                 task.cancel()
                 return text, event.await_args.args[0], clock.await_count

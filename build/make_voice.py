@@ -39,6 +39,7 @@ import sys
 import tempfile
 import wave
 from pathlib import Path
+from typing import Optional
 
 SAMPLE_RATE = 44100  # as the other PicoChess speakers
 TARGET_RMS_DB = -16.0
@@ -49,14 +50,36 @@ TONE_CLIP = "set_pieces_sound"  # a signal, not speech
 PROMOTION = "Umwandlung in"  # a joined clip says more than the single word "promote"
 LETTER_LENGTH = 2.4  # the letter of the square in a joined clip is spoken this much longer
 BOS, EOS, PAD = "^", "$", "_"  # the marks Piper puts around and between the sounds of a sentence
-PLOSIVES = "bdgɡkpt"  # sounds that cannot be held: a long "d" is heard as "g", so "D" becomes "Deeh"
+# Sounds that are not held: a long "d" is heard as "g", so "D" becomes "Deeh". The hiss of "C" stays short, too.
+NOT_HELD = "bdgɡkpts"
 BREATH_LENGTH = {"h": 5.0}  # the breath of "Hah" is held longer still, to tell "H" from "A"
 # Letters that are spoken differently inside a whole move: (text or None for the word of the table, length).
 # "G" and "D" sound alike, so "G" is set on harder, with a breath after it, and held long, and "D" is short.
+# "C" has an open vowel, or "C fünf" is heard as "zieh fünf".
 LETTER_IN_A_MOVE = {
-    "g": ("[[ ɡʰˈeː ]]", 3.2),
+    "c": ("[[ tsˈɛː ]]", 1.6),
     "d": (None, 1.5),
+    "g": ("[[ ɡʰˈeː ]]", 3.2),
 }
+# After a word without a pause between them ("von G eins") that breath makes "G" sound like "W": a plain, long "G" there.
+LETTER_AFTER_A_WORD = {**LETTER_IN_A_MOVE, "g": (None, 2.8)}
+# The piece that is taken, in a full sentence and in a brief one.
+TAKEN = {
+    "pawn": ("den Bauern", "Bauer"),
+    "knight": ("den Springer", "Springer"),
+    "bishop": ("den Läufer", "Läufer"),
+    "rook": ("den Turm", "Turm"),
+    "queen": ("die Dame", "Dame"),
+}
+FILE_PAWN = "Bauer {letter}"  # the letter comes last: an "E" that begins a sentence is hard to understand
+LETTER_OF_A_PAWN = {**LETTER_AFTER_A_WORD, "d": (None, 2.6), "e": (None, 2.0)}  # a short "D" is heard as "die" there
+PAUSE_AFTER_PAWN = "abdgh"  # these run into the next word without a pause ("A schlägt" is heard as a word of its own)
+RESIGN = "Zum Aufgeben: König"  # then the square follows
+SEAM_SECONDS = 0.015  # silence where a clip was cut out of a sentence, and another one goes on
+COMMA_SECONDS = 0.1  # the same after a comma
+# ReplayGain in dB of all joined clips, about the median of what is measured. The clips are levelled already, and one
+# measured for each clip would make the square of a sentence softer than the words before it.
+JOINED_GAIN = -2.5
 LONGER_PART = r"\{(.+?)(?:\*([\d.]+))?\}"  # {text} or {text*length}
 
 
@@ -132,92 +155,133 @@ def plain_words(text: str) -> str:
 
 
 def joined_texts(texts: dict) -> dict:
-    """Return the clips that speak a whole move in one go, such as ``knight-f-3``.
+    """Return the clips that speak a whole move or a part of it in one go, such as ``knight-f-3``.
 
     PicoChess builds a move announcement from parts: "knight", "f", "3". A
     speaker may also have joined clips, named after the parts they replace;
     PicoChess then plays ``knight-f-3.ogg`` instead of three clips, which
     sounds like one sentence. The words come from the table, so a changed
     word changes its joined clips too.
+
+    Captures and moves with their start square would be thousands of
+    sentences. They are made of two or three clips: "Dame schlägt den Turm" and
+    "auf F drei". Such a clip is cut out of a whole sentence; the part of it
+    that is kept stands in angle brackets. movespeech.py knows the names.
     """
     if "knight" not in texts:  # a table with the notices of this fork only has no moves
         return {}
     word = {name: plain_words(text) for name, text in texts.items()}
     files, ranks = "abcdefgh", "12345678"
-    joined = {}
-    letter = {}
-    for file in files:
+
+    def letter(file: str, special: dict) -> str:
         # the letter in curly brackets is spoken longer: it is the shortest
         # word of the move and the one that must not be misheard
-        text, length = LETTER_IN_A_MOVE.get(file, (None, None))
-        letter[file] = "{" + (text or word[file]) + (f"*{length}" if length else "") + "}"
+        text, length = special.get(file, (None, None))
+        return "{" + (text or word[file]) + (f"*{length}" if length else "") + "}"
+
+    def example(square: str) -> str:  # any other square
+        return f"{letter('e', {})} {word['4']}" if square != "e-4" else f"{letter('f', {})} {word['3']}"
+
+    pieces = ("king", "queen", "rook", "bishop", "knight")
+    joined = {}
     for file in files:
         for rank in ranks:
-            square = f"{letter[file]} {word[rank]}"
-            joined[f"{file}-{rank}"] = square + "."
-            for piece in ("king", "queen", "rook", "bishop", "knight"):
+            name = f"{file}-{rank}"
+            square = f"{letter(file, LETTER_IN_A_MOVE)} {word[rank]}"
+            joined[name] = square + "."
+            for piece in (*pieces, "pawn"):
                 # a short pause after the piece, the same for all pieces: without it
                 # the end of "König" swallows the letter ("König Hah" sounds like "König G")
-                joined[f"{piece}-{file}-{rank}"] = f"{word[piece]}, {square}."
-                joined[f"{piece}-takes-{file}-{rank}"] = f"{word[piece]} {word['takes']} {square}."
-            for index in (files.index(file) - 1, files.index(file) + 1):
-                if 0 <= index < len(files):  # a pawn takes on a neighbouring file
-                    pawn = files[index]
-                    # "E schlägt D fünf" runs together into one word; "E-Bauer" does not
-                    joined[f"{pawn}-takes-{file}-{rank}"] = (
-                        f"{letter[pawn]}-{word['pawn']} {word['takes']} {square}.")
+                joined[f"{piece}-{name}"] = f"{word[piece]}, {square}."
+            square, other = f"{letter(file, LETTER_AFTER_A_WORD)} {word[rank]}", example(name)
+            joined[f"to-{name}"] = f"{word['knight']} von {other} <nach {square}.>"
+            joined[f"on-{name}"] = f"{word['knight']} {word['takes']} {TAKEN['pawn'][0]} <auf {square}.>"
+            for piece in (*pieces, "pawn"):
+                if piece == "pawn" and rank in "18":  # no pawn comes from there
+                    continue
+                joined[f"{piece}-from-{name}"] = f"<{word[piece]} von {square}> nach {other}."
+                if piece not in ("king", "pawn"):  # of these there may be two that can go to a square
+                    joined[f"{piece}-at-{name}"] = f"<{word[piece]} {square}> nach {other}."
+    somewhere = example("")
+    takers = {piece: word[piece] for piece in (*pieces, "pawn")}
+    for file in files:
+        pause = "," if file in PAUSE_AFTER_PAWN else ""
+        takers[f"{file}-pawn"] = FILE_PAWN.format(letter=letter(file, LETTER_OF_A_PAWN)) + pause
+    for taken, (full, brief) in TAKEN.items():
+        joined[f"takes-the-{taken}"] = f"{word['knight']}, <{word['takes']} {full}> auf {somewhere}."
+        joined[f"takes-{taken}"] = f"{word['knight']}, <{word['takes']} {brief},> {somewhere}."
+        for taker, words in takers.items():
+            joined[f"{taker}-takes-the-{taken}"] = f"<{words} {word['takes']} {full}> auf {somewhere}."
+            joined[f"{taker}-takes-{taken}"] = f"<{words} {word['takes']} {brief},> {somewhere}."
+    joined["resign-king"] = f"<{RESIGN}> auf {somewhere}."
     for piece in ("queen", "rook", "bishop", "knight"):
         joined[f"promote-{piece}"] = f"{PROMOTION} {word[piece]}."
     return joined
 
 
 def without_brackets(text: str) -> str:
-    """Return a text without the curly brackets around its longer parts."""
-    return re.sub(LONGER_PART, r"\1", text)
+    """Return a text without the brackets around its longer parts and around what is kept of it."""
+    return re.sub(LONGER_PART, r"\1", text.replace("<", "").replace(">", ""))
+
+
+def after_sounds_of(voice, sounds, text: str) -> int:
+    """Return the place in the sounds of a sentence that follows this beginning of it.
+
+    Inside a sentence the speech program may stress a word otherwise, so only the sounds themselves are compared.
+    """
+    def spoken(some):
+        return [(index, sound) for index, sound in enumerate(some) if sound not in "ˈˌ ,.:"]
+
+    begin = spoken(voice.phonemize(without_brackets(text))[0]) if text.strip(" <") else []
+    whole = spoken(sounds)
+    if [sound for _, sound in whole[:len(begin)]] != [sound for _, sound in begin]:
+        raise ValueError(f"the speech program pronounces '{text}' differently inside the sentence")
+    return whole[len(begin) - 1][0] + 1 if begin else 0
 
 
 def sound_lengths(voice, text: str, factor: float):
-    """Return (ids, lengths) for a one-sentence text with ``{longer}`` parts.
+    """Return (ids, lengths, kept) for a one-sentence text with ``{longer}`` parts.
 
     ``ids`` is what the voice model reads: the sounds of the sentence with a
     pad between them. ``lengths`` has one number per id: ``factor`` for the
-    sounds of a part in curly brackets, except its plosives, and 1.0 for the
+    sounds of a part in curly brackets, except those in ``NOT_HELD``, and 1.0 for the
     others. A part written as ``{text*2}`` has its own number instead of
-    ``factor``, and so has a sound in ``BREATH_LENGTH``.
+    ``factor``, and so has a sound in ``BREATH_LENGTH``. ``kept`` is the range of ids of the
+    part in angle brackets, everything if there is none.
     """
     sentences = voice.phonemize(without_brackets(text))
     if len(sentences) != 1:
         raise ValueError(f"a text with a longer part must be one sentence: {text}")
     sounds = sentences[0]
-    longer = [0.0] * len(sounds)  # the length of every sound of a longer part, 0.0 for the others
+    longer = [1.0] * len(sounds)
+    pause = [1.0] * len(sounds)  # the pad after a sound
     for match in re.finditer(LONGER_PART, text):
-        before = without_brackets(text[:match.start()])
-        head = voice.phonemize(before)[0] if before.strip() else []
-        upto = voice.phonemize(without_brackets(text[:match.end()]))[0]
-        while head and head[-1] == " ":
-            head = head[:-1]
-        if sounds[:len(upto)] != upto or upto[:len(head)] != head:
-            # the speech program pronounces the part differently inside the sentence
-            raise ValueError(f"cannot find the sounds of '{match.group(1)}' in '{text}'")
-        for index in range(len(head), len(upto)):
-            if sounds[index] != " " and sounds[index] not in PLOSIVES:
-                longer[index] = BREATH_LENGTH.get(sounds[index], float(match.group(2) or factor))
+        begin = after_sounds_of(voice, sounds, text[:match.start()])
+        for index in range(begin, after_sounds_of(voice, sounds, text[:match.end()])):
+            after_a_plain_g = sounds[max(0, index - 1): index + 1] == ["ɡ", "ˈ"]  # longer, it would be a breath
+            if sounds[index] != " " and sounds[index] not in NOT_HELD and not after_a_plain_g:
+                longer[index] = pause[index] = BREATH_LENGTH.get(sounds[index], float(match.group(2) or factor))
+    begin, end = text.find("<"), text.rstrip(">").find(">")  # what ends the sentence keeps the pause there, too
+    cuts = [after_sounds_of(voice, sounds, text[:begin]) if begin > 0 else 0,
+            after_sounds_of(voice, sounds, text[:end]) if end > 0 else len(sounds)]
     id_map = voice.config.phoneme_id_map
     ids = [*id_map[BOS], *id_map[PAD]]
     lengths = [1.0] * len(ids)
-    for sound, length in zip(sounds, longer):
-        if sound not in id_map:
-            continue
-        new = [*id_map[sound], *id_map[PAD]]
-        ids += new
-        lengths += [length or 1.0] * len(new)
+    kept = [0, 0]
+    for index, sound in enumerate(sounds):
+        for side in (0, 1):
+            if index == cuts[side]:
+                kept[side] = len(ids) if index else 0
+        if sound in id_map:
+            ids += [*id_map[sound], *id_map[PAD]]
+            lengths += [longer[index]] * len(id_map[sound]) + [pause[index]] * len(id_map[PAD])
     ids += id_map[EOS]
     lengths += [1.0] * len(id_map[EOS])
-    return ids, lengths
+    return ids, lengths, (kept[0], kept[1] if cuts[1] < len(sounds) else len(ids))
 
 
 def session_with_sound_lengths(model: Path):
-    """Return the voice model with one more input, a length factor per sound.
+    """Return the voice model with one more input, a length factor per sound, and the lengths it has used.
 
     A Piper voice decides itself how long every sound lasts and can only be
     slowed down as a whole. Its model multiplies the lengths by that speed and
@@ -239,22 +303,46 @@ def session_with_sound_lengths(model: Path):
     graph.node.insert(list(graph.node).index(rounding[0]), multiply)
     graph.input.append(
         onnx.helper.make_tensor_value_info("sound_lengths", onnx.TensorProto.FLOAT, ["batch_size", 1, "phonemes"]))
+    graph.output.append(onnx.helper.make_tensor_value_info(rounding[0].output[0], onnx.TensorProto.FLOAT, None))
     return onnxruntime.InferenceSession(voice_model.SerializeToString(), providers=["CPUExecutionProvider"])
 
 
 def speak_with_sound_lengths(voice, session, text: str, factor: float, length_scale: float):
-    """Return the samples of a text whose parts in curly brackets are spoken longer."""
+    """Return the samples of a text whose parts in curly brackets are spoken longer.
+
+    Of a text with angle brackets only what stands in them is returned, cut exactly between two sounds.
+    """
     import numpy
 
-    ids, lengths = sound_lengths(voice, text, factor)
+    ids, lengths, kept = sound_lengths(voice, text, factor)
     config = voice.config
-    return session.run(None, {
+    samples, used = session.run(None, {
         "input": numpy.array([ids], dtype=numpy.int64),
         "input_lengths": numpy.array([len(ids)], dtype=numpy.int64),
         "scales": numpy.array(
             [config.noise_scale, config.length_scale * length_scale, config.noise_w_scale], dtype=numpy.float32),
         "sound_lengths": numpy.array([[lengths]], dtype=numpy.float32),
-    })[0].squeeze()
+    })
+    samples, used = samples.squeeze(), used.squeeze()
+    per_unit = len(samples) / used.sum()
+    begin, end = (quiet_place(samples, int(used[:cut].sum() * per_unit), config.sample_rate)
+                  if 0 < cut < len(ids) else None for cut in kept)
+    samples = numpy.array(samples[begin:end], dtype=numpy.float64)
+    fade = numpy.linspace(0, 1, int(config.sample_rate * 0.008))
+    if begin is not None:
+        samples[:len(fade)] *= fade
+    if end is not None:
+        samples[-len(fade):] *= fade[::-1]
+    return samples
+
+
+def quiet_place(samples, near: int, rate: int) -> int:
+    """Return the quietest place around the border between two sounds, so that a cut is not heard."""
+    import numpy
+
+    step = max(1, rate // 400)
+    places = range(max(0, near - rate * 3 // 100), min(len(samples) - 2 * step, near + rate * 6 // 100), step)
+    return min(places, key=lambda place: float(numpy.mean(samples[place: place + 2 * step] ** 2))) + step
 
 
 def trim_and_level(samples):
@@ -274,12 +362,33 @@ def trim_and_level(samples):
     return audio * gain
 
 
-def write_ogg(audio, rate: int, target: Path) -> None:
-    """Write mono float audio as Ogg Vorbis with a little silence at the edges."""
+def edges_of(text: str) -> tuple[float, float]:
+    """Return the seconds of silence before and after the clip of this text."""
+    end = EDGE_SECONDS
+    if re.search(">.", text):
+        end = COMMA_SECONDS if ",>" in text else SEAM_SECONDS
+    return SEAM_SECONDS if re.search(".<", text) else EDGE_SECONDS, end
+
+
+def measured_gain(wav_path: Path) -> float:
+    """Return the ReplayGain of a clip in dB."""
+    measured = subprocess.run(
+        ["ffmpeg", "-hide_banner", "-nostats", "-i", str(wav_path), "-af", "replaygain", "-f", "null", "-"],
+        check=True, capture_output=True, text=True,
+    ).stderr
+    gain = re.search(r"track_gain = ([+-]?[0-9.]+) dB", measured)
+    if not gain:
+        raise ValueError(f"no loudness measured for {wav_path}")
+    return float(gain.group(1))
+
+
+def write_ogg(audio, rate: int, target: Path, edges: tuple[float, float] = (EDGE_SECONDS, EDGE_SECONDS),
+              gain: Optional[float] = None) -> None:
+    """Write mono float audio as Ogg Vorbis with a little silence at the edges. Its ReplayGain is measured if not given."""
     import numpy
 
-    edge = numpy.zeros(int(rate * EDGE_SECONDS))
-    pcm = (numpy.concatenate([edge, audio, edge]) * 32767).astype("<i2")
+    before, after = (numpy.zeros(int(rate * seconds)) for seconds in edges)
+    pcm = (numpy.concatenate([before, audio, after]) * 32767).astype("<i2")
     with tempfile.TemporaryDirectory() as folder:
         wav_path = Path(folder) / "clip.wav"
         with wave.open(str(wav_path), "wb") as wav_file:
@@ -288,17 +397,11 @@ def write_ogg(audio, rate: int, target: Path) -> None:
             wav_file.setframerate(rate)
             wav_file.writeframes(pcm.tobytes())
         # PicoChess applies the ReplayGain tag of a clip, as the other speakers have it
-        measured = subprocess.run(
-            ["ffmpeg", "-hide_banner", "-nostats", "-i", str(wav_path), "-af", "replaygain", "-f", "null", "-"],
-            check=True, capture_output=True, text=True,
-        ).stderr
-        gain = re.search(r"track_gain = ([+-]?[0-9.]+) dB", measured)
-        if not gain:
-            raise ValueError(f"no loudness measured for {target.name}")
+        gain = measured_gain(wav_path) if gain is None else gain
         subprocess.run(
             ["ffmpeg", "-loglevel", "error", "-y", "-i", str(wav_path), "-ac", "1", "-ar", str(SAMPLE_RATE),
              "-c:a", "libvorbis", "-q:a", "4", "-map_metadata", "-1", "-fflags", "+bitexact",
-             "-flags:a", "+bitexact", "-metadata", f"REPLAYGAIN_TRACK_GAIN={float(gain.group(1)):+.2f} dB",
+             "-flags:a", "+bitexact", "-metadata", f"REPLAYGAIN_TRACK_GAIN={gain:+.2f} dB",
              str(target)],
             check=True,
         )
@@ -366,6 +469,7 @@ def main() -> int:
         return 3
     session = None  # the voice model with a length per sound, loaded when a text needs it
     for name in names:
+        gain = JOINED_GAIN if name in joined else None
         target = args.voice / (name + ".ogg")
         if name == TONE_CLIP:
             write_ogg(tone(), SAMPLE_RATE, target)
@@ -377,7 +481,7 @@ def main() -> int:
                 raise ValueError(f"{name}: a text has either a lead-in or a longer part: {texts[name]}")
             session = session or session_with_sound_lengths(args.model)
             samples = speak_with_sound_lengths(voice, session, text, args.letter_length, args.length_scale * slower)
-            write_ogg(trim_and_level(samples), voice.config.sample_rate, target)
+            write_ogg(trim_and_level(samples), voice.config.sample_rate, target, edges_of(text), gain)
             continue
         config = SynthesisConfig(length_scale=args.length_scale * slower)
         chunks = list(voice.synthesize(f"{lead_in} {text}".strip(), syn_config=config))
@@ -386,7 +490,7 @@ def main() -> int:
         samples = numpy.concatenate([chunk.audio_float_array for chunk in chunks])
         if lead_in:
             samples = after_lead_in(samples, chunks[0].sample_rate)
-        write_ogg(trim_and_level(samples), chunks[0].sample_rate, target)
+        write_ogg(trim_and_level(samples), chunks[0].sample_rate, target, gain=gain)
     print(f"{len(names)} clips written to {args.voice}")
     return 0
 
