@@ -322,10 +322,11 @@
             fetch('/info?action=get_clock_state').then((response) => response.json()).then((state) => updateClock(null, Boolean(state.running))).catch(() => {});
             refreshMenuState();
 
+            let connectedBefore = false;  // fork: see app.js
             const connect = () => {
                 const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
-                const socket = new WebSocket(protocol + '//' + location.host + '/event');
-                socket.onopen = () => { connection.textContent = ''; };
+                const socket = new WebSocket(protocol + '//' + location.host + '/event' + (connectedBefore ? '?again=1' : ''));
+                socket.onopen = () => { connectedBefore = true; connection.textContent = ''; };
                 socket.onmessage = (event) => {
                     const data = JSON.parse(event.data);
                     if (data.event === 'Clock') {

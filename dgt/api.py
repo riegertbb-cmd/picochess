@@ -144,6 +144,7 @@ class MessageApi:
     PROMOTION_DIALOG = "MSG_PROMOTION_DIALOG"  # Request promotion dialog on web display
     PROMOTION_DONE = "MSG_PROMOTION_DONE"  # User has selected piece for promotion
     RESIGN_SQUARE = "MSG_RESIGN_SQUARE"  # The square on which the own king resigns
+    PLAYER_NAME = "MSG_PLAYER_NAME"  # Who has signed in stands in the game now
     APPBOARD = "MSG_APPBOARD"  # A chess app uses the board: its move, or how things stand
 
     DGT_BUTTON = "MSG_DGT_BUTTON"  # Clock button pressed
@@ -372,6 +373,7 @@ class Message:
     TIMECONTROL_CHECK = ClassFactory(MessageApi.TIMECONTROL_CHECK, ["player", "movestogo", "time1", "time2"])
     PROMOTION_DONE = ClassFactory(MessageApi.PROMOTION_DONE, ["move"])
     RESIGN_SQUARE = ClassFactory(MessageApi.RESIGN_SQUARE, ["square"])  # kingsign.py names it
+    PLAYER_NAME = ClassFactory(MessageApi.PLAYER_NAME, ["player"])  # presence.py; empty: the one of picochess.ini
     # either a move in a position (game) or a text; clock and voice: whether they announce it
     # by_app: the move of the app, to be made on the board; instead: made there, but the app has shown another one
     APPBOARD = ClassFactory(
@@ -386,7 +388,7 @@ class Event:
     FEN = ClassFactory(EventApi.FEN, ["fen", "retry", "source_fen", "artwork_lift_return"])
     # fork: "save" asks for picochess.ini to keep the level (chosen with a queen on the board)
     LEVEL = ClassFactory(EventApi.LEVEL, ["options", "level_text", "level_name", "save"])
-    NEW_GAME = ClassFactory(EventApi.NEW_GAME, ["pos960", "side", "player"])  # fork: the colour the player wants, and who that is
+    NEW_GAME = ClassFactory(EventApi.NEW_GAME, ["pos960", "side", "player", "guest"])  # fork: the colour the player wants, and who that is
     OFFER_DRAW = ClassFactory(EventApi.OFFER_DRAW, [])
     DRAWRESIGN = ClassFactory(EventApi.DRAWRESIGN, ["result"])
     LICHESS = ClassFactory(EventApi.LICHESS, ["action", "minutes", "increment", "rated", "from_clock", "player"])

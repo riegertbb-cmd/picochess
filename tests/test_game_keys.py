@@ -161,10 +161,10 @@ class HooksTest(unittest.TestCase):
 
 
 class ChannelTest(unittest.IsolatedAsyncioTestCase):
-    async def _fired(self, **arguments) -> list:
+    async def _fired(self, name="Ada", address="192.168.1.7", host="picochess.local", /, **arguments) -> list:
         handler = ChannelHandler.__new__(ChannelHandler)
-        handler.shared = {}
-        guard = SimpleNamespace(name=AsyncMock(return_value="Ada"))
+        handler.shared, handler.request = {}, Mock(remote_ip=address, host_name=host)
+        guard = SimpleNamespace(name=AsyncMock(return_value=name))
         handler.application = Mock(settings={"guard": guard})
         with (
             patch.object(ChannelHandler, "get_argument", lambda _, name, default=None: arguments.get(name, default)),
@@ -180,6 +180,13 @@ class ChannelTest(unittest.IsolatedAsyncioTestCase):
             self.assertIsInstance(event, Event.NEW_GAME)
             self.assertEqual((518, wanted), (event.pos960, getattr(event, "side", "")), side)
             self.assertEqual("Ada", event.player)
+            self.assertFalse(event.guest)
+
+    async def test_who_starts_a_game_without_a_name(self):
+        for address, host, guest in (("127.0.0.1", "localhost", False), ("192.168.1.7", "picochess.local", True)):
+            for side in ("white", ""):
+                (event,) = await self._fired("", address, host, action="new_game", side=side)
+                self.assertEqual(("", guest), (event.player, event.guest), host)
 
     async def test_a_draw_offer(self):
         (event,) = await self._fired(action="offer_draw")

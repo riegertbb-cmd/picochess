@@ -91,13 +91,25 @@ Geräte dieses Verwalters sind abgemeldet.
 
 ## Dein Name in der Partie
 
-*In short: a new game started by somebody who has signed in carries that name, on the page and in the PGN. Without signing
-in, at the display and for games started on the board, it is the name of `pgn-user`.*
+*In short: your name is in the game, on the page and in the PGN, as soon as you open the page of the game signed in, unless
+somebody else is playing. Without signing in, at the display and on the board, it is the name of `pgn-user`; as long as that
+is only "Player", the one user who has the page open lends their name.*
 
-- Startest du auf einem angemeldeten Gerät eine **neue Partie**, steht dein Name in der Uhr, im Verlauf und in der
-  gespeicherten PGN-Datei. Er gilt für diese Partie, auch wenn du dich dabei abmeldest.
+- Öffnest du angemeldet die Partieseite, steht dein Name sofort in der Uhr, im Verlauf und in der gespeicherten PGN-Datei,
+  solange noch **kein Zug** gespielt ist. Das gilt auch, wenn das Gerät dich noch kennt und du die Seite nur neu lädst.
+- Startest du auf einem angemeldeten Gerät eine **neue Partie**, ist es deine. Dein Name bleibt, auch wenn du dich dabei
+  abmeldest.
+- **Niemand verdrängt den Namen eines anderen Benutzers** aus dessen Partie, auch nicht, wer angemeldet nur zuschaut. Beendete und
+  geladene Partien behalten ihre Namen.
 - Startest du ohne Anmeldung, am Display oder durch Aufstellen der Figuren nach einer gespielten Partie, steht dort der
   Name aus `picochess.ini` (`pgn-user`, im Menü unter **Partie > Spielerinfo**). Die Anmeldung ändert ihn nicht.
+- Ist dort kein Name eingetragen (ab Werk „Spieler“), springt der Benutzer ein, der gerade als **einziger** angemeldet die
+  Partieseite offen hat, auch mitten in der Partie. Sind es mehrere, weiß PicoChess nicht, wer spielt, und es bleibt bei „Spieler“.
+  Hat jemand die Partie auf einem eigenen Gerät ohne Anmeldung gestartet, bleibt es ebenfalls dabei, bis der Benutzer die Seite
+  neu öffnet.
+- **Spielt jemand anderes am Brett**, während nur du die Seite offen hast, steht also dein Name in dieser Partie. Schließ dann die
+  Seite, bevor die Partie beginnt, oder trag unter **Partie > Spielerinfo** einen Namen ein. Der bleibt dann stehen, wenn niemand vor dem ersten Zug die Seite öffnet.
+- Meldest du dich vor dem ersten Zug ab, geht dein Name wieder, es sei denn, du hast die Partie selbst gestartet.
 - Die Wertungszahl gehört zu diesem eingestellten Namen. Bei anderen steht ein Strich.
 - Die laufende Partie sieht jeder im Heimnetz, also auch den Namen. Hast du in `picochess.ini` eine Mail-Adresse
   eingetragen, geht er mit den Partien dorthin.

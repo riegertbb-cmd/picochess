@@ -1417,10 +1417,11 @@ class ChannelHandler(ServerRequestHandler):
             side = self.get_argument("side", "")
             # fork: the player has chosen a side, and the game gets the name of who has signed in, see gamekeys.py
             player = await self.application.settings["guard"].name(self)
+            guest = not player and not appliance.is_here(self.request)  # no name of somebody else, see presence.py
             if side in ("white", "black"):
-                await Observable.fire(Event.NEW_GAME(pos960=pos960, side=side, player=player))
+                await Observable.fire(Event.NEW_GAME(pos960=pos960, side=side, player=player, guest=guest))
             else:
-                await Observable.fire(Event.NEW_GAME(pos960=pos960, player=player))
+                await Observable.fire(Event.NEW_GAME(pos960=pos960, player=player, guest=guest))
         elif action == "tutor_watch":
             active = self.get_argument("active", "false").lower() == "true"
             current = _tutor_settings_from_shared(self.shared)
@@ -2222,6 +2223,7 @@ class EventHandler(WebSocketHandler):
     def initialize(self, shared=None):
         self.shared = shared
         self.sound = False  # fork: this page speaks, see static/js/page-sound.js
+        self.just_opened = True  # fork: until presence.py has seen it
 
     def on_message(self, message):
         logger.debug("WebSocket message %.200s", message)
@@ -4324,13 +4326,23 @@ class WebDisplay(DisplayMsg):
             except IndexError:
                 return chess.Move.null().uci()
 
-        # switch-case
-        if isinstance(message, Message.START_NEW_GAME):
-            renamed = playername.give_name(self.shared, message)  # fork: somebody else plays now
+        def _give_name() -> bool:
+            """Fork: show who plays now; returns whether it is somebody else."""
+            renamed = playername.give_name(self.shared, message)
             if renamed:
                 WebDisplay.user_elo_sav = renamed["user_elo"]
                 now = {key: self.shared["system_info"].get(key) for key in renamed}  # in OBSERVE two others play
                 EventHandler.write_to_clients({"event": "SystemInfo", "msg": now})
+            return bool(renamed)
+
+        # switch-case
+        if isinstance(message, Message.PLAYER_NAME):  # fork: who has signed in, see presence.py
+            if _give_name():
+                _build_headers()
+                _send_headers()
+
+        elif isinstance(message, Message.START_NEW_GAME):
+            renamed = _give_name()  # fork: somebody else plays now
             if message.game.ply():
                 self._forget_black()  # fork: a game was loaded instead of beginning one with Black
             # Clear stale analysis so clients don't keep showing the previous
