@@ -3158,8 +3158,8 @@
                 if (star.getAttribute('aria-pressed') === String(starred)) return;
                 star.textContent = starred ? '★' : '☆';
                 star.setAttribute('aria-pressed', String(starred));
-                delete star.dataset.menuSourceAriaLabel;
-                star.setAttribute('aria-label', starred ? 'Remove favorite' : 'Add favorite');
+                delete star.dataset.menuSourceAriaLabel;  // the menu would bring the old words back
+                star.setAttribute('aria-label', menuText(starred ? 'Remove favorite' : 'Add favorite'));
             }
 
             function _applyFavoriteIds(ids) {
@@ -3235,7 +3235,7 @@
                         renderEngineCatTiles();
                     }
                 } catch (error) {
-                    status.textContent = 'Could not save engine favorites';
+                    status.textContent = menuText('Could not save engine favorites');
                 } finally {
                     _setFavoriteSaving(false);
                 }

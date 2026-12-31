@@ -885,7 +885,7 @@ function WebExporter(columns) {
     this.put_fullmove_number = function (turn, fullmove_number, variation_start, main_line_start, node) {
         var startsExplore = node && node.explore && !node.previous.explore;
         if (startsExplore) {
-            this.write_token('<span class="pgnBoundary" title="Local browser moves">Explore</span> ');
+            this.put_boundary('explore', 'Explore', 'Local browser moves');
         }
         if (turn === 'w') {
             this.write_token(String(fullmove_number) + ". ");
@@ -900,7 +900,13 @@ function WebExporter(columns) {
     };
 
     this.put_live_start = function () {
-        this.write_token('<span class="pgnBoundary" title="Earlier moves are preserved MAME history">Live start</span> ');
+        this.put_boundary('live_start', 'Live start', 'Earlier moves are preserved MAME history');
+    };
+
+    // fork: in the language of the page
+    this.put_boundary = function (key, english, title) {
+        this.write_token('<span class="pgnBoundary" title="' + escapeHtml(headerWord(key + '_title', title)) + '">' +
+            escapeHtml(headerWord(key, english)) + '</span> ');
     };
 
     this.put_move = function (board, m, node) {

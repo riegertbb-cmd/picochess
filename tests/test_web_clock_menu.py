@@ -214,6 +214,7 @@ setTimeout(function() {
         result = self.run_node(
             ("_applyFavoriteIds", "_drawFavoriteStar", "_setFavoriteSaving", "_updateFavoriteRows"),
             _block(self.template, "async function _saveFavoriteStar(") + """
+function menuText(text) { return text; }
 let _engFavoriteSaving = false, _engFavoriteIds = [], _engFavoriteRevision = 0;
 let _engAllData = [{category: 'modern', profile_id: 'a'}];
 const list = document.getElementById('ovl-engine-list');
