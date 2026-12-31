@@ -48,6 +48,7 @@ from server import WebDisplay, WebServer, WebVr, EventHandler
 from clockview.controller import ClockController  # fork: chess clock, see docs/chessclock.md
 from boardview.host import install as install_board_help  # fork: shows which pieces stand wrong
 from kingsign import install as install_king_signs  # fork: resigning with the kings on the board
+from presence import install as install_presence  # fork: the name of who has signed in, see docs/accounts.md
 from twoplayers.host import install as install_two_players  # fork: the board works the chess clock
 from lichess.links import install as install_lichess_links  # fork: the Lichess account of each user
 from accounts.service import install as install_accounts  # fork: who may sign in on other devices, see docs/accounts.md
@@ -611,6 +612,7 @@ async def main() -> None:
     trainer.grenze = args.trainer_max_players  # before the players are read
     accounts = install_accounts(my_main)
     install_lichess_links(my_main)
+    install_presence(my_main)
     non_main_tasks.add(main_loop.create_task(trainer.pflege()))  # fork: reads the players, empties their bin
     non_main_tasks.add(main_loop.create_task(accounts.prepare()))  # fork: a setup code if nobody can sign in yet
     my_main.lichess_status_changed()  # tell the web pages that Lichess is off

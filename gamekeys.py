@@ -85,7 +85,7 @@ def note_new_game(main: Any, event: Any) -> bool:
     side = getattr(event, "side", "")
     wish = getattr(state, "black_wish", None)
     generation = state.game_generation  # already that of the new game
-    _note_player(state, event)
+    _note_player(main, event)
     if side:
         state.black_wish = BlackWish(generation) if side == "black" else None
         _tell_pages(main, side == "black")
@@ -102,12 +102,14 @@ def note_new_game(main: Any, event: Any) -> bool:
     return False
 
 
-def _note_player(state: Any, event: Any) -> None:
+def _note_player(main: Any, event: Any) -> None:
     """Remember whose game begins (playername.py).
 
     A page tells it. Pieces that are set up on the board belong to the game that was started just before;
     after a game that was played somebody else may sit there, and nobody has signed in at the board.
+    Who has a page open then may lend the game their name, see presence.py.
     """
+    state, presence = main.state, main.shared.get("presence")
     player = getattr(event, "player", None)
     if player is not None:
         state.player = player
@@ -115,6 +117,11 @@ def _note_player(state: Any, event: Any) -> None:
         state.game.move_stack or state.game_declared or ModeInfo.get_game_ending() != "*"
     ):
         state.player = ""
+    if presence is not None:
+        if player:
+            presence.forget()
+        elif not getattr(state, "player", ""):
+            state.player = presence.name_for_new_game()
 
 
 def _tell_pages(main: Any, comes: bool) -> None:

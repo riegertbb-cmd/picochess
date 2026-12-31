@@ -2222,6 +2222,7 @@ class EventHandler(WebSocketHandler):
     def initialize(self, shared=None):
         self.shared = shared
         self.sound = False  # fork: this page speaks, see static/js/page-sound.js
+        self.just_opened = True  # fork: until presence.py has seen it
 
     def on_message(self, message):
         logger.debug("WebSocket message %.200s", message)
@@ -4324,13 +4325,23 @@ class WebDisplay(DisplayMsg):
             except IndexError:
                 return chess.Move.null().uci()
 
-        # switch-case
-        if isinstance(message, Message.START_NEW_GAME):
-            renamed = playername.give_name(self.shared, message)  # fork: somebody else plays now
+        def _give_name() -> bool:
+            """Fork: show who plays now; returns whether it is somebody else."""
+            renamed = playername.give_name(self.shared, message)
             if renamed:
                 WebDisplay.user_elo_sav = renamed["user_elo"]
                 now = {key: self.shared["system_info"].get(key) for key in renamed}  # in OBSERVE two others play
                 EventHandler.write_to_clients({"event": "SystemInfo", "msg": now})
+            return bool(renamed)
+
+        # switch-case
+        if isinstance(message, Message.PLAYER_NAME):  # fork: who has signed in, see presence.py
+            if _give_name():
+                _build_headers()
+                _send_headers()
+
+        elif isinstance(message, Message.START_NEW_GAME):
+            renamed = _give_name()  # fork: somebody else plays now
             if message.game.ply():
                 self._forget_black()  # fork: a game was loaded instead of beginning one with Black
             # Clear stale analysis so clients don't keep showing the previous
