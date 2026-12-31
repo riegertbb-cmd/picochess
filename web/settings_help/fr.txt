@@ -84,6 +84,8 @@ user-voice = Voix pour vos coups (dossier dans talker/voices).
 volume-voice = Volume des voix, 0 à 20 (14 par défaut = 70 %).
 web-audio-backend-remote = Couper le haut-parleur de cet ordinateur tant qu'une page web du réseau a le son activé.
 web-board-theme = Échiquier de la page web : blue, green, metal, natural_wood (par défaut), newspaper, soft, wood ou ivory.
+web-clock = Pendules de la présentation ivory avec un temps fixe pour toute la partie, par exemple 15 minutes : digits (chiffres, par défaut), hands (aiguilles et chiffres) ou hands-only (aiguilles seules). Avec toute autre cadence, les chiffres restent.
+web-clock-sounds = Sons de la pendule à aiguilles, joués par l'ordinateur d'échecs : gong (quand un temps est écoulé, par défaut), tick (tic-tac), both (les deux) ou off.
 web-look = Présentation des pages web : ivory (grandes pendules et touches, par défaut) ou classic. Tant que la ligne n'est pas définie, l'échiquier natural_wood est aussi dessiné en ivory.
 web-server = Port du serveur web intégré.
 web-speech-local = Synthèse vocale dans le navigateur de l'ordinateur d'échecs lui-même.

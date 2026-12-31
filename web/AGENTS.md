@@ -455,6 +455,12 @@ work on the other one.
 - `#ivory` scrolls in place of the window, which chessground does not notice: hence
   the `scroll` events for the window.
 - `tests/ivory_page_test.js` runs the script with a made-up page.
+- The clocks with hands (`showHands()`, guide in `docs/look.md`) turn to the times that the original clock shows; the
+  page counts nothing. `handsAreShown()` and `ClockHands.shown()` in `clockhands.py` decide alike when there are hands.
+  The digits stay in the page for screen readers when only the hands are seen. `iv-hands` on `#ivory` changes the layout, and the
+  board changes its size with it: `fitBoard()` has to run then.
+- `clock-dial.js` and `clock-dial.css` belong to the chess clock too. Look at `/chessclock` after a change, and raise
+  their numbers in `clock.html` and `clockview/analog.html`.
 - `ivory.css` overrides the original style sheets from outside. Take colours from
   its variables. No blur, shadows or gradients (Raspberry Pi 4). Keys on the
   7-inch display are at least 60 px high.

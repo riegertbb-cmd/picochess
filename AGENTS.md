@@ -1638,6 +1638,19 @@ it yet.
 - The existing `timecontrol.py` stays the clock of engine and Lichess games
   until a later step replaces or connects it on purpose.
 
+## Clock With Hands On The Main Page (Fork Feature)
+
+`clockhands.py` holds the choices `web-clock` and `web-clock-sounds` and plays gong and tick in games against PicoChess;
+`ivory.js` draws the hands (rules in `web/AGENTS.md`, guide in `docs/look.md`).
+
+- Nobody counts time for it. The times are those of the web clock (`WebVr`), the tick comes from its `_runclock()`.
+- The web clock is stopped before its last second. `gong_first()` in the `OUT_OF_TIME` handler therefore sends it the
+  times of `TimeControl`, or the flag would never fall. It is the only hook in `mainloop.py`, and with digits it changes nothing.
+- It waits after the gong, so that the voice does not talk over it, and tells whether the same game still goes on.
+- The end of a time stays a warning as in the original program: it ends no game.
+- Hands are for `blitz` only (one time for the whole game). Anything else would turn them back.
+- `HooksTest` in `tests/test_clockhands.py` checks the hooks. When one fails after a merge from upstream, put it back.
+
 ## Boards Other Than DGT (Fork Feature)
 
 What this fork adds has to work with every board that PicoChess reads: Chessnut, Millennium
@@ -2144,6 +2157,8 @@ rights as `unclear`; do not guess a licence.
 - `boardview/`
   - shows on the display where pieces have to go, and the lamps of an app (fork
     feature)
+- `clockhands.py`, `web/picoweb/static/js/clock-dial.js`
+  - clock with hands on the main page, its gong and tick (fork feature)
 - `playername.py`
   - name of the user in the game (fork feature)
 - `kingsign.py`

@@ -33,7 +33,8 @@ var later = [];
 global.setTimeout = function (call, ms, argument) { later.push({ call: call, ms: ms, argument: argument }); };
 
 var source = fs.readFileSync(process.argv[2], 'utf8').split('<script>')[1].split('</script>')[0];
-var AnalogClock = new Function(source + 'return AnalogClock;')();
+var dialSource = fs.readFileSync(process.argv[3], 'utf8');
+var AnalogClock = new Function(dialSource + source + 'return AnalogClock;')();
 
 function find(start, wanted) {
     var found = wanted(start) ? [start] : [];
@@ -128,7 +129,7 @@ clock.draw(state('running', side('white', 59), side('black', 100), ticking), fal
 assert.strictEqual(star('left').style.transform, before);
 assert.strictEqual(later.length, 1);
 assert.strictEqual(later[0].ms, 120);
-later[0].call(later[0].argument);
+later[0].call();
 assert.strictEqual(star('left').style.transform, 'rotate(24deg)');
 clock.draw(state('running', side('white', 58), side('black', 100), { tick: false, tick_delay: 120 }), false);
 assert.strictEqual(star('left').style.transform, 'rotate(48deg)');

@@ -232,6 +232,7 @@ CHANNEL_REMOTE_AUTH_ACTIONS = frozenset(
         "rwindow",
         "phone_speaker",
         "announcements",
+        "clock_hands",
         "audio_backend",
     }
 )
@@ -1768,6 +1769,12 @@ class ChannelHandler(ServerRequestHandler):
             if line:
                 write_picochess_ini(*line)
                 logger.info("web announcements: %s = %s", *line)
+        elif action == "clock_hands":  # fork: Display > Clock with hands, see clockhands.py
+            hands = self.shared.get("clock_hands")
+            line = hands and hands.set(self.get_argument("name", ""), self.get_argument("value", ""))
+            if line:
+                write_picochess_ini(*line)
+                logger.info("web clock with hands: %s = %s", *line)
         elif action == "audio_backend":
             backend = self.get_argument("backend", "").strip().lower()
             if backend in ("sox", "native"):
@@ -3185,6 +3192,12 @@ class SettingsSaveHandler(ServerRequestHandler):
                     words = {"yes": "true", "1": "true", "on": "true", "no": "false", "0": "false", "off": "false"}
                     choices.set(name, words.get(value, value))
 
+            hands = self.shared.get("clock_hands")  # fork
+            for key, name, unset in (("web-clock", "face", "digits"), ("web-clock-sounds", "sounds", "gong")):
+                if hands and key in entries_by_key:
+                    entry = entries_by_key[key]
+                    hands.set(name, entry["value"] if entry["enabled"] else unset)
+
         self.set_header("Content-Type", "application/json")
         self.write({"status": "ok"})
 
@@ -3454,6 +3467,11 @@ class WebVr(DgtIface):
             Message.DGT_CLOCK_TIME(time_left=self.l_time, time_right=self.r_time, connect=True, dev="web")
         )
         self._display_time(self.l_time, self.r_time)
+        hands = self.shared.get("clock_hands")  # fork: the clock with hands ticks
+        if hands and elapsed and self.side_running != ClockSide.NONE:
+            white = self.side_running == ClockSide.LEFT
+            if self.l_time if white else self.r_time:
+                hands.tick(white)
 
     def _display_time(self, time_left: int, time_right: int):
         if time_left >= 3600 * 10 or time_right >= 3600 * 10:

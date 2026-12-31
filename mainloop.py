@@ -136,6 +136,7 @@ from appboard.host import AppBoardHostMixin, appboard_on
 from lichess.host import LichessHostMixin, lichess_online
 from appliance import common as appliance
 from appliance.web import start_update as start_appliance_update
+from clockhands import gong_first  # fork: the clock with hands on the main page
 from gamekeys import give_black, handle_draw_offer, note_new_game, note_opinion  # fork: see docs/look.md
 from boardview.host import no_hints, without_hints  # fork: shows which pieces stand wrong
 from twoplayers.host import two_players_hold, two_players_take_event  # fork: see docs/chessclock.md
@@ -7967,7 +7968,8 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
             if should_report_local_timeout(ModeInfo.get_online_mode(), self.state.local_timeout_reported):
                 await self.state.stop_clock()
                 self.state.local_timeout_reported = True
-                await DisplayMsg.show(Message.LOST_ON_TIME())
+                if await gong_first(self):  # fork: the clock with hands on the main page
+                    await DisplayMsg.show(Message.LOST_ON_TIME())
 
         elif isinstance(event, Event.SHUTDOWN):
             await self.get_rid_of_engine_move()

@@ -95,6 +95,8 @@
 
     var words = {};          // the catalog of the menu in the chosen language
     var times = { white: null, black: null };
+    var seconds = { white: null, black: null };  // the same for the hands
+    var dials = {};          // the clocks with hands, see clock-dial.js
     var announced = null;    // a move of the engine that is not on the board yet
     var playing = {};        // the headers of the running game, the page forgets them at move 0
     var aside = null;        // the running game, while the page shows a game of the database
@@ -103,6 +105,7 @@
     var part = {};           // the elements that change
     var ready = false;       // everything is built and listened to
     var refreshing = false;
+    var boardWidth = 0;
     var waits = false;       // the engine has announced a move, somebody has to make it on the board
 
     function byId(id) { return document.getElementById(id); }
@@ -187,6 +190,9 @@
         var head = make('div', 'iv-head', box);
         part[colour + 'Name'] = make('span', 'iv-name', head);
         part[colour + 'Tag'] = make('span', 'iv-tag', head);
+        var room = make('div', 'iv-dial', box);
+        room.setAttribute('aria-hidden', 'true');  // the digits say it, seen or not
+        dials[colour] = { room: room, clock: window.ClockDial(room), shown: null };
         var space = make('div', 'iv-space', box);
         part[colour + 'Time'] = make('div', 'iv-time', space);
         part[colour] = box;
@@ -462,6 +468,11 @@
         return Number(found[2]) + ':' + found[3];
     }
 
+    function inSeconds(text) {
+        var found = /^\s*(\d+):(\d\d)\.(\d\d)\s*$/.exec(text);
+        return found ? found[1] * 3600 + found[2] * 60 + Number(found[3]) : null;
+    }
+
     /** The clock of the original page shows two times, or a message instead of them. */
     function readClock() {
         var clockText = byId('DGTClockText');
@@ -470,6 +481,8 @@
         if (white && black) {
             times.white = shortTime(white.textContent);
             times.black = shortTime(black.textContent);
+            seconds.white = inSeconds(white.textContent);
+            seconds.black = inSeconds(black.textContent);
         }
         return white && black ? '' : clockText.textContent.trim();
     }
@@ -615,6 +628,40 @@
         });
     }
 
+    /** Hands suit one fixed time for the whole game only: with a bonus they would have to jump back. */
+    function handsAreShown() {
+        var system = window._picoSystemInfo || {};
+        var face = (system.clock_hands || {}).face;
+        return (face === 'hands' || face === 'hands-only') && (system.time_control || {}).mode === 'blitz' &&
+            seconds.white !== null && seconds.black !== null && !window.isAnalysisClockMode();
+    }
+
+    /** The hands follow the times of the page, nothing is counted here. A time is up at 6 o'clock. */
+    function showHands() {
+        var choice = (window._picoSystemInfo || {}).clock_hands || {};
+        var on = handsAreShown();
+        if (part.root.classList.contains('iv-hands') !== on) {
+            part.root.classList.toggle('iv-hands', on);
+            fitBoard();
+        }
+        part.root.classList.toggle('iv-no-digits', on && choice.face === 'hands-only');
+        ['white', 'black'].forEach(function (colour) {
+            var dial = dials[colour];
+            var left = on ? seconds[colour] : null;
+            part[colour].classList.toggle('iv-fallen', left === 0);
+            if (left === dial.shown) { return; }
+            var before = dial.shown;
+            dial.shown = left;
+            if (left === null) { return; }
+            // A second or two less is a clock that runs. Anything else was set, and the hands glide there.
+            var runs = before !== null && left < before && before - left < 3;
+            var glides = before !== null && !runs;
+            dial.room.classList.toggle('sweep', glides);
+            dial.clock.place(6 * 3600 - left, glides, runs);
+            if (runs) { setTimeout(dial.clock.step, choice.tick_delay || 0); }
+        });
+    }
+
     /** Marks the name of the player, where a tap signs in or out. */
     function markOwnName() {
         var head = part[(window.PicoGame.ownSide() || 'white') + 'Name'].parentNode;
@@ -705,9 +752,18 @@
         part.toNow.hidden = !said.back;
         markOwnName();
         showClocks(live, runningGame().result);
+        showHands();
         showMoves(live);
         showKeys(live);
         showOrientation();
+    }
+
+    /** Draws the pieces anew when something else on the page has taken room from the board or given it back. */
+    function fitBoard() {
+        var now = byId('board').offsetWidth;
+        if (now === boardWidth) { return; }
+        boardWidth = now;
+        if (window.chessground1) { window.chessground1.redrawAll(); }
     }
 
     /** Many things change together; they are drawn once. */
@@ -761,6 +817,7 @@
         after('updateWebExploreButton', refresh);
         after('syncClockControls', refresh);
         document.addEventListener('picoboardhints', refresh);
+        document.addEventListener('picoinfo', refresh);  // hands or digits, another time
         document.addEventListener('picowords', loadSettings);  // another language, see clock.html
         var menuWasOpen = false;
         after('setClockMenuActive', function (open) {
@@ -786,13 +843,7 @@
         observer.observe(byId('clockPgnActions'), { attributes: true });
         observer.observe(byId('DgtSyncBtn'), { attributes: true });
         // The bar of the evaluation and the counters of the variant Three-check take room from the board
-        var width = 0;
-        var room = new MutationObserver(function () {
-            var now = byId('board').offsetWidth;
-            if (now === width) { return; }
-            width = now;
-            if (window.chessground1) { window.chessground1.redrawAll(); }
-        });
+        var room = new MutationObserver(fitBoard);
         room.observe(byId('evaluationBar'), { attributes: true, attributeFilter: ['style'] });
         room.observe(byId('checkCounters'), { attributes: true, attributeFilter: ['style'] });
         new MutationObserver(function (records) {

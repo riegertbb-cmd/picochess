@@ -52,6 +52,7 @@ from accounts.service import install as install_accounts  # fork: who may sign i
 from trainer.host import install as install_trainer  # fork: the chess trainer, see docs/trainer.md
 from picotalker import PicoTalkerDisplay
 from announcements import Announcements  # fork: the choices of the menu Sound > Announcements
+from clockhands import ClockHands  # fork: the clock with hands on the main page
 from dispatcher import Dispatcher
 
 from dgt.api import Event, Message
@@ -438,6 +439,9 @@ async def main() -> None:
             shared["chess_clock"] = chess_clock
         except Exception:  # PicoChess plays without it
             logger.exception("the chess clock cannot be used")
+        clock_hands = ClockHands(shared, args.web_clock, args.web_clock_sounds)  # fork: see docs/look.md
+        clock_hands.tell = announcements.tell
+        shared["clock_hands"] = clock_hands
         my_web_server = WebServer()
         shared["dgtmenu"] = state.dgtmenu
         shared["tutor_watch_active"] = bool(
@@ -605,6 +609,8 @@ async def main() -> None:
     finally:
         if chess_clock is not None:
             await chess_clock.close()  # fork: saves the times
+        if "clock_hands" in shared:
+            await shared["clock_hands"].close()
     logger.debug("all tasks done, exiting main loop and picochess program")
     # await asyncio.Event().wait()  # wait forever
 

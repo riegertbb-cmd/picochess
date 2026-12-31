@@ -553,7 +553,8 @@
             window.location.replace('/?look=classic');
         }
     </script>
-    <link rel="stylesheet" href="/static/css/ivory.css?v=6" />
+    <link rel="stylesheet" href="/static/css/clock-dial.css?v=1" />
+    <link rel="stylesheet" href="/static/css/ivory.css?v=7" />
     {% end %}
 </head>
 
@@ -877,13 +878,14 @@
             window.picoWebConfig.lichessLock = {{ "true" if lichess_lock else "false" }};
         </script>
         {% if look == 'ivory' %}
-        <script type="text/javascript" src="/static/js/ivory.js?v=7"></script>
+        <script type="text/javascript" src="/static/js/clock-dial.js?v=1"></script>
+        <script type="text/javascript" src="/static/js/ivory.js?v=8"></script>
         {% end %}
         <script type="text/javascript" src="/static/js/boardview.js?v=1"></script>
         <script type="text/javascript" src="/static/js/board-hints.js?v=1"></script>
         <script type="text/javascript" src="/static/js/game-keys.js?v=4"></script>
         <script type="text/javascript" src="/static/js/stay-awake.js?v=1"></script>
-        <script type="text/javascript" src="/static/js/account-strip.js?v=2"></script>
+        <script type="text/javascript" src="/static/js/account-strip.js?v=3"></script>
         <script type="text/javascript" src="/static/js/page-sound.js?v=3"></script>
         <script type="text/javascript" src="/static/js/app.js?v=35-announce"></script>
         <script>
@@ -2228,6 +2230,28 @@
                             }).catch(function(){});
                     }
                 },
+                hands: {  // fork: see clockhands.py and static/js/ivory.js
+                    label: 'Clock with hands',
+                    note: 'display.hands_note',
+                    items: [
+                        ['Digits',           'digits'],
+                        ['Hands and digits', 'hands'],
+                        ['Hands only',       'hands-only']
+                    ],
+                    getCurrent: function() { return ((window._picoSystemInfo || {}).clock_hands || {}).face; },
+                    apply: function(val) { post('action=clock_hands&name=face&value=' + val); }
+                },
+                handsounds: {
+                    label: 'Sounds of the clock with hands',
+                    items: [
+                        ['Gong',             'gong'],
+                        ['Ticking',          'tick'],
+                        ['Gong and ticking', 'both'],
+                        ['Off',              'off']
+                    ],
+                    getCurrent: function() { return ((window._picoSystemInfo || {}).clock_hands || {}).sounds; },
+                    apply: function(val) { post('action=clock_hands&name=sounds&value=' + val); }
+                },
                 clock: {
                     label: 'Clock Only',
                     items: [
@@ -2378,11 +2402,17 @@
                     { icon:'♟️', label:'Pieces', key:'pieces' },
                     { icon:'🌓', label:'Theme',  key:'theme'  },
                     { icon:'🕰️', label:'Clock Only', key:'clock' },
+                    { icon:'🕕', label:'Clock with hands', key:'hands' },  // fork
+                    { icon:'🔔', label:'Sounds of the clock with hands', key:'handsounds' },
                     { icon:'🧩', label:'Setup help', key:'hints' },
                     { icon:'↳', label:'PGN Lines', key:'pgn-lines' },
                     { icon:'☀️', label:'Screen stays on during a game', key:'awake' }  // fork: stay-awake.js
                 ].filter(function(cat) {
                     if (cat.key === 'awake') return window.PicoAwake.isRemote();
+                    if (cat.key === 'hands') return '{{ look }}' === 'ivory';
+                    if (cat.key === 'handsounds') {  // no sound without hands
+                        return '{{ look }}' === 'ivory' && DISPLAY_CATS.hands.getCurrent() !== 'digits';
+                    }
                     return !(cat.key === 'theme' && '{{ look }}' === 'ivory');  // has its own colours
                 });
                 var grid = document.createElement('div');
@@ -2484,6 +2514,12 @@
                     dc.apply(item.value);
                     setTimeout(close, 180);
                 });
+                if (dc.note) {  // fork
+                    var note = document.createElement('p');
+                    note.className = 'pico-sub-note';
+                    note.textContent = menuKey(dc.note);
+                    listEl.insertBefore(note, listEl.firstChild);
+                }
             }
 
             function showDisplay() {

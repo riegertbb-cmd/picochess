@@ -436,6 +436,14 @@ web-board-theme = natural_wood
 ## Default is 'ivory'. As long as this line is not set, a board in 'natural_wood' is drawn in 'ivory' as well.
 #web-look = ivory
 
+## The clocks of the look 'ivory' in a game with one fixed time, such as 15 minutes: 'digits', 'hands' (a dial with
+## digits below it) or 'hands-only'. With any other time the digits stay. Default is 'digits'.
+#web-clock = digits
+
+## Sounds of the clock with hands, played on the chess computer: 'gong' (when a time is up), 'tick', 'both' or 'off'.
+## Default is 'gong'.
+#web-clock-sounds = gong
+
 ## Show on the web page which pieces stand wrong on the electronic board, and where they belong:
 ## 'blink', 'steady' (without blinking) or 'off'. Default is 'blink'.
 #board-hints = blink

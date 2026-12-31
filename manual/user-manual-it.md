@@ -749,6 +749,15 @@ Seleziona il tema dell'interfaccia web:
 - In base all’ora
 - Automatico
 
+### Orologio a lancette
+
+Con l'aspetto "Avorio e nero" gli orologi della pagina della partita possono
+avere lancette e bandierina, con piccole cifre sotto oppure senza. Serve un
+tempo fisso per tutta la partita, per esempio 15 minuti; con ogni altra cadenza
+restano le cifre. Alle 6 il tempo è scaduto: la bandierina cade, l'anello
+diventa rosso e il computer da scacchi suona un gong. "Suoni dell'orologio a lancette" permette di
+scegliere gong, ticchettio, entrambi o nessuno.
+
 ### Schermo acceso durante la partita
 
 Solo su telefoni e computer della rete. Finché una partita è in corso e questa

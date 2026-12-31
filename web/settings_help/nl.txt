@@ -84,6 +84,8 @@ user-voice = Stem voor je eigen zetten (map onder talker/voices).
 volume-voice = Volume van de stemmen, 0-20 (standaard 14 = 70%).
 web-audio-backend-remote = Luidspreker van deze computer stil houden zolang een webpagina in het netwerk geluid aan heeft.
 web-board-theme = Bord van de webpagina: blue, green, metal, natural_wood (standaard), newspaper, soft, wood of ivory.
+web-clock = Klokken in het uiterlijk ivory bij één vaste tijd voor de hele partij, bijvoorbeeld 15 minuten: digits (cijfers, standaard), hands (wijzers en cijfers) of hands-only (alleen wijzers). Bij elk ander tempo blijven de cijfers.
+web-clock-sounds = Geluiden van de klok met wijzers, uit de luidspreker van de schaakcomputer: gong (als een tijd om is, standaard), tick (tikken), both (beide) of off.
 web-look = Uiterlijk van de webpagina's: ivory (grote klokken en toetsen, standaard) of classic. Zolang de regel niet is ingesteld, wordt ook het bord natural_wood als ivory getekend.
 web-server = Poort van de ingebouwde webserver.
 web-speech-local = Spraak in de browser op de schaakcomputer zelf.
