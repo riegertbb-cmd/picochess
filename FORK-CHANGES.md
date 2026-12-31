@@ -20,6 +20,13 @@ Die Änderungen dieses Forks stammen von Andreas Rieger (GitHub: `riegertbb-cmd`
 und Claude (KI von Anthropic). „riegertbb-cmd“ in den Dateiköpfen steht für
 Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 
+## 2026-12-31: Hochladen nur von der eigenen Seite / uploads from the own page only
+
+A web page from elsewhere, open in a browser on the chess computer itself, could send a PGN file to PicoChess, because
+nobody has to sign in there. It is refused now, as for the other commands and as from other devices before.
+
+Modified files of this fork: `accounts/web.py`, `tests/test_accounts.py`.
+
 ## 2026-12-31: PicoChess 4.4.2 übernommen / merged version 4.4.2 of the original
 
 Taken over with a merge commit: thirteen security fixes, corrections for boards and clocks, engine favourites, the Retro
