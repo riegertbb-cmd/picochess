@@ -94,6 +94,7 @@ class PicoTalker(object):
     """Handle the human speaking of events."""
 
     variant = ""  # fork: chosen variants of all speakers, joined with "_", see with_variant()
+    tones = ""  # fork: the sound of the tones, a variant of the speaker "beeper"
     style = Style()  # fork: how all speakers word a move, see movespeech.py
 
     def __init__(
@@ -170,9 +171,12 @@ class PicoTalker(object):
         instead of ``castlekingside.ogg``. Speakers without it are not affected.
         Of "small_roschade" a speaker may know both words or only one.
         """
-        if not self.variant or not self.voice_path:
+        if not self.voice_path:
             return list(sounds)
-        wanted = [self.variant, *self.variant.split("_")]
+        variant = self.tones if Path(self.voice_path).name == speakers.NO_SPEECH else self.variant
+        if not variant:
+            return list(sounds)
+        wanted = [variant, *variant.split("_")]
         return [
             next((f"{Path(part).stem}_{word}.ogg" for word in wanted if self.has_variant(part, word)), part)
             for part in sounds
@@ -775,6 +779,7 @@ class PicoTalkerDisplay(DisplayMsg):
         """Fork: the choices of the menu Sound > Announcements count at once."""
         PicoTalker.variant = self.announcements.variant
         PicoTalker.style = self.announcements.style
+        PicoTalker.tones = self.announcements.tones
 
     @staticmethod
     def _offers(talker) -> list[str]:
@@ -797,6 +802,9 @@ class PicoTalkerDisplay(DisplayMsg):
 
     async def say_example(self, name: str):
         """Fork: let hear what was just chosen."""
+        if name == "tones":
+            await self.talk(["new_game.ogg"], self.BEEPER)
+            return
         for talker in (self.computer_picotalker, self.user_picotalker):
             if talker and name in self._offers(talker):
                 self._take_choices()

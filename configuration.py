@@ -230,6 +230,13 @@ class Configuration:
             default="some",
         )
         self.parser.add_argument(
+            "--beep-sound",
+            type=str,
+            choices=["wood", "marimba", "bell", "simple"],
+            default="wood",
+            help="what the tones of beep-config = sample sound like (fork)",
+        )
+        self.parser.add_argument(
             "-bs",
             "--beep-some-level",
             type=int,

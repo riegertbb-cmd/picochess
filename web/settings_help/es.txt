@@ -9,7 +9,8 @@ announce-origin = Decir también la casilla de salida en cada jugada («caballo 
 announce-own-moves = Anunciar también tus propias jugadas. Las jugadas del rival se anuncian siempre, igual que el jaque, el mate y las tablas tras una jugada tuya. Desactivado por defecto.
 announce-pawn = Decir la palabra «peón» en las jugadas de peón («peón, E cuatro», por defecto) o solo la casilla. Vale para de:thorsten, en:clara, en:kristin y la voz del navegador.
 audio-backend = Reproducción de la voz: native (por defecto) o sox. sox para sistemas solo con ALSA o si prefieres SoX.
-beep-config = Pitidos del DGTPi o sonidos grabados: none (ninguno), some (algunos), all (todos) o sample (archivos ogg en talker/voices/en/beeper).
+beep-config = Pitidos del DGTPi o sonidos grabados: none (ninguno), some (algunos), all (todos) o sample (tonos por el altavoz, véase beep-sound).
+beep-sound = Sonido de los tonos con beep-config = sample: wood (madera), marimba, bell (campanas) o simple (tonos sencillos).
 beep-some-level = Solo con beep-config = some: qué sucesos pitan, suma de 1 (retroceder, final, partida nueva, jugada del ordenador, colocar piezas), 2 (botones), 4 (menú con la dama), 8 (confirmaciones). Con sample: 0 nada, 1 jugadas, 2 también botones.
 board-hints = Muestra en la web qué piezas están mal en el tablero electrónico y dónde van: blink (parpadeo, por defecto), steady u off.
 board-type = Tipo de tablero: certabo, chesslink, chessnut, citrine (necesita dgt-port), dgt (por defecto), ichessone o noeboard (solo por la web).

@@ -269,7 +269,9 @@ routing when changing audio, server, or web-client code.
   `clara` and `kristin`; tests compare them.
 - `voices.ini` is written once at the installation. Read the menu from `menu()`, never from that file alone.
 - A speaker that is not in `licenses/components.json` was added by the user; the page shows a note about the rights.
-- The tones are calculated by `build/make_tones.py`. Do not add recorded ones.
+- The tones are calculated by `build/make_tones.py`. Do not add recorded ones. Their sound (`beep-sound`, menu Sound >
+  Beeps and tones) is a choice of `announcements.py`: wood has the plain names, the others are variants
+  (`confirm_marimba.ogg`). An announcement waits until a tone has ended, so keep them short.
 - `build/make_voice.py` needs a row in `WORDING` for each language that has whole moves in one clip.
 
 ## Audio Debug Runbook (Trixie/PipeWire)

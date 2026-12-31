@@ -20,6 +20,16 @@ Die Änderungen dieses Forks stammen von Andreas Rieger (GitHub: `riegertbb-cmd`
 und Claude (KI von Anthropic). „riegertbb-cmd“ in den Dateiköpfen steht für
 Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 
+## 2026-12-31: Klang der Signaltöne wählbar / the sound of the tones can be chosen
+
+The tones that are played instead of beeps (`beep-config = sample`) come in four sounds now: wooden blocks (default),
+marimba, bells and the simple tones of before. All are calculated by `build/make_tones.py`. The menu Sound > Beeps and
+tones and the new setting `beep-sound` choose; switching the tones on or off on the page counts at once.
+
+Modified files of the original program: `picotalker.py`, `configuration.py`, `server.py`, `picochess.ini.example-*`,
+`web/picoweb/templates/{clock,settings}.html`, `manual/user-manual-*.md`. Also changed: `announcements.py`,
+`build/make_tones.py`, `talker/voices/en/beeper/`, `web/menu_translate.py`, `web/settings_help/`, `docs/voices.md`, tests.
+
 ## 2026-12-31: Eine freie englische Stimme, und es wird nicht mehr still / a free English speaker
 
 The English computer voices `clara` and `kristin` belong to PicoChess now, with all announcements and with moves as

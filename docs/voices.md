@@ -20,7 +20,9 @@ Weboberfläche zeigt den Sprecher sofort, das Uhrmenü nach einem Neustart. Wie 
 gehört nicht zu PicoChess, und du bist selbst dafür verantwortlich, dass du ihn benutzen darfst.
 
 **Töne statt Sprache:** Mit `beep-config = sample` spielt PicoChess kurze Töne zu Zügen, Bestätigungen und falscher
-Stellung. Sie sind berechnet (`build/make_tones.py`), nichts davon stammt aus fremden Aufnahmen.
+Stellung. Im Menü Ton unter „Signaltöne“ wählst du den Klang: Holz (Voreinstellung), Marimba, Glocken oder einfache Töne
+(`beep-sound = wood`, `marimba`, `bell`, `simple`). Er gilt sofort. Das Menü der Uhr schaltet die Töne nur ein und aus.
+Alle sind berechnet (`build/make_tones.py`), nichts davon stammt aus fremden Aufnahmen.
 
 ## English
 
@@ -39,7 +41,9 @@ speaker at once, the clock menu after a restart. `talker/voices/voices.ini` can 
 right to use it.
 
 **Tones instead of speech:** With `beep-config = sample` PicoChess plays short tones for moves, confirmations and a wrong
-position. They are calculated (`build/make_tones.py`); nothing is taken from other recordings.
+position. Choose their sound in the menu Sound under "Beeps and tones": wooden blocks (default), marimba, bells or simple
+tones (`beep-sound = wood`, `marimba`, `bell`, `simple`). It counts at once. The menu of the clock only switches the
+tones on and off. All are calculated (`build/make_tones.py`); nothing is taken from other recordings.
 
 ## Origin / Herkunft
 

@@ -614,14 +614,18 @@ Kiest de lokale audio-backend:
 
 Dit is een technische instelling en het kan nodig zijn PicoChess te herstarten.
 
-### DGT-piep
+### Signaaltonen
 
-Regelt de piepjes van de DGT-klok:
+PicoChess kan bij zetten, bevestigingen en een verkeerde stelling piepen of tonen spelen. Uit, Sommige piepjes en
+Alle piepjes gaan over de DGT-klok. De vier klanken komen uit de luidspreker, vervangen het piepen en gelden meteen:
 
 - Uit
-- Sommige
-- Aan
-- Voorbeeld
+- Sommige piepjes
+- Alle piepjes
+- Houten blokken
+- Marimba
+- Klokken
+- Eenvoudige tonen
 
 ### Taal
 

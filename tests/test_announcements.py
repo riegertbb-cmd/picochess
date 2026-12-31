@@ -20,6 +20,7 @@ import asyncio
 import base64
 import configparser
 import json
+import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -31,7 +32,8 @@ import tornado.web
 
 import server
 from announcements import CHOICES, Announcements
-from dgt.api import Message
+from dgt.api import Event, Message
+from dgt.util import Beep, Voice
 from movespeech import Style
 from picotalker import PicoTalker, PicoTalkerDisplay
 
@@ -45,6 +47,7 @@ DELIVERED = {
     "origin": False,
     "castling_name": "short",
     "castling": "rochade",
+    "tones": "wood",
     "offered": [],
 }
 
@@ -252,6 +255,31 @@ class ServerTest(tornado.testing.AsyncHTTPTestCase):
         write.assert_called_once_with("announce-own-moves", "true")
         self.assertEqual("true", self.choices.chosen["own_moves"])
 
+    def test_the_tones_count_at_once(self):
+        """The sound comes first, so that the example is heard in it. Nothing is fired when the tones stay on."""
+        translate = self.shared["dgttranslate"] = Mock(beep=Beep.OFF)
+        translate.set_beep.side_effect = lambda beep: setattr(translate, "beep", beep)
+        translate.beep_to_config.side_effect = lambda beep: beep.name.lower()
+        fired = []
+
+        async def fire(event):
+            fired.append((event, self.choices.chosen["tones"]))
+
+        with (
+            patch.object(server, "write_picochess_ini") as write,
+            patch.object(server, "_get_picochess_config", return_value={"speed-voice": "4"}),
+            patch.object(server.Observable, "fire", fire),
+        ):
+            for body in ("sample&tones=marimba", "sample&tones=bell", "some", "off", "sample&tones=nonsense"):
+                self.assertEqual(200, self.post("action=beep&val=" + body).code)
+        self.assertEqual(["marimba", "bell", "bell"], [sound for _, sound in fired])
+        self.assertEqual(["beeper", "mute", "beeper"], [event.speaker for event, _ in fired])
+        for event, _ in fired:
+            self.assertIsInstance(event, Event.SET_VOICE)
+            self.assertEqual((Voice.BEEPER, "en", 4), (event.type, event.lang, event.speed))
+        sounds = [call.args[1] for call in write.call_args_list if call.args[0] == "beep-sound"]
+        self.assertEqual(["marimba", "bell"], sounds)
+
     def test_the_page_with_the_settings_file(self):
         with tempfile.TemporaryDirectory() as folder:
             ini = Path(folder, "picochess.ini")
@@ -274,8 +302,10 @@ class HooksTest(unittest.TestCase):
     def test_the_page(self):
         page = (ROOT / "web/picoweb/templates/clock.html").read_text(encoding="utf-8")
         hooks = ["value:'announce-group'", "'announce-group': {", "action=announcements&name="]
-        for hook in hooks + [f"choice:'{name}'" for name in CHOICES]:
+        for hook in hooks + [f"choice:'{name}'" for name in CHOICES if name != "tones"]:
             self.assertIn(hook, page)
+        offered = re.findall(r"'beep&val=sample&tones=(\w+)'", page)
+        self.assertEqual(CHOICES["tones"][1], tuple(offered))
         app = (ROOT / "web/picoweb/static/js/app.js").read_text(encoding="utf-8")
         self.assertIn("saymove(lastmove, tmp_board, true)", app)
         self.assertIn("saymove(tmp_move, tmp_board);", app)

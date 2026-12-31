@@ -1333,8 +1333,9 @@
                 if ((m = /^lang&val=([^&]+)$/.exec(action))) {
                     setCurrentSetting('language', decodeURIComponent(m[1]));
                 }
-                if ((m = /^beep&val=([^&]+)$/.exec(action))) {
+                if ((m = /^beep&val=([^&]+)(?:&tones=(\w+))?$/.exec(action))) {
                     setCurrentSetting('beep', decodeURIComponent(m[1]));
+                    if (m[2]) getAnnouncements().tones = m[2];
                 }
             }
             function overlayTurnColor() {
@@ -3549,7 +3550,9 @@
             /* ── system category picker ──────────────── */
             var SYS_OPT = {
                 power:   { label: 'Power', items: [['Shutdown','sys_shutdown'],['Reboot','sys_reboot'],['Exit PicoChess','sys_exit'],['Update PicoChess','sys_update']] },
-                sound:   { label: 'Sound (Beep)', items: [['Off','beep&val=off'],['Some','beep&val=some'],['On','beep&val=on'],['Sample','beep&val=sample']] },
+                sound:   { label: 'Beeps and tones', items: [['Off','beep&val=off'],['Some beeps','beep&val=some'],['All beeps','beep&val=on'],
+                    // fork: the sounds of the tones, see build/make_tones.py
+                    ['Wooden blocks','beep&val=sample&tones=wood'],['Marimba','beep&val=sample&tones=marimba'],['Bells','beep&val=sample&tones=bell'],['Simple tones','beep&val=sample&tones=simple']] },
                 lang:    { label: 'Language', items: [['English','lang&val=en'],['Deutsch','lang&val=de'],['Nederlands','lang&val=nl'],['Français','lang&val=fr'],['Español','lang&val=es'],['Italiano','lang&val=it']] },
                 eboard:  { label: 'E-Board Type', items: [['DGT','eboard&type=dgt'],['Certabo','eboard&type=certabo'],['ChessLink','eboard&type=chesslink'],['ChessNut','eboard&type=chessnut'],['iChessOne','eboard&type=ichessone'],['Novag Citrine','eboard&type=citrine'],['Saitek OSA','eboard&type=osa'],['None','eboard&type=none']] },
                 wifi:    { label: 'WiFi / BT', items: [['Toggle Hotspot','wifi_hotspot'],['Toggle BT','bt_toggle'],['Fix BT','bt_fix']] }
@@ -3559,7 +3562,9 @@
                 var a = {};
                 if (!s) return a;
                 if (s.language)    a['lang&val='     + s.language]    = true;
-                if (s.beep)        a['beep&val='     + s.beep]        = true;
+                if (s.beep) {
+                    a['beep&val=' + s.beep + (s.beep === 'sample' ? '&tones=' + (getAnnouncements().tones || 'wood') : '')] = true;
+                }
                 if (s.board_type) {
                     var bt = s.board_type === 'noeboard' ? 'none' : s.board_type;
                     a['eboard&type=' + bt] = true;
@@ -3599,7 +3604,7 @@
                     { label:'👤 User Voice',     value:'user-voice' },
                     { label:'⏩ Voice Speed',    value:'voice-speed' },
                     { label:'💬 Announcements',  value:'announce-group' },  // fork: announcements.py
-                    { label:'🔔 DGT Beep',       value:'sound' },
+                    { label:'🔔 Beeps and tones', value:'sound' },
                     { label:'📱 Only phone/PC speaks', value:'phone-speaker' },
                     { label:'🛠 Audio Backend',  value:'audio-backend' }
                 ] },

@@ -621,14 +621,18 @@ Wählt das lokale Audio-Backend:
 Dies ist eine technische Einstellung und kann einen Neustart von PicoChess
 erfordern.
 
-### DGT-Signalton
+### Signaltöne
 
-Steuert die Signaltöne der DGT-Uhr:
+PicoChess kann zu Zügen, Bestätigungen und falscher Stellung piepen oder Töne spielen. Aus, Manche und Alle
+Pieptöne betreffen die DGT-Uhr. Die vier Klänge kommen aus dem Lautsprecher, ersetzen das Piepen und gelten sofort:
 
 - Aus
-- Manche
-- Ein
-- Testton
+- Manche Pieptöne
+- Alle Pieptöne
+- Holz
+- Marimba
+- Glocken
+- Einfache Töne
 
 ### Sprache
 

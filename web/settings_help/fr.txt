@@ -9,7 +9,8 @@ announce-origin = Dire aussi la case de départ à chaque coup (« cavalier de G
 announce-own-moves = Annoncer aussi vos propres coups. Les coups de l'adversaire sont toujours annoncés, de même que l'échec, le mat et la nulle après un de vos coups. Désactivé par défaut.
 announce-pawn = Dire le mot « pion » avec les coups de pion (« pion, E quatre », par défaut) ou seulement la case. Vaut pour de:thorsten, en:clara, en:kristin et la voix du navigateur.
 audio-backend = Lecture de la voix : native (par défaut) ou sox. sox pour les systèmes ALSA seuls ou si vous préférez SoX.
-beep-config = Bips du DGTPi ou sons enregistrés : none (aucun), some (certains), all (tous) ou sample (fichiers ogg dans talker/voices/en/beeper).
+beep-config = Bips du DGTPi ou sons enregistrés : none (aucun), some (certains), all (tous) ou sample (sons par le haut-parleur, voir beep-sound).
+beep-sound = Sonorité des sons avec beep-config = sample : wood (bois), marimba, bell (cloches) ou simple (sons simples).
 beep-some-level = Seulement avec beep-config = some : événements sonores, somme de 1 (reprise, fin, nouvelle partie, coup de l'ordinateur, placer les pièces), 2 (boutons), 4 (menu par la dame), 8 (confirmations). Avec sample : 0 aucun, 1 coups, 2 aussi boutons.
 board-hints = Montre sur la page web les pièces mal placées sur l'échiquier électronique et leur case : blink (clignotant, par défaut), steady ou off.
 board-type = Type d'échiquier : certabo, chesslink, chessnut, citrine (dgt-port requis), dgt (par défaut), ichessone ou noeboard (page web seule).

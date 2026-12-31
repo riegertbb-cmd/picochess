@@ -1895,12 +1895,24 @@ class ChannelHandler(ServerRequestHandler):
             else:
                 dgttranslate = self.shared.get("dgttranslate")
                 if dgttranslate:
+                    # fork: the sound of the tones comes with them, and both count at once
+                    choices = self.shared.get("announcements")
+                    line = choices and choices.set("tones", self.get_argument("tones", ""))
+                    if line:
+                        write_picochess_ini(*line)
+                    switched = (dgttranslate.beep == Beep.SAMPLE) != (beep_val == Beep.SAMPLE)
                     beep_config = dgttranslate.beep_to_config(beep_val)
                     if dgtmenu:
                         dgtmenu.set_beep(beep_val)
                     else:
                         dgttranslate.set_beep(beep_val)
                     write_picochess_ini("beep-config", beep_config)
+                    if switched:
+                        speed_factor = _bounded_voice_speed(_get_picochess_config().get("speed-voice", "2"))
+                        beeper = "beeper" if beep_val == Beep.SAMPLE else "mute"
+                        await Observable.fire(
+                            Event.SET_VOICE(type=Voice.BEEPER, lang="en", speaker=beeper, speed=speed_factor)
+                        )
                     logger.info("web beep: beep set to %r", beep_val_str)
                 else:
                     logger.warning("web beep: dgttranslate not available in shared")

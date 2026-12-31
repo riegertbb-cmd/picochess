@@ -25,13 +25,14 @@ from typing import Any, Callable, Optional
 from movespeech import Style
 
 #: name of a choice -> (its line in picochess.ini, its values, the first one as delivered)
-CHOICES: dict[str, tuple[str, tuple[str, str]]] = {
+CHOICES: dict[str, tuple[str, tuple[str, ...]]] = {
     "own_moves": ("announce-own-moves", ("false", "true")),
     "pawn": ("announce-pawn", ("true", "false")),  # "pawn, e 4", not only "e 4"
     "captures": ("announce-captures", ("natural", "brief")),  # "queen takes the rook on f 3" or "queen takes rook, f 3"
     "origin": ("announce-origin", ("false", "true")),  # "knight from g 1 to f 3"
     "castling_name": ("castling-name", ("short", "small")),  # short and long, or small and large
     "castling": ("castling-voice", ("rochade", "roschade")),  # how the German word is pronounced
+    "tones": ("beep-sound", ("wood", "marimba", "bell", "simple")),  # what tones sound like, see build/make_tones.py
 }
 
 
@@ -71,6 +72,11 @@ class Announcements:
         """Which clips for castling are wanted, see PicoTalker.with_variant()."""
         words = [self.chosen[name] for name in ("castling_name", "castling")]
         return "_".join(word for word in words if word in ("small", "roschade"))
+
+    @property
+    def tones(self) -> str:
+        """The same for the tones; those of the first sound have plain names."""
+        return "" if self.chosen["tones"] == CHOICES["tones"][1][0] else self.chosen["tones"]
 
     def set(self, name: str, value: str) -> Optional[tuple[str, str]]:
         """Change one choice; the answer is what belongs into picochess.ini, None for something unknown."""

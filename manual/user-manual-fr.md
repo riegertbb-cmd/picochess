@@ -618,14 +618,19 @@ Choisit le moteur audio local :
 
 C’est un réglage technique qui peut nécessiter un redémarrage de PicoChess.
 
-### Bip DGT
+### Signaux sonores
 
-Règle les bips de la pendule DGT :
+PicoChess peut émettre des bips ou des sons pour les coups, les confirmations et une position erronée. Désactivé,
+Quelques bips et Tous les bips concernent la pendule DGT. Les quatre sonorités sortent du haut-parleur, remplacent les
+bips et s'appliquent aussitôt :
 
 - Désactivé
-- Certains
-- Activé
-- Échantillon
+- Quelques bips
+- Tous les bips
+- Bois
+- Marimba
+- Cloches
+- Sons simples
 
 ### Langue
 

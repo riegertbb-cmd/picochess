@@ -9,7 +9,8 @@ announce-origin = Bij elke zet ook het beginveld noemen ("paard van G een naar F
 announce-own-moves = Ook je eigen zetten uitspreken. De zetten van de tegenstander worden altijd uitgesproken, net als schaak, mat en remise na een eigen zet. Standaard uit.
 announce-pawn = Pionzetten met het woord "pion" uitspreken ("pion, E vier", standaard) of alleen met het veld. Geldt voor de:thorsten, en:clara, en:kristin en de stem van de browser.
 audio-backend = Weergave van de stem: native (standaard) of sox. sox voor systemen met alleen ALSA of als je de SoX-speler verkiest.
-beep-config = Pieptonen van de DGTPi of geluidsbestanden: none (geen), some (enkele), all (alle) of sample (eigen ogg-bestanden in talker/voices/en/beeper).
+beep-config = Pieptonen van de DGTPi of geluidsbestanden: none (geen), some (enkele), all (alle) of sample (tonen uit de luidspreker, zie beep-sound).
+beep-sound = Klank van de tonen bij beep-config = sample: wood (hout), marimba, bell (klokken) of simple (eenvoudige tonen).
 beep-some-level = Alleen bij beep-config = some: welke gebeurtenissen piepen, als som van 1 (terugnemen, einde, nieuwe partij, computerzet, stukken zetten), 2 (knoppen), 4 (damemenu), 8 (bevestigingen). Bij sample: 0 uit, 1 zetbevestiging, 2 ook knoppen.
 board-hints = Toont op de webpagina welke stukken op het elektronische bord verkeerd staan en waar ze horen: blink (knipperend, standaard), steady of off.
 board-type = Soort elektronisch bord: certabo, chesslink, chessnut, citrine (dgt-port nodig), dgt (standaard), ichessone of noeboard (alleen via de webpagina).
