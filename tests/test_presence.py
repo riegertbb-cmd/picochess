@@ -194,6 +194,33 @@ class PresenceTest(unittest.IsolatedAsyncioTestCase):
         await self.look()
         self.assertEqual("", self.new_game())
 
+    async def test_a_guest_starts_a_game_on_another_device(self):
+        self.open("a1")
+        await self.look()
+        self.assertEqual("", self.new_game(player="", guest=True), "Ada has only left her page open")
+        self.assertEqual("", await self.look())
+        self.assertEqual("", self.new_game(), "the pieces were set up for it")
+        self.open("a2", again=True)
+        self.move()
+        self.assertEqual("", await self.look())
+        self.open("b1")
+        self.assertEqual("", await self.look(), "two are there")
+        self.pages.pop()
+        self.assertEqual("", await self.look())
+        self.open("a2")
+        self.assertEqual("Ada", await self.look(), "the guest was Ada, who has signed in now")
+        self.assertEqual("Ada", self.new_game(), "the next one on the board")
+        self.assertEqual("", self.new_game(player="", guest=True))
+        self.assertEqual("Ada", self.new_game(), "the game of the guest is over")
+
+    async def test_a_guest_signs_in_before_the_first_move(self):
+        self.new_game(player="", guest=True)
+        self.open("a1")
+        self.open("b1", again=True)
+        self.assertEqual("Ada", await self.look())
+        self.assertEqual("Ben", self.new_game(player="Ben"))
+        self.assertFalse(self.presence.guest)
+
     async def test_finished_and_loaded_games_keep_their_names(self):
         self.open("a1")
         for name, value in (("game_declared", True), ("loaded_pgn_game", object()), ("game", chess.Board("7k/5KQ1/8/8/8/8/8/8 b - - 0 1"))):
@@ -256,7 +283,9 @@ class HooksTest(unittest.TestCase):
             ("server.py", "self.just_opened = True", "isinstance(message, Message.PLAYER_NAME)"),
             ("picochess.py", "install_presence(my_main)"),
             ("dgt/api.py", 'ClassFactory(MessageApi.PLAYER_NAME, ["player"])'),
+            ("server.py", "player=player, guest=guest"),
             ("web/picoweb/static/js/app.js", "(connectedBefore ? '?again=1' : '')", "connectedBefore = true;"),
+            ("web/picoweb/templates/retro_clock.html", "(connectedBefore ? '?again=1' : '')", "connectedBefore = true;"),
         ):
             source = (ROOT / name).read_text(encoding="utf-8")
             for text in texts:

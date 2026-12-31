@@ -1417,10 +1417,11 @@ class ChannelHandler(ServerRequestHandler):
             side = self.get_argument("side", "")
             # fork: the player has chosen a side, and the game gets the name of who has signed in, see gamekeys.py
             player = await self.application.settings["guard"].name(self)
+            guest = not player and not appliance.is_here(self.request)  # no name of somebody else, see presence.py
             if side in ("white", "black"):
-                await Observable.fire(Event.NEW_GAME(pos960=pos960, side=side, player=player))
+                await Observable.fire(Event.NEW_GAME(pos960=pos960, side=side, player=player, guest=guest))
             else:
-                await Observable.fire(Event.NEW_GAME(pos960=pos960, player=player))
+                await Observable.fire(Event.NEW_GAME(pos960=pos960, player=player, guest=guest))
         elif action == "tutor_watch":
             active = self.get_argument("active", "false").lower() == "true"
             current = _tutor_settings_from_shared(self.shared)

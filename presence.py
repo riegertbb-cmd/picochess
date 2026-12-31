@@ -21,6 +21,7 @@
 * A page was opened and nothing has been moved: the name of that user.
 * Nobody has a name in the game, and picochess.ini holds none either (``pgn-user = Player``): the
   name of the only user who is there, also in the middle of a game and for a game begun on the board.
+  Not for a game that was started on another device without signing in, unless the user opens the page after that.
 
 A name that was given by starting a game on a page (gamekeys.py), or one that is in a game with
 moves, is never replaced. A finished or loaded game keeps its names, and nothing happens while
@@ -61,6 +62,8 @@ class Presence:
         self._tokens: dict[str, str] = {}  # a device of each
         self._read = float("-inf")
         self._lent = ""  # the device whose user has lent the game their name; empty for a name given otherwise
+        #: the game was started on another device where nobody has signed in, so it is not that of a user who is there
+        self.guest = False
         self._failed = False
 
     async def run(self) -> None:
@@ -84,20 +87,22 @@ class Presence:
         if self._others_play() or self._keeps_its_names():
             return
         player, moved = state.player, bool(state.game.move_stack)
+        if opened and (not moved or opened == self._only_one()):
+            self.guest = False  # signed in only now, perhaps on the same device
         if self._lent and not moved and accounts.who(self._lent) is None:
             player = ""  # signed out before the first move
         gone = bool(self._lent) and player not in self._names.values()
         if opened and not moved and (not player or gone):
             player = self._lend(opened)
         elif not player:
-            player = self._lend(self._only_one())
+            player = self._lend(self._stand_in())
         if player != state.player:
             state.player = player
             await DisplayMsg.show(Message.PLAYER_NAME(player=player))
 
     def name_for_new_game(self) -> str:
         """Return whose name a game gets that nobody has started on a page. Empty for the one of picochess.ini."""
-        return "" if self._others_play() else self._lend(self._only_one())
+        return "" if self._others_play() else self._lend(self._stand_in())
 
     def forget(self) -> None:
         """The game has got its name in another way."""
@@ -126,9 +131,13 @@ class Presence:
         return opened
 
     def _only_one(self) -> str:
+        """Return the id of the user who is there, if there is just one."""
+        return next(iter(self._names)) if len(self._names) == 1 else ""
+
+    def _stand_in(self) -> str:
         """Return the id of the user whose name may stand in for the missing one."""
         own = str(self.main.shared.get("system_info", {}).get("own_name") or "").strip().casefold()
-        return next(iter(self._names)) if own in ("", "player") and len(self._names) == 1 else ""
+        return self._only_one() if own in ("", "player") and not self.guest else ""
 
     def _lend(self, kennung: str) -> str:
         name = self._names.get(kennung, "")

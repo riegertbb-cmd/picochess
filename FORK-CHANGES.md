@@ -29,7 +29,8 @@ page open stands in, also for games begun on the board. See `docs/accounts.md`.
 New files (GPL-3.0-or-later): `presence.py`, `tests/test_presence.py`.
 
 Modified files of the original program: `server.py`, `picochess.py`, `dgt/api.py`, `web/picoweb/static/js/app.js`,
-`web/picoweb/templates/clock.html`. Also changed: `gamekeys.py`, `docs/accounts.md`, `AGENTS.md`, tests.
+`web/picoweb/templates/clock.html`, `web/picoweb/templates/retro_clock.html`. Also changed: `gamekeys.py`,
+`docs/accounts.md`, `AGENTS.md`, tests.
 
 ## 2026-12-31: Klang der Signaltöne wählbar / the sound of the tones can be chosen
 

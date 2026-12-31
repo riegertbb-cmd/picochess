@@ -113,15 +113,20 @@ def _note_player(main: Any, event: Any) -> None:
     player = getattr(event, "player", None)
     if player is not None:
         state.player = player
-    elif getattr(state, "player", "") and (
-        state.game.move_stack or state.game_declared or ModeInfo.get_game_ending() != "*"
-    ):
+    elif getattr(state, "player", "") and _is_over(state):
         state.player = ""
     if presence is not None:
+        if player is not None or _is_over(state):
+            presence.guest = bool(getattr(event, "guest", False))
         if player:
             presence.forget()
         elif not getattr(state, "player", ""):
             state.player = presence.name_for_new_game()
+
+
+def _is_over(state: Any) -> bool:
+    """Return whether the game that is replaced was played, or has a result."""
+    return bool(state.game.move_stack or state.game_declared or ModeInfo.get_game_ending() != "*")
 
 
 def _tell_pages(main: Any, comes: bool) -> None:

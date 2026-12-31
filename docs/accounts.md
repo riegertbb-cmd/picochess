@@ -105,6 +105,10 @@ is only "Player", the one user who has the page open lends their name.*
   Name aus `picochess.ini` (`pgn-user`, im Menü unter **Partie > Spielerinfo**). Die Anmeldung ändert ihn nicht.
 - Ist dort kein Name eingetragen (ab Werk „Spieler“), springt der Benutzer ein, der gerade als **einziger** angemeldet die
   Partieseite offen hat, auch mitten in der Partie. Sind es mehrere, weiß PicoChess nicht, wer spielt, und es bleibt bei „Spieler“.
+  Hat jemand die Partie auf einem eigenen Gerät ohne Anmeldung gestartet, bleibt es ebenfalls dabei, bis der Benutzer die Seite
+  neu öffnet.
+- **Spielt jemand anderes am Brett**, während nur du die Seite offen hast, steht also dein Name in dieser Partie. Schließ dann die
+  Seite, bevor die Partie beginnt, oder trag unter **Partie > Spielerinfo** einen Namen ein. Der bleibt dann stehen, wenn niemand vor dem ersten Zug die Seite öffnet.
 - Meldest du dich vor dem ersten Zug ab, geht dein Name wieder, es sei denn, du hast die Partie selbst gestartet.
 - Die Wertungszahl gehört zu diesem eingestellten Namen. Bei anderen steht ein Strich.
 - Die laufende Partie sieht jeder im Heimnetz, also auch den Namen. Hast du in `picochess.ini` eine Mail-Adresse

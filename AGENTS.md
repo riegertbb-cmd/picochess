@@ -2242,9 +2242,10 @@ because setting the pieces up is a new game of its own.
 - `presence.py` lends a name to a game that nobody has started on a page. It reads the state twice a second and tells it with
   `Message.PLAYER_NAME`. Whoever opens the page gets the game before its first move; a page that has only connected
   again (`/event?again=1`) does not. As long as `own_name` is "Player", the only user who has the page open stands in, also
-  during a game. It never replaces the name of a user in a game with moves or in one started on a page, and leaves
-  finished and loaded games alone, because the page and a saved PGN must not contradict each other. A new way to use the
-  board without PicoChess belongs in `_others_play()`.
+  during a game, but not for one started on another device without signing in (`guest` of `Event.NEW_GAME`). It never
+  replaces the name of a user in a game with moves or in one started on a page, and leaves finished and loaded games
+  alone, because the page and a saved PGN must not contradict each other. A new way to use the board without PicoChess
+  belongs in `_others_play()`.
 
 ## Ending A Game With The Kings (Fork Feature)
 
