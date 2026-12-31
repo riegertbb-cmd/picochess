@@ -245,6 +245,10 @@ class ScriptTest(Folder):
         with tarfile.open(self.tmp / "package.tar.gz", "w:gz") as archive:
             archive.add(self.tmp / "package", arcname=".")
         self.write("bin/uname", "#!/bin/sh\necho x86_64\n", 0o755)
+        # the script refuses the large package on an older system, so the tests bring the libraries of a new one
+        library = self.write("libstdc++.so.6", "GLIBCXX_3.4.30 GLIBCXX_3.4.32")
+        self.write("bin/getconf", "#!/bin/sh\necho glibc 2.41\n", 0o755)
+        self.write("bin/ldconfig", f'#!/bin/sh\necho "libstdc++.so.6 (libc6,x86-64) => {library}"\n', 0o755)
         self.write("bin/curl", f'#!/bin/sh\ncp "{self.tmp}/package.tar.gz" "$3"\n', 0o755)
         (self.tmp / "repo").mkdir()
         (self.tmp / "home").mkdir()
