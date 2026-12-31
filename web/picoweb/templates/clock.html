@@ -3610,11 +3610,11 @@
                             if (added.length) {
                                 var note = document.createElement('p');
                                 note.id = 'ovl-voices-added';
-                                note.style.cssText = 'font-size:0.8rem;opacity:0.8;margin:0.6rem 0.3rem;';
+                                note.style.cssText = 'font-size:0.8rem;opacity:0.8;margin:0.6rem 0.9rem;';
                                 note.textContent = menuKey('system.voices_added') + ' ';
                                 var licences = document.createElement('a');
                                 licences.href = '/licenses';
-                                licences.style.color = 'inherit';
+                                licences.style.cssText = 'color:inherit;text-decoration:underline;';
                                 licences.textContent = menuKey('system.licenses');
                                 note.appendChild(licences);
                                 listEl.appendChild(note);

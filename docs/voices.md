@@ -3,8 +3,8 @@
 ## Deutsch
 
 **Ab Werk** gibt es zwei Sprecher unter freier Lizenz: `thorsten` (Deutsch) und `clara` (Englisch). Beide sind
-Computerstimmen und haben alle Ansagen. Voreingestellt ist `en:clara`. Einen Sprecher wählst du unter
-System > Comp Voice und User Voice, im Uhrmenü oder in `picochess.ini`:
+Computerstimmen und haben alle Ansagen. Voreingestellt ist `en:clara`. Einen Sprecher wählst du im Menü
+unter Ton > Computerstimme und Spielerstimme, im Uhrmenü oder in `picochess.ini`:
 
     computer-voice = de:thorsten
 
@@ -25,7 +25,7 @@ Stellung. Sie sind berechnet (`build/make_tones.py`), nichts davon stammt aus fr
 ## English
 
 **As delivered** there are two speakers under a free licence: `thorsten` (German) and `clara` (English). Both are
-computer voices and have every announcement. The default is `en:clara`. Choose a speaker under System > Comp Voice and
+computer voices and have every announcement. The default is `en:clara`. Choose a speaker under Sound > Comp Voice and
 User Voice, in the clock menu or in `picochess.ini` (`computer-voice = en:clara`).
 
 **PicoChess does not fall silent.** If the chosen speaker is gone, the free speaker of the same language speaks, else
