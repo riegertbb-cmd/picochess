@@ -19,7 +19,9 @@ Only one marked block of config.txt and single words of cmdline.txt are changed.
 first change keeps a copy of each file beside it.
 """
 
+import os
 import shutil
+import subprocess
 from pathlib import Path
 
 from appliance.common import Config, write_file
@@ -29,6 +31,9 @@ BEGIN = "# BEGIN PicoChess appliance"
 END = "# END PicoChess appliance"
 BACKUP = ".before-picochess-appliance"
 FAN_PIN = 14  # where the control wire of the Raspberry Pi 4 Case Fan is meant to go
+PWM_FAN_PIN = 12  # where the PWM wire of a fan with four wires is meant to go
+PWM_FAN = "picochess-fan"  # the overlay for it, see picochess-fan.dts
+SERIAL_FANS = ("steps", "switch")  # these use the pin of the serial port
 QUIET = ("quiet", "loglevel=3", "logo.nologo", "vt.global_cursor_default=0")
 SERIAL = ("console=serial0", "console=ttyS0", "console=ttyAMA0", "console=ttyAMA10")
 
@@ -38,14 +43,57 @@ def fan_lines(config: Config, folder: Path) -> list[str]:
 
     ``steps`` lets it run in four speeds from 55 degrees on, ``switch`` only on and off.
     The pin is also the serial port of the Raspberry Pi, which therefore has to be off.
+    ``pwm`` is for a fan with four wires at another pin. The firmware switches that pin on at
+    once, which means full speed, until the kernel controls the fan; without our overlay it
+    stays like that.
     The other pins stay as they are; a WM8960 sound card uses 2, 3 and 17 to 21.
     """
     if config.fan == "off":
         return []
+    if config.fan == "pwm":
+        lines = [f"gpio={PWM_FAN_PIN}=op,dh"]
+        return lines + [f"dtoverlay={PWM_FAN}"] if (folder / f"overlays/{PWM_FAN}.dtbo").is_file() else lines
     overlay = f"dtoverlay=pwm-gpio-fan,fan_gpio={FAN_PIN}"
     if config.fan == "switch" or not (folder / "overlays/pwm-gpio-fan.dtbo").is_file():
         overlay = f"dtoverlay=gpio-fan,gpiopin={FAN_PIN},temp=60000"
     return ["enable_uart=0", overlay]
+
+
+def translate_overlay(target: Path) -> None:
+    """Translate the overlay for a fan with four wires and put it where the firmware looks for it."""
+    source = Path(__file__).with_name(f"{PWM_FAN}.dts")
+    try:
+        result = subprocess.run(
+            ["dtc", "-q", "-@", "-I", "dts", "-O", "dtb", str(source)], capture_output=True, check=True, timeout=60
+        ).stdout
+        if target.is_file() and target.read_bytes() == result:
+            return
+        fresh = target.with_name(f"{target.name}.new")
+        with open(fresh, "wb") as stream:
+            stream.write(result)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(fresh, target)
+    except (OSError, subprocess.SubprocessError) as error:
+        print(f"The settings for the fan could not be translated: {error}")
+
+
+def refresh_fan(config: Config) -> None:
+    """Keep the overlay of the fan up to date, also when an update brings a new one.
+
+    When that fails, the one that is there stays. Without any the fan runs at full speed.
+    """
+    folder = next((path for path in FOLDERS if (path / "config.txt").is_file()), None)
+    if folder is None:
+        return
+    target = folder / f"overlays/{PWM_FAN}.dtbo"
+    if config.fan == "pwm":
+        translate_overlay(target)
+        return
+    try:
+        target.unlink(missing_ok=True)
+    except OSError as error:
+        print(f"{target} could not be removed: {error}")
 
 
 def sound_lines(config: Config) -> list[str]:
@@ -83,7 +131,7 @@ def command_line(text: str, config: Config, original: str) -> str:
     if config.quiet == "on":
         words = ["console=tty3" if word == "console=tty1" else word for word in words]
         words += [word for word in QUIET if word not in words]
-    if config.fan != "off":
+    if config.fan in SERIAL_FANS:
         words = [word for word in words if not word.startswith(SERIAL)]
     return " ".join(words) + "\n"
 
@@ -104,17 +152,22 @@ def apply(config: Config) -> list[str]:
         changed = config.fan != "off" or config.quiet != "off" or config.sound != "keep"
         return ["No config.txt found, so fan, sound card and start stay as they are."] if changed else []
     done = []
+    lines = fan_lines(config, folder)
+    if config.fan == "pwm" and f"dtoverlay={PWM_FAN}" not in lines:
+        done.append("The control of the fan is missing, so it runs at full speed all the time.")
+    if config.fan == "pwm" and config.sound != "wm8960":
+        done.append("Do not use the headphone jack of the Raspberry Pi: it shares a clock with the control of the fan.")
     settings = folder / "config.txt"
     text = settings.read_text(encoding="utf-8")
     saved = settings.with_name(f"config.txt{BACKUP}")
-    if change(settings, config_text(text, fan_lines(config, folder) + sound_lines(config)), saved):
+    if change(settings, config_text(text, lines + sound_lines(config)), saved):
         done.append(f"Changed {settings}.")
     line = folder / "cmdline.txt"
     if line.is_file():
         backup = line.with_name(f"cmdline.txt{BACKUP}")
         original = (backup if backup.exists() else line).read_text(encoding="utf-8")
         text = line.read_text(encoding="utf-8")
-        if (config.quiet == "on" or config.fan != "off" or backup.exists()) and change(
+        if (config.quiet == "on" or config.fan in SERIAL_FANS or backup.exists()) and change(
             line, command_line(text, config, original), backup
         ):
             done.append(f"Changed {line}.")

@@ -43,5 +43,7 @@ jobs:
         python-version: '3.13'
     - name: Install tox
       run: pip install tox
+    - name: Install the device tree compiler  # a test translates appliance/picochess-fan.dts
+      run: sudo apt-get update && sudo apt-get install -y device-tree-compiler
     - name: Run unit tests with tox
       run: tox -e unit

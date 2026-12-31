@@ -310,7 +310,7 @@ the device uses these pins: the WM8960 Audio HAT takes GPIO 2, 3, 17, 18, 19, 20
 and 21 ([Waveshare](https://www.waveshare.com/wiki/WM8960_Audio_HAT)), the Touch
 Display 2 takes only 5 V and ground
 ([Raspberry Pi](https://www.raspberrypi.com/documentation/accessories/touch-display-2.html)),
-the fan GPIO 14.
+the fan GPIO 14 or, with four wires, GPIO 12.
 
 To check the wiring and the adjusting screws, watch the sheet of the page (the
 first press starts the clock behind it; pause it and set it anew afterwards), or

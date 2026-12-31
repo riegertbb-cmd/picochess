@@ -39,11 +39,15 @@ a3 à h3 choisissent les livres 1 à 8 de ta liste, a4 à h4 les livres 9 à 16.
 
 ## Abandon ou nulle (rois au centre)
 
-Les rangées 4 et 5 doivent être vides par ailleurs.
+Les autres pièces peuvent rester ; libère seulement les deux cases d'arrivée. S'il y a d'autres pièces sur les rangées 4 et 5, laisse les rois un instant et les autres pièces comme dans la partie. Si un roi était déjà au centre et que l'autre n'a qu'un pas à faire pour le rejoindre, ces deux rangées doivent être vides par ailleurs.
 
 - Les blancs gagnent : rois en d5 et e4
 - Les noirs gagnent : rois en d4 et e5
 - Nulle : les rois côte à côte en d4 et e4, ou en d5 et e5
+
+**Abandonner avec ton seul roi** (contre l'ordinateur) : pose-le sur une case où il ne peut pas aller. Au bout d'environ quatre secondes, l'écran et la pendule indiquent une autre case. Pose le roi sur cette case et laisse-le trois secondes : tu as abandonné. Si tu le remets à sa place, la partie continue.
+
+Rien de cela ne fonctionne quand le menu de la pendule est ouvert. Sur Lichess, personne n'abandonne ainsi ; seul le signe de nulle, avec les rangées 4 et 5 vides par ailleurs, y fonctionne : il propose la nulle ou accepte celle de l'adversaire.
 
 ## Éteindre et redémarrer
 

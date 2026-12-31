@@ -39,11 +39,15 @@ a3 a h3 eligen los libros 1 a 8 de tu lista, a4 a h4 los libros 9 a 16.
 
 ## Abandonar o tablas (reyes en el centro)
 
-Las filas 4 y 5 deben estar vacías por lo demás.
+Las demás piezas pueden quedarse; despeja solo las dos casillas de destino. Si hay otras piezas en las filas 4 y 5, deja los reyes un momento y las demás piezas como en la partida. Si un rey ya estaba en el centro y al otro le basta un paso para ponerse a su lado, esas dos filas deben estar vacías por lo demás.
 
 - Ganan las blancas: reyes en d5 y e4
 - Ganan las negras: reyes en d4 y e5
 - Tablas: los reyes uno al lado del otro en d4 y e4, o en d5 y e5
+
+**Abandonar solo con tu propio rey** (contra el ordenador): ponlo en una casilla a la que no pueda mover. Al cabo de unos cuatro segundos, la pantalla y el reloj indican otra casilla. Pon el rey allí y déjalo tres segundos: habrás abandonado. Si lo devuelves a su sitio, la partida sigue.
+
+Nada de esto funciona con el menú del reloj abierto. En Lichess nadie abandona así; solo la señal de tablas, con las filas 4 y 5 vacías por lo demás, funciona allí: ofrece tablas o acepta la oferta del rival.
 
 ## Apagar y reiniciar
 
