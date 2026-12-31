@@ -363,7 +363,7 @@ class TestInstallerPackages(unittest.TestCase):
         for arch in ("aarch64", "x86_64"):
             for variant in ("small", "large"):
                 for glibc, cxx, required in (("2.33", 32, "2.34"), ("2.9", 30, "2.34"),
-                                              ("2.41", 29, "GLIBCXX_3.4.30")):
+                                             ("2.41", 29, "GLIBCXX_3.4.30")):
                     with self.subTest(arch=arch, variant=variant, glibc=glibc, cxx=cxx):
                         _, result = self.install_engines(arch, variant, glibc=glibc, cxx=cxx,
                                                          answer="2\n", cancelled=True)

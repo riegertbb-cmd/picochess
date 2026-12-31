@@ -681,6 +681,12 @@ of uit, waar dit wordt ondersteund.
 Kiest of de retro-afbeeldingen in een venster of op volledig scherm starten,
 waar dit wordt ondersteund.
 
+### Retroweergave
+
+Toont de volgende artwork-weergave van de retro-engine. Tik nog eens voor de volgende.
+Til op een elektronisch bord beide koningen op en zet ze terug voor hetzelfde effect. De
+weergave blijft bewaard voor de volgende start van die engine.
+
 ### Retro-info
 
 Toont de huidige functievlaggen van de retro-engine.

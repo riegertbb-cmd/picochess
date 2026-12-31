@@ -766,7 +766,7 @@ class NovagBoard:
             now = self._loop.time()
             if self._echo_deadline is None or now < self._echo_deadline:
                 logger.debug("NovagBoard: suppressed echo of %r", body)
-                if self._echo_deadline is None and self._last_sent_move in self._game.legal_moves:
+                if self._echo_deadline is None and self._last_sent_move and self._last_sent_move in self._game.legal_moves:
                     self._game.push(self._last_sent_move)
                     if self._positions_are_wanted():
                         await self._show_position()

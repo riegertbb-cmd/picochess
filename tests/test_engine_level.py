@@ -66,10 +66,11 @@ class QueenOnTheBoardTest(SelectionHarness):
         self.controller.eng_plays = Mock(return_value=False)
         state.reset_variant_board = Mock()
         state.variant = "chess"
+        state.set_position_ack_mame_start = False
         state.time_control = MagicMock()
         state.flag_pgn_game_over = False
         self.controller.shared = {}
-        self.controller._load_pgn_engine_games = Mock()
+        self.controller._load_pgn_engine_games = AsyncMock()
         self.controller._advance_pgn_engine_game = Mock()
         state.get_variant_board = Mock(return_value=None)
         state.game = chess.Board()
@@ -104,7 +105,7 @@ class QueenOnTheBoardTest(SelectionHarness):
         display = DgtDisplay(MagicMock(), menu, TimeControl(), asyncio.get_running_loop())
         display._exit_menu = AsyncMock(return_value=False)
         with patch("dgt.display.Observable.fire", new_callable=AsyncMock) as fire:
-            await display._process_fen(fen, raw=False)
+            await display._process_fen(Message.DGT_FEN(fen=fen, raw=False))
         return [call.args[0] for call in fire.await_args_list]
 
     async def play(self, events, *loaded):

@@ -32,6 +32,7 @@ class TestBleBoardConfigKeepsInterface(unittest.TestCase):
         proto.trque = None
         proto.trans = None
         proto.error_condition = False
+        proto.brd_reversed = True  # fork: kept beside the address
         return proto
 
     def test_discovery_keeps_btle_iface(self):
@@ -45,7 +46,7 @@ class TestBleBoardConfigKeepsInterface(unittest.TestCase):
                     proto._search_board()
                 self.assertEqual(transport.search_board.call_args.args[1], 1)
                 with open(filename) as f:
-                    self.assertEqual(json.load(f), {"btle_iface": 1, "address": "AA:BB"})
+                    self.assertEqual(json.load(f), {"btle_iface": 1, "address": "AA:BB", "reversed": True})
 
     def test_failed_connect_keeps_btle_iface(self):
         for module, filename in self.CASES:
@@ -57,7 +58,7 @@ class TestBleBoardConfigKeepsInterface(unittest.TestCase):
                 proto._connect()
                 self.assertTrue(proto.error_condition)
                 with open(filename) as f:
-                    self.assertEqual(json.load(f), {"btle_iface": 1})
+                    self.assertEqual(json.load(f), {"btle_iface": 1, "reversed": True})
 
 
 if __name__ == "__main__":

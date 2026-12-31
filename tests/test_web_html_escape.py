@@ -11,12 +11,13 @@ class TestWebHtmlEscape(unittest.TestCase):
     def test_pgn_header_and_comment_are_escaped(self):
         app = (Path(__file__).parents[1] / "web/picoweb/static/js/app.js").read_text()
         functions = []
-        for name in ("escapeHtml", "getWebGameHeader", "WebExporter"):
+        for name in ("escapeHtml", "shownName", "getWebGameHeader", "WebExporter"):
             start = app.index("function " + name + "(")
             end = app.index("\n}", start) + 2
             functions.append(app[start:end])
         program = "\n".join(functions) + r"""
 var assert = require('assert');
+function headerWord(id, english) { return english; }  // fork: the words of the page
 var evil = '<img src=x onerror=alert(1)>';
 var header = getWebGameHeader({White: evil, WhiteElo: '1', Black: 'Player <AI>', BlackElo: '2',
                                Event: '"e"', Site: "s'", Date: 'a&b'});

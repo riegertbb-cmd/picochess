@@ -35,6 +35,7 @@ engine-level = Spielstärke beim Start; gültige Werte stehen in engines/<Plattf
 engine-menu-sort = Reihenfolge der Retro-Engines im Menü: file (Vorgabe), engine oder manufacturer.
 engine-remote-home = Ordner der Engines auf dem entfernten Rechner.
 engine-remote-key = Privater SSH-Schlüssel für die Anmeldung; der Server braucht den öffentlichen.
+engine-remote-known-hosts = Datei mit den bekannten Host-Schlüsseln, sonst ~/.ssh/known_hosts. „none“ schaltet die Prüfung ab, dann kann sich ein fremder Rechner als Server ausgeben.
 engine-remote-pass = Passwort auf dem entfernten Rechner.
 engine-remote-server = IP-Adresse des Rechners mit der entfernten Engine; dazu engine-remote-home setzen.
 engine-remote-user = Benutzer auf dem entfernten Rechner.

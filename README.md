@@ -1,7 +1,7 @@
 PicoChess
 =========
 
-> **Eigener Fork.** Basis ist [JohanSjoblom/picochess](https://github.com/JohanSjoblom/picochess) v4.4.1.
+> **Eigener Fork.** Basis ist [JohanSjoblom/picochess](https://github.com/JohanSjoblom/picochess) v4.4.2.
 > Der Installer holt PicoChess aus diesem Repository, und Updates am Gerät folgen dessen Branch `master`.
 > Eigene Änderungen gehören deshalb hierher und nicht direkt nach `/opt/picochess`: Ein Update setzt
 > geänderte Programmdateien dort auf den Stand von `master` zurück. `picochess.ini` bleibt erhalten.

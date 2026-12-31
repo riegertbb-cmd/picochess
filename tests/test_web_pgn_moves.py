@@ -18,7 +18,7 @@ class TestWebPgnMoves(unittest.TestCase):
                      "WebExporter", "exportGame", "stripFen", "updateDGTPosition",
                      "refreshPgnMoveWindow", "fenWithoutEnPassant",
                      "loadGame", "loadDgtGame", "applyVariantHistory", "setHeaders",
-                     "escapeHtml", "getWebGameHeader", "isDefinitiveResult",
+                     "escapeHtml", "shownName", "getWebGameHeader", "isDefinitiveResult",
                      "goToPosition", "findPositionByFen", "syncWebExploreFromCurrentPosition",
                      "startWebExploreFromCurrentPosition",
                      "setWebExploreMode", "syncToCurrentPicoLivePosition"):
@@ -41,6 +41,7 @@ var webExploreMode = true, webExploreGame = new Chess();
 var webExploreMovesActive = false;
 var simpleNags = {}, pgnEl = '#pgn', rendered = '', reloads = 0;
 function $() {}
+function headerWord(id, english) {return english;}  // fork: the words of the page
 $.isEmptyObject = obj => Object.keys(obj).length === 0;
 $.post = () => {throw new Error('Explore must never submit a backend move');};
 function updateWebExploreButton() {}

@@ -688,6 +688,12 @@ dove supportato.
 Sceglie se la grafica retro si avvia in finestra o a schermo intero, dove
 supportato.
 
+### Vista retro
+
+Mostra la vista successiva dell'illustrazione del motore retro. Tocca di nuovo per quella
+seguente. Su una scacchiera elettronica, solleva entrambi i re e rimettili a posto per lo
+stesso effetto. La vista resta memorizzata per il prossimo avvio di quel motore.
+
 ### Info retro
 
 Mostra gli indicatori delle funzionalità del motore retro in uso.

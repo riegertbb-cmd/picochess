@@ -2796,6 +2796,7 @@ class TestAlternativeMoveRequests(unittest.IsolatedAsyncioTestCase):
             game=self.board,
             play_mode=PlayMode.USER_WHITE,
             interaction_mode=Mode.NORMAL,
+            game_declared=False,
             done_computer_fen="announced engine position",
             done_move=chess.Move.from_uci("e7e5"),
             is_not_user_turn=Mock(return_value=True),

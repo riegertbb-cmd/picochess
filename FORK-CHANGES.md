@@ -3,7 +3,7 @@
 PicoChess is free software under the GNU General Public License, version 3 or
 (at your option) any later version; see [`LICENSE`](LICENSE). This fork
 (`riegertbb-cmd/picochess`) is based on
-[JohanSjoblom/picochess](https://github.com/JohanSjoblom/picochess) v4.4.1.
+[JohanSjoblom/picochess](https://github.com/JohanSjoblom/picochess) v4.4.2.
 Everything changed or added here is published under the same licence,
 GPL-3.0-or-later. The copyright notices of the original authors are kept
 unchanged. This file is the notice of modification that the licence asks for;

@@ -157,7 +157,7 @@ class TestUpdateEngines(unittest.TestCase):
         for name, expected in {
             "mame_emulation/roms/classic.zip": "different classic ROM",
             "mame_emulation/roms/saitek_schess/classic.zip": "Sensor Chess ROM",
-            "mame_emulation/roms/default.zip": "user ROM takes precedence",
+            "mame_emulation/roms/default.zip": "older installed ROM",  # fork: no installed ROM is replaced
             "mame_emulation/artwork/mm5/new.png": "new artwork",
             "mame_emulation/artwork/mm5/shared.png": "packaged artwork",
             "mame_emulation/nvram/mm5/state": "old NVRAM",

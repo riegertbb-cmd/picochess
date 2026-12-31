@@ -684,6 +684,12 @@ moteurs rétro, lorsque c’est possible.
 Détermine si les illustrations rétro démarrent en mode fenêtré ou en plein
 écran, lorsque c’est pris en charge.
 
+### Vue rétro
+
+Affiche la vue suivante de l’illustration du moteur rétro. Touche encore une fois pour la
+suivante. Sur un échiquier électronique, soulève les deux rois et repose-les pour obtenir le
+même effet. La vue est conservée pour le prochain démarrage de ce moteur.
+
 ### Infos rétro
 
 Affiche les indicateurs de fonctionnalités du moteur rétro actuel.

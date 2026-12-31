@@ -16,7 +16,9 @@
 """ROMs of historic chess computers are not installed, not lost, and missed with a message."""
 
 import asyncio
+import hashlib
 import os
+import re
 import shutil
 import subprocess
 import tarfile
@@ -247,9 +249,18 @@ class ScriptTest(Folder):
         (self.tmp / "repo").mkdir()
         (self.tmp / "home").mkdir()
 
+    def installer(self) -> Path:
+        """The script that installs the engines, with the checksum of the package that is made here."""
+        checksum = hashlib.sha256((self.tmp / "package.tar.gz").read_bytes()).hexdigest()
+        script, count = re.subn(
+            r'(_SHA256=)"[0-9a-f]{64}"', rf'\1"{checksum}"', (ROOT / "install-engines.sh").read_text(encoding="utf-8")
+        )
+        self.assertGreater(count, 10)
+        return self.write("install-engines.sh", script)
+
     def test_the_large_package_is_installed_without_its_roms(self):
         self.downloads()
-        self.run_script("sh", str(ROOT / "install-engines.sh"), "large")
+        self.run_script("sh", str(self.installer()), "large")
         emulation = self.tmp / "repo/engines/mame_emulation"
         self.assertTrue((emulation / "mess").is_file())
         self.assertTrue((emulation / "hash/sensor.xml").is_file())
@@ -275,7 +286,7 @@ class ScriptTest(Folder):
         # the clock menu and a reinstall by hand run only this afterwards
         shutil.copy(ROOT / "restore-engines-from-backup.sh", self.tmp / "repo")
         shutil.copy(ROOT / "keep_roms.py", self.tmp / "repo")
-        self.run_script("sh", str(ROOT / "install-engines.sh"), "large")
+        self.run_script("sh", str(self.installer()), "large")
         self.assertEqual("mine", (roms / "mm5.zip").read_text())
         self.assertEqual("mine too", (roms / "sensor/cart.zip").read_text())
 
@@ -297,7 +308,7 @@ class ScriptTest(Folder):
         (self.tmp / "repo/engines/mame_emulation").mkdir(parents=True)
         (self.tmp / "repo/engines/mame_emulation/roms").symlink_to(collection)
         self.move()
-        self.run_script("sh", str(ROOT / "install-engines.sh"), "large")
+        self.run_script("sh", str(self.installer()), "large")
         self.restore()
         roms = self.tmp / "repo/engines/mame_emulation/roms"
         self.assertTrue(roms.is_symlink())

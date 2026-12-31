@@ -3677,6 +3677,7 @@ class LichessHooksTest(unittest.IsolatedAsyncioTestCase):
                 get_fen=lambda: "",
                 get_board_fen=lambda: "",
                 user_move_revision=0,
+                variant="chess",
                 stop_clock=AsyncMock(),
             )
             controller._coach_may_continue = AsyncMock(return_value=False)

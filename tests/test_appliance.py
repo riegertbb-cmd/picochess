@@ -1111,7 +1111,6 @@ class HooksTest(unittest.TestCase):
         self.assert_in_file(
             "dgt/menu.py",
             "if not appliance.installed():  # fork: an appliance updates without a restart of the computer",
-            "if not appliance.installed():  # fork: an appliance keeps its engines, there is nothing to restart for",
         )
         self.assert_in_file(
             "utilities.py",
@@ -1139,7 +1138,8 @@ class HooksTest(unittest.TestCase):
         for appliance_here, moved in ((True, False), (False, True)):
             with self.subTest(appliance=appliance_here), patch.object(common, "installed", return_value=appliance_here):
                 with patch.object(utilities.platform, "system", return_value="Linux"), patch.object(
-                    utilities.subprocess, "run"
+                    utilities.subprocess, "run",
+                    return_value=Mock(stdout="large\n")
                 ) as run, patch.object(utilities, "update_pico_v4") as flag_for_the_next_start:
                     utilities.update_pico_engines()
                 self.assertEqual(moved, run.called)

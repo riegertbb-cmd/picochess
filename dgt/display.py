@@ -24,7 +24,7 @@ import chess  # type: ignore
 import chess.variant  # type: ignore
 from pgn import ModeInfo, replay_variant_board
 from appboard.clock import AppBoardClockMixin  # fork
-from utilities import DisplayMsg, Observable, DispatchDgt, AsyncRepeatingTimer, write_picochess_ini
+from utilities import DisplayMsg, Observable, DispatchDgt, AsyncRepeatingTimer
 from timecontrol import TimeControl
 from dgt.menu import DgtMenu
 from dgt.util import ClockSide, ClockIcons, BeepLevel, Mode, GameResult, TimeMode, PlayMode, PicoCoach, Top, flip_board_fen
@@ -517,8 +517,8 @@ class DgtDisplay(AppBoardClockMixin, DisplayMsg):
                 await self._process_lever(right_side_down=False, dev=message.dev)
 
     def _reset_artwork_lift(self) -> None:
-        self._last_artwork_scan = None
-        self._artwork_lift = None
+        self._last_artwork_scan: str | None = None
+        self._artwork_lift: tuple[str, float] | None = None
 
     def _track_artwork_lift(self, fen: str, raw: bool, timestamp: float) -> bool:
         """Recognize a single piece removed and restored on consecutive changed board scans."""

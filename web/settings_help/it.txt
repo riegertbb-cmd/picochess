@@ -35,6 +35,7 @@ engine-level = Livello all'avvio; i valori sono in engines/<piattaforma>/<motore
 engine-menu-sort = Ordine dei motori retro nel menu: file (predefinito), engine o manufacturer.
 engine-remote-home = Cartella dei motori sul computer remoto.
 engine-remote-key = Chiave SSH privata per l'accesso; il server deve avere quella pubblica.
+engine-remote-known-hosts = File con le chiavi host conosciute, altrimenti ~/.ssh/known_hosts. «none» disattiva il controllo e un altro computer potrebbe spacciarsi per il server.
 engine-remote-pass = Password sul computer remoto.
 engine-remote-server = Indirizzo IP del computer con il motore remoto; imposta anche engine-remote-home.
 engine-remote-user = Utente sul computer remoto.

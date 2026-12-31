@@ -683,6 +683,12 @@ compatible.
 Elige si las imágenes retro se abren en una ventana o en pantalla completa cuando
 es compatible.
 
+### Vista retro
+
+Muestra la siguiente vista de la ilustración del motor retro. Toca otra vez para ver la
+siguiente. En un tablero electrónico, levanta los dos reyes y vuelve a colocarlos para lograr
+lo mismo. La vista se conserva para el próximo inicio de ese motor.
+
 ### Información retro
 
 Muestra las funciones que tiene activadas el motor retro actual.
