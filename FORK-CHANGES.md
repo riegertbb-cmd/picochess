@@ -1237,3 +1237,5 @@ New file with a GPL-3.0-or-later header: `appliance/picochess-fan.dts`.
 
 Modified files of this fork: `appliance/boot.py`, `appliance/system.py`, `appliance/packages.txt`, `install-appliance.sh`,
 `docs/appliance.md`, `docs/chessclock.md`, `tests/test_appliance.py`, `AGENTS.md`.
+
+Modified file of the original program: `.github/workflows/ci.yml` (installs the device tree compiler for a test).
