@@ -66,6 +66,7 @@ PASSED_ON = (
     Event.BOARD_CONNECTION_RESTORED,
     Event.SHUTDOWN,
     Event.REBOOT,
+    Event.RESTART,
     Event.EXIT,
 )
 # These come by themselves or from pieces in the middle of the board. Nobody waits for an answer.

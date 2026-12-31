@@ -3158,6 +3158,8 @@ APPBOARD_REFUSES = frozenset(
         "rsound",
         "rdisplay",
         "rwindow",
+        "rview",
+        "show_artwork",
     }
 )
 

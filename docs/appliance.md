@@ -350,12 +350,15 @@ auslöst als diese sechs Befehle. Sie gilt nur, soweit nichts anderes dem Benutz
 - Raspberry Pi OS vor Version 6.2 (April 2026) lässt den ersten Benutzer mit `sudo` alles
   ohne Passwort tun. `install-appliance.sh` weist am Ende darauf hin. Ob es so ist, zeigt
   `sudo -k -n true && echo offen`.
-- Das Originalprogramm bringt eigene Freigaben mit, die dieser Umbau nicht anfasst:
-  `install-picochess.sh` erlaubt dem Benutzer, Skripte aus dem PicoChess-Ordner als root zu
-  starten (Bluetooth-Hilfen), führt beim Start des Computers auf Anforderung
-  Installationsskripte aus diesem Ordner als root aus und gibt dem Python des Systems auf
-  dem Raspberry Pi das Recht, Dateizugriffsrechte zu übergehen. Wer PicoChess selbst
-  übernimmt, kommt darüber weiter als über die sechs Befehle.
+- Das Originalprogramm führt beim Start des Computers auf Anforderung Installationsskripte
+  aus dem PicoChess-Ordner als root aus. Wer PicoChess selbst übernimmt, kommt darüber
+  weiter als über die sechs Befehle.
+
+Zwei ältere Lücken sind seit PicoChess 4.4.2 geschlossen: Die beiden Bluetooth-Hilfen, die
+der Benutzer als root starten darf, liegen jetzt in `/usr/local/libexec/picochess`, wo nur root
+sie ändern kann. Und das Recht für Port 80 hat nur noch der Dienst von PicoChess, nicht mehr
+das Python des Systems. Ein Update vom Display bringt beides mit; Python verliert die alten
+Rechte beim nächsten Start des Computers.
 
 Vom Display aus erreicht man davon nichts: Der Browser zeigt nur PicoChess.
 
