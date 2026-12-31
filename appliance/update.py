@@ -49,7 +49,8 @@ from appliance.common import Config
 logger = logging.getLogger("picochess-appliance")
 
 # What root takes from a version of PicoChess, see appliance/system.py
-SYSTEM_PATHS = ("appliance", "etc", "requirements.txt")
+SYSTEM_PATHS = ("appliance", "etc", "requirements.txt", "Fix_bluetooth.sh", "reconnect-dgt-bt.sh")
+UNITS = Path("/etc/systemd/system")
 # Not needed to find out whether a new version starts, and large
 UNTESTED_PATHS = (":!talker", ":!manual", ":!tests", ":!docs", ":!web/picoweb/static")
 FREE_SPACE = 1_000_000_000
@@ -284,7 +285,9 @@ class Updater:
         shutil.rmtree(unfinished, ignore_errors=True)
         unfinished.mkdir(parents=True)
         archive = self.state_dir / "export.tar"
-        self.mirror_git("archive", "-o", archive, commit, "--", *SYSTEM_PATHS)
+        there = self.mirror_git("ls-tree", "--name-only", commit, "--", *SYSTEM_PATHS).split("\n")
+        paths = [path for path in there if path]  # an older version has fewer
+        self.mirror_git("archive", "-o", archive, commit, "--", *paths)
         self.run(["tar", "-x", "--no-same-owner", "-f", archive, "-C", unfinished], code="git")
         archive.unlink()
         os.sync()  # what has the final name is complete, also after a power cut
@@ -570,6 +573,21 @@ class Updater:
             return {}
         return {python: " ".join(words[1:])} if len(words) > 1 else {}
 
+    def drop_python_rights(self) -> None:
+        """Take the rights from the Python of the system; since PicoChess 4.4.2 the service has them instead.
+
+        Only at the start of the computer: until then an update could still be taken back to a version
+        whose service needs them. The clock of a DGT Pi may need them as well.
+        """
+        try:
+            unit = (UNITS / common.SERVICE).read_text(encoding="utf-8")
+        except OSError:
+            return
+        if "\nAmbientCapabilities=" not in unit or common.ini_setting(self.repo, "dgtpi").lower() == "true":
+            return
+        for python in self.python_rights():
+            self.run(["setcap", "-r", python], code="internal")
+
     def after_system_update(self, marker: Path) -> None:
         """Give Python its rights back, and note that the system is no longer being changed."""
         try:
@@ -614,6 +632,8 @@ class Updater:
         for leftover in (self.stage, self.new_venv, *([self.old_venv] if self.venv.is_dir() else [])):
             if leftover.is_dir():
                 self.attempt(self.remove_as_user, leftover)
+        if not running:
+            self.attempt(self.drop_python_rights)
         if left and running:
             self.attempt(self.service, "start")
 

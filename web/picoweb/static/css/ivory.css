@@ -665,6 +665,16 @@ body > .scroll-portrait { display: none; }
 .pico-picker-item:hover { background: #2b2926; }
 .pico-picker-item.selected { background: var(--iv-blue); color: #fff; }
 .pico-picker-item.selected::after { color: #fff; }
+.pico-engine-picker-row { gap: 0; }
+.pico-engine-favorite,
+.pico-engine-favorite[aria-pressed="true"] {
+    flex-basis: 64px;
+    border-radius: 0;
+    background: var(--iv-key);
+    color: var(--iv-ivory);
+    font-size: 28px;
+}
+.pico-engine-favorite:hover { background: var(--iv-line); }
 .pico-picker-item .picker-sub { color: var(--iv-soft-on-black); font-size: 16px; font-weight: 500; opacity: 1; }
 .pico-picker-item.selected .picker-sub { color: #fff; }
 .pico-slider-wrap { max-width: 900px; margin: 0 auto; padding: 8dvh 32px; }

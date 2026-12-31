@@ -639,7 +639,7 @@ comprendono inglese, tedesco, olandese, francese, spagnolo e italiano.
 
 Seleziona la voce del computer/motore per gli annunci parlati delle mosse e per
 l'audio di PicoTalker. Muto disattiva questa voce.
-Le voci `clara` (inglese) e `thorsten` (tedesco) fanno parte di PicoChess e
+Le voci `clara` e `kristin` (inglese) e `thorsten` (tedesco) fanno parte di PicoChess e
 hanno tutti gli annunci. Se la voce scelta non esiste più, la sostituisce una
 di queste o un'altra voce della lingua. Un asterisco indica le voci aggiunte
 da te; sei responsabile del diritto di usarle. Vedi `docs/voices.md`.
@@ -691,6 +691,12 @@ dove supportato.
 
 Sceglie se la grafica retro si avvia in finestra o a schermo intero, dove
 supportato.
+
+### Vista retro
+
+Mostra la vista successiva dell'illustrazione del motore retro. Tocca di nuovo per quella
+seguente. Su una scacchiera elettronica, solleva entrambi i re e rimettili a posto per lo
+stesso effetto. La vista resta memorizzata per il prossimo avvio di quel motore.
 
 ### Info retro
 

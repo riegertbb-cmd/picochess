@@ -171,7 +171,7 @@ class RepositoryTest(unittest.TestCase):
 
     def test_every_speaker_of_the_repository_is_known(self):
         # speakers that somebody has added to a working copy do not matter here
-        for language, name in speakers.FREE.items():
+        for language, name in [*speakers.FREE.items(), ("en", "kristin")]:
             self.assertNotIn(name, speakers.added(language))
         self.assertNotIn("beeper", speakers.added("en"))
 

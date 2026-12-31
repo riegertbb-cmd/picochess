@@ -66,6 +66,7 @@ PASSED_ON = (
     Event.BOARD_CONNECTION_RESTORED,
     Event.SHUTDOWN,
     Event.REBOOT,
+    Event.RESTART,
     Event.EXIT,
 )
 # These come by themselves or from pieces in the middle of the board. Nobody waits for an answer.
@@ -186,6 +187,9 @@ class AppBoardHostMixin:
         self._invalidate_engine_search_results()  # type: ignore[attr-defined]
         await self.stop_search_and_clock()  # type: ignore[attr-defined]
         self.state.stop_fen_timer()
+        if getattr(self.state, "set_position_ack_mame_start", False):
+            # A retro computer was chosen and waits for its starting position. Its timer is gone, nothing would ask again.
+            self._clear_set_position_ack()  # type: ignore[attr-defined]
         self.state.clock_paused_by_board_loss = False  # nobody but the player starts the clock again
         self.cancel_brain_hint_timer(resume_paused_clock=False)  # type: ignore[attr-defined]
         if self.state.picotutor is not None:

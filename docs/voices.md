@@ -2,7 +2,7 @@
 
 ## Deutsch
 
-**Ab Werk** gibt es zwei Sprecher unter freier Lizenz: `thorsten` (Deutsch) und `clara` (Englisch). Beide sind
+**Ab Werk** gibt es drei Sprecher unter freier Lizenz: `thorsten` (Deutsch), `clara` und `kristin` (Englisch). Alle sind
 Computerstimmen und haben alle Ansagen. Voreingestellt ist `en:clara`. Einen Sprecher wählst du im Menü
 unter Ton > Computerstimme und Spielerstimme, im Uhrmenü oder in `picochess.ini`:
 
@@ -24,7 +24,7 @@ Stellung. Sie sind berechnet (`build/make_tones.py`), nichts davon stammt aus fr
 
 ## English
 
-**As delivered** there are two speakers under a free licence: `thorsten` (German) and `clara` (English). Both are
+**As delivered** there are three speakers under a free licence: `thorsten` (German), `clara` and `kristin` (English). All are
 computer voices and have every announcement. The default is `en:clara`. Choose a speaker under Sound > Comp Voice and
 User Voice, in the clock menu or in `picochess.ini` (`computer-voice = en:clara`).
 
@@ -44,5 +44,6 @@ position. They are calculated (`build/make_tones.py`); nothing is taken from oth
 ## Origin / Herkunft
 
 [`talker/voices/en/clara/README.md`](../talker/voices/en/clara/README.md),
+[`talker/voices/en/kristin/README.md`](../talker/voices/en/kristin/README.md),
 [`talker/voices/de/thorsten/README.md`](../talker/voices/de/thorsten/README.md),
 [`THIRD-PARTY.md`](../THIRD-PARTY.md)

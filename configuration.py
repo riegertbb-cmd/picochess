@@ -28,12 +28,14 @@ def _player_limit(value: str) -> int:
 
 
 class Configuration:
-    def __init__(self):
+    def __init__(self, default_config_files=None):
         # Command line argument parsing
-        self.parser = configargparse.ArgParser(
-            default_config_files=[
+        if default_config_files is None:
+            default_config_files = [
                 os.path.join(os.path.dirname(__file__), "picochess.ini"),
             ]
+        self.parser = configargparse.ArgParser(
+            default_config_files=default_config_files
         )
         self.parser.add_argument(
             "-e",
@@ -48,6 +50,13 @@ class Configuration:
             choices=["file", "engine", "manufacturer"],
             default="file",
             help="Retro engine menu order: file, engine name, or manufacturer",
+        )
+        self.parser.add_argument(
+            "--engine-favorites",
+            nargs="*",
+            type=str,
+            default=[],
+            help="ordered JSON list of favorite engine profile IDs",
         )
         self.parser.add_argument(
             "-er",
@@ -66,6 +75,12 @@ class Configuration:
         self.parser.add_argument("-eru", "--engine-remote-user", type=str, help="username for the remote engine server")
         self.parser.add_argument("-erp", "--engine-remote-pass", type=str, help="password for the remote engine server")
         self.parser.add_argument("-erk", "--engine-remote-key", type=str, help="key file for the remote engine server")
+        self.parser.add_argument(
+            "--engine-remote-known-hosts",
+            type=str,
+            help="known_hosts file to verify the remote engine server host key (default ~/.ssh/known_hosts); "
+            "'none' disables host key verification",
+        )
         self.parser.add_argument(
             "--tutor-remote-engine",
             type=str,
@@ -160,6 +175,9 @@ class Configuration:
             type=int,
             metavar="PORT",
             help="launch web server",
+        )
+        self.parser.add_argument(
+            "--event-api", action="store_true", help="enable local read-only observers on the web server"
         )
         self.parser.add_argument(
             "--web-speech-local",

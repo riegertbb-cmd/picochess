@@ -636,7 +636,7 @@ l’allemand, le néerlandais, le français, l’espagnol et l’italien.
 
 Choisit la voix de l’ordinateur ou du moteur pour les annonces vocales des coups
 et la sortie de PicoTalker. Muet désactive cette voix.
-Les voix `clara` (anglais) et `thorsten` (allemand) font partie de PicoChess et
+Les voix `clara` et `kristin` (anglais) et `thorsten` (allemand) font partie de PicoChess et
 ont toutes les annonces. Si la voix choisie n’existe plus, l’une d’elles ou
 une autre voix de la langue la remplace. Une étoile signale les voix que vous
 avez ajoutées vous-même ; il vous revient de vérifier que vous avez le droit
@@ -688,6 +688,12 @@ moteurs rétro, lorsque c’est possible.
 
 Détermine si les illustrations rétro démarrent en mode fenêtré ou en plein
 écran, lorsque c’est pris en charge.
+
+### Vue rétro
+
+Affiche la vue suivante de l’illustration du moteur rétro. Touche encore une fois pour la
+suivante. Sur un échiquier électronique, soulève les deux rois et repose-les pour obtenir le
+même effet. La vue est conservée pour le prochain démarrage de ce moteur.
 
 ### Infos rétro
 

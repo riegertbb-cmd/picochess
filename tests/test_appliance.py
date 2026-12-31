@@ -468,6 +468,25 @@ class UpdaterTest(ApplianceTestCase):
         self.assertEqual([["setcap", "cap_net_bind_service=ep", "/usr/bin/python3.13"]], calls)
         self.assertFalse(marker.exists())
 
+    def test_python_loses_its_rights_when_the_service_has_them(self):
+        unit = "[Service]\nAmbientCapabilities=CAP_NET_BIND_SERVICE\n"
+        for text, settings, expected in (
+            (unit, "", [["setcap", "-r", "/usr/bin/python3.13"]]),
+            ("[Service]\n", "", []),  # of a version before 4.4.2
+            (unit, "dgtpi = True\n", []),
+        ):
+            calls = []
+            (self.folder / "units").mkdir(exist_ok=True)
+            (self.folder / "units/picochess.service").write_text(text)
+            (self.updater.repo / "picochess.ini").write_text(settings)
+            rights = {"/usr/bin/python3.13": "cap_net_bind_service=ep"}
+            with self.subTest(text=text, settings=settings), patch.object(update, "UNITS", self.folder / "units"):
+                with patch.object(self.updater, "python_rights", return_value=rights), patch.object(
+                    self.updater, "run", lambda command, **_: calls.append(list(command))
+                ):
+                    self.updater.drop_python_rights()
+                self.assertEqual(expected, calls)
+
     def test_a_new_version_that_ends_again_and_again_is_given_up_early(self):
         updater = update.Updater(self.updater.config)
         with patch.object(update, "service_state", return_value=update.GIVE_UP_AFTER):
@@ -555,9 +574,33 @@ class SystemTest(ApplianceTestCase):
                 self.assertIn(f"PYTHONPATH=/{system.LIBRARY}\n", text)
                 self.assertNotIn("/opt/picochess", re.sub("^Documentation=.*$", "", text, flags=re.MULTILINE))
         kept = common.STATE_DIR / "releases" / ("a" * 40)
-        self.assertEqual({"appliance", "etc", "requirements.txt"}, {path.name for path in kept.iterdir()})
+        self.assertEqual(set(update.SYSTEM_PATHS), {path.name for path in kept.iterdir()})
         library = self.root / system.LIBRARY / "appliance"
         self.assertEqual((ROOT / "appliance/update.py").read_text(), (library / "update.py").read_text())
+
+    def test_the_bluetooth_scripts_run_from_where_only_root_can_change_them(self):
+        """Until PicoChess 4.4.2 the rules for sudo named the scripts in the PicoChess folder."""
+        folder = (self.root / system.SUDOERS).parent
+        self.install()
+        self.assertEqual(["picochess-appliance"], [path.name for path in folder.iterdir()])  # nothing new by itself
+        for rule, script in system.BLUETOOTH_SCRIPTS.items():
+            (folder / rule).write_text(f"tester ALL=NOPASSWD: /opt/picochess/{script}\n")
+        system.refresh(ROOT, Config.load())
+        for rule, script in system.BLUETOOTH_SCRIPTS.items():
+            self.assertEqual(f"tester ALL=NOPASSWD: /usr/local/libexec/picochess/{script}\n", (folder / rule).read_text())
+            copy = self.root / system.HELPERS / script
+            self.assertEqual((ROOT / script).read_text(), copy.read_text())
+            self.assertEqual(0o755, copy.stat().st_mode & 0o777)
+            self.assertIn(f"/{system.HELPERS}/{script}", (ROOT / "server.py").read_text())
+
+    def test_the_bluetooth_helper_of_root_makes_the_other_one_needless(self):
+        self.write("root/opt/picochess/venv/lib/python3.13/site-packages/bluepy/bluepy-helper", "")
+        config = Config(user="tester", repo="/opt/picochess")
+        system.allow_bluetooth_helper(config)
+        system.subprocess.run.assert_called_once()
+        self.write(f"root/{system.HELPERS}/bluepy-helper", "")
+        system.allow_bluetooth_helper(config)
+        system.subprocess.run.assert_called_once()
 
     def test_the_engines_get_their_source_notes_as_the_user_of_picochess(self):
         self.install()
@@ -1111,7 +1154,6 @@ class HooksTest(unittest.TestCase):
         self.assert_in_file(
             "dgt/menu.py",
             "if not appliance.installed():  # fork: an appliance updates without a restart of the computer",
-            "if not appliance.installed():  # fork: an appliance keeps its engines, there is nothing to restart for",
         )
         self.assert_in_file(
             "utilities.py",
@@ -1139,7 +1181,8 @@ class HooksTest(unittest.TestCase):
         for appliance_here, moved in ((True, False), (False, True)):
             with self.subTest(appliance=appliance_here), patch.object(common, "installed", return_value=appliance_here):
                 with patch.object(utilities.platform, "system", return_value="Linux"), patch.object(
-                    utilities.subprocess, "run"
+                    utilities.subprocess, "run",
+                    return_value=Mock(stdout="large\n")
                 ) as run, patch.object(utilities, "update_pico_v4") as flag_for_the_next_start:
                     utilities.update_pico_engines()
                 self.assertEqual(moved, run.called)

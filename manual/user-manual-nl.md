@@ -633,7 +633,7 @@ Engels, Duits, Nederlands, Frans, Spaans en Italiaans.
 Kiest de spreker voor de stem van de computer/engine voor gesproken
 aankondigingen van zetten en de uitvoer van PicoTalker. Met Dempen schakel je
 die stem uit.
-De sprekers `clara` (Engels) en `thorsten` (Duits) horen bij PicoChess en
+De sprekers `clara` en `kristin` (Engels) en `thorsten` (Duits) horen bij PicoChess en
 hebben alle aankondigingen. Is de gekozen spreker er niet meer, dan valt een
 van hen of een andere spreker van de taal in. Een ster markeert sprekers die
 je zelf hebt toegevoegd; je bent zelf verantwoordelijk voor het recht om ze te
@@ -685,6 +685,12 @@ of uit, waar dit wordt ondersteund.
 
 Kiest of de retro-afbeeldingen in een venster of op volledig scherm starten,
 waar dit wordt ondersteund.
+
+### Retroweergave
+
+Toont de volgende artwork-weergave van de retro-engine. Tik nog eens voor de volgende.
+Til op een elektronisch bord beide koningen op en zet ze terug voor hetzelfde effect. De
+weergave blijft bewaard voor de volgende start van die engine.
 
 ### Retro-info
 

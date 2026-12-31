@@ -26,11 +26,19 @@ def freeze_time(value):
 
 @patch("utilities.get_location")
 class TestTheme(unittest.TestCase):
-    def test_calc_theme_for_known_astral_location(self, mocked_get_location):
-        with freeze_time("2022-12-21 22:00:00"):
+    @patch("theme._local_time")
+    @patch("theme._location_info_from_location", return_value=None)
+    def test_calc_theme_for_known_astral_location(self, mocked_location_info, mocked_local_time, mocked_get_location):
+        mocked_get_location.return_value = ("Vienna", "127.0.0.1", "127.0.0.1")
+        vienna = datetime.timezone(datetime.timedelta(hours=1))
+        # 16:30 in Vienna is after the December sunset but before the 17:00 time fallback.
+        mocked_local_time.return_value = datetime.datetime(2022, 12, 21, 16, 30, tzinfo=vienna)
+        with freeze_time("2022-12-21 16:30:00"):
             self.assertEqual("dark", theme.calc_theme("auto", "auto"))
+        mocked_local_time.return_value = datetime.datetime(2022, 12, 21, 13, 0, tzinfo=vienna)
         with freeze_time("2022-12-21 13:00:00"):
             self.assertEqual("light", theme.calc_theme("auto", "auto"))
+        mocked_location_info.assert_not_called()
 
     def test_calc_theme_for_known_astral_location_from_settings(self, _):
         with freeze_time("2022-12-21 22:00:00"):
@@ -94,6 +102,28 @@ class TestTheme(unittest.TestCase):
 
         mocked_get_location.assert_called_once_with()
         self.assertFalse(resolver.needs_location_lookup("auto"))
+
+    @patch("theme.time.monotonic")
+    @patch("theme._location_info_from_location")
+    def test_retry_backoff_and_cache_after_recovery(self, lookup, now, _):
+        resolver = theme.ThemeResolver("Unknown city")
+        lookup.return_value = None
+        elapsed = 0
+        for attempt, delay in enumerate((30, 60, 120, 240, 480, 900, 900), 1):
+            now.return_value = elapsed
+            resolver.resolve("auto")
+            elapsed += delay
+            now.return_value = elapsed - 1
+            resolver.resolve("auto")
+            self.assertEqual(attempt, lookup.call_count)
+
+        now.return_value = elapsed
+        lookup.return_value = theme.LocationInfo()
+        with patch("theme._theme_from_location_info", return_value="light"):
+            self.assertEqual("light", resolver.resolve("auto"))
+            now.return_value = elapsed + 3600
+            self.assertEqual("light", resolver.resolve("auto"))
+        self.assertEqual(8, lookup.call_count)
 
     def test_resolver_does_not_look_up_location_for_explicit_theme(self, mocked_get_location):
         resolver = theme.ThemeResolver("auto")

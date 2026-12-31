@@ -595,7 +595,7 @@ Dutch, French, Spanish, and Italian.
 
 Selects the computer/engine voice speaker for spoken move announcements and
 PicoTalker output. Mute disables that voice.
-The speakers `clara` (English) and `thorsten` (German) belong to PicoChess and
+The speakers `clara` and `kristin` (English) and `thorsten` (German) belong to PicoChess and
 have every announcement. If the chosen speaker is no longer there, one of
 these or another speaker of the language stands in. A star marks speakers that
 you have added yourself; you are responsible for your right to use them. See
@@ -643,6 +643,12 @@ Turns retro engine display or artwork support on or off where supported.
 ### Retro Window
 
 Chooses whether retro artwork starts windowed or fullscreen where supported.
+
+### Retro View
+
+Shows the next artwork view of the retro engine. Tap again for the following view.
+On an electronic board, lift both kings and put them back for the same effect. The
+view is kept for the next start of that engine.
 
 ### Retro Info
 

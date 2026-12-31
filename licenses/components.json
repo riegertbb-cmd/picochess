@@ -4,7 +4,7 @@
    "section": "program",
    "id": "picochess",
    "name": "PicoChess (with the changes of this fork)",
-   "version": "4.4.1",
+   "version": "4.4.2",
    "author": "J.-F. Romang, Johan Sjöblom and contributors; fork: Andreas Rieger and Claude (AI by Anthropic)",
    "license": "GPL-3.0-or-later",
    "source": "https://github.com/riegertbb-cmd/picochess",
@@ -613,6 +613,19 @@
    "author": "made for this fork with Piper, voice en_US-ljspeech-medium; recordings: LJ Speech, read by Linda Johnson (LibriVox)",
    "license": "GPL-3.0-or-later (recordings: public domain (LJ Speech); trained from scratch)",
    "source": "talker/voices/en/clara",
+   "status": "clear",
+   "texts": [
+    "GPL-3.0"
+   ]
+  },
+  {
+   "section": "voices",
+   "id": "en-kristin",
+   "name": "en: kristin (computer voice)",
+   "version": "",
+   "author": "made for this fork with Piper, voice en_US-kristin-medium; recordings: LibriVox, chosen by Bryce Beattie",
+   "license": "GPL-3.0-or-later (recordings: public domain (LibriVox); trained from scratch)",
+   "source": "talker/voices/en/kristin",
    "status": "clear",
    "texts": [
     "GPL-3.0"
@@ -2247,7 +2260,7 @@
    "section": "python",
    "id": "py-numpy",
    "name": "numpy",
-   "version": "2.3.5",
+   "version": "2.3.5, 2.5.5",
    "author": "NumPy Developers",
    "license": "BSD",
    "source": "https://pypi.org/project/numpy/",
@@ -2329,6 +2342,19 @@
    "author": "pygame community",
    "license": "LGPL",
    "source": "https://pypi.org/project/pygame/",
+   "status": "clear",
+   "texts": [
+    "LGPL-2.1"
+   ]
+  },
+  {
+   "section": "python",
+   "id": "py-pygame-ce",
+   "name": "pygame-ce",
+   "version": "2.5.8",
+   "author": "pygame-ce community",
+   "license": "LGPL",
+   "source": "https://pypi.org/project/pygame-ce/",
    "status": "clear",
    "texts": [
     "LGPL-2.1"

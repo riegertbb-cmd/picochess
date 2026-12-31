@@ -134,6 +134,8 @@ class FairPlayLock:
 
 ENGINE_READY_DEADLINE = 5.0  # retire an engine that never completes its active readiness command
 ENGINE_ANALYSER_CANCEL_TIMEOUT = 10.0  # allow bounded shutdown/restart cleanup after cancellation
+REMOTE_ENGINE_CONNECT_TIMEOUT = 15.0  # ssh TCP connect, key exchange and login
+REMOTE_ENGINE_INIT_TIMEOUT = 30.0  # after login: one budget to start the remote command and get uciok
 
 UCI_ELO = "UCI_Elo"
 UCI_ELO_NON_STANDARD = "UCI Elo"
@@ -416,12 +418,22 @@ class EngineLease:
 class UciShell(object):
     """Hold local or remote UCI engine connection settings."""
 
-    def __init__(self, hostname=None, username=None, key_file=None, password=None, windows=False, remote_home=None):
+    def __init__(
+        self,
+        hostname=None,
+        username=None,
+        key_file=None,
+        password=None,
+        windows=False,
+        remote_home=None,
+        known_hosts=None,
+    ):
         super(UciShell, self).__init__()
         self.hostname = hostname
         self.username = username
         self.key_file = key_file
         self.password = password
+        self.known_hosts = known_hosts
         self.remote_home = remote_home
         self.windows = windows
 
@@ -1372,6 +1384,7 @@ class UciEngine(object):
         self.remote_user = uci_shell.username if uci_shell else None
         self.remote_password = uci_shell.password if uci_shell else None
         self.remote_key_file = uci_shell.key_file if uci_shell else None
+        self.remote_known_hosts = getattr(uci_shell, "known_hosts", None) if uci_shell else None
         self.remote_home = getattr(uci_shell, "remote_home", None) if uci_shell else None
         self.remote_is_windows = bool(getattr(uci_shell, "windows", False)) if uci_shell else False
         self.is_remote = bool(self.remote_host)
@@ -1450,25 +1463,37 @@ class UciEngine(object):
         conn_kwargs = {
             "host": self.remote_host,
             "username": self.remote_user,
-            "known_hosts": None,  # accept unknown hosts for now
+            "connect_timeout": REMOTE_ENGINE_CONNECT_TIMEOUT,
         }
+        # Without a setting asyncssh verifies against ~/.ssh/known_hosts; "none" is the explicit opt-out.
+        if self.remote_known_hosts:
+            if self.remote_known_hosts.lower() == "none":
+                conn_kwargs["known_hosts"] = None
+            else:
+                conn_kwargs["known_hosts"] = self.remote_known_hosts
         if self.remote_key_file:
             conn_kwargs["client_keys"] = [self.remote_key_file]
         elif self.remote_password:
             conn_kwargs["password"] = self.remote_password
         logger.info("opening engine via ssh on %s", self.remote_host)
         self.remote_conn = await asyncssh.connect(**conn_kwargs)
-        remote_cmd = self._remote_engine_command()
-        logger.info("remote command: %s", remote_cmd)
-        if self.is_mame:
-            protocol_cls = TolerantUciProtocol if self.suppress_info else UciProtocol
-        else:
-            protocol_cls = CooperativeTolerantUciProtocol if self.suppress_info else CooperativeUciProtocol
-        channel, engine = await self.remote_conn.create_subprocess(protocol_cls, remote_cmd)
-        if isinstance(engine, CooperativeUciProtocol):
-            engine.output_label = self.whoami
-            engine.discard_stopped_info = self.whoami == "best picotutor"
-        await engine.initialize()
+        try:
+            remote_cmd = self._remote_engine_command()
+            logger.info("remote command: %s", remote_cmd)
+            if self.is_mame:
+                protocol_cls = TolerantUciProtocol if self.suppress_info else UciProtocol
+            else:
+                protocol_cls = CooperativeTolerantUciProtocol if self.suppress_info else CooperativeUciProtocol
+            # A remote command that hangs on start or never speaks UCI would otherwise wait forever.
+            async with asyncio.timeout(REMOTE_ENGINE_INIT_TIMEOUT):
+                channel, engine = await self.remote_conn.create_subprocess(protocol_cls, remote_cmd)
+                if isinstance(engine, CooperativeUciProtocol):
+                    engine.output_label = self.whoami
+                    engine.discard_stopped_info = self.whoami == "best picotutor"
+                await engine.initialize()
+        except BaseException:
+            await self._close_remote_connection()
+            raise
         self.loop.create_task(self._log_remote_exit(channel))
         self.transport, self.engine = channel, engine
 
@@ -1717,19 +1742,32 @@ class UciEngine(object):
         configure() would wait for or interrupt the running search. mame_par is kept
         for a later restart of this engine. Returns False if the speed was not sent.
         """
+        percent = 0 if rspeed < 0.01 else round(rspeed * 100)
+        if not self._send_mame_option("Speed", percent):
+            return False
+        self.mame_par = mame_par
+        logger.info("retro speed changed live: %s%%, mame parameters=%s", percent, mame_par)
+        return True
+
+    def next_mame_view(self) -> bool:
+        """Show the next artwork view of the running MAME engine, also while it is thinking.
+
+        MAME keeps the view for the machine's next start. Returns False if it was not sent.
+        """
+        return self._send_mame_option("View", "next")
+
+    def _send_mame_option(self, name: str, value: object) -> bool:
+        """Write an option for the chessengine Lua plugin directly to the running MAME engine."""
         if not self.is_mame or self.engine is None or not hasattr(self.engine, "send_line"):
             return False
         returncode = getattr(self.engine, "returncode", None)
         if returncode is not None and returncode.done():
             return False
-        percent = 0 if rspeed < 0.01 else round(rspeed * 100)
         try:
-            self.engine.send_line(f"setoption name Speed value {percent}")
+            self.engine.send_line(f"setoption name {name} value {value}")
         except Exception:
-            logger.exception("could not send the retro speed to %s", self.file)
+            logger.exception("could not send the %s option to %s", name, self.file)
             return False
-        self.mame_par = mame_par
-        logger.info("retro speed changed live: %s%%, mame parameters=%s", percent, mame_par)
         return True
 
     def get_mame_capabilities(self) -> MameCapabilities:
@@ -1896,9 +1934,14 @@ class UciEngine(object):
                 logger.warning("%s continuing direct shutdown after incomplete analyser stop", self.whoami)
         if self.playing and self.playing.is_waiting_for_move():
             self.playing.cancel()  # quit can force full cancel
-        await self._shutdown_standard_engine()
-        await asyncio.sleep(1)  # give it some time to quit
+        await self._shutdown_standard_engine()  # already awaits the process exit
+        if self._keeps_fixed_engine_delays():
+            await asyncio.sleep(1)  # MAME/PGN Replay timing was tuned with this pause
         await self._close_remote_connection()
+
+    def _keeps_fixed_engine_delays(self) -> bool:
+        """MAME adapters and the PGN Replay engine keep their old fixed quit/new-game pauses."""
+        return self.is_mame or "PGN Replay" in self.engine_name
 
     async def _shutdown_standard_engine(self) -> None:
         """Attempt a graceful shutdown and escalate if the engine ignores us."""
@@ -2488,7 +2531,12 @@ class UciEngine(object):
                 if self.playing:
                     self.playing.set_game_id(self.game_id)  # chess lib signals ucinewgame in next call to engine
                     self.playing.cancel()  # cancel any ongoing playing sister
-                await asyncio.sleep(0.3)  # wait for analyser to stop
+                if self._keeps_fixed_engine_delays():
+                    await asyncio.sleep(0.3)  # wait for analyser to stop
+                elif self.playing:
+                    # let a cancelled search settle before the next search command
+                    if not await self.playing.wait_until_idle(timeout=0.3):
+                        logger.warning("%s still searching 0.3 s after new game, continuing", self.whoami)
                 # @todo we could wait for ping() isready here - but it could break pgn_engine logic
                 # do not self.engine.send_line("ucinewgame"), see read_pgn_file in picochess.py
                 # it will confuse the engine when switching between playing/non-playing modes
@@ -2536,6 +2584,8 @@ class UciEngine(object):
 
     async def startup(self, options: dict, rating: Optional[Rating] = None) -> bool:
         """Startup engine. Returns True on success, False on invalid config."""
+        # A level change re-runs startup() without a following set_mode().
+        analysis_was_allowed = self._analysis_allowed
         self._analysis_allowed = False
         parser = configparser.ConfigParser()
         parser.optionxform = str  # type: ignore
@@ -2592,6 +2642,8 @@ class UciEngine(object):
         self._variant_sent = False  # (re-)starting engine config — allow UCI_Variant to be sent
         logger.debug("setting engine with options %s", self.options)
         await self.send()
+        # A rejected option keeps the engine usable with its previous options.
+        self._analysis_allowed = analysis_was_allowed
         self._apply_playing_mode_policy()
 
         logger.debug("Loaded engine [%s]", self.get_name())

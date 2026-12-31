@@ -24,7 +24,7 @@
     {% end %}
     <link rel="stylesheet" href="/static/css/select.dataTables.css" />
     <link rel="stylesheet" href="/static/css/dataTables.bootstrap5.min.css" />
-    <link rel="stylesheet" href="/static/css/base.css?v=16" />
+    <link rel="stylesheet" href="/static/css/base.css?v=21" />
     <link rel="stylesheet" href="/static/css/responsive/mobile.css" />
     <link rel="stylesheet" href="/static/css/responsive/desktop.css" />
     <style>
@@ -484,7 +484,7 @@
             overflow-x: hidden;
         }
 
-        /* Wider scrollbars for touch/thick-finger use */
+        /* Compact scrollbars for precise pointers */
         ::-webkit-scrollbar {
             width: 18px;
             height: 18px;
@@ -506,6 +506,21 @@
         /* Firefox */
         * {
             scrollbar-width: auto;
+        }
+
+        /* Finger-sized scrollbars on touch-first devices */
+        @media (pointer: coarse), (any-pointer: coarse) {
+            ::-webkit-scrollbar {
+                width: 40px;
+                height: 40px;
+            }
+            ::-webkit-scrollbar-track {
+                border-radius: 20px;
+            }
+            ::-webkit-scrollbar-thumb {
+                border-radius: 20px;
+                border-width: 2px;
+            }
         }
     </style>
 
@@ -554,7 +569,7 @@
         }
     </script>
     <link rel="stylesheet" href="/static/css/clock-dial.css?v=1" />
-    <link rel="stylesheet" href="/static/css/ivory.css?v=7" />
+    <link rel="stylesheet" href="/static/css/ivory.css?v=8" />
     {% end %}
 </head>
 
@@ -656,6 +671,9 @@
                                         </button>
                                     </span>
                                     <span class="clock-control-right">
+                                        <button type="button" id="showArtworkBtn" class="pico-clock-action pico-show-artwork-btn" aria-label="Show MAME artwork" title="Show MAME artwork" hidden>
+                                            <i class="fa fa-arrow-right" aria-hidden="true"></i>
+                                        </button>
                                         <span id="clockPgnActions" class="pico-clock-pgn-actions" role="group" aria-label="PGN controls">
                                             <button type="button" id="downloadBtn" class="pico-clock-action pico-clock-pgn-btn" aria-label="Download PGN" title="Download PGN">
                                                 <i class="fa fa-download" aria-hidden="true"></i>
@@ -885,9 +903,9 @@
         <script type="text/javascript" src="/static/js/board-hints.js?v=1"></script>
         <script type="text/javascript" src="/static/js/game-keys.js?v=4"></script>
         <script type="text/javascript" src="/static/js/stay-awake.js?v=1"></script>
-        <script type="text/javascript" src="/static/js/account-strip.js?v=3"></script>
+        <script type="text/javascript" src="/static/js/account-strip.js?v=4"></script>
         <script type="text/javascript" src="/static/js/page-sound.js?v=3"></script>
-        <script type="text/javascript" src="/static/js/app.js?v=35-announce"></script>
+        <script type="text/javascript" src="/static/js/app.js?v=36-442"></script>
         <script>
             document.addEventListener('DOMContentLoaded', function () {
                 // Script del input de movimientos
@@ -1221,6 +1239,7 @@
             var currentView = null;
             var returning = null;  // fork: {then, note}, where one page of the menu leads back to, see openAt()
             var openings = 0;
+            var navigationRevision = 0;
             var overlayPanelPaths = {
                 'overlay-scan': 'Sync Board',
                 'overlay-mode': 'Mode',
@@ -1242,11 +1261,12 @@
             // fork: what was sent last, until it is clear whether PicoChess has taken it, see close()
             var sending = null;
             // Answers with true when PicoChess refused it. Then the menu stays, says so and shows again what is set.
+            // Otherwise with the response, or with false when none came.
             function post(body) {
                 var mine = fetch('/channel', { method: 'POST',
                     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
                     body: body }).then(function(answer) {
-                        if (answer.ok) return false;
+                        if (answer.ok) return answer;
                         window.PicoAccount.refuse(body, answer.headers.get('X-PicoChess-Login'));
                         reloadSettings();
                         return true;
@@ -1316,9 +1336,6 @@
                 if ((m = /^beep&val=([^&]+)$/.exec(action))) {
                     setCurrentSetting('beep', decodeURIComponent(m[1]));
                 }
-                if ((m = /^eboard&type=([^&]+)$/.exec(action))) {
-                    setCurrentSetting('board_type', decodeURIComponent(m[1]));
-                }
             }
             function overlayTurnColor() {
                 var fen = (typeof currentPosition !== 'undefined') && currentPosition && currentPosition.fen;
@@ -1348,6 +1365,7 @@
             }
 
             function navigateTo(viewFn) {
+                navigationRevision += 1;
                 if (currentView) navStack.push(currentView);
                 viewFn();
                 currentView = viewFn;
@@ -1355,6 +1373,7 @@
             }
 
             function goBack() {
+                navigationRevision += 1;
                 var previous = navStack.pop();
                 if (!previous && returning) {  // fork
                     leave(returning.then);
@@ -2189,6 +2208,52 @@
 
             /* ── display picker (board / pieces / theme / clock) ─ */
             var currentThemeSetting = {% raw theme_setting_json %};
+            var themeRequestPending = false;
+            var lastThemeRequest = -Infinity;
+
+            function applyWebTheme(theme) {
+                if ('{{ look }}' === 'ivory') return;  // fork: it has its own colours
+                var root = document.documentElement;
+                if ((theme !== 'light' && theme !== 'dark') || root.getAttribute('data-theme') === theme) {
+                    return;
+                }
+                var stylesheet = document.querySelector('link[href*="mdb.dark"], link[href*="mdb.min"]');
+                if (!stylesheet) {
+                    stylesheet = document.createElement('link');
+                    stylesheet.rel = 'stylesheet';
+                    document.head.appendChild(stylesheet);
+                }
+                stylesheet.onload = function() {
+                    if (window.chessground1) window.chessground1.redrawAll();
+                };
+                stylesheet.href = theme === 'light' ? '/static/css/mdb.min.css' : '/static/css/mdb.dark.min.css';
+                root.setAttribute('data-theme', theme);
+            }
+
+            function refreshAutomaticTheme() {
+                var setting = currentThemeSetting;
+                var now = performance.now();
+                if ('{{ look }}' === 'ivory' || document.hidden || themeRequestPending || now - lastThemeRequest < 20000 ||
+                    (setting !== 'auto' && setting !== 'time')) {
+                    return;
+                }
+                themeRequestPending = true;
+                lastThemeRequest = now;
+                fetch('/info?action=get_web_theme', {cache: 'no-store'})
+                    .then(function(response) { return response.ok ? response.json() : {}; })
+                    .then(function(data) {
+                        if (currentThemeSetting === setting) applyWebTheme(data.theme);
+                    })
+                    .catch(function() {})
+                    .finally(function() { themeRequestPending = false; });
+            }
+
+            // Catch clock or network corrections soon after the kiosk starts.
+            [30000, 60000, 120000].forEach(function(delay) {
+                setTimeout(refreshAutomaticTheme, delay);
+            });
+            setInterval(refreshAutomaticTheme, 300000);
+            document.addEventListener('visibilitychange', refreshAutomaticTheme);
 
             var DISPLAY_CATS = {
                 look: {  // fork: see static/js/ivory.js
@@ -2361,31 +2426,7 @@
                             return;
                         }
 
-                        var currentTheme = document.documentElement.getAttribute('data-theme');
-                        if (currentTheme === val) {
-                            fetch('/settings/save', {method:'POST', headers:{'Content-Type':'application/json'},
-                                body: JSON.stringify({entries:[{key:'theme',value:val,enabled:true}]})}).catch(function(){});
-                            return;
-                        }
-
-                        // Swap MDB stylesheet client-side
-                        ['link[href*="mdb.dark"]','link[href*="mdb.min"]'].forEach(function(sel) {
-                            var el = document.querySelector(sel);
-                            if (el) el.parentNode.removeChild(el);
-                        });
-                        var link = document.createElement('link');
-                        link.rel = 'stylesheet';
-                        link.href = val === 'light' ? '/static/css/mdb.min.css' : '/static/css/mdb.dark.min.css';
-                        document.documentElement.setAttribute('data-theme', val === 'light' ? 'light' : 'dark');
-                        // After the new stylesheet is applied, Chessground must
-                        // recalculate piece positions because the layout reflowed.
-                        link.onload = function() {
-                            if (window.chessground1) {
-                                window.chessground1.redrawAll();
-                            }
-                        };
-                        document.head.appendChild(link);
-                        // Persist for next server start
+                        applyWebTheme(val);
                         fetch('/settings/save', {method:'POST', headers:{'Content-Type':'application/json'},
                             body: JSON.stringify({entries:[{key:'theme',value:val,enabled:true}]})}).catch(function(){});
                     }
@@ -2533,7 +2574,8 @@
             var _engCatDefs = [
                 { icon: '💻', labelKey: 'modern',    fallbackLabel: 'Modern',     value: 'modern'    },
                 { icon: '🕰️', labelKey: 'retro',     fallbackLabel: 'Retro',      value: 'retro'     },
-                { icon: '🧩', labelKey: 'favorites', fallbackLabel: 'Special',    value: 'favorites' },
+                { icon: '🧩', labelKey: 'special',   fallbackLabel: 'Special',    value: 'special'   },
+                { icon: '★', labelKey: 'favorites', fallbackLabel: 'Favorites',  value: 'favorites' },
                 { icon: '↕️', labelKey: 'sort',      fallbackLabel: 'Sort Order', value: 'sort'      },
                 { icon: 'ℹ️', labelKey: 'info',      fallbackLabel: 'Engine Info', value: 'info'     }
             ];
@@ -2587,6 +2629,13 @@
                     var btn = document.createElement('button');
                     var currentCategory = (window._picoCurrentSettings || {}).engine_category || '';
                     btn.className = 'pico-tile' + (cat.value === currentCategory ? ' selected' : '');
+                    var isCatalog = cat.value !== 'sort' && cat.value !== 'info';
+                    var isEmpty = isCatalog && window._picoEngineCatalogsLoaded
+                        && !_engAllData.some(function(eng) { return eng.category === cat.value; });
+                    if (isEmpty) {
+                        btn.disabled = true;
+                        btn.classList.add('disabled');
+                    }
                     var lEl = document.createElement('span'); lEl.className = 'pico-tile-label';
                     lEl.textContent = cat.icon + ' ' + _engineCatLabel(cat);
                     btn.appendChild(lEl);
@@ -2601,7 +2650,12 @@
                         infoSub.textContent = _mameCapabilitySummary();
                         btn.appendChild(infoSub);
                     }
-                    btn.addEventListener('click', function() {
+                    if (isEmpty) {
+                        var emptyEl = document.createElement('span');
+                        emptyEl.className = 'pico-tile-sub';
+                        emptyEl.textContent = menuKey('engine.no_engines');
+                        btn.appendChild(emptyEl);
+                    } else btn.addEventListener('click', function() {
                         if (cat.value === 'sort') {
                             navigateTo(showEngineSort);
                         } else if (cat.value === 'info') {
@@ -2723,7 +2777,8 @@
             }
 
             function openEngineCat(cat) {
-                _engCurrentCat = cat;
+                var viewRevision = navigationRevision;
+                var favoriteRevision = _engFavoriteRevision;
                 var catDef = _engCatDefs.find(function(d) { return d.value === cat; }) || { icon: '', fallbackLabel: cat, value: cat };
                 setOverlayPath('Engine > ' + _engineCatLabel(catDef));
                 document.getElementById('ovl-engine-cat-grid').style.display = 'none';
@@ -2734,20 +2789,22 @@
                 document.getElementById('ovl-engine-sub-panel').style.display = 'flex';
                 var listEl  = document.getElementById('ovl-engine-list');
                 var levelEl = document.getElementById('ovl-level-col');
+                delete listEl.dataset.engineCategory;
                 listEl.innerHTML = '<div style="opacity:0.5;font-size:0.8rem;padding:0.3rem;">Loading…</div>';
                 levelEl.style.display = 'none';
                 document.getElementById('ovl-level-list').innerHTML = '';
-                _engAllData = [];
                 Promise.all([
                     fetch('/info?action=get_current_settings').then(function(r) { return r.json(); }),
                     fetch('/info?action=get_engines').then(function(r) { return r.json(); })
                 ])
                     .then(function(results) {
+                        if (viewRevision !== navigationRevision) return;
                         var settings = results[0] || {};
                         var data = results[1] || {};
                         window._picoCurrentSettings = settings;
                         applyMenuText(settings);
                         _engAllData = data.engines || [];
+                        if (favoriteRevision !== _engFavoriteRevision) _applyFavoriteIds(_engFavoriteIds);
                         setCurrentSetting('engine_menu_sort', data.engine_menu_sort || 'file');
                         if (data.engine_menu_labels) setCurrentSetting('engine_menu_labels', data.engine_menu_labels);
                         if (!_engAllData.length) { listEl.innerHTML = '<div style="opacity:0.5;font-size:0.8rem;padding:0.3rem;">No engines found</div>'; return; }
@@ -2763,21 +2820,35 @@
                             _showEngineList(cat);
                         }
                     })
-                    .catch(function() { listEl.innerHTML = '<div style="opacity:0.5;font-size:0.8rem;padding:0.3rem;">Failed to load</div>'; });
+                    .catch(function() {
+                        if (viewRevision === navigationRevision) {
+                            listEl.innerHTML = '<div style="opacity:0.5;font-size:0.8rem;padding:0.3rem;">Failed to load</div>';
+                        }
+                    });
             }
 
             function showEngine() {
+                var viewRevision = navigationRevision;
+                var favoriteRevision = _engFavoriteRevision;
                 showSubpanel('overlay-engine');
                 document.getElementById('ovl-engine-sub-panel').style.display = 'none';
                 document.getElementById('ovl-engine-cat-back').style.display = 'none';
                 document.getElementById('ovl-engine-sub-label').style.display = 'none';
                 document.getElementById('ovl-engine-cat-grid').style.display = '';
                 renderEngineCatTiles();
-                fetch('/info?action=get_current_settings')
-                    .then(function(r) { return r.json(); })
-                    .then(function(d) {
-                        window._picoCurrentSettings = d;
-                        applyMenuText(d);
+                Promise.all([
+                    fetch('/info?action=get_current_settings').then(function(r) { return r.json(); }),
+                    fetch('/info?action=get_engines').then(function(r) { return r.json(); })
+                ])
+                    .then(function(results) {
+                        if (viewRevision !== navigationRevision) return;
+                        var settings = results[0] || {};
+                        var engines = results[1] || {};
+                        window._picoCurrentSettings = settings;
+                        _engAllData = engines.engines || [];
+                        if (favoriteRevision !== _engFavoriteRevision) _applyFavoriteIds(_engFavoriteIds);
+                        window._picoEngineCatalogsLoaded = true;
+                        applyMenuText(settings);
                         renderEngineCatTiles();
                     })
                     .catch(function() {});
@@ -2825,8 +2896,10 @@
                               values: ['1+1','3+2','5+3','10+5','15+10','30+15','60+20','90+30','0+5','0+10','0+15','0+20','0+30','0+60','0+90'],
                               raw: [[1,1],[3,2],[5,3],[10,5],[15,10],[30,15],[60,20],[90,30],[0,5],[0,10],[0,15],[0,20],[0,30],[0,60],[0,90]] },
                 tournament: { label: 'Tournament format', mode_id: 3,
-                              values: ['10m/10 +5s','20m/15 +15s','30m/40 +15s','40m/120 +90s','40m/60 +15+30s','40m/60 +30+30s','40m/90 +30+30s','40m/90 +15+60s','40m/90 +30+60s'],
-                              raw: ['10 10 0 5','20 15 0 15','30 40 0 15','40 120 0 90','40 60 15 30','40 60 30 30','40 90 30 30','40 90 15 60','40 90 30 60'] },
+                              // moves/minutes, then +minutes for the rest, +seconds per move; the DGT tournament presets
+                              values: ['10/10m +5m','20/15m +15m','40/30m +15m','40/120m +90m','40/60m +30m +15s','40/60m +30m +30s','40/90m +30m +30s','40/90m +60m +15s','40/90m +60m +30s'],
+                              // new_time order: moves_to_go blitz blitz2 fischer
+                              raw: ['10 10 5 0','20 15 15 0','40 30 15 0','40 120 90 0','40 60 30 15','40 60 30 30','40 90 30 30','40 90 60 15','40 90 60 30'] },
                 fixed:      { label: 'Seconds / move',    mode_id: 0,
                               values: ['1 s','3 s','5 s','10 s','15 s','30 s','60 s','90 s'],
                               raw: [1,3,5,10,15,30,60,90] },
@@ -2982,8 +3055,10 @@
             }
 
             /* ── engine category filter ──────────────── */
-            var _engCurrentCat = 'modern';
             var _engAllData    = [];
+            var _engFavoriteSaving = false;
+            var _engFavoriteIds = [];
+            var _engFavoriteRevision = 0;
             function _isCurrentEngine(eng) {
                 var settings = window._picoCurrentSettings || {};
                 if (settings.engine_file) return eng.file === settings.engine_file;
@@ -3022,6 +3097,7 @@
 
             function _showEngineList(cat, manufacturer, openCurrentLevel) {
                 var listEl  = document.getElementById('ovl-engine-list');
+                listEl.dataset.engineCategory = cat;
                 var levelEl = document.getElementById('ovl-level-col');
                 levelEl.style.display = 'none';
                 document.getElementById('ovl-level-list').innerHTML = '';
@@ -3034,29 +3110,134 @@
                     var categoryMatches = !cat || cat === 'all' || (e.category || 'modern') === cat;
                     return categoryMatches && (!manufacturer || e.manufacturer === manufacturer);
                 });
-                if (!filtered.length) { listEl.innerHTML = '<div style="opacity:0.5;font-size:0.8rem;padding:0.3rem;">None</div>'; return; }
+                if (!filtered.length) { _showEmptyEngineList(listEl); return; }
                 var currentEntry = null;
                 filtered.forEach(function(eng) {
-                    var btn = document.createElement('button');
-                    btn.className = 'pico-picker-item pico-engine-picker-item';
-                    var engName = eng.name || eng.file;
-                    var nameEl = document.createElement('strong');
-                    nameEl.textContent = engName;
-                    btn.appendChild(nameEl);
-                    if (_isCurrentEngine(eng)) {
-                        btn.classList.add('selected');
-                        currentEntry = eng;
-                    }
-                    btn.addEventListener('click', function() {
-                        listEl.querySelectorAll('.pico-picker-item').forEach(function(el) { el.classList.remove('selected'); });
-                        btn.classList.add('selected');
-                        populateLevels(eng.file, eng.levels);
-                    });
-                    listEl.appendChild(btn);
+                    if (_isCurrentEngine(eng)) currentEntry = eng;
+                    listEl.appendChild(_enginePickerRow(listEl, eng));
                 });
                 scrollSelectedMenuItem(listEl);
                 if (openCurrentLevel && currentEntry) {
                     populateLevels(currentEntry.file, currentEntry.levels, false);
+                }
+            }
+
+            function _showEmptyEngineList(listEl) {
+                listEl.innerHTML = '<div class="pico-engine-list-empty" style="opacity:0.5;font-size:0.8rem;padding:0.3rem;">None</div>';
+            }
+
+            function _enginePickerRow(listEl, eng) {
+                var row = document.createElement('div');
+                row.className = 'pico-engine-picker-row';
+                var btn = document.createElement('button');
+                btn.className = 'pico-picker-item pico-engine-picker-item';
+                var engName = eng.name || eng.file;
+                var nameEl = document.createElement('strong');
+                nameEl.textContent = engName;
+                btn.appendChild(nameEl);
+                if (_isCurrentEngine(eng)) {
+                    btn.classList.add('selected');
+                }
+                btn.addEventListener('click', function() {
+                    listEl.querySelectorAll('.pico-picker-item').forEach(function(el) { el.classList.remove('selected'); });
+                    btn.classList.add('selected');
+                    populateLevels(eng.file, eng.levels);
+                });
+                row.appendChild(btn);
+                var star = document.createElement('button');
+                star.className = 'pico-engine-favorite';
+                star.dataset.profileId = eng.profile_id;
+                star.disabled = _engFavoriteSaving || !eng.profile_id;
+                _drawFavoriteStar(star, eng.is_favorite);
+                star.addEventListener('click', function() { _saveFavoriteStar(star); });
+                row.appendChild(star);
+                return row;
+            }
+
+            function _drawFavoriteStar(star, starred) {
+                if (star.getAttribute('aria-pressed') === String(starred)) return;
+                star.textContent = starred ? '★' : '☆';
+                star.setAttribute('aria-pressed', String(starred));
+                delete star.dataset.menuSourceAriaLabel;  // the menu would bring the old words back
+                star.setAttribute('aria-label', menuText(starred ? 'Remove favorite' : 'Add favorite'));
+            }
+
+            function _applyFavoriteIds(ids) {
+                var catalogs = _engAllData.filter(function(eng) { return eng.category !== 'favorites'; });
+                var byId = new Map();
+                catalogs.forEach(function(eng) {
+                    eng.is_favorite = ids.includes(eng.profile_id);
+                    if (!byId.has(eng.profile_id)) byId.set(eng.profile_id, eng);
+                });
+                _engAllData = catalogs.concat(ids.filter(function(id) { return byId.has(id); }).map(function(id) {
+                    return Object.assign({}, byId.get(id), {category: 'favorites', manufacturer: ''});
+                }));
+            }
+
+            function _updateFavoriteRows(ids) {
+                var listEl = document.getElementById('ovl-engine-list');
+                var buttons = listEl.querySelectorAll('.pico-engine-favorite');
+                if (listEl.dataset.engineCategory !== 'favorites') {
+                    buttons.forEach(function(star) {
+                        _drawFavoriteStar(star, ids.includes(star.dataset.profileId));
+                    });
+                    return;
+                }
+                var existing = new Set();
+                buttons.forEach(function(star) {
+                    var id = star.dataset.profileId;
+                    if (ids.includes(id)) {
+                        existing.add(id);
+                    } else {
+                        var row = star.closest('.pico-engine-picker-row');
+                        if (row.querySelector('.selected')) {
+                            document.getElementById('ovl-level-col').style.display = 'none';
+                            document.getElementById('ovl-level-list').innerHTML = '';
+                        }
+                        row.remove();
+                    }
+                });
+                var empty = listEl.querySelector('.pico-engine-list-empty');
+                if (empty) empty.remove();
+                _engAllData.forEach(function(eng) {
+                    if (eng.category === 'favorites' && !existing.has(eng.profile_id)) {
+                        listEl.appendChild(_enginePickerRow(listEl, eng));
+                    }
+                });
+                if (!listEl.children.length) _showEmptyEngineList(listEl);
+            }
+
+            function _setFavoriteSaving(saving) {
+                _engFavoriteSaving = saving;
+                document.querySelectorAll('#ovl-engine-list .pico-engine-favorite').forEach(function(star) {
+                    star.disabled = saving || !star.dataset.profileId;
+                });
+            }
+
+            async function _saveFavoriteStar(star) {
+                if (_engFavoriteSaving || !star.dataset.profileId) return;
+                var status = document.getElementById('ovl-engine-favorite-status');
+                status.textContent = '';
+                _setFavoriteSaving(true);
+                try {
+                    var desired = star.getAttribute('aria-pressed') !== 'true';
+                    var response = await post('action=set_engine_favorite&profile_id='
+                        + encodeURIComponent(star.dataset.profileId) + '&favorite=' + desired);
+                    if (response === true) return;  // fork: refused, and the strip of the menu says why
+                    if (!response || !response.ok) throw new Error('Favorite request failed');
+                    var data = await response.json();
+                    if (!data.success || !Array.isArray(data.engine_favorites)) throw new Error('Invalid favorite response');
+                    _engFavoriteIds = data.engine_favorites;
+                    _engFavoriteRevision += 1;
+                    _applyFavoriteIds(_engFavoriteIds);
+                    _updateFavoriteRows(_engFavoriteIds);
+                    if (document.getElementById('ovl-engine-cat-grid').style.display !== 'none') {
+                        renderEngineCatTiles();
+                    }
+                } catch (error) {
+                    status.textContent = menuText('Could not save engine favorites');
+                } finally {
+                    _setFavoriteSaving(false);
                 }
             }
 
@@ -3430,7 +3611,8 @@
                     { label:'🕹️ Retro Speed',   value:'rspeed' },
                     { label:'🔈 Retro Sound',   value:'rsound' },
                     { label:'🖼️ Retro Display', value:'rdisplay' },
-                    { label:'🪟 Retro Window',  value:'rwindow' }
+                    { label:'🪟 Retro Window',  value:'rwindow' },
+                    { label:'🔄 Retro View',    value:'rview' }
                 ] }
             };
 
@@ -3495,6 +3677,11 @@
                         navigateTo(function() { showSysGroup(item.value); });
                         return;
                     }
+                    if (item.value === 'rview') {
+                        // next artwork view; the menu stays open for another tap
+                        post('action=rview');
+                        return;
+                    }
                     if (item.value === 'raw-settings') {
                         window.location.href = '/settings';
                         return;
@@ -3539,7 +3726,10 @@
                 // Hide cat grid, show sub-panel
                 var catGrid = document.getElementById('ovl-sys-cat-grid');
                 if (catGrid) catGrid.style.display = 'none';
-                col.style.display = '';
+                var isVoicePicker = cat === 'comp-voice' || cat === 'user-voice';
+                col.style.display = isVoicePicker ? 'flex' : '';
+                col.style.minHeight = isVoicePicker ? '0' : '';
+                listEl.classList.toggle('pico-subpanel-list', isVoicePicker);
                 // Info category: display read-only info
                 if (cat === 'info') {
                     lbl.textContent = 'System Info';
@@ -3566,7 +3756,7 @@
                     return;
                 }
                 // Voice (comp / user): fetch speakers for current language, show list
-                if (cat === 'comp-voice' || cat === 'user-voice') {
+                if (isVoicePicker) {
                     var vtype = (cat === 'user-voice') ? 'user' : 'comp';
                     lbl.textContent = (cat === 'user-voice') ? 'User Speaker' : 'Comp Speaker';
                     listEl.innerHTML = '<div style="opacity:0.5;font-size:0.8rem;padding:0.3rem;">Loading…</div>';
@@ -3900,6 +4090,22 @@
                 renderSubTileGrid(listEl, _soItems, 0, _selectedAction, function(item) {
                     var action = item.value;
                     if (action === 'sys_update'   && window.picoWebConfig.appliance) { window.location.href = '/update'; return; }
+                    if (cat === 'eboard') {
+                        post('action=' + action)
+                            .then(function(response) {
+                                if (response === true) return;  // fork: refused, and the strip of the menu says why
+                                if (!response || !response.ok) throw new Error('Eboard setting failed');
+                                return response.json().then(function(result) {
+                                    setCurrentSetting('board_type', result.board_type);
+                                    close();
+                                    if (result.restart_message) {  // fork: a dialog of the page
+                                        window.PicoAsk({title: result.restart_message, choices: [{word: 'OK'}]});
+                                    }
+                                });
+                            })
+                            .catch(function() { window.PicoGame.say(menuKey('system.eboard_save_failed')); });
+                        return;
+                    }
                     var question = {sys_shutdown: 'system.shutdown_confirm', sys_reboot: 'system.reboot_confirm'}[action];
                     var sure = !question ? Promise.resolve(true) : window.PicoAsk({  // fork: a dialog of the page
                         title: menuKey(question),
@@ -4287,6 +4493,7 @@
 
             /** fork: closes the menu at once, as its own key and Escape do, and goes on with then(). */
             function leave(then) {
+                navigationRevision += 1;
                 overlay.classList.remove('open');
                 document.body.style.overflow = '';
                 navStack = [];
@@ -4836,6 +5043,7 @@
                     <span class="pico-picker-title">Engine</span>
                 </div>
                 <div id="ovl-engine-cat-grid"></div>
+                <div id="ovl-engine-favorite-status" role="status"></div>
                 <button class="pico-col-back" id="ovl-engine-cat-back" style="display:none;">‹ Back</button>
                 <div class="pico-sub-grid-label" id="ovl-engine-sub-label" style="display:none;"></div>
                 <div style="display:none; flex:1; gap:10px; min-height:0;" id="ovl-engine-sub-panel">

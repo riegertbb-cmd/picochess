@@ -200,6 +200,7 @@ class TestResultAndEngineSwitch(SelectionHarness):
         state.get_variant_board = lambda: None
         state.searchmoves = MagicMock()
         state.new_game_msg = MagicMock(return_value="new game")
+        self.controller.board_type = EBoard.NOEBOARD
         self.controller.emulation_mode.return_value = True
         self.controller.stop_search_and_clock = AsyncMock()
         # the next step after the old game has been put away

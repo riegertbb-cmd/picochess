@@ -109,9 +109,9 @@ import re
 from typing import Optional
 
 import chess
-import serial_asyncio  # type: ignore  (pip install pyserial-asyncio)
+import serial_asyncio  # type: ignore[import-untyped]  # pip install pyserial-asyncio
 
-from dgt.api import Event, Message
+from dgt.api import Dgt, Event, Message
 from utilities import Observable, DisplayMsg
 
 logger = logging.getLogger(__name__)
@@ -207,6 +207,11 @@ _RESEND_SETTLE_DELAY = 1.5  # seconds to wait BEFORE starting the manipulation-
 # to a NEW *we* sent.)
 _NEWGAME_DEBOUNCE = 1.5
 
+# Reopen attempts after the Bluetooth/rfcomm link drops mid-game: first retry
+# after _RECONNECT_DELAY seconds, doubling up to _RECONNECT_MAX_DELAY.
+_RECONNECT_DELAY = 1.0
+_RECONNECT_MAX_DELAY = 10.0
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Promotion letter -> chess piece type
 # ─────────────────────────────────────────────────────────────────────────────
@@ -222,8 +227,8 @@ _PROMO: dict[str, chess.PieceType] = {
 #  trailing "+/++/ep/time" are handled by the parser, not here.)
 _LOOKS_LIKE_MOVE = re.compile(r"[a-h][1-8][-x][a-h][1-8]|O-O-O|O-O")
 
-# A coordinate move inside a token, e.g. "e2-e4", "e5xd6", "f1b5", "e7-e8/Q".
-_COORD_RE = re.compile(r"([a-h][1-8])[-x]?([a-h][1-8])(?:ep)?(?:[/=]([QRBNqrbn]))?")
+# A coordinate move inside a token, e.g. "e2-e4", "e5xd6", "f1b5", "e7-e8/Q", "e7-e8Q".
+_COORD_RE = re.compile(r"([a-h][1-8])[-x]?([a-h][1-8])(?:ep)?(?:[/=]?([QRBNqrbn]))?")
 
 # A game-result line on its own.
 _RESULT_RE = re.compile(r"^\s*(1-0|0-1|1/2-1/2|½-½)\s*$")
@@ -329,7 +334,9 @@ class OsaDisplay(DisplayMsg):
     """
     Registers as a display device so it receives every message via
     ``DisplayMsg.show()``.  On ``COMPUTER_MOVE`` it injects the move into the
-    OSA board; on ``PLAY_MODE`` it records which colour the user plays.
+    OSA board; on ``PLAY_MODE`` it records which colour the user plays; on
+    ``START_NEW_GAME`` and ``TAKE_BACK`` it keeps the driver's game state in
+    step with picochess.
     """
 
     def __init__(self, osa_board, loop):
@@ -355,6 +362,12 @@ class OsaDisplay(DisplayMsg):
                     logger.info("OsaDisplay: PLAY_MODE %s (computer_white=%s)",
                                 mode, computer_white)
                     await self._osa_board.set_computer_color(computer_white)
+                elif isinstance(message, Message.START_NEW_GAME):
+                    if message.newgame:
+                        await self._osa_board.new_game()
+                    self._osa_board.set_turn(message.game.turn)
+                elif isinstance(message, Message.TAKE_BACK):
+                    self._osa_board.set_turn(message.game.turn)
             except Exception as exc:
                 logger.error("OsaDisplay: error processing message: %s", exc)
             finally:
@@ -423,7 +436,7 @@ class OsaBoard:
 
         # Referee/orientation bookkeeping (kept for parity with the Citrine
         # driver; OSA has no physical flip, so this is informational only).
-        self._computer_is_white = None    # None until the first PLAY_MODE
+        self._computer_is_white: Optional[bool] = None    # None until the first PLAY_MODE
 
         # True once a move (human or engine) has been played in the current game.
         # picochess re-emits Message.PLAY_MODE whenever the side TO MOVE changes
@@ -433,6 +446,11 @@ class OsaBoard:
         # after play starts is a turn change, not a colour choice, and must NOT
         # flip the board (doing so left it dark after a take-back).
         self._game_started = False
+
+        # True while the board sits in a fresh game it was just reset to
+        # (connect, new_game() or its own NEW GAME button), so new_game()
+        # does not send a redundant NEW.
+        self._at_new_game = True
 
         # Grace window after connect during which the "New Game" reply to our
         # own NEW command must NOT be re-fired as a board-button event.
@@ -460,6 +478,15 @@ class OsaBoard:
         # settled (ANALYSIS sent mid-reset is silently dropped by the board).
         self._newgame_arm_task: Optional[asyncio.Task] = None
 
+        # Reopens the port after the link drops; the engine move that could not
+        # be sent meanwhile is delivered once the board answers again.
+        self._reconnect_task: Optional[asyncio.Task] = None
+        self._pending_move: Optional[tuple[chess.Move, chess.Board]] = None
+        # Work the outage interrupted, finished by _reconnect in this order: a
+        # picochess New Game, then the BOARD ON / ANALYSIS tail of a delivered MOVE.
+        self._new_game_pending = False
+        self._finish_move_pending = False
+
         self.board_version = "Saitek OSA"
 
         # EBoard-protocol attributes required by picochess/server.py
@@ -479,19 +506,7 @@ class OsaBoard:
     async def connect(self, port: str) -> bool:
         """Open the serial port and put the OSA board into external-engine mode."""
         self._port = port
-        logger.info("OsaBoard: opening %s …", port)
-        try:
-            self._reader, self._writer = await serial_asyncio.open_serial_connection(
-                url=port,
-                baudrate=_BAUD,
-                bytesize=_BYTESIZE,
-                parity=_PARITY,
-                stopbits=_STOPBITS,
-                xonxoff=_XONXOFF,
-                rtscts=_RTSCTS,
-            )
-        except Exception as exc:
-            logger.error("OsaBoard: cannot open %s: %s", port, exc)
+        if not await self._open_port():
             return False
 
         self._connected = True
@@ -503,6 +518,7 @@ class OsaBoard:
         self._board_on = True
         self._turn = chess.WHITE
         self._last_sent_sig = None
+        self._at_new_game = True
         self._ack_event.clear()
         self._read_task = self._loop.create_task(self._read_loop())
         await asyncio.sleep(0.1)
@@ -546,6 +562,24 @@ class OsaBoard:
         logger.info("OsaBoard: ready on %s", port)
         return True
 
+    async def _open_port(self) -> bool:
+        """Open the serial port into _reader/_writer; False when it fails."""
+        logger.info("OsaBoard: opening %s …", self._port)
+        try:
+            self._reader, self._writer = await serial_asyncio.open_serial_connection(
+                url=self._port,
+                baudrate=_BAUD,
+                bytesize=_BYTESIZE,
+                parity=_PARITY,
+                stopbits=_STOPBITS,
+                xonxoff=_XONXOFF,
+                rtscts=_RTSCTS,
+            )
+        except Exception as exc:
+            logger.error("OsaBoard: cannot open %s: %s", self._port, exc)
+            return False
+        return True
+
     async def _handshake(self) -> None:
         """OPEN / NEW / ANALYSIS / BOARD ON, each blocking on the board's 0x17
         acknowledgment before the next command — the board is synchronous on
@@ -574,24 +608,35 @@ class OsaBoard:
 
     async def new_game(self) -> None:
         """picochess started a fresh game (not the board's own NEW GAME button)."""
-        if not self._connected:
+        self._pending_move = None
+        self._finish_move_pending = False
+        if self._at_new_game:
             return
+        self._at_new_game = True
         self._turn = chess.WHITE
         self._last_sent_sig = None
         self._awaiting_human_reply = False
         self._board_on = False
         self._computer_is_white = None
         self._game_started = False        # new game -> orientation choice allowed again
+        self._new_game_pending = True
+        if self._link_ready():            # else _reconnect resets the board
+            await self._reset_board()
+
+    async def _reset_board(self) -> None:
+        """Send picochess's New Game to the board; stays pending if the link drops."""
         # Arm the "New Game" suppression BEFORE sending NEW (see _handshake): the
         # board's "New Game" reply lands during the ack wait, so the counter must
         # already be set or it gets misread as a physical user reset.
         self._pending_new_acks += 1
         self._suppress_newgame_until = self._loop.time() + _NEWGAME_SUPPRESS_WINDOW
         await self._send("NEW", ack_timeout=_ACK_TIMEOUT)
-        # No ANALYSIS / BOARD ON here: leave the board in the clean post-NEW
-        # state (the only state PLAY flips from) and let set_computer_color arm
-        # it per colour on the PLAY_MODE picochess emits next. One NEW per game.
-        logger.debug("OsaBoard: new game sent (post-NEW; armed per colour on PLAY_MODE)")
+        # Arm for the human-White default, as connect does: picochess emits the
+        # new game's PLAY_MODE before START_NEW_GAME, so none follows to arm it.
+        # _computer_is_white stays None, so a later PLAY_MODE(True) still flips.
+        await self._arm_after_reset()
+        self._new_game_pending = not self._connected
+        logger.debug("OsaBoard: new game sent and armed for the human-White default")
 
     async def send_move(self, move: chess.Move, board: chess.Board) -> None:
         """
@@ -601,8 +646,14 @@ class OsaBoard:
         NORMAL is never sent: it resets the board orientation (it un-flips an
         engine-as-White board), and ANALYSIS alone displays the injected move.
         """
-        if not self._connected:
+        if not self._link_ready():
+            # Link down or still being restored: picochess keeps waiting for this
+            # move; _reconnect sends it once the board is re-armed.
+            self._pending_move = (move, board.copy())
             return
+        await self._deliver_move(move, board)
+
+    async def _deliver_move(self, move: chess.Move, board: chess.Board) -> None:
         payload = _uci_to_osa(move, board)
         self._last_sent_sig = _move_signature(payload)
         self._last_sent_payload = payload
@@ -613,14 +664,13 @@ class OsaBoard:
 
         cmd = f"MOVE {payload}"
         logger.info("OsaBoard → move %s  (cmd %r)", move.uci(), cmd)
-        await self._send(cmd)
+        if not await self._send(cmd) and not self._connected:
+            # The link dropped before the board acknowledged the move: keep it
+            # pending and confirm it to picochess only once _reconnect delivers it.
+            self._pending_move = (move, board.copy())
+            return
 
-        await self._send("BOARD ON")     # light up the move on the board
-        self._board_on = True
-        await self._send("ANALYSIS")      # display the move + re-arm reception
-        self._awaiting_human_reply = True  # any take-back until the human's
-                                            # real reply move is confirmed is a
-                                            # manipulation error, not a real undo
+        await self._finish_move()
 
         # NO extra BOARD ON here. The per-move tail is exactly
         # MOVE -> BOARD ON -> ANALYSIS  for BOTH colours:
@@ -631,6 +681,7 @@ class OsaBoard:
 
         self._turn = not board.turn      # opponent is to move now
         self._game_started = True        # orientation is now fixed for this game
+        self._at_new_game = False
 
         # The OSA board never reports back that the engine's move has been
         # replayed on it (no confirmation — that is normal for this board).
@@ -642,9 +693,24 @@ class OsaBoard:
         # by the _last_sent_sig check, so picochess receives it only once.)
         await Observable.fire(Event.KEYBOARD_MOVE(move=move))
 
+    async def _finish_move(self) -> None:
+        """MOVE tail: BOARD ON · ANALYSIS. Stays pending if the link drops, so
+        _reconnect re-arms the board without sending the delivered MOVE again."""
+        await self._send("BOARD ON")     # light up the move on the board
+        self._board_on = True
+        await self._send("ANALYSIS")      # display the move + re-arm reception
+        self._awaiting_human_reply = True  # any take-back until the human's
+                                            # real reply move is confirmed is a
+                                            # manipulation error, not a real undo
+        self._finish_move_pending = not self._connected
+
     def set_turn(self, turn: chess.Color) -> None:
-        """Keep the driver's notion of side-to-move in sync (for castling)."""
+        """Keep the driver's notion of side-to-move in sync (for castling).
+
+        Called when picochess's game changed (new position or take-back), so an
+        engine move still waiting for the link to come back is stale."""
         self._turn = turn
+        self._pending_move = None
 
     async def set_computer_color(self, computer_white: bool) -> None:
         """Set which colour the computer plays, flipping the board when the
@@ -675,12 +741,18 @@ class OsaBoard:
         self._computer_is_white = computer_white
         if computer_white:
             # USER_BLACK: computer plays White and moves first -> FLIP the board.
-            # The board is in the clean post-NEW state (handshake/new_game sent
-            # NEW and nothing since), which is the only state PLAY flips from, so
-            # BOARD OFF -> PLAY reproduces the Termite sequence NEW -> BOARD OFF
-            # -> PLAY exactly. No NORMAL (it would block the flip) and no re-NEW
-            # (board already post-NEW). send_move injects the first White move.
-            logger.info("OsaBoard: computer plays White -> BOARD OFF + PLAY (flip)")
+            # PLAY only flips from the clean post-NEW state, but connect,
+            # new_game() and a board reset all arm ANALYSIS + BOARD ON after
+            # their NEW. So re-send NEW first to reproduce the Termite sequence
+            # NEW -> BOARD OFF -> PLAY exactly (no NORMAL: it blocks the flip),
+            # and drop a pending board-reset re-arm so it cannot land on the
+            # flipped board. send_move injects the first White move.
+            if self._newgame_arm_task and not self._newgame_arm_task.done():
+                self._newgame_arm_task.cancel()
+            logger.info("OsaBoard: computer plays White -> NEW + BOARD OFF + PLAY (flip)")
+            self._pending_new_acks += 1
+            self._suppress_newgame_until = self._loop.time() + _NEWGAME_SUPPRESS_WINDOW
+            await self._send("NEW", ack_timeout=_ACK_TIMEOUT)
             await self._send("BOARD OFF")
             self._board_on = False
             await self._send("PLAY")
@@ -713,6 +785,10 @@ class OsaBoard:
         if self._newgame_arm_task and not self._newgame_arm_task.done():
             self._newgame_arm_task.cancel()
             self._newgame_arm_task = None
+
+        if self._reconnect_task and not self._reconnect_task.done():
+            self._reconnect_task.cancel()
+            self._reconnect_task = None
 
         if self._read_task:
             self._read_task.cancel()
@@ -770,7 +846,7 @@ class OsaBoard:
         await self._arm_after_reset()
 
     async def _send(self, text: str, wait_ack: bool = True,
-                    ack_timeout: float = _CMD_ACK_TIMEOUT) -> None:
+                    ack_timeout: float = _CMD_ACK_TIMEOUT) -> bool:
         """Write *text* + CRLF to the board and, by default, block until the
         board returns its 0x17 'integrated / ready' byte — the byte the
         reference BASIC driver loops on after every Print #2. We proceed the
@@ -785,9 +861,12 @@ class OsaBoard:
         that may already be going away). The whole write+ack cycle is serialised
         by ``_cmd_lock`` so a second command can never start before the first is
         acked.
+
+        Returns True once the board acknowledged the command (with
+        ``wait_ack=False``: once it was written), False otherwise.
         """
         if self._writer is None:
-            return
+            return False
         data = (text + _EOL).encode("ascii")
         async with self._cmd_lock:
             # Clear BEFORE writing so we only catch the ack for THIS command and
@@ -800,16 +879,18 @@ class OsaBoard:
                 await self._writer.drain()
             except Exception as exc:
                 logger.error("OsaBoard: write error: %s", exc)
-                self._connected = False
-                return
+                self._on_link_lost()
+                return False
             if not wait_ack:
-                return
+                return True
             try:
                 await asyncio.wait_for(self._ack_event.wait(), timeout=ack_timeout)
                 logger.debug("OsaBoard: 0x17 ack for %r", text)
+                return True
             except asyncio.TimeoutError:
                 logger.warning("OsaBoard: no 0x17 ack for %r within %.1f s "
                                "(continuing)", text, ack_timeout)
+                return False
 
     async def _read_loop(self) -> None:
         """Read CRLF/CR/LF-terminated lines from the board and dispatch them."""
@@ -869,11 +950,77 @@ class OsaBoard:
                         self._ack_event.set()
             except asyncio.CancelledError:
                 logger.debug("OsaBoard: read loop cancelled")
-                break
+                self._connected = False
+                return
             except Exception as exc:
                 logger.error("OsaBoard: read error: %s", exc)
                 break
+        self._on_link_lost()
+
+    def _link_ready(self) -> bool:
+        """Connected and not restoring: _reconnect owns the board until its work is done."""
+        return self._connected and not (self._reconnect_task and not self._reconnect_task.done())
+
+    def _on_link_lost(self) -> None:
+        """The link dropped (read EOF/error or write error): start reconnecting."""
         self._connected = False
+        # disconnect() clears _read_task first, so a clean shutdown never reconnects.
+        if self._read_task is None or (self._reconnect_task and not self._reconnect_task.done()):
+            return
+        self._reconnect_task = self._loop.create_task(self._reconnect())
+
+    async def _reconnect(self) -> None:
+        """Reopen the port until the board answers OPEN again, keeping the game.
+
+        Only OPEN is sent, no NEW: the board keeps its own position across a
+        Bluetooth drop, and picochess keeps its game. Then the work the outage
+        interrupted is finished; if the link drops again meanwhile, start over."""
+        delay = _RECONNECT_DELAY
+        while True:
+            logger.warning("OsaBoard: link to %s lost, reconnecting …", self._port)
+            await DisplayMsg.show(Message.EBOARD_CONNECTION(connected=False))
+            await DisplayMsg.show(Message.DGT_NO_EBOARD_ERROR(text=Dgt.DISPLAY_TEXT(
+                web_text="no OSA e-Board", large_text="no OSA", medium_text="no OSA",
+                small_text="noOSA", wait=True, beep=False, maxtime=0.1, devs={"i2c", "web"})))
+            if self._read_task and not self._read_task.done():
+                self._read_task.cancel()          # write error while the reader still runs
+            while True:
+                await asyncio.sleep(delay)
+                delay = min(delay * 2, _RECONNECT_MAX_DELAY)
+                if self._writer is not None:
+                    try:
+                        self._writer.close()
+                    except Exception:
+                        pass
+                    self._writer = None
+                if not await self._open_port():
+                    continue
+                self._ack_event.clear()
+                self._read_task = self._loop.create_task(self._read_loop())
+                # The ack counts only while the reader still runs: it may have hit EOF right after.
+                if await self._send("OPEN", ack_timeout=_ACK_TIMEOUT) and not self._read_task.done():
+                    break
+                # The board did not answer, or the link dropped again: try a fresh port.
+                self._read_task.cancel()
+            self._connected = True
+            logger.info("OsaBoard: reconnected on %s", self._port)
+            await DisplayMsg.show(Message.EBOARD_CONNECTION(connected=True))
+            await DisplayMsg.show(Dgt.DISPLAY_TIME(force=True, wait=True, devs={"ser", "i2c", "web"}))
+            # Work may arrive while this runs (a move during the NEW ack wait), so drain it all.
+            while self._connected:
+                if self._new_game_pending:
+                    await self._reset_board()
+                elif self._finish_move_pending:
+                    await self._finish_move()
+                elif self._pending_move:
+                    move, board = self._pending_move
+                    self._pending_move = None
+                    await self._deliver_move(move, board)
+                else:
+                    break
+            if self._connected:
+                break
+        self._reconnect_task = None           # a later drop starts a fresh reconnect
 
     async def _handle_line(self, line: str) -> None:
         """Route one decoded line to the right handler."""
@@ -947,6 +1094,7 @@ class OsaBoard:
             self._awaiting_human_reply = False
             self._computer_is_white = None
             self._game_started = False    # new game -> orientation choice allowed again
+            self._at_new_game = True
             await Observable.fire(Event.NEW_GAME(pos960=518))
             # ANALYSIS re-arm is handled on the TRAILING edge by
             # _arm_after_newgame_settle (scheduled above), once the board has
@@ -983,7 +1131,7 @@ class OsaBoard:
             # Event.TAKE_BACK; re-send the move sequence instead, so the
             # firmware is put back on our move rather than left believing an
             # undo is under way. This is the ONLY case that resends anything.
-            if self._awaiting_human_reply:
+            if self._awaiting_human_reply and self._last_sent_payload is not None:
                 logger.info(
                     "OsaBoard: take-back %r right after our own MOVE/BOARD ON/"
                     "ANALYSIS -> manipulation error, re-sending %s",
@@ -1022,10 +1170,17 @@ class OsaBoard:
         sig = _move_signature(line)
 
         # ── Echo suppression ─────────────────────────────────────────────────
+        # The board may report our move twice (protocol echo, then the human's
+        # physical completion), so the signature stays armed until a different
+        # move line arrives: a repeat of a coordinate move cannot be the human's
+        # reply (its from-square is empty now). Castling signatures are colour-
+        # free, so those are dropped on the first match: O-O may answer O-O.
         if self._last_sent_sig and sig and sig == self._last_sent_sig:
             logger.debug("OsaBoard: suppressed echo of %r", line)
-            self._last_sent_sig = None
+            if sig in ("OO", "OOO"):
+                self._last_sent_sig = None
             return
+        self._last_sent_sig = None
 
         move = _osa_to_move(line, self._turn)
         if move is None:
@@ -1035,6 +1190,7 @@ class OsaBoard:
         logger.info("OsaBoard: human move %s", move.uci())
         self._turn = not self._turn
         self._game_started = True        # orientation is now fixed for this game
+        self._at_new_game = False
         self._awaiting_human_reply = False  # real reply confirmed; a take-back
                                              # from here on is genuine again
         await Observable.fire(Event.KEYBOARD_MOVE(move=move))

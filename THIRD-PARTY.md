@@ -18,7 +18,7 @@ Status: on record = belegt, likely = wahrscheinlich, unclear = ungeklärt, restr
 
 | Component / Bestandteil | Version / Version | Author / Urheber | Licence / Lizenz | Source / Quelle | Status / Stand |
 |---|---|---|---|---|---|
-| PicoChess (with the changes of this fork) | 4.4.1 | J.-F. Romang, Johan Sjöblom and contributors; fork: Andreas Rieger and Claude (AI by Anthropic) | GPL-3.0-or-later | https://github.com/riegertbb-cmd/picochess | on record |
+| PicoChess (with the changes of this fork) | 4.4.2 | J.-F. Romang, Johan Sjöblom and contributors; fork: Andreas Rieger and Claude (AI by Anthropic) | GPL-3.0-or-later | https://github.com/riegertbb-cmd/picochess | on record |
 | Certabo and ChessLink drivers (parts) | 2018 | Dominik Schlösser | MIT; usb_transport.py: MIT and GPL-3.0-or-later | eboard/certabo, eboard/chesslink | on record |
 | Citrine and OSA drivers | – | contributed by "Etienne" (Git history) | unknown | eboard/citrine, eboard/osa | unclear |
 | PGN engine | – | PicoChess ("molli") | GPL-3.0-or-later (project licence) | engines/pgn_engine | likely |
@@ -101,6 +101,7 @@ Status: on record = belegt, likely = wahrscheinlich, unclear = ungeklärt, restr
 |---|---|---|---|---|---|
 | de: thorsten (computer voice) | – | made for this fork with Piper; voice after Thorsten-Voice by Thorsten Müller | GPL-3.0-or-later (recordings CC0) | talker/voices/de/thorsten | on record |
 | en: clara (computer voice) | – | made for this fork with Piper, voice en_US-ljspeech-medium; recordings: LJ Speech, read by Linda Johnson (LibriVox) | GPL-3.0-or-later (recordings: public domain (LJ Speech); trained from scratch) | talker/voices/en/clara | on record |
+| en: kristin (computer voice) | – | made for this fork with Piper, voice en_US-kristin-medium; recordings: LibriVox, chosen by Bryce Beattie | GPL-3.0-or-later (recordings: public domain (LibriVox); trained from scratch) | talker/voices/en/kristin | on record |
 | en: fork announcements (computer voice en_US-ljspeech) | – | made for this fork with Piper, voice en_US-ljspeech-medium | GPL-3.0-or-later (recordings: public domain (LJ Speech); trained from scratch) | talker/fork-voices/en | on record |
 | nl: fork announcements (computer voice nl_NL-ronnie) | – | made for this fork with Piper, voice nl_NL-ronnie-medium | GPL-3.0-or-later (recordings: CC0; base voice nl_BE-rdh CC0) | talker/fork-voices/nl | on record |
 | fr: fork announcements (computer voice fr_FR-gilles) | – | made for this fork with Piper, voice fr_FR-gilles-medium | GPL-3.0-or-later (recordings: CC0 (CSS10 French); base voice nl_BE-rdh CC0) | talker/fork-voices/fr | on record |
@@ -241,13 +242,14 @@ Status: on record = belegt, likely = wahrscheinlich, unclear = ungeklärt, restr
 | libusb-package | 1.0.26.4 | Chris Reed; libusb: its authors | Apache-2.0; libusb LGPL-2.1-or-later | https://pypi.org/project/libusb-package/ | on record |
 | libusb1 | 3.4.0 | Vincent Pelletier | LGPL-2.1-or-later | https://pypi.org/project/libusb1/ | on record |
 | MarkupSafe | 3.0.4 | Pallets | BSD-3-Clause | https://pypi.org/project/MarkupSafe/ | on record |
-| numpy | 2.3.5 | NumPy Developers | BSD | https://pypi.org/project/numpy/ | on record |
+| numpy | 2.3.5, 2.5.5 | NumPy Developers | BSD | https://pypi.org/project/numpy/ | on record |
 | pip | 26.3.1 | The pip developers | MIT | https://pypi.org/project/pip/ | on record |
 | platformdirs | 4.16.0 | The platformdirs developers | MIT | https://pypi.org/project/platformdirs/ | on record |
 | prompt_toolkit | 3.0.53 | Jonathan Slenders | BSD-3-Clause | https://pypi.org/project/prompt-toolkit/ | on record |
 | pycparser | 3.12 | Eli Bendersky | BSD-3-Clause | https://pypi.org/project/pycparser/ | on record |
 | pyee | 16.1.2 | Josh Holbrook | MIT | https://pypi.org/project/pyee/ | on record |
 | pygame | 2.6.1 | pygame community | LGPL | https://pypi.org/project/pygame/ | on record |
+| pygame-ce | 2.5.8 | pygame-ce community | LGPL | https://pypi.org/project/pygame-ce/ | on record |
 | pyserial | 3.5 | Chris Liechti | BSD | https://pypi.org/project/pyserial/ | on record |
 | pyserial-asyncio | 0.6 | pySerial-team | BSD | https://pypi.org/project/pyserial-asyncio/ | on record |
 | python-pam | 2.1.3 | David Ford | MIT | https://pypi.org/project/python-pam/ | on record |
