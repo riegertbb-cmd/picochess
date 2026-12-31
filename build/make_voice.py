@@ -39,6 +39,7 @@ import sys
 import tempfile
 import wave
 from pathlib import Path
+from typing import Optional
 
 SAMPLE_RATE = 44100  # as the other PicoChess speakers
 TARGET_RMS_DB = -16.0
@@ -76,6 +77,9 @@ PAUSE_AFTER_PAWN = "abdgh"  # these run into the next word without a pause ("A s
 RESIGN = "Zum Aufgeben: König"  # then the square follows
 SEAM_SECONDS = 0.015  # silence where a clip was cut out of a sentence, and another one goes on
 COMMA_SECONDS = 0.1  # the same after a comma
+# ReplayGain in dB of all joined clips, about the median of what is measured. The clips are levelled already, and one
+# measured for each clip would make the square of a sentence softer than the words before it.
+JOINED_GAIN = -2.5
 LONGER_PART = r"\{(.+?)(?:\*([\d.]+))?\}"  # {text} or {text*length}
 
 
@@ -366,8 +370,21 @@ def edges_of(text: str) -> tuple[float, float]:
     return SEAM_SECONDS if re.search(".<", text) else EDGE_SECONDS, end
 
 
-def write_ogg(audio, rate: int, target: Path, edges: tuple[float, float] = (EDGE_SECONDS, EDGE_SECONDS)) -> None:
-    """Write mono float audio as Ogg Vorbis with a little silence at the edges."""
+def measured_gain(wav_path: Path) -> float:
+    """Return the ReplayGain of a clip in dB."""
+    measured = subprocess.run(
+        ["ffmpeg", "-hide_banner", "-nostats", "-i", str(wav_path), "-af", "replaygain", "-f", "null", "-"],
+        check=True, capture_output=True, text=True,
+    ).stderr
+    gain = re.search(r"track_gain = ([+-]?[0-9.]+) dB", measured)
+    if not gain:
+        raise ValueError(f"no loudness measured for {wav_path}")
+    return float(gain.group(1))
+
+
+def write_ogg(audio, rate: int, target: Path, edges: tuple[float, float] = (EDGE_SECONDS, EDGE_SECONDS),
+              gain: Optional[float] = None) -> None:
+    """Write mono float audio as Ogg Vorbis with a little silence at the edges. Its ReplayGain is measured if not given."""
     import numpy
 
     before, after = (numpy.zeros(int(rate * seconds)) for seconds in edges)
@@ -380,17 +397,11 @@ def write_ogg(audio, rate: int, target: Path, edges: tuple[float, float] = (EDGE
             wav_file.setframerate(rate)
             wav_file.writeframes(pcm.tobytes())
         # PicoChess applies the ReplayGain tag of a clip, as the other speakers have it
-        measured = subprocess.run(
-            ["ffmpeg", "-hide_banner", "-nostats", "-i", str(wav_path), "-af", "replaygain", "-f", "null", "-"],
-            check=True, capture_output=True, text=True,
-        ).stderr
-        gain = re.search(r"track_gain = ([+-]?[0-9.]+) dB", measured)
-        if not gain:
-            raise ValueError(f"no loudness measured for {target.name}")
+        gain = measured_gain(wav_path) if gain is None else gain
         subprocess.run(
             ["ffmpeg", "-loglevel", "error", "-y", "-i", str(wav_path), "-ac", "1", "-ar", str(SAMPLE_RATE),
              "-c:a", "libvorbis", "-q:a", "4", "-map_metadata", "-1", "-fflags", "+bitexact",
-             "-flags:a", "+bitexact", "-metadata", f"REPLAYGAIN_TRACK_GAIN={float(gain.group(1)):+.2f} dB",
+             "-flags:a", "+bitexact", "-metadata", f"REPLAYGAIN_TRACK_GAIN={gain:+.2f} dB",
              str(target)],
             check=True,
         )
@@ -458,6 +469,7 @@ def main() -> int:
         return 3
     session = None  # the voice model with a length per sound, loaded when a text needs it
     for name in names:
+        gain = JOINED_GAIN if name in joined else None
         target = args.voice / (name + ".ogg")
         if name == TONE_CLIP:
             write_ogg(tone(), SAMPLE_RATE, target)
@@ -469,7 +481,7 @@ def main() -> int:
                 raise ValueError(f"{name}: a text has either a lead-in or a longer part: {texts[name]}")
             session = session or session_with_sound_lengths(args.model)
             samples = speak_with_sound_lengths(voice, session, text, args.letter_length, args.length_scale * slower)
-            write_ogg(trim_and_level(samples), voice.config.sample_rate, target, edges_of(text))
+            write_ogg(trim_and_level(samples), voice.config.sample_rate, target, edges_of(text), gain)
             continue
         config = SynthesisConfig(length_scale=args.length_scale * slower)
         chunks = list(voice.synthesize(f"{lead_in} {text}".strip(), syn_config=config))
@@ -478,7 +490,7 @@ def main() -> int:
         samples = numpy.concatenate([chunk.audio_float_array for chunk in chunks])
         if lead_in:
             samples = after_lead_in(samples, chunks[0].sample_rate)
-        write_ogg(trim_and_level(samples), chunks[0].sample_rate, target)
+        write_ogg(trim_and_level(samples), chunks[0].sample_rate, target, gain=gain)
     print(f"{len(names)} clips written to {args.voice}")
     return 0
 

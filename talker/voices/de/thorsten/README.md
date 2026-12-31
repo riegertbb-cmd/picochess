@@ -31,6 +31,8 @@ The clips that are put together are cut out of whole sentences. The voice
 model tells how long each of its sounds lasts, so `build/make_voice.py` cuts
 exactly between two sounds, at the quietest place there. In its texts angle
 brackets mark what is kept: `<Dame schlägt den Turm> auf {E} vier.`
+All joined clips carry the same ReplayGain (`JOINED_GAIN`). Measured for each
+clip, it would make the square softer than the words before it.
 
 A move without a capture has a short pause after the piece ("Springer, F
 drei"), the same for all pieces: without it the ending of "König" swallows

@@ -238,6 +238,12 @@ class LongerLetterTest(unittest.TestCase):
         _ids, lengths, _ = make_voice.sound_lengths(self._Voice(), "ab cd.", 1.7)
         self.assertEqual({1.0}, set(lengths))
 
+    def test_the_clips_of_a_sentence_are_equally_loud(self):
+        """The gain in a clip is applied when it is played: with one of its own, the square was softer than the rest."""
+        for name in make_voice.joined_texts(make_voice.read_texts(VOICE / "texts.txt")):
+            gain = PicoTalkerDisplay._read_replaygain_track_gain(str(VOICE / f"{name}.ogg"))
+            self.assertEqual(make_voice.JOINED_GAIN, gain, name)
+
     def test_the_letter_of_every_whole_move_is_marked(self):
         joined = make_voice.joined_texts(make_voice.read_texts(VOICE / "texts.txt"))
         for name, text in joined.items():
