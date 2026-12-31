@@ -105,6 +105,12 @@ assert.ok(plate('left').textContent.indexOf('flag') === 0);
 clock.draw(state('running', side('white', 3600, { flag: 'period', period: '2/2' }), side('black', 100)), false);
 assert.ok(!half('left').classList.contains('alarm'));
 
+// The hand catches the flag five minutes before the full hour, not earlier and not later.
+[[301, true], [290, false]].forEach(function (time) {
+    clock.draw(state('running', side('white', time[0]), side('black', 1000)), false);
+    assert.strictEqual(flag('left').style.transform.replace('-0.000', '0.000') === 'rotate(0.000deg)', time[1], String(time[0]));
+});
+
 // DGT 06: the hands of the other side are turned back at the control. They glide, and its flag glides with them; the
 // flag of the side whose period ended falls.
 box = node('div');

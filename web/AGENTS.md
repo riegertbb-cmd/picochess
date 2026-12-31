@@ -456,7 +456,8 @@ work on the other one.
   the `scroll` events for the window.
 - `tests/ivory_page_test.js` runs the script with a made-up page.
 - The clocks with hands (`showHands()`, guide in `docs/look.md`) turn to the times that the original clock shows; the
-  page counts nothing. `handsAreShown()` and `ClockHands.shown()` in `clockhands.py` decide alike when there are hands.
+  page counts nothing. A flag falls when the server says so (`fallen`), not at 0:00 of that clock (`leftForHands()`).
+  `handsAreShown()` and `ClockHands.shown()` in `clockhands.py` decide alike when there are hands.
   The digits stay in the page for screen readers when only the hands are seen. `iv-hands` on `#ivory` changes the layout, and the
   board changes its size with it: `fitBoard()` has to run then.
 - `clock-dial.js` and `clock-dial.css` belong to the chess clock too. Look at `/chessclock` after a change, and raise

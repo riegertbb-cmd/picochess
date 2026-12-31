@@ -244,6 +244,7 @@ const tests = {
         look.part.root = { classList: marks() };
         ['white', 'black'].forEach((colour) => {
             look.part[colour] = { classList: marks() };
+            look.part[colour + 'Time'] = { textContent: '' };
             const clock = { place: (dial, glide, runs) => drawn.push([colour, dial, glide, runs]), step: () => drawn.push([colour, 'step']) };
             look.dials[colour] = { room: { classList: marks() }, clock: clock, shown: null };
         });
@@ -268,14 +269,27 @@ const tests = {
         assert(root.has('iv-hands') && !root.has('iv-no-digits'));
         assert.deepStrictEqual(at('0:15.00', '1:00.00'), []);
         assert.deepStrictEqual(at('0:14.59', '1:00.00'), [['white', six - 899, false, true], ['white', 'step']]);
+        assert.deepStrictEqual(at('0:14.56', '1:00.00'), [['white', six - 896, true, false]]);  // no clock runs so fast
+        at('0:14.59', '1:00.00');
         assert.deepStrictEqual(at('0:14.57', '1:00.00'), [['white', six - 897, false, true], ['white', 'step']]);
         assert.deepStrictEqual(at('0:20.00', '1:00.00'), [['white', six - 1200, true, false]]);  // set anew: it glides
         assert(look.dials.white.room.classList.has('sweep'));
         info.clock_hands = { face: 'hands-only' };
         at('0:00.01', '1:00.00');
         assert(root.has('iv-no-digits') && !look.part.white.classList.has('iv-fallen'));
+        // The clock of the page is ahead: the hand waits a second before 6 until the server says that the time is up
+        assert.deepStrictEqual(at('0:00.00', '1:00.00'), []);
+        assert(!look.part.white.classList.has('iv-fallen'));
+        assert.strictEqual(look.part.whiteTime.textContent, '0:01');
+        info.clock_hands = { face: 'hands-only', fallen: ['white'] };
         assert.deepStrictEqual(at('0:00.00', '1:00.00'), [['white', six, false, true], ['white', 'step']]);
         assert(look.part.white.classList.has('iv-fallen') && !look.part.black.classList.has('iv-fallen'));
+        at('0:00.01', '1:00.00');  // stopped before its last second
+        assert.strictEqual(look.part.whiteTime.textContent, '0:00');
+        assert(look.part.white.classList.has('iv-fallen'));
+        at('0:01.00', '1:00.00');  // a new time
+        assert(!look.part.white.classList.has('iv-fallen'));
+        at('0:00.00', '1:00.00');
         info.time_control = { mode: 'fischer' };
         assert.deepStrictEqual(at('0:00.00', '1:00.00'), []);
         assert(!root.has('iv-hands') && !root.has('iv-no-digits') && !look.part.white.classList.has('iv-fallen'));

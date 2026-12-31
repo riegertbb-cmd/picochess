@@ -35,7 +35,8 @@ Modified files of the original program: `mainloop.py`, `picochess.py`, `configur
 `manual/user-manual-*.md`. Also changed: `clockview/analog.html`, `web/ivory_texts.py`,
 `web/picoweb/static/js/ivory.js`, `web/picoweb/static/js/account-strip.js`, `web/picoweb/static/css/ivory.css`,
 `web/settings_help/*.txt`, `tests/analog_page_test.js`, `tests/ivory_page_test.js`, `tests/test_clockview.py`,
-`tests/test_ivory.py`, `docs/look.md`, `docs/chessclock.md`, `AGENTS.md`, `web/AGENTS.md`.
+`tests/test_ivory.py`, `docs/look.md`, `docs/chessclock.md`, `AGENTS.md`, `web/AGENTS.md`, `lichess/host.py`,
+`tests/test_lichess.py`.
 
 ## 2026-12-29: The screen of a phone or a computer stays on during a game
 

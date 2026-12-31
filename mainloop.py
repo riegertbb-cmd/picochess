@@ -136,7 +136,7 @@ from appboard.host import AppBoardHostMixin, appboard_on
 from lichess.host import LichessHostMixin, lichess_online
 from appliance import common as appliance
 from appliance.web import start_update as start_appliance_update
-from clockhands import gong_first  # fork: the clock with hands on the main page
+from clockhands import flag_falls, gong_first  # fork: the clock with hands on the main page
 from gamekeys import give_black, handle_draw_offer, note_new_game, note_opinion  # fork: see docs/look.md
 from boardview.host import no_hints, without_hints  # fork: shows which pieces stand wrong
 from twoplayers.host import two_players_hold, two_players_take_event  # fork: see docs/chessclock.md
@@ -7965,10 +7965,13 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
             # casual play to continue after the clock flag falls. Later clock
             # periods can also expire, but only the first needs an announcement.
             # Use the mode flag: this timer event can race with engine replacement.
-            if should_report_local_timeout(ModeInfo.get_online_mode(), self.state.local_timeout_reported):
+            is_first = should_report_local_timeout(ModeInfo.get_online_mode(), self.state.local_timeout_reported)
+            if not ModeInfo.get_online_mode():
+                flag_falls(self, event.color == chess.WHITE, gong=is_first)  # fork: hands on the main page
+            if is_first:
                 await self.state.stop_clock()
                 self.state.local_timeout_reported = True
-                if await gong_first(self):  # fork: the clock with hands on the main page
+                if await gong_first(self):  # fork
                     await DisplayMsg.show(Message.LOST_ON_TIME())
 
         elif isinstance(event, Event.SHUTDOWN):

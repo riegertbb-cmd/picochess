@@ -1653,9 +1653,17 @@ class LichessGameEndTest(unittest.IsolatedAsyncioTestCase):
             game = self._server_game(chess.WHITE, "e2e4 e7e5")
             game.status, game.winner = status, winner
             shown = AsyncMock(side_effect=lambda message, order=order: order.append(type(message)))
-            with patch("lichess.host.DisplayMsg.show", new=shown), patch("lichess.host.asyncio.sleep", new=AsyncMock()):
+            with (
+                patch("lichess.host.DisplayMsg.show", new=shown),
+                patch("lichess.host.asyncio.sleep", new=AsyncMock()),
+                patch("lichess.host.flag_falls") as falls,
+            ):
                 await host.lichess_game_finished(game)
             self.assertEqual([Message.LOST_ON_TIME] * (status == "outoftime") + [(result, 7)], order)
+            if status == "outoftime":
+                falls.assert_called_once_with(host, chess.BLACK, gong=False)  # hands on the main page
+            else:
+                falls.assert_not_called()
 
     async def test_open_mate_can_be_closed_without_an_event(self):
         host = await self._mated_but_not_made()

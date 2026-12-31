@@ -483,6 +483,14 @@
             times.black = shortTime(black.textContent);
             seconds.white = inSeconds(white.textContent);
             seconds.black = inSeconds(black.textContent);
+        } else if (times.white === null) {  // opened while the clock shows a text: the times of the server
+            var known = (window._picoSystemInfo || {}).clock_times || {};
+            ['white', 'black'].forEach(function (colour) {
+                if (known[colour]) {
+                    times[colour] = shortTime(known[colour]);
+                    seconds[colour] = inSeconds(known[colour]);
+                }
+            });
         }
         return white && black ? '' : clockText.textContent.trim();
     }
@@ -636,6 +644,17 @@
             seconds.white !== null && seconds.black !== null && !window.isAnalysisClockMode();
     }
 
+    /**
+     * What the hands show. The times of the page are up to a second ahead, so only the server knows when a flag has
+     * fallen; until then the hand waits a second before 6.
+     */
+    function leftForHands(colour) {
+        var fallen = ((window._picoSystemInfo || {}).clock_hands || {}).fallen || [];
+        var left = seconds[colour];
+        if (left > 5) { return left; }  // set anew after the flag had fallen, see SET_ANEW in clockhands.py
+        return fallen.indexOf(colour) >= 0 ? 0 : Math.max(left, 1);
+    }
+
     /** The hands follow the times of the page, nothing is counted here. A time is up at 6 o'clock. */
     function showHands() {
         var choice = (window._picoSystemInfo || {}).clock_hands || {};
@@ -647,7 +666,8 @@
         part.root.classList.toggle('iv-no-digits', on && choice.face === 'hands-only');
         ['white', 'black'].forEach(function (colour) {
             var dial = dials[colour];
-            var left = on ? seconds[colour] : null;
+            var left = on ? leftForHands(colour) : null;
+            if (on && left !== seconds[colour]) { setText(part[colour + 'Time'], '0:0' + left); }
             part[colour].classList.toggle('iv-fallen', left === 0);
             if (left === dial.shown) { return; }
             var before = dial.shown;

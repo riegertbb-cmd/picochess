@@ -1644,9 +1644,14 @@ it yet.
 `ivory.js` draws the hands (rules in `web/AGENTS.md`, guide in `docs/look.md`).
 
 - Nobody counts time for it. The times are those of the web clock (`WebVr`), the tick comes from its `_runclock()`.
-- The web clock is stopped before its last second. `gong_first()` in the `OUT_OF_TIME` handler therefore sends it the
-  times of `TimeControl`, or the flag would never fall. It is the only hook in `mainloop.py`, and with digits it changes nothing.
-- It waits after the gong, so that the voice does not talk over it, and tells whether the same game still goes on.
+- The web clock counts whole seconds: it is up to a second ahead of `TimeControl`, or is stopped before its last second.
+  Its 0:00 therefore does not mean that a time is up. Only `flag_falls()` says so (`fallen` in `clock_hands`), first
+  thing in the `OUT_OF_TIME` handler and when Lichess ends a game on time. It strikes the gong in the same moment, before
+  `stop_clock()`, which takes most of a second. Until then the page holds the hand one second before 6.
+- `gong_first()` then gives the voice the rest of the time that the gong needs, and tells whether the same game still
+  goes on. These two are the hooks in `mainloop.py`; with digits they change nothing that is seen or heard.
+- A flag goes up again with the first second of a time that was set anew (`SET_ANEW`, also in `ivory.js`).
+- `clock_times` in the system info is for pages that are opened while the clock shows a text.
 - The end of a time stays a warning as in the original program: it ends no game.
 - Hands are for `blitz` only (one time for the whole game). Anything else would turn them back.
 - `HooksTest` in `tests/test_clockhands.py` checks the hooks. When one fails after a merge from upstream, put it back.

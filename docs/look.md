@@ -103,6 +103,7 @@ Zeiger. In der `picochess.ini` heißt es `web-clock = digits`, `hands` oder `han
   `picochess.ini` `web-clock-sounds = gong`, `tick`, `both` oder `off`. Die Töne kommen aus dem Schachcomputer, nie aus dem
   Handy, auch wenn sonst nur das Handy spricht. Lautstärke, Art des Gongs und Verzögerung des Sterns sind die der
   [Schachuhr](chessclock.md); ist der Gong dort aus, erklingt hier der volle. In Partien auf Lichess gibt es keinen Gong.
+  Fähnchen, roter Ring und Gong kommen zusammen, und erst, wenn die Zeit wirklich um ist.
 - Wie bisher endet die Partie gegen PicoChess nicht von selbst, wenn eine Zeit um ist: Die Uhr hält an, und du kannst
   weiterspielen.
 - Das Aussehen „Klassisch“ zeigt immer Ziffern.

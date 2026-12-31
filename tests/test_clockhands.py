@@ -23,14 +23,16 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
+import chess
 import tornado.testing
 import tornado.web
 
 import clockhands
+import mainloop
 import server
-from clockhands import FACES, SOUNDS, ClockHands, gong_first
+from clockhands import FACES, SOUNDS, ClockHands, flag_falls, gong_first
 from clockview.sounds import FOLDER, VOLUMES
-from dgt.api import DgtApi
+from dgt.api import DgtApi, Event
 from dgt.util import ClockSide
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -59,7 +61,9 @@ class ChoicesTest(unittest.TestCase):
     def test_as_delivered(self):
         shared = shared_state()
         clock = ClockHands(shared)
-        self.assertEqual({"face": "digits", "sounds": "gong", "tick_delay": 0}, shared["system_info"]["clock_hands"])
+        self.assertEqual(
+            {"face": "digits", "sounds": "gong", "tick_delay": 0, "fallen": []}, shared["system_info"]["clock_hands"]
+        )
         self.assertFalse(clock.shown())
 
     def test_a_change_goes_to_the_file_and_to_the_pages(self):
@@ -67,7 +71,7 @@ class ChoicesTest(unittest.TestCase):
         clock.tell = Mock()
         self.assertEqual(("web-clock", "hands-only"), clock.set("face", "hands-only"))
         self.assertEqual(("web-clock-sounds", "tick"), clock.set("sounds", "Tick"))
-        news = {"face": "hands-only", "sounds": "tick", "tick_delay": 120}
+        news = {"face": "hands-only", "sounds": "tick", "tick_delay": 120, "fallen": []}
         clock.tell.assert_called_with({"clock_hands": news})
         self.assertEqual(news, clock.shared["system_info"]["clock_hands"])
         clock.tell.reset_mock()
@@ -119,23 +123,37 @@ class SoundsTest(unittest.TestCase):
             (False, "user_black", "right"),
         ):
             clock.shared["system_info"]["play_mode"] = player
-            clock.tick(white)
+            clock._ticked = (0.0, None)
+            clock.tick(white, 60)
             self.assertTrue(clock.ticker.play.call_args.args[0].startswith(f"tick-{seat}-"), (white, player))
         for sounds in ("gong", "off"):
             silent = hands(sounds=sounds)
-            silent.tick(True)
+            silent.tick(True, 60)
             silent.ticker.play.assert_not_called()
+
+    def test_no_tick_from_the_wrong_side_when_a_new_game_begins(self):
+        clock = hands()
+        with patch.object(clockhands.time, "monotonic", side_effect=[100.0, 101.0, 102.0, 110.0]):
+            clock.tick(True, 60)
+            clock.shared["system_info"]["play_mode"] = "user_black"
+            clock.tick(True, 59)  # the clock of the last game, which is stopped in this moment
+            self.assertEqual(1, clock.ticker.play.call_count)
+            clock.tick(True, 58)
+            self.assertEqual(2, clock.ticker.play.call_count)
+            clock.shared["system_info"]["play_mode"] = "user_white"
+            clock.tick(True, 57)  # much later: nothing is running from before
+        self.assertEqual(3, clock.ticker.play.call_count)
 
     def test_a_new_delay_reaches_the_star(self):
         clock = hands()
         clock.shared["chess_clock"].preferences.tick_delay = 200
-        clock.tick(True)
+        clock.tick(True, 60)
         self.assertEqual(200, clock.shared["system_info"]["clock_hands"]["tick_delay"])
 
     def test_every_sound_has_its_file(self):
         clock = hands()
         for number in range(8):
-            clock.tick(number % 2 == 0)
+            clock.tick(number % 2 == 0, 60)
         self.assertTrue((FOLDER / "gong3.wav").is_file())
         for call in clock.ticker.play.call_args_list:
             for level in range(1, len(VOLUMES) + 1):
@@ -145,7 +163,7 @@ class SoundsTest(unittest.TestCase):
 class TimeIsUpTest(unittest.IsolatedAsyncioTestCase):
     def main(self, clock):
         return SimpleNamespace(
-            shared={"clock_hands": clock} if clock else {},
+            shared={"clock_hands": clock} if clock else None,
             state=SimpleNamespace(
                 game_generation=4,
                 time_control=Mock(**{"get_internal_time.return_value": (0, 52)}),
@@ -157,12 +175,18 @@ class TimeIsUpTest(unittest.IsolatedAsyncioTestCase):
         clock = hands()
         order = Mock()
         clock.player = order.player
+        clock.tell = order.tell
+        main = self.main(clock)
         with (
             patch.object(clockhands.DispatchDgt, "fire", AsyncMock(side_effect=order.fire)),
             patch.object(clockhands.asyncio, "sleep", AsyncMock(side_effect=order.sleep)),
+            patch.object(clockhands.time, "monotonic", side_effect=[100.0, 100.7]),
         ):
-            self.assertTrue(await gong_first(self.main(clock)))
-        self.assertEqual(["fire", "player.play", "sleep"], [call[0] for call in order.mock_calls])
+            flag_falls(main, True)  # the clocks are stopped after it
+            self.assertTrue(await gong_first(main))
+        self.assertEqual(["tell", "player.play", "fire", "sleep"], [call[0] for call in order.mock_calls])
+        self.assertEqual(["white"], order.tell.call_args.args[0]["clock_hands"]["fallen"])
+        self.assertAlmostEqual(0.8, order.sleep.call_args.args[0])
         message = order.fire.call_args.args[0]
         self.assertEqual(DgtApi.CLOCK_SET, repr(message))
         self.assertEqual((0, 52, {"web"}), (message.time_left, message.time_right, message.devs))
@@ -173,6 +197,7 @@ class TimeIsUpTest(unittest.IsolatedAsyncioTestCase):
                 patch.object(clockhands.DispatchDgt, "fire", AsyncMock()) as fire,
                 patch.object(clockhands.asyncio, "sleep", AsyncMock()) as sleep,
             ):
+                flag_falls(self.main(clock), False)
                 self.assertTrue(await gong_first(self.main(clock)))
             fire.assert_not_called()
             sleep.assert_not_called()
@@ -187,14 +212,57 @@ class TimeIsUpTest(unittest.IsolatedAsyncioTestCase):
             patch.object(clockhands.DispatchDgt, "fire", AsyncMock()),
             patch.object(clockhands.asyncio, "sleep", sleep),
         ):
+            flag_falls(main, True)
             self.assertFalse(await gong_first(main))
+
+    async def test_the_second_flag_falls_without_a_gong(self):
+        clock = hands()
+        flag_falls(self.main(clock), True)
+        clock.player.reset_mock()
+        flag_falls(self.main(clock), False, gong=False)
+        clock.player.play.assert_not_called()
+        self.assertEqual(["white", "black"], clock.shared["system_info"]["clock_hands"]["fallen"])
+
+    async def test_a_new_time_puts_the_flag_up_again(self):
+        clock = hands(sounds="off")
+        flag_falls(self.main(clock), True)
+        clock.tick(True, 1)  # the clock of the page may be a little behind
+        clock.tick(False, 60)
+        self.assertEqual(["white"], clock.fallen)
+        clock.tick(True, 60)
+        self.assertEqual([], clock.shared["system_info"]["clock_hands"]["fallen"])
+
+    async def test_the_main_loop(self):
+        """Only a clock that PicoChess decides on; the first flag of a game with the gong, a later one without."""
+        for online, reported, expected in ((False, False, [True]), (False, True, [False]), (True, False, [])):
+            state = SimpleNamespace(
+                position_checkpoint_restore_pending=False, local_timeout_reported=reported, stop_clock=AsyncMock()
+            )
+            with (
+                patch.object(mainloop.ModeInfo, "get_online_mode", return_value=online),
+                patch.object(mainloop, "flag_falls") as falls,
+                patch.object(mainloop, "gong_first", AsyncMock(return_value=False)) as gong,
+            ):
+                state.stop_clock.side_effect = lambda: self.assertTrue(falls.called)
+                main = object.__new__(mainloop.MainLoop)
+                main.state = state
+                await main.process_main_events(Event.OUT_OF_TIME(color=chess.BLACK))
+            self.assertEqual(expected, [call.kwargs["gong"] for call in falls.call_args_list])
+            self.assertTrue(all(call.args[1] is False for call in falls.call_args_list))
+            self.assertEqual(not online and not reported, gong.called)
 
 
 class WebClockTest(unittest.IsolatedAsyncioTestCase):
+    async def test_a_new_page_knows_the_times_behind_a_text(self):
+        web = server.WebVr.__new__(server.WebVr)
+        web.shared, web.side_running, web.clock_show_time = {}, ClockSide.NONE, False
+        web.set_clock(3725, 9, {"web"})
+        self.assertEqual({"white": "1:02.05", "black": "0:00.09"}, web.shared["system_info"]["clock_times"])
+
     async def test_a_running_clock_ticks(self):
         clock = Mock()
         web = server.WebVr.__new__(server.WebVr)
-        web.shared = {"clock_hands": clock}
+        web.shared = {"clock_hands": clock, "system_info": {}}
         web.virtual_timer = Mock()
         web.clock_show_time = False
         web._runclock_elapsed_carry = 0.0

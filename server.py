@@ -2080,7 +2080,7 @@ class EventHandler(WebSocketHandler):
                 _si = {
                     k: v
                     for k, v in self.shared["system_info"].items()
-                    if isinstance(v, (str, int, float, bool, type(None)))
+                    if isinstance(v, (str, int, float, bool, type(None))) or k in ("clock_hands", "clock_times")  # fork
                 }
                 if _si:
                     self.write_message({"event": "SystemInfo", "msg": _si})
@@ -3470,10 +3470,21 @@ class WebVr(DgtIface):
         hands = self.shared.get("clock_hands")  # fork: the clock with hands ticks
         if hands and elapsed and self.side_running != ClockSide.NONE:
             white = self.side_running == ClockSide.LEFT
-            if self.l_time if white else self.r_time:
-                hands.tick(white)
+            time_left = self.l_time if white else self.r_time
+            if time_left:
+                hands.tick(white, time_left)
+
+    def _note_times(self):
+        """Fork: a page that is opened while the clock shows a text learns the times from the system info."""
+        sides = {"white": self.l_time, "black": self.r_time}
+        if max(sides.values()) >= 3600 * 10:
+            return  # not known yet, see _display_time()
+        self.shared.setdefault("system_info", {})["clock_times"] = {
+            side: "{}:{:02d}.{:02d}".format(*hms_time(left)) for side, left in sides.items()
+        }
 
     def _display_time(self, time_left: int, time_right: int):
+        self._note_times()  # fork
         if time_left >= 3600 * 10 or time_right >= 3600 * 10:
             logger.debug("time values not set - abort function")
             return False
@@ -3612,6 +3623,7 @@ class WebVr(DgtIface):
             return True
         self.l_time = time_left
         self.r_time = time_right
+        self._note_times()  # fork
         # CLOCK_SET and CLOCK_START are separate dispatch commands.  During
         # engine/menu setup the latter may be delayed or superseded by a timed
         # text message, leaving the browser on stale unequal values.  A stopped

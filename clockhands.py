@@ -23,6 +23,7 @@ volume and the gong that are chosen there.
 
 import asyncio
 import logging
+import time
 from typing import Any, Callable, Optional
 
 from appliance.common import web_look
@@ -36,6 +37,8 @@ FACES = ("digits", "hands", "hands-only")
 SOUNDS = ("gong", "tick", "both", "off")
 #: The voice waits so long for the stroke of the gong, in seconds.
 GONG_FIRST = 1.5
+#: More than so many seconds on a clock whose flag has fallen: it was set anew.
+SET_ANEW = 5
 
 
 class ClockHands:
@@ -48,7 +51,10 @@ class ClockHands:
         self.tell: Optional[Callable[[dict], None]] = None  # brings news to the pages
         self.player = Player()
         self.ticker = Ticker()
+        self.fallen: list[str] = []  # the sides whose time is up, for the pages
+        self.fell: tuple[float, int] = (0.0, -1)  # when the last flag fell, and in which game
         self._ticks = 0
+        self._ticked: tuple[float, Any] = (0.0, None)  # when, and whom the player had then
         self.publish()
 
     @staticmethod
@@ -80,6 +86,8 @@ class ClockHands:
             "sounds": self.sounds,
             # The star of the page waits so many milliseconds for the sound of its tick.
             "tick_delay": getattr(self._preferences(), "tick_delay", 100) if ticks else 0,
+            # Whose flag is down. The clock of the pages is up to a second ahead, its 0:00 is not the end yet.
+            "fallen": list(self.fallen),
         }
         if self.shared["system_info"].get("clock_hands") == news:
             return
@@ -107,13 +115,27 @@ class ClockHands:
         self.player.play("gong3" if chosen == "off" else chosen, getattr(self._preferences(), "volume", 2))
         return True
 
-    def tick(self, white: bool) -> None:
+    def flag_falls(self, white: bool) -> None:
+        side = "white" if white else "black"
+        if side not in self.fallen:
+            self.fallen.append(side)
+        self.publish()
+
+    def tick(self, white: bool, left: int) -> None:
         """A second of a running clock is over: tick, out of the speaker on the side where the page shows it."""
+        side = "white" if white else "black"
+        if side in self.fallen and left > SET_ANEW:
+            self.fallen.remove(side)
+            self.publish()
         if self.sounds not in ("tick", "both") or not self.shown():
             return
         self.publish()  # the page of the chess clock may have changed the delay
+        player, now = self.shared["system_info"].get("play_mode"), time.monotonic()
+        before, self._ticked = self._ticked, (now, player)
+        if now - before[0] < 1.5 and player != before[1]:
+            return  # a new game with the other side has begun, and this is still the clock of the last one
         self._ticks += 1
-        own = white == (self.shared["system_info"].get("play_mode") != "user_black")
+        own = white == (player != "user_black")
         seat = "right" if own else "left"
         self.ticker.play(f"tick-{seat}-{self._ticks % 4 + 1}", getattr(self._preferences(), "volume", 2))
 
@@ -122,18 +144,37 @@ class ClockHands:
         await self.ticker.close()
 
 
-async def gong_first(main: Any) -> bool:
-    """Let the flag fall and strike the gong before the voice says that a time is up.
+def _hands_of(main: Any) -> Optional[ClockHands]:
+    return (getattr(main, "shared", None) or {}).get("clock_hands")
 
-    The clock of the pages counts whole seconds and is stopped before its last one, so it gets the times as they are.
-    The answer is False when another game has begun meanwhile.
+
+def flag_falls(main: Any, white: bool, gong: bool = True) -> None:
+    """The time of a side is really up: its flag falls on the pages, and the gong strikes in the same moment.
+
+    This comes before the clocks are stopped, which takes most of a second.
     """
-    hands = getattr(main, "shared", {}).get("clock_hands")
+    hands = _hands_of(main)
+    if hands is None:
+        return
+    hands.flag_falls(white)
+    if gong and hands.ring():
+        hands.fell = (time.monotonic(), main.state.game_generation)
+
+
+async def gong_first(main: Any) -> bool:
+    """Let the gong of flag_falls() sound before the voice says that a time is up.
+
+    The clock of the pages counts whole seconds and may have been stopped before its last one, so it gets the times as
+    they are. The answer is False when another game has begun meanwhile.
+    """
+    hands = _hands_of(main)
     if hands is None or not hands.shown():
         return True
-    generation = main.state.game_generation
     left, right = main.state.time_control.get_internal_time(flip_board=main.state.dgtmenu.get_flip_board())
     await DispatchDgt.fire(Dgt.CLOCK_SET(time_left=left, time_right=right, devs={"web"}))
-    if hands.ring():
-        await asyncio.sleep(GONG_FIRST)
+    moment, generation = hands.fell
+    rest = moment + GONG_FIRST - time.monotonic()
+    if rest <= 0:
+        return True
+    await asyncio.sleep(rest)
     return generation == main.state.game_generation
