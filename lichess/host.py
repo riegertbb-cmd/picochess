@@ -360,6 +360,8 @@ class LichessHostMixin:
         await self.stop_search_and_clock()  # type: ignore[attr-defined]
         if self.state.picotutor is not None:
             await self.state.picotutor.set_analysis_enabled(False)
+        if getattr(self.state, "set_position_ack_mame_start", False):
+            self._clear_set_position_ack()  # type: ignore[attr-defined]  # a retro computer asks for its starting position
         # A hint of the coach may have paused the clock. It must not go on now: this game waits.
         self.cancel_brain_hint_timer(resume_paused_clock=False)  # type: ignore[attr-defined]
         self.state.best_sent_depth.reset()

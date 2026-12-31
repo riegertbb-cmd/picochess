@@ -500,6 +500,15 @@ class HostTest(unittest.IsolatedAsyncioTestCase):
         self.helper.state("connected")
         await until(lambda: "appboard_connected" in self.texts())
 
+    async def test_a_retro_computer_that_waits_for_its_starting_position_waits_no_longer(self):
+        cleared = []
+        self.host._clear_set_position_ack = lambda: cleared.append(True)
+        await self.host._appboard_suspend_game()
+        self.assertEqual(cleared, [])
+        self.host.state.set_position_ack_mame_start = True
+        await self.host._appboard_suspend_game()
+        self.assertEqual(cleared, [True])  # process_fen() would wait for the starting position for ever
+
     async def test_switching_on_puts_the_game_to_rest(self):
         self.host.placement = AFTER_E4
         await self.switch_on()

@@ -172,6 +172,9 @@ class TwoPlayersHost(Host):
         main._invalidate_engine_search_results()
         await main.stop_search_and_clock()
         state.stop_fen_timer()
+        if getattr(state, "set_position_ack_mame_start", False):
+            # A retro computer was chosen and waits for its starting position. Its timer is gone, nothing would ask again.
+            main._clear_set_position_ack()
         state.clock_paused_by_board_loss = False
         main.cancel_brain_hint_timer(resume_paused_clock=False)
         if state.picotutor is not None:
