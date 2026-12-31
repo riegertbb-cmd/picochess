@@ -95,7 +95,6 @@ class QueenOnTheBoardTest(SelectionHarness):
     async def queen(self, fen, engine, level_dict):
         """Put a queen on the board for this engine; return what the board display asks for."""
         menu = MagicMock()
-        menu.consume_dgt_fen_rescan.return_value = False
         menu.get_dgt_fen.side_effect = lambda: menu.set_dgt_fen.call_args.args[0] if menu.set_dgt_fen.called else ""
         menu.get_flip_board.return_value = False
         menu.get_engine.return_value = {"file": engine, "name": "x", "text": MagicMock(), "level_dict": level_dict}

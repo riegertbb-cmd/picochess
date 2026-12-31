@@ -55,21 +55,24 @@ from analysis_policy import (
     decide_tutor_analysis,
     selected_engine_analysis_multipv,
     should_stop_analysis_after_game_end,
-    tutor_analysis_allowed_in_mode,
+    tutor_analysis_allowed,
 )
 from analysis_depth import depth_gated_analysis_info, selected_engine_analysis_depth
 from web_analysis import WebAnalysisSnapshot, web_analysis_payload
 from alternative_mover import AlternativeMover
 from picostate import PicochessState
+from artwork_overlay import ArtworkOverlay
 from board_position import (
     board_fen_after_move,
     boards_match_position_and_history,
     compare_fen,
     compute_legal_fens,
     previous_position_matching_board_fen,
+    without_kings,
 )
 from position_setup import (
     RK_STARTING_BOARD_FEN,
+    live_pgn_prefix,
     loaded_pgn_interaction_mode,
     mame_requires_fresh_fen_root,
     pending_set_position_fen_action,
@@ -109,6 +112,7 @@ from utilities import (
     get_opening_books,
     shutdown,
     reboot,
+    RESTART_EXIT_STATUS,
     exit_pico,
     checkout_tag,
     ensure_important_headers,
@@ -122,7 +126,6 @@ from utilities import (
     write_picochess_ini,
     get_engine_mame_par,
     get_window_command,
-    is_wayland_session,
 )
 from utilities import AsyncRepeatingTimer
 from legacy_kiosk import stop_legacy_kiosk
@@ -316,6 +319,31 @@ async def rollback_picotutor_for_alternative(picotutor, game: chess.Board, resyn
     return valid
 
 
+def _read_pgn_engine_games(pgn_file: str) -> list[dict[str, Any]]:
+    """Parse headers and move counts of every game in a PGN engine file (blocking file work)."""
+    games: list[dict[str, Any]] = []
+    try:
+        with open(pgn_file, encoding="utf-8-sig") as f:
+            while True:
+                pgn_game = chess.pgn.read_game(f)
+                if not pgn_game:
+                    break
+                if getattr(pgn_game, "errors", []):
+                    logger.error("Skipping remaining PGN games after parse error: %s", pgn_game.errors)
+                    break
+                headers = dict(pgn_game.headers)
+                games.append(
+                    {
+                        "headers": headers,
+                        "total_halfmoves": sum(1 for _ in pgn_game.mainline_moves()),
+                        "result": headers.get("Result", "*"),
+                    }
+                )
+    except (OSError, ValueError) as exc:
+        logger.debug("Could not read pgn_engine file %s: %s", pgn_file, exc)
+    return games
+
+
 class MainLoop(LichessHostMixin, AppBoardHostMixin):
     """main turned into a class"""
 
@@ -362,6 +390,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
         )
         self.shared = shared
         self.shared.setdefault("system_info", {})["game_started"] = self.state.game_started
+        self.artwork_overlay = ArtworkOverlay()
         self.non_main_tasks = non_main_tasks
         self.event_tasks: set[asyncio.Task] = set()
         self.engine_match_client: EngineMatchClient | None = None
@@ -376,6 +405,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
         self.shutdown_task: asyncio.Task | None = None
         self.shutdown_requested = shutdown_requested
         self.shutdown_complete = shutdown_complete
+        self.exit_status = 0  # process exit status once the main loop has stopped
         self.update_status = None
         self.git_status = None
         ###########################################
@@ -423,6 +453,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                 key_file=self.args.engine_remote_key,
                 password=self.args.engine_remote_pass,
                 remote_home=self.engine_remote_home,
+                known_hosts=self.args.engine_remote_known_hosts,
                 windows=self.remote_windows(),
             )
         self.tutor_remote_engine = self.args.tutor_remote_engine
@@ -480,7 +511,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
 
     async def display_ip_info(self):
         """Fire an IP_INFO message with the IP adr."""
-        location, ext_ip, int_ip = get_location()
+        location, ext_ip, int_ip = await asyncio.to_thread(get_location)
 
         if self.state.set_location == "auto":
             pass
@@ -589,24 +620,6 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
         # Initialize variant support from engine settings
         self._init_variant_from_engine()
 
-        if (
-            self.emulation_mode()
-            and self.state.dgtmenu.get_engine_rdisplay()
-            and self.state.artwork_in_use
-            and not is_wayland_session()
-            and not self.state.dgtmenu.get_engine_rwindow()
-        ):
-            # Preserve the old X11 fullscreen fallback. Wayland startup mode
-            # is controlled by MAME -window/-nowindow parameters.
-            cmd = get_window_command("toggle_fullscreen")
-            if cmd:
-                process = await asyncio.create_subprocess_shell(
-                    cmd,
-                    stdout=asyncio.subprocess.PIPE,
-                    stderr=asyncio.subprocess.PIPE,
-                )
-                await process.communicate()
-
         # Startup - external
         self.state.engine_level = self.args.engine_level
         self.state.old_engine_level = self.state.engine_level
@@ -630,6 +643,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
             "version": version,
             "engine_name": self.engine.get_name(),
             "is_mame": self.engine.is_mame_engine(),
+            "rdisplay": self.state.dgtmenu.get_engine_rdisplay(),
             "mame_capabilities": self.engine.get_mame_capabilities().as_dict(),
             "retro_info_only": (
                 self.engine.get_mame_capabilities().info
@@ -720,7 +734,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                 remote_binary_override=remote_tutor_override,
             )
             await self.state.picotutor.set_analysis_enabled(
-                tutor_analysis_allowed_in_mode(self.state.interaction_mode)
+                tutor_analysis_allowed(self.state.interaction_mode, self.state.variant)
             )
             await self.state.picotutor.set_status(
                 self.state.dgtmenu.get_picowatcher(),
@@ -743,7 +757,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                 loop=self.loop,
             )
             await self.state.picotutor.set_analysis_enabled(
-                tutor_analysis_allowed_in_mode(self.state.interaction_mode)
+                tutor_analysis_allowed(self.state.interaction_mode, self.state.variant)
             )
             await self.state.picotutor.set_status(
                 self.state.dgtmenu.get_picowatcher(),
@@ -1158,13 +1172,13 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
             "stop_search_and_clock called (mode=%s, ponder_hit=%s, thinking=%s, waiting=%s)\n%s",
             self.state.interaction_mode,
             ponder_hit,
-            self.engine.is_thinking(),
-            self.engine.is_waiting(),
+            self.engine.is_thinking() if self.engine else None,
+            self.engine.is_waiting() if self.engine else None,
             "".join(traceback.format_stack(limit=6)),
         )
         if self.state.interaction_mode in (Mode.NORMAL, Mode.BRAIN, Mode.TRAINING, Mode.ENGINE_MATCH):
             await self.state.stop_clock()
-            if self.engine.is_waiting():
+            if self._require_engine().is_waiting():
                 logger.debug("engine already waiting")
                 return SearchStopOutcome(engine_idle=True)
             else:
@@ -1192,7 +1206,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
             return ""
 
     async def call_pico_coach(self):
-        if not tutor_analysis_allowed_in_mode(self.state.interaction_mode):
+        if not tutor_analysis_allowed(self.state.interaction_mode, self.state.variant):
             return
         if lichess_online(self):
             return  # no hints during games against people
@@ -1221,12 +1235,16 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
             if not await self._coach_may_continue(coach_fen, coach_board_fen, coach_revision):
                 return
 
-            (
-                t_best_move,
-                t_best_score,
-                t_best_mate,
-                t_alt_best_moves,
-            ) = await self.state.picotutor.get_pos_analysis()
+            analysis = await self.state.picotutor.get_pos_analysis()
+            if analysis is None:
+                # Tutor has no analysis for this position yet (or is disabled): answer the
+                # request after "Analysis" and give the clock back at once, without a delay.
+                logger.debug("call_pico_coach: no Tutor position analysis available")
+                if await self._coach_may_continue(coach_fen, coach_board_fen, coach_revision):
+                    await DisplayMsg.show(Message.PICOTUTOR_MSG(eval_str="NOEVAL"))
+                    await self._end_pico_coach(claimed_position_mode)
+                return
+            t_best_move, t_best_score, t_best_mate, t_alt_best_moves = analysis
             logger.debug(
                 "call_pico_coach analysis result: best_move=%s best_score=%s best_mate=%s alt_moves=%d",
                 t_best_move,
@@ -1258,15 +1276,16 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                         return
             else:
                 l_mate = 0
+            # get_pos_analysis scores for the side to move, which is the user here
             if l_mate > 0:
-                eval_str = "PICMATE_" + str(abs(l_mate))
+                eval_str = "USRMATE_" + str(abs(l_mate))
                 msg = Message.PICOTUTOR_MSG(eval_str=eval_str)
                 await DisplayMsg.show(msg)
                 await asyncio.sleep(5)
                 if not await self._coach_may_continue(coach_fen, coach_board_fen, coach_revision):
                     return
             elif l_mate < 0:
-                eval_str = "USRMATE_" + str(abs(l_mate))
+                eval_str = "PICMATE_" + str(abs(l_mate))
                 msg = Message.PICOTUTOR_MSG(eval_str=eval_str)
                 await DisplayMsg.show(msg)
                 await asyncio.sleep(5)
@@ -1289,11 +1308,15 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                             return
                     else:
                         break
-            if claimed_position_mode:
-                self.state.position_mode = False
-                self.state.coach_triggered = False
-                self.state.error_fen = None
-            await self.state.start_clock()
+            await self._end_pico_coach(claimed_position_mode)
+
+    async def _end_pico_coach(self, claimed_position_mode: bool) -> None:
+        """Release the Coach position mode and give back the user clock."""
+        if claimed_position_mode:
+            self.state.position_mode = False
+            self.state.coach_triggered = False
+            self.state.error_fen = None
+        await self.state.start_clock()
 
     def _coach_call_is_current(
         self,
@@ -1526,12 +1549,14 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
     def reset_setpieces_window_switch(self):
         self.state.setpieces_switch_anchor_fen = ""
         self.state.setpieces_switch_armed = False
+        self.state.kings_lifted_fen = ""
 
     def _clear_set_position_ack(self) -> None:
-        """Release any explicit Set Pos physical-board synchronization."""
+        """Release the pending physical-board target."""
         self.state.set_position_ack_pending = False
         self.state.set_position_ack_target_fen = ""
         self.state.set_position_ack_ready = False
+        self.state.set_position_ack_mame_start = False
         self.state.stop_fen_timer()
         self.state.error_fen = None
 
@@ -1552,6 +1577,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
         ):
             return
         self.state.set_position_ack_ready = False
+        self.state.set_position_ack_mame_start = False
         self.state.set_position_ack_pending = False
         # Release physical input before announcing OK or yielding to another event.
         self.state.set_position_ack_target_fen = ""
@@ -1561,8 +1587,46 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
         await DisplayMsg.show(Message.PICOTUTOR_MSG(eval_str="POSOK"))
         await asyncio.sleep(1)
 
+    def artwork_shown(self) -> bool:
+        """Return True while the engine is a retro engine with its artwork window."""
+        return bool(
+            self.emulation_mode() and self.state.dgtmenu.get_engine_rdisplay() and self.state.artwork_in_use
+        )
+
+    def next_artwork_view(self) -> None:
+        """Show the next artwork view of the running retro engine."""
+        if self.artwork_shown():
+            self._require_engine().next_mame_view()
+
+    def kings_lift_completed(self, fen: str) -> bool:
+        """Track both kings being lifted and put back; True when the position is complete again.
+
+        Any other position in between (a move, resign or draw on the centre squares) cancels it.
+        """
+        if not self.artwork_shown():
+            self.state.kings_lifted_fen = ""
+            return False
+        game_fen = self.state.get_board_fen()
+        if fen == game_fen:
+            completed = self.state.kings_lifted_fen == game_fen
+            self.state.kings_lifted_fen = ""
+            return completed
+        no_kings, one_missing = without_kings(game_fen)
+        if fen == no_kings and len(one_missing) == 2:
+            self.state.kings_lifted_fen = game_fen
+        elif fen not in one_missing:
+            self.state.kings_lifted_fen = ""
+        return False
+
+    def kings_lift_pending(self, fen: str) -> bool:
+        """Return True while both kings are lifted for the view gesture (one may be back already)."""
+        if not self.state.kings_lifted_fen or not self.artwork_shown():
+            return False
+        no_kings, one_missing = without_kings(self.state.kings_lifted_fen)
+        return fen == no_kings or fen in one_missing
+
     async def switch_artwork_window(self):
-        if self.emulation_mode() and self.state.dgtmenu.get_engine_rdisplay() and self.state.artwork_in_use:
+        if self.artwork_shown():
             cmd = get_window_command("switch_window")
             if cmd:
                 process = await asyncio.create_subprocess_shell(
@@ -1576,7 +1640,9 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
         return get_engine_mame_par(
             self.state.dgtmenu.get_engine_rspeed(),
             self.state.dgtmenu.get_engine_rsound(),
-            engine_rwindow=self.state.dgtmenu.get_engine_rwindow(),
+            engine_rwindow=self.state.dgtmenu.get_engine_rwindow() or (
+                self.state.artwork_in_use and self.artwork_overlay.desktop_managed
+            ),
         )
 
     async def show_loaded_mame_capabilities(self):
@@ -1632,15 +1698,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
         if bit_board.is_valid():
             logger.debug("molli PGN fen is valid!")
             self.state.game = chess.Board(bit_board.fen())
-            # Sync variant boards with new position
-            if self.state.variant == "3check" and self.state._threecheck_board is not None:
-                self.state._threecheck_board.set_fen(bit_board.fen())
-            elif self.state.variant == "atomic" and self.state._atomic_board is not None:
-                self.state._atomic_board.set_fen(bit_board.fen())
-            elif self.state.variant == "racingkings" and self.state._racingkings_board is not None:
-                self.state._racingkings_board.set_fen(bit_board.fen())
-            elif self.state.variant == "antichess" and self.state._antichess_board is not None:
-                self.state._antichess_board.set_fen(bit_board.fen())
+            self.state.sync_variant_board()
             self.state.done_computer_fen = None
             self.state.done_move = self.state.pb_move = chess.Move.null()
             self.state.searchmoves.reset()
@@ -1673,11 +1731,8 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
         # PONDER is an independent physical-analysis sandbox. Keep the
         # tutor board, move history, and evaluations frozen at its anchor;
         # selected-engine analysis is the only backend analysis in PONDER.
-        if not tutor_analysis_allowed_in_mode(self.state.interaction_mode):
-            return False
-
-        # Disable PicoTutor for chess variants (3check, etc.)
-        if self.state.variant != "chess":
+        # Chess variants (3check, etc.) disable PicoTutor as well.
+        if not tutor_analysis_allowed(self.state.interaction_mode, self.state.variant):
             return False
 
         # issue #61 - pgn_mode shall not prevent picotutor
@@ -2037,7 +2092,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
             logger.debug("molli fischer_inc in switch_online [%s]", fischer_inc)
 
             ModeInfo.set_online_mode(mode=True)
-            ModeInfo.set_online_self.own_user(name=own_user)
+            ModeInfo.set_online_own_user(name=own_user)
             ModeInfo.set_online_opponent(name=opp_user)
 
             if len(own_color) > 1:
@@ -2079,20 +2134,43 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
         else:
             ModeInfo.set_pgn_mode(mode=False)
 
-    def _allow_early_user_fen_rescan(self):
-        """Let a later board scan retry a move seen during engine-move completion."""
+    async def _retry_early_user_fen(self):
+        """Process again a user move that arrived during engine-move completion.
+
+        The scan was rejected because the legal moves were not updated yet. A board that
+        sends a position only when it changes (e.g. Chessnut) never sends it again, so put
+        it back on the event queue instead of waiting for another scan.
+        """
         early_fen = self.state.error_fen
         if (
             early_fen
             and early_fen in self.state.legal_fens
             and self.state.dgtmenu.get_dgt_fen() == early_fen
         ):
-            logger.info("allowing another board scan of early legal move: %s", early_fen)
-            self.state.dgtmenu.allow_dgt_fen_rescan(early_fen)
+            logger.info("retrying early legal move: %s", early_fen)
             if lichess_online(self):
-                self.lichess_early_move(early_fen)  # a DGT board reports a position only once
+                self.lichess_early_move(early_fen)  # fork: it knows what the server waits for
+            else:
+                await Observable.fire(Event.FEN(fen=early_fen, retry=True, source_fen=self.state.game.fen()))
 
-    async def process_fen(self, fen: str, state: PicochessState):
+    def _early_user_fen_retry_still_valid(self, fen: str, source_fen: str | None) -> bool:
+        """Check a queued early-move retry against the board and game when it is handled.
+
+        The board may have changed (e.g. the piece was put back) after the retry was queued,
+        or the game may be in another position from which the same placement is also legal.
+        """
+        if self.state.game.fen() != source_fen:
+            logger.info("dropping early move retry, game changed since: %s", fen)
+            return False
+        if self.state.dgtmenu.get_dgt_fen() != fen:
+            logger.info("dropping early move retry, board changed since: %s", fen)
+            return False
+        if fen not in self.state.legal_fens:
+            logger.info("dropping early move retry, no longer a legal move: %s", fen)
+            return False
+        return True
+
+    async def process_fen(self, fen: str, state: PicochessState, artwork_lift_return: bool = False):
         """Process given fen like doMove, undoMove, takebackPosition, handleSliding."""
         handled_fen = True
         self.state.error_fen = None
@@ -2142,12 +2220,21 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
         # physical board matches, intermediate placements are setup input,
         # not moves, sliding moves, engine-move completion, or takebacks.
         if self.state.set_position_ack_target_fen:
-            action, new_game_code = pending_set_position_fen_action(
-                fen,
-                self.state.set_position_ack_target_fen,
-                bool(self.engine and self.engine.has_chess960()),
-                self.state.variant,
-            )
+            if self.state.set_position_ack_mame_start:
+                if not self.state.set_position_ack_ready:
+                    # Keep the original prompt deadline while pieces are being reset.
+                    if fen == self.state.set_position_ack_target_fen:
+                        self._clear_set_position_ack()
+                    return
+                action = "target" if fen == self.state.set_position_ack_target_fen else "wait"
+                new_game_code = None
+            else:
+                action, new_game_code = pending_set_position_fen_action(
+                    fen,
+                    self.state.set_position_ack_target_fen,
+                    bool(self.engine and self.engine.has_chess960()),
+                    self.state.variant,
+                )
             if action == "new_game":
                 logger.info("starting position cancels pending Set Pos")
                 self._clear_set_position_ack()
@@ -2174,6 +2261,8 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
             and not self.state.game_started
         )
 
+        kings_lifted = self.kings_lift_completed(fen)
+
         # Check for same position (use variant board_fen for atomic explosions)
         if ended_game_start_reset:
             logger.info("start position after ended game detected; treating as new game")
@@ -2184,6 +2273,12 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
             setpieces_switch_pending = bool(
                 self.state.position_mode and self.state.setpieces_switch_anchor_fen
             )
+            if kings_lifted:
+                # both kings were lifted and put back: next view instead of Coach or a window switch
+                logger.debug("both kings lifted and put back: next artwork view")
+                self.state.coach_triggered = False
+                setpieces_switch_pending = False
+                self.next_artwork_view()
             if self.state.set_position_ack_pending:
                 self.state.set_position_ack_pending = False
                 if not (self.state.position_mode and self.state.delay_fen_error == 1):
@@ -2220,10 +2315,10 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                     if not self.state.done_computer_fen:
                         await self.state.start_clock()
                 await DisplayMsg.show(Message.EXIT_MENU())
-                if setpieces_switch_pending:
+                if setpieces_switch_pending and artwork_lift_return:
                     await self.switch_artwork_window()
-            elif self.emulation_mode() and self.state.dgtmenu.get_engine_rdisplay() and self.state.artwork_in_use:
-                # switch windows/tasks
+            elif artwork_lift_return and not kings_lifted:
+                # a real single-piece lift and return: switch windows/tasks
                 await self.switch_artwork_window()
             self.reset_setpieces_window_switch()
         # Check if we have to undo a previous move (sliding)
@@ -2314,15 +2409,17 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                     # @todo - check valid here - dont reset position if valid
                     await self.set_picotutor_position()
                 logger.info("wrong color move -> sliding, reverting to: %s", self.state.game.fen())
-            legal_moves = list(_move_board.legal_moves)
-            move = legal_moves[state.last_legal_fens.index(fen)]
-            ok = await self.user_move(
-                move,
-                sliding=True,
-                legal_fens_before_move=list(self.state.last_legal_fens),
-            )
-            if not ok:
-                handled_fen = False
+            # without a pop the index belongs to an earlier position, not to _move_board
+            if handled_fen:
+                legal_moves = list(_move_board.legal_moves)
+                move = legal_moves[state.last_legal_fens.index(fen)]
+                ok = await self.user_move(
+                    move,
+                    sliding=True,
+                    legal_fens_before_move=list(self.state.last_legal_fens),
+                )
+                if not ok:
+                    handled_fen = False
 
         # allow playing/correcting moves for pico's side in TRAINING mode:
         elif fen in legal_fens_pico and self.state.interaction_mode in (Mode.TRAINING, Mode.PGNREPLAY):
@@ -2450,6 +2547,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
             game_end = self.state.check_game_state()
             game_generation = self.state.game_generation
             if game_end:
+                await self.update_elo(game_end.result)
                 self.state.legal_fens = []
                 self.state.legal_fens_after_cmove = []
                 if self.online_mode():
@@ -2621,7 +2719,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                     end_time_cmove_done = 0
 
                 self.state.legal_fens = compute_legal_fens(self.state.game, self.state.get_variant_board())
-                self._allow_early_user_fen_rescan()
+                await self._retry_early_user_fen()
                 self.start_brain_hint_timer()
 
                 if self.pgn_mode():
@@ -2790,8 +2888,9 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                 self.state.position_mode = False
                 await Observable.fire(Event.NEW_GAME(pos960=pos960))
             else:
-                if self.state.setpieces_switch_anchor_fen and fen != self.state.setpieces_switch_anchor_fen:
-                    self.state.setpieces_switch_armed = True
+                self.state.setpieces_switch_armed = (
+                    artwork_lift_return and fen == self.state.setpieces_switch_anchor_fen
+                )
                 self.state.error_fen = fen
                 self.start_fen_timer()
 
@@ -2977,7 +3076,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                     analysed_fen = getattr(play_result, "analysed_fen", "")
                 else:
                     # tutor not replacing engine analysis, so try normal engine analysis
-                    info_result = await self._require_engine().get_analysis(self.state.game)
+                    info_result = await self._require_engine().get_analysis(move_check_board)
                     info_list = info_result.get("info")
                     analysed_fen = str(info_result.get("fen") or "")
                 if info_list:
@@ -3586,17 +3685,64 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
             task.cancel()
             await asyncio.gather(task, return_exceptions=True)
 
-    def start_fen_timer(self):
-        """Start the fen timer in case an unhandled fen string been received from board."""
+    def start_fen_timer(self, callback=None):
+        """Start the board-position correction timer."""
         delay = 0
         if self.state.position_mode:
             delay = self.state.delay_fen_error  # if a fen error already occured don't wait too long for next check
         else:
             delay = 4
             self.state.delay_fen_error = 4
-        self.state.fen_timer = AsyncRepeatingTimer(delay, self.expired_fen_timer, self.loop, repeating=False)
+        self.state.fen_timer = AsyncRepeatingTimer(
+            delay, callback or self.expired_fen_timer, self.loop, repeating=False
+        )
         self.state.fen_timer.start()
         self.state.fen_timer_running = True
+
+    def _begin_mame_start_board_check(self):
+        """Guard a known placement mismatch as soon as the MAME game resets."""
+        if self.board_type not in (
+            dgt.util.EBoard.DGT, dgt.util.EBoard.CERTABO, dgt.util.EBoard.CHESSLINK,
+            dgt.util.EBoard.CHESSNUT, dgt.util.EBoard.ICHESSONE,
+        ):
+            return
+        self.state.stop_fen_timer()
+        self.state.error_fen = None
+        self.state.position_mode = False
+        self.reset_setpieces_window_switch()
+        target_fen = self.state.get_board_fen()
+        physical_fen = self.state.dgtmenu.get_dgt_fen()
+        if not physical_fen or physical_fen == target_fen or not self._placement_board_connected():
+            return
+
+        self._begin_set_position_ack(target_fen, physical_fen)
+        self.state.set_position_ack_mame_start = True
+
+    def _placement_board_connected(self) -> bool:
+        is_connected = getattr(self.dgtboard, "is_connected", None)
+        return bool(is_connected and is_connected())
+
+    async def _check_mame_start_board(self):
+        """Prompt only if the physical board still needs correction."""
+        self.state.fen_timer_running = False
+        if not self.state.set_position_ack_mame_start:
+            return
+        target_fen = self.state.set_position_ack_target_fen
+        physical_fen = self.state.dgtmenu.get_dgt_fen()
+        if (
+            not self._placement_board_connected()
+            or self.state.get_board_fen() != target_fen
+            or not physical_fen
+            or physical_fen == target_fen
+        ):
+            self._clear_set_position_ack()
+            return
+
+        logger.info("MAME start position differs from the physical board")
+        self.state.set_position_ack_ready = True
+        self.state.error_fen = physical_fen
+        self.state.position_mode = True
+        await DisplayMsg.show(Message.WRONG_FEN())
 
     # Analysis routing has four main cases.
     # IMPORTANT: `analyse()` has two outputs:
@@ -3629,6 +3775,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
         return decide_tutor_analysis(
             TutorAnalysisContext(
                 interaction_mode=self.state.interaction_mode,
+                variant=self.state.variant,
                 pgn_mode=self.pgn_mode(),
                 engine_should_skip_analyser=bool(self.engine and self.engine.should_skip_engine_analyser()),
                 engine_is_playing=self.eng_plays(),
@@ -3681,7 +3828,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
         """Return whether tutor analysis should run for the current mode."""
         if self.online_mode() or appboard_on(self) or trainer_on(self):
             return False  # no engine help against a person, and none while the game rests for a lesson
-        if not tutor_analysis_allowed_in_mode(self.state.interaction_mode):
+        if not tutor_analysis_allowed(self.state.interaction_mode, self.state.variant):
             return False
         if two_players_hold(self):
             return False  # fork: nor the tutor
@@ -3884,7 +4031,11 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
             await DisplayMsg.show(Message.WRONG_FEN())
             return
         if not self.state.set_ponder_turn(turn):
-            logger.warning("side change is only available in standard PONDER")
+            if self.state.interaction_mode == Mode.PONDER and self.state.variant == "chess":
+                logger.info("PONDER side change rejected: the other king would be in check")
+                await DisplayMsg.show(Message.WRONG_FEN())
+            else:
+                logger.warning("side change is only available in standard PONDER")
             return
 
         logger.info(
@@ -4046,20 +4197,27 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
             info_list_source = "tutor"
             analysed_fen = result.get("fen", "")
             web_tutor_snapshot = WebAnalysisSnapshot(info_list, analysed_fen)
-            if picotutor.get_board().fen() != self.state.game.fen():
+            # Tutor follows the announcement before the physical board confirms it.
+            expected_tutor_board = self.state.game
+            if self.state.done_computer_fen and self.state.done_move in self.state.game.legal_moves:
+                expected_tutor_board = self.state.game.copy(stack=False)
+                expected_tutor_board.push(self.state.done_move)
+            if picotutor.get_board().fen() != expected_tutor_board.fen():
                 logger.warning("picotutor board out of sync with game")
             info_list = depth_gated_analysis_info(
                 self.state.best_sent_depth, info_list, analysed_fen, self.state.game
             )
         elif source_action == AnalysisSourceAction.ENGINE_NON_PLAYING:
             # we need to analyse both sides without tutor - use engine analyser
-            result = await engine.get_analysis(self.state.game)
+            # read with the board the analyser was started on (variant FEN differs)
+            analysis_board = self.state.get_move_check_board()
+            result = await engine.get_analysis(analysis_board)
             info_list = result.get("info")
             info_list_source = "engine"
             analysed_fen = result.get("fen", "")
             web_engine_snapshot = WebAnalysisSnapshot(info_list, analysed_fen)
             info_list = depth_gated_analysis_info(
-                self.state.best_sent_depth, info_list, analysed_fen, self.state.game
+                self.state.best_sent_depth, info_list, analysed_fen, analysis_board
             )
             await self._start_or_stop_analysis_as_needed()
         else:
@@ -4088,7 +4246,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                 analysed_fen = result.get("fen", "")
                 web_engine_snapshot = WebAnalysisSnapshot(info_list, analysed_fen)
                 info_list = depth_gated_analysis_info(
-                    self.state.best_sent_depth, info_list, analysed_fen, self.state.game
+                    self.state.best_sent_depth, info_list, analysed_fen, analysis_board
                 )
             await self._start_or_stop_analysis_as_needed()
         if web_engine_snapshot and web_engine_snapshot.info:
@@ -4162,7 +4320,9 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
             cache_ponder = move
             if ponder_move is not None:
                 cache_ponder = ponder_move
-            self.state.best_sent_depth.set_best(info, analysed_fen, self.state.game, cache_ponder)
+            self.state.best_sent_depth.set_best(
+                info, analysed_fen, self.state.get_move_check_board(), cache_ponder
+            )
             # send depth before score as score is assembling depth in receiver end
             events.append(Event.NEW_DEPTH(depth=depth, fen=analysed_fen))
         if send_pv:
@@ -4277,6 +4437,8 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
             internal_fen = game_fen
             external_fen = self.state.error_fen
             fen_res = compare_fen(external_fen, internal_fen)
+            # both kings off for the view gesture: no Coach hint
+            kings_lift_pending = self.kings_lift_pending(external_fen)
             if self.state.set_position_ack_target_fen:
                 if self.state.set_position_ack_ready:
                     if fen_res:
@@ -4293,7 +4455,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                 else:
                     await self._finish_position_checkpoint_restore()
                 return
-            if fen_res and len(fen_res) > 4:
+            if fen_res and len(fen_res) > 4 and not kings_lift_pending:
                 lifted_piece_char = fen_res[4]
                 is_hand_mode = (
                     self.state.dgtmenu.get_picocoach() == PicoCoach.COACH_HAND
@@ -4327,6 +4489,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                 self.state.interaction_mode == Mode.PONDER
                 and self.state.flag_flexible_ponder
                 and not self.state.coach_triggered
+                and not kings_lift_pending
             ):
                 if (not self.state.newgame_happened) or self.state.flag_startup:
                     # molli: no error in analysis(ponder) mode => start new game with current fen
@@ -4352,11 +4515,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
 
                     if accepted_fen:
                         self.state.game = chess.Board(accepted_fen)
-                        # Sync variant boards with new position
-                        if self.state.variant == "3check" and self.state._threecheck_board is not None:
-                            self.state._threecheck_board.set_fen(accepted_fen)
-                        elif self.state.variant == "atomic" and self.state._atomic_board is not None:
-                            self.state._atomic_board.set_fen(accepted_fen)
+                        self.state.sync_variant_board()
                         self._update_variant_shared()
                         await self.engine.newgame(self.state.engine_board_copy(), False)
                         self.state.best_sent_depth.reset()
@@ -4401,13 +4560,9 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                 external_fen = self.state.error_fen
                 fen_res = compare_fen(external_fen, internal_fen)
 
-                if self.state.setpieces_switch_anchor_fen:
-                    if external_fen == self.state.setpieces_switch_anchor_fen:
-                        if self.state.setpieces_switch_armed:
-                            self.state.setpieces_switch_armed = False
-                            await self.switch_artwork_window()
-                    else:
-                        self.state.setpieces_switch_armed = True
+                if self.state.setpieces_switch_armed and external_fen == self.state.setpieces_switch_anchor_fen:
+                    self.state.setpieces_switch_armed = False
+                    await self.switch_artwork_window()
 
                 if (not self.state.position_mode) and fen_res:
                     lifted_piece_char = fen_res[4] if len(fen_res) > 4 else ""
@@ -4415,10 +4570,11 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                     is_hand_mode = (
                         self.state.dgtmenu.get_picocoach() == PicoCoach.COACH_HAND
                         and self.picotutor_mode()
+                        and not kings_lift_pending
                     )
                     self.state.coach_triggered_piece_type = None
                     if is_king_lift or is_hand_mode:
-                        self.state.coach_triggered = True
+                        self.state.coach_triggered = not kings_lift_pending
                         if not self.picotutor_mode():
                             self.state.position_mode = True
                         self.cancel_brain_hint_timer()
@@ -4531,7 +4687,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
         pgn_game: Game | None = None,
         show_headers: bool = True,
     ):
-        """Read game from PGN file"""
+        """Read a PGN and return the new game ID on successful setup."""
         logger.debug("molli: read game from pgn file")
 
         using_loaded_pgn_object = pgn_game is not None
@@ -4551,9 +4707,13 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
         if l_game_pgn is None:
             logger.warning("No PGN game found in %s", l_filename)
             return
+        if getattr(self.state, "set_position_ack_mame_start", False):
+            self._clear_set_position_ack()
+            self.state.position_mode = False
         engine = self._require_engine()
         picotutor = self._require_picotutor()
         clear_preserved_mame_history(self.shared)
+        loaded_game_id = history_scope(self.shared)["gameid"]
         loaded_pgn_has_variations = pgn_has_variations(l_game_pgn)
         self.state.loaded_pgn_has_variations = loaded_pgn_has_variations
         replay_regeneration_override = self.state.pgn_replay_tutor_regeneration_override
@@ -4591,6 +4751,8 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
             fen_board_valid = False
             logger.warning("Invalid board setup in PGN headers: %s", fen_header)
             self.state.game = chess.Board()
+        # start the variant board at the PGN root before the loaded moves are pushed
+        self.state.sync_variant_board()
         l_move = chess.Move.null()
 
         update_speed = 1.0
@@ -4630,7 +4792,6 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
         ensure_important_headers(l_game_pgn.headers)
         self.state.loaded_pgn_game = copy.deepcopy(l_game_pgn)
         self.state.loaded_pgn_filename = file_name
-        self.shared["loaded_pgn_game"] = copy.deepcopy(l_game_pgn)
 
         if show_pgn_headers:
             await DisplayMsg.show(Message.READ_GAME)
@@ -4659,7 +4820,6 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                     l_stop_at_halfmove = 0  # for DGT board its better with zero
 
         mame_engine_selected = engine.is_mame_engine()
-        published_pgn_game = l_game_pgn
         load_pgn_moves = should_load_pgn_moves(l_stop_at_halfmove)
         if load_pgn_moves:
             for l_move in l_game_pgn.mainline_moves():
@@ -4668,6 +4828,13 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                     # stop loading pgn game moves... Store them so user can step through them
                     break
             self._update_variant_shared()
+
+        # Browser live move entry and MCP both use the end of the published
+        # mainline. Keep the uncut source in state for explicit PGN replay.
+        if not start_replay and l_stop_at_halfmove is not None:
+            l_game_pgn = live_pgn_prefix(l_game_pgn, len(self.state.game.move_stack))
+        published_pgn_game = l_game_pgn
+        self.shared["loaded_pgn_game"] = copy.deepcopy(l_game_pgn)
 
         # take back last move in order to send it with user_move for web publishing
         # @ todo Pico V3 made user + engine move here = unnecessary waiting for engine move
@@ -4900,6 +5067,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                 self.state.autoplay_half_moves = 0  # remember last seen autoplay move
                 if self.state.interaction_mode == Mode.PGNREPLAY:
                     self._start_pgn_replay_autoplay()
+        return loaded_game_id
 
     def emulation_mode(self):
         emulation = False
@@ -5091,6 +5259,17 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
 
     async def event_consumer(self):
         """Event consumer for main"""
+        # A second selection must not replace self.engine while the first
+        # is still starting it. Keep the paired LEVEL events in order too.
+        selection_lock = asyncio.Lock()
+
+        async def dispatch(event):
+            if isinstance(event, (Event.LEVEL, Event.NEW_ENGINE)):
+                async with selection_lock:
+                    await self.process_main_events(event)
+            else:
+                await self.process_main_events(event)
+
         logger.debug("evt_queue ready")
         try:
             while True:
@@ -5104,7 +5283,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                 # @todo check if this should not do create_task either
                 # create_task should make program more responsive to user tasks
                 event_task = asyncio.create_task(
-                    process_queued_event(event, self.process_main_events, evt_queue)
+                    process_queued_event(event, dispatch, evt_queue)
                 )
                 track_event_task(event_task, self.event_tasks)
                 await asyncio.sleep(0.05)  # balancing message queues
@@ -5329,32 +5508,14 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
         self.state.flag_pgn_game_over = False
         self._set_game_started(True)
 
-    def _load_pgn_engine_games(self, pgn_file: str) -> None:
+    async def _load_pgn_engine_games(self, pgn_file: str) -> None:
         self.state.pgn_engine_games = []
         self.state.pgn_engine_game_index = -1
         self.state.pgn_engine_total_halfmoves = None
         self.state.pgn_engine_result = "*"
         if not pgn_file:
             return
-        try:
-            with open(pgn_file, encoding="utf-8-sig") as f:
-                while True:
-                    pgn_game = chess.pgn.read_game(f)
-                    if not pgn_game:
-                        break
-                    if getattr(pgn_game, "errors", []):
-                        logger.error("Skipping remaining PGN games after parse error: %s", pgn_game.errors)
-                        break
-                    headers = dict(pgn_game.headers)
-                    self.state.pgn_engine_games.append(
-                        {
-                            "headers": headers,
-                            "total_halfmoves": sum(1 for _ in pgn_game.mainline_moves()),
-                            "result": headers.get("Result", "*"),
-                        }
-                    )
-        except (OSError, ValueError) as exc:
-            logger.debug("Could not read pgn_engine file %s: %s", pgn_file, exc)
+        self.state.pgn_engine_games = await asyncio.to_thread(_read_pgn_engine_games, pgn_file)
 
     def _apply_pgn_engine_game(self, game_info: dict[str, Any]) -> None:
         headers = dict(game_info.get("headers", {}))
@@ -5414,7 +5575,11 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
             await self._board_connection_restored()
 
         elif isinstance(event, Event.FEN):
-            await self.process_fen(event.fen, self.state)
+            if getattr(event, "retry", False) and not self._early_user_fen_retry_still_valid(
+                event.fen, getattr(event, "source_fen", None)
+            ):
+                return
+            await self.process_fen(event.fen, self.state, getattr(event, "artwork_lift_return", False))
 
         elif isinstance(event, Event.KEYBOARD_MOVE):
             move = event.move
@@ -5461,27 +5626,45 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
             )
 
         elif isinstance(event, Event.NEW_ENGINE):
+            old_file = self.state.engine_file
+            was_emulation = self.emulation_mode()
             # Explicit engine selection is also an escape from pending Set Pos.
             self._clear_set_position_ack()
-            # if we are waiting for an engine move, get rid of that first
+            if was_emulation and not self.state.position_checkpoint_restore_pending:
+                # The previous MAME game's correction must end before replacing its engine.
+                self.state.position_mode = False
+                self.state.fen_error_occured = False
+                self.state.delay_fen_error = 4
+                self.reset_setpieces_window_switch()
+            # Stop an unfinished search. An announced move may still be awaiting the board.
             await self.get_rid_of_engine_move()
             self.state.best_sent_depth.reset()
             await DisplayMsg.show(Message.WEB_ANALYSIS(analysis={"source": "engine", "clear": True}))
-            old_file = self.state.engine_file
-            old_options = {}
+            pending_move_game = None
+            if (
+                not was_emulation
+                and "/mame/" not in old_file
+                and self.state.interaction_mode in (Mode.NORMAL, Mode.BRAIN, Mode.TRAINING)
+                and self.state.done_computer_fen
+                and self.board_type != dgt.util.EBoard.NOEBOARD
+                and not (self.online_mode() or self.pgn_mode() or self.remote_engine_mode())
+            ):
+                pending_move_game = (self.state.game_generation, self.state.variant)
             old_options = self.engine.get_pgn_options()
             # fork: to go back with all of them, startup() takes Name, Variant and more out
             untrimmed = getattr(self.engine, "startup_options", None)
             if isinstance(untrimmed, dict) and untrimmed:
                 old_options = {**old_options, **untrimmed}
+            old_variant = self.state.variant
             old_rspeed = self.state.dgtmenu.get_engine_rspeed()
             engine_fallback = False
             missing_roms = False  # fork: the new retro computer has no ROMs
             # Stop the old engine cleanly
-            if not self.emulation_mode():
+            if not was_emulation:
                 await self.stop_search()
             # Closeout the engine process and threads
 
+            was_pgn = self.pgn_mode()
             self.state.engine_file = event.eng["file"]
             self.state.artwork_in_use = False
             engine_file_to_load = self.state.engine_file  # assume not mame
@@ -5498,7 +5681,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                 # saved to picochess.ini only once the selection has succeeded
                 self.state.dgtmenu.set_retro_speed(1.0)
 
-            await DisplayMsg.show(Message.ENGINE_SETUP())
+            await DisplayMsg.show(Message.ENGINE_SETUP(preserve_pending_move=pending_move_game is not None))
             await self.engine.quit()
             # Load the new one and send self.args.
             uci_shell = self.uci_remote_shell if self.remote_engine_mode() and self.uci_remote_shell else self.uci_local_shell
@@ -5545,28 +5728,6 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                     sys.exit(-1)
             # All done - rock'n'roll
 
-            if (
-                self.emulation_mode()
-                and self.state.dgtmenu.get_engine_rdisplay()
-                and self.state.artwork_in_use
-                and not is_wayland_session()
-                and not self.state.dgtmenu.get_engine_rwindow()
-            ):
-                # Preserve the old X11 fullscreen fallback. Wayland startup mode
-                # is controlled by MAME -window/-nowindow parameters.
-                cmd = get_window_command("toggle_fullscreen")
-                if cmd:
-                    process = await asyncio.create_subprocess_shell(
-                        cmd,
-                        stdout=asyncio.subprocess.PIPE,
-                        stderr=asyncio.subprocess.PIPE,
-                    )
-                    stdout, stderr = await process.communicate()
-                    if process.returncode != 0:
-                        logger.error(
-                            "Command failed with return code %s: %s", process.returncode, stderr.decode()
-                        )
-
             startup_ok = await self.engine.startup(event.options, self.state.rating)
             if startup_ok:
                 # Initialize variant support from new engine settings
@@ -5610,6 +5771,13 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
 
             ModeInfo.set_retro_features(self.engine.get_mame_capabilities().retro_info())
 
+            # At move zero the next New Game is a position refresh and
+            # preserves headers. Retire replay metadata before that refresh.
+            if was_pgn and not self.pgn_mode():
+                ModeInfo.set_pgn_mode(mode=False)
+                self.shared.pop("headers", None)
+
+            continue_pending_game = False
             if self.online_mode() and not lichess_online(self):
                 await self.state.stop_clock()
                 await DisplayMsg.show(Message.ONLINE_LOGIN())
@@ -5617,8 +5785,8 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                 (
                     self.login,
                     own_color,
-                    self.self.own_user,
-                    self.self.opp_user,
+                    self.own_user,
+                    self.opp_user,
                     self.game_time,
                     self.fischer_inc,
                 ) = read_online_user_info()
@@ -5692,6 +5860,8 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                     self.state.game = chess.Board()
                 self.state.game.turn = chess.WHITE
                 self.state.reset_variant_board()
+                if not engine_fallback and self.emulation_mode() and not self.state.position_checkpoint_restore_pending:
+                    self._begin_mame_start_board_check()
                 self.state.play_mode = PlayMode.USER_WHITE
                 if self.pgn_mode():
                     self.engine.option("game_sequence", "forward")
@@ -5713,9 +5883,25 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
             else:
                 # issue #72 - avoid problems by not sending newgame to new engine
                 await self.engine.newgame(self.state.engine_board_copy(), send_ucinewgame=False)
-                # Still notify the display layer about the new game (variant info etc.)
-                await DisplayMsg.show(self.state.new_game_msg(newgame=False))
+                continue_pending_game = pending_move_game is not None and pending_move_game == (
+                    self.state.game_generation,
+                    self.state.variant,
+                ) and not self.remote_engine_mode()
+                if continue_pending_game:
+                    # The pending move belongs to the game. The ponder prediction
+                    # belonged to the previous engine and has no running search.
+                    self.state.pb_move = chess.Move.null()
+                else:
+                    if pending_move_game is not None and pending_move_game[0] == self.state.game_generation:
+                        self._clear_pending_engine_move()
+                        self.state.pb_move = chess.Move.null()
+                        self.state.legal_fens_after_cmove = []
+                    await DisplayMsg.show(self.state.new_game_msg(newgame=False))
 
+            if old_variant != "chess" and self.state.variant == "chess":
+                # Tutor's board stopped following the game in the variant; resync it before
+                # engine_mode() re-enables Tutor analysis. A reset game also drops old evaluations.
+                await self.set_picotutor_position(new_game=not self.state.game.move_stack)
             await self.engine_mode()
 
             if not engine_fallback and self.state.dgtmenu.get_engine_rspeed() != old_rspeed:
@@ -5759,10 +5945,13 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
             # Schedule cleanup of old objects
             gc.collect()
 
-            await self.set_wait_state(msg, not engine_fallback)
+            if continue_pending_game:
+                await self.set_wait_state(msg, start_search=False, preserve_play_mode=True)
+            else:
+                await self.set_wait_state(msg, not engine_fallback)
             if not engine_fallback:
                 await self.show_loaded_mame_capabilities()
-            if self.state.interaction_mode in (
+            if not continue_pending_game and self.state.interaction_mode in (
                 Mode.NORMAL,
                 Mode.BRAIN,
                 Mode.TRAINING,
@@ -5777,6 +5966,8 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
             # fork: read the name after the menu points at the engine that runs
             self.state.engine_text = self.state.dgtmenu.get_current_engine_name()
             self.state.dgtmenu.exit_menu()
+            if continue_pending_game and self.state.done_computer_fen:
+                await DisplayMsg.show(Message.EXIT_MENU(restore_pending_move=True))
             # here dont care if engine supports pondering, cause Mode.NORMAL from startup
             if (
                 not self.remote_engine_mode()
@@ -5830,7 +6021,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                 # read metadata directly from the PGN engine file (headers, move counts, end detection)
                 pgn_options = self.engine.get_pgn_options() or {}
                 pgn_file = pgn_options.get("pgn_game_file")
-                self._load_pgn_engine_games(pgn_file)
+                await self._load_pgn_engine_games(pgn_file)
                 self._advance_pgn_engine_game()
                 headers = self.shared.get("headers", {}) or {}
                 pgn_problem = headers.get("Problem", "")
@@ -5879,6 +6070,8 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                 if self.need_engine_analyser():
                     await asyncio.sleep(0.2)
                 await self.analyse(allow_autoplay=False)
+            if self.state.set_position_ack_mame_start and not self.state.fen_timer_running:
+                self.start_fen_timer(self._check_mame_start_board)
             # end of NEW_ENGINE
 
         elif (
@@ -5964,18 +6157,12 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                 event_game,
                 preserve_history=preserve_history,
             )
-            setup_fen = self.state.game.fen()
             if getattr(event, "from_scan", False):
                 clear_preserved_mame_history(self.shared)
 
             # Reset variant boards if active (new position = new state)
-            if self.state.variant == "3check" and self.state._threecheck_board is not None:
-                self.state._threecheck_board.set_fen(setup_fen)
-                self._update_variant_shared()
-            elif self.state.variant == "atomic" and self.state._atomic_board is not None:
-                self.state._atomic_board.set_fen(setup_fen)
-            elif self.state.variant == "racingkings" and self.state._racingkings_board is not None:
-                self.state._racingkings_board.set_fen(setup_fen)
+            self.state.sync_variant_board()
+            self._update_variant_shared()
 
             # see new_game
             await self.stop_search_and_clock()
@@ -6547,11 +6734,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                 bit_board.set_fen(bit_board.fen())
                 if bit_board.is_valid():
                     self.state.game = chess.Board(bit_board.fen())
-                    # Sync variant boards with new position
-                    if self.state.variant == "3check" and self.state._threecheck_board is not None:
-                        self.state._threecheck_board.set_fen(bit_board.fen())
-                    elif self.state.variant == "atomic" and self.state._atomic_board is not None:
-                        self.state._atomic_board.set_fen(bit_board.fen())
+                    self.state.sync_variant_board()
                     #  await self.stop_search_and_clock()
                     await self.engine.newgame(self.state.engine_board_copy())
                     self.state.best_sent_depth.reset()
@@ -6695,6 +6878,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                     await DisplayMsg.show(Message.SWITCH_SIDES(game=self.state.game.copy(), move=move))
 
         elif isinstance(event, Event.DRAWRESIGN):
+            self.state.kings_lifted_fen = ""
             if lichess_online(self) and await self.lichess_handle_drawresign(event.result):
                 pass  # the Lichess server decides and reports the result
             elif not self.state.game_declared:  # in case user leaves kings in place while moving other pieces
@@ -7309,7 +7493,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                             game_end = self.state.check_game_state()
                             game_generation = self.state.game_generation
                             if game_end:
-                                await self.update_elo(game_end)
+                                await self.update_elo(game_end.result)
                                 self.state.legal_fens = []
                                 self.state.legal_fens_after_cmove = []
                                 if self.online_mode():
@@ -7632,7 +7816,13 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                 show_headers = getattr(event, "show_headers", True)
                 if show_headers:
                     await DisplayMsg.show(Message.READ_GAME(pgn_filename=event.pgn_filename))
-                await self.read_pgn_file(event.pgn_filename, show_headers=show_headers)
+                loaded_game_id = None
+                try:
+                    loaded_game_id = await self.read_pgn_file(event.pgn_filename, show_headers=show_headers)
+                finally:
+                    on_complete = getattr(event, "on_complete", None)
+                    if on_complete is not None:
+                        on_complete(loaded_game_id)
                 await self._start_or_stop_analysis_as_needed()
 
         elif isinstance(event, Event.CONTLAST):
@@ -7795,6 +7985,16 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
         elif isinstance(event, Event.SET_RETRO_WINDOW):
             self.state.dgtmenu.set_retro_window(event.windowed)
             if self.emulation_mode() and self.state.dgtmenu.get_engine_rdisplay():
+                if self.state.artwork_in_use and self.artwork_overlay.desktop_managed:
+                    accepted = self.artwork_overlay.set_windowed(event.windowed)
+                    if self.artwork_overlay.desktop_backend == "wayland":
+                        if event.windowed:
+                            logger.info("Wayland artwork windowed setting applies on the next MAME start")
+                        elif not accepted:
+                            logger.warning("Wayland artwork overlay unavailable to apply fullscreen")
+                        return
+                    if accepted:
+                        return
                 cmd = get_window_command("switch_window_toggle_fullscreen")
                 if cmd:
                     process = await asyncio.create_subprocess_shell(
@@ -7810,6 +8010,13 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                             stderr.decode(),
                         )
 
+        elif isinstance(event, Event.SHOW_ARTWORK):
+            if self.artwork_shown():
+                self.artwork_overlay.show_artwork()
+
+        elif isinstance(event, Event.NEXT_RETRO_VIEW):
+            self.next_artwork_view()
+
         elif isinstance(event, Event.RSPEED):
             self.state.dgtmenu.set_retro_speed(event.rspeed)
             if self.emulation_mode():
@@ -7823,6 +8030,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
 
         elif isinstance(event, Event.RETRO_RESTART):
             # sound and artwork display are MAME start options: restart with a new game
+            await DisplayMsg.show(Message.SYSTEM_INFO(info={"rdisplay": self.state.dgtmenu.get_engine_rdisplay()}))
             if self.emulation_mode():
                 await self.restart_retro_engine()
 
@@ -7992,10 +8200,13 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
             await DisplayMsg.show(Message.SYSTEM_SHUTDOWN())
             # no messaging or events beyond this point
             await asyncio.sleep(3)  # molli allow more time (5) for commentary chat
-            shutdown(self.args.dgtpi, dev=event.dev)  # @todo make independant of remote eng
+            # The DGTPi shutdown waits on the clock service; keep it off the shared loop.
+            await asyncio.to_thread(shutdown, self.args.dgtpi, dev=event.dev)  # @todo make independant of remote eng
             await self.final_exit_or_reboot_cleanups()
 
-        elif isinstance(event, Event.REBOOT):
+        elif isinstance(event, (Event.REBOOT, Event.RESTART)):
+            # shortcut: the DGT Pi keeps rebooting until a service restart is tested on its clock
+            restart = isinstance(event, Event.RESTART) and not self.args.dgtpi
             await self.get_rid_of_engine_move()
             await self.pre_exit_or_reboot_cleanups()
             result = GameResult.ABORT
@@ -8009,12 +8220,19 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                     mode=self.state.interaction_mode,
                 )
             )
-            await DisplayMsg.show(Message.SYSTEM_REBOOT())
+            if not restart:
+                await DisplayMsg.show(Message.SYSTEM_REBOOT())
             # no messaging or events beyond this point
             await asyncio.sleep(3)  # molli allow more time (5) for commentary chat
-            reboot(
-                self.args.dgtpi and self.uci_local_shell.get() is None, dev=event.dev
-            )  # @todo make independant of remote eng
+            if restart:
+                # picochess.service starts PicoChess again on this exit status. The callers
+                # checked that the service runs this process; the kiosk browser reconnects.
+                logger.debug("PicoChess restart requested by (%s)", event.dev)
+                self.exit_status = RESTART_EXIT_STATUS
+            else:
+                reboot(
+                    self.args.dgtpi and self.uci_local_shell.get() is None, dev=event.dev
+                )  # @todo make independant of remote eng
             await self.final_exit_or_reboot_cleanups()
 
         elif isinstance(event, Event.EXIT):
@@ -8035,7 +8253,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
             # no messaging or events beyond this point
             await asyncio.sleep(3)  # molli allow more time (5) for commentary chat
             await asyncio.to_thread(stop_legacy_kiosk, web_port=self.args.web_server_port or 0)
-            exit_pico(self.args.dgtpi, dev=event.dev)  # @todo make independant of remote eng
+            await asyncio.to_thread(exit_pico, self.args.dgtpi, dev=event.dev)  # @todo make independant of remote eng
             await self.final_exit_or_reboot_cleanups()
 
         elif isinstance(event, Event.EMAIL_LOG):
@@ -8050,7 +8268,9 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                 sfrom=self.args.smtp_from,
             )
             body = "You probably want to forward this file to a picochess developer ;-)"
-            email_logger.send("Picochess LOG", body, "/opt/picochess/logs/{}".format(self.args.log_file))
+            await asyncio.to_thread(
+                email_logger.send, "Picochess LOG", body, "/opt/picochess/logs/{}".format(self.args.log_file)
+            )
 
         elif isinstance(event, Event.SET_VOICE):
             await DisplayMsg.show(
@@ -8079,7 +8299,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                 update_pico_v4()
             else:
                 # only update code to a specific tag
-                checkout_tag(event.tag)
+                await asyncio.to_thread(checkout_tag, event.tag)
             await DisplayMsg.show(Message.EXIT_MENU())
 
         elif isinstance(event, Event.UPDATE_ENGINES):
@@ -8088,8 +8308,12 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                 await DisplayMsg.show(Message.EXIT_MENU())
                 return
             await DisplayMsg.show(Message.UPDATE_PICO())
-            update_pico_engines()  # in utilities for now
+            scheduled = await asyncio.to_thread(update_pico_engines)
             await DisplayMsg.show(Message.EXIT_MENU())
+            if scheduled:
+                await Observable.fire(Event.REBOOT(dev=event.dev))
+            else:
+                await DisplayMsg.show(Message.SHOW_TEXT(text_string="Update failed"))
 
         elif isinstance(event, Event.REMOTE_ROOM):
             await DisplayMsg.show(Message.REMOTE_ROOM(inside=event.inside))
@@ -8126,27 +8350,6 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
         await self.engine.startup(old_options, self.state.rating)
         ModeInfo.set_retro_features(self.engine.get_mame_capabilities().retro_info())
         await self.stop_search_and_clock()
-
-        if (
-            self.state.dgtmenu.get_engine_rdisplay()
-            and not is_wayland_session()
-            and not self.state.dgtmenu.get_engine_rwindow()
-            and self.state.artwork_in_use
-        ):
-            # Preserve the old X11 fullscreen fallback. Wayland startup mode
-            # is controlled by MAME -window/-nowindow parameters.
-            cmd = get_window_command("toggle_fullscreen")
-            if cmd:
-                process = await asyncio.create_subprocess_shell(
-                    cmd,
-                    stdout=asyncio.subprocess.PIPE,
-                    stderr=asyncio.subprocess.PIPE,
-                )
-                stdout, stderr = await process.communicate()
-                if process.returncode != 0:
-                    logger.error(
-                        "Command failed with return code %s: %s", process.returncode, stderr.decode()
-                    )
         game_fen = self.state.game.board_fen()
         if self.state.variant == "racingkings":
             self.state.game = chess.Board("8/8/8/8/8/8/krbnNBRK/qrbnNBRQ w - - 0 1")

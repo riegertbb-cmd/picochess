@@ -17,7 +17,7 @@
     // Settings only. Nothing that ends a game, moves a piece or switches the computer off may happen by itself later.
     var AGAIN = ['new_engine', 'new_engine_book', 'new_time', 'picotutor', 'set_mode', 'lang', 'beep', 'set_voice', 'set_player',
         'voice_speed', 'voice_volume', 'rspeed', 'rsound', 'rdisplay', 'rwindow', 'phone_speaker', 'audio_backend',
-        'announcements', 'clock_hands'];
+        'announcements', 'clock_hands', 'set_engine_favorite'];
 
     var catalog = {};
     var me = null;         // what /login/status says
@@ -141,7 +141,7 @@
         var values = new URLSearchParams(body || '');
         var action = values.get('action');
         if (refused !== 'other' && AGAIN.indexOf(action) >= 0) {
-            var kind = action + ' ' + (values.get('tutor') || values.get('type') || '');
+            var kind = action + ' ' + (values.get('tutor') || values.get('type') || values.get('profile_id') || '');
             choices = choices.filter(function (one) { return one.kind !== kind; });
             choices.push({ kind: kind, body: body });
         }

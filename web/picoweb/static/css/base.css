@@ -21,6 +21,21 @@ body {
     overflow-y: auto !important;
 }
 
+.pgnBoundary {
+    display: inline-block;
+    border: 1px solid currentColor;
+    border-radius: 0.3em;
+    padding: 0.12em 0.35em;
+    font-size: 0.8em;
+    line-height: 1.15;
+    vertical-align: middle;
+}
+
+.gameMoves .exploreMove a {
+    text-decoration: underline dotted;
+    text-underline-offset: 0.18em;
+}
+
 .gameVariation {
     font-size: max(1.5vw, 1.1rem);
     display: block;
@@ -1356,6 +1371,23 @@ piece {
     transform: translateY(1px);
 }
 
+.pico-show-artwork-btn {
+    width: 44px;
+    height: 44px;
+    border-radius: 8px;
+    touch-action: manipulation;
+}
+
+.pico-show-artwork-btn[hidden] {
+    display: none;
+}
+
+@media (orientation: portrait) {
+    .pico-show-artwork-btn {
+        display: none;
+    }
+}
+
 .pico-clock-menu-back-btn {
     border-color: rgba(231, 164, 45, 0.7);
     background: rgba(231, 164, 45, 0.14);
@@ -2231,6 +2263,24 @@ piece {
     background-clip: content-box;
 }
 
+@media (pointer: coarse), (any-pointer: coarse) {
+    .pico-picker-col::-webkit-scrollbar,
+    .pico-subpanel-list::-webkit-scrollbar {
+        width: 40px;
+    }
+
+    .pico-picker-col::-webkit-scrollbar-track,
+    .pico-subpanel-list::-webkit-scrollbar-track {
+        border-radius: 20px;
+    }
+
+    .pico-picker-col::-webkit-scrollbar-thumb,
+    .pico-subpanel-list::-webkit-scrollbar-thumb {
+        border-radius: 20px;
+        border-width: 2px;
+    }
+}
+
 .pico-subpanel-group {
     margin: 0.45rem 0 0.1rem;
     padding: 0 0.25rem;
@@ -2653,4 +2703,24 @@ html[data-theme="dark"] .promotion-overlay square {
 
 .pico-col-back:hover {
     background: rgba(255, 255, 255, 0.08);
+}
+
+.pico-engine-picker-row {
+    display: flex;
+    align-items: stretch;
+    gap: 0.4rem;
+    width: 100%;
+}
+
+.pico-engine-picker-row .pico-engine-picker-item {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.pico-engine-favorite {
+    flex: 0 0 44px;
+    min-width: 44px;
+    min-height: 44px;
+    font-size: 1.35rem;
+    line-height: 1;
 }

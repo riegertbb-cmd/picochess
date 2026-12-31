@@ -24,7 +24,7 @@ import chess  # type: ignore
 import chess.variant  # type: ignore
 from pgn import ModeInfo, replay_variant_board
 from appboard.clock import AppBoardClockMixin  # fork
-from utilities import DisplayMsg, Observable, DispatchDgt, AsyncRepeatingTimer, get_window_command
+from utilities import DisplayMsg, Observable, DispatchDgt, AsyncRepeatingTimer, write_picochess_ini
 from timecontrol import TimeControl
 from dgt.menu import DgtMenu
 from dgt.util import ClockSide, ClockIcons, BeepLevel, Mode, GameResult, TimeMode, PlayMode, PicoCoach, Top, flip_board_fen
@@ -61,6 +61,7 @@ class DgtDisplay(AppBoardClockMixin, DisplayMsg):
         self.last_pos_start = True
         self._setpieces_restore_pending = False
         self._start_position_restore_pending = False
+        self._reset_artwork_lift()
 
         self.drawresign_fen = None
         self.have_seen_a_fen: bool = False  # issue #76 - avoid reboot/restart/exit looping
@@ -321,11 +322,14 @@ class DgtDisplay(AppBoardClockMixin, DisplayMsg):
         except ValueError:
             evaluation = text_depth + " - | " + text_score + " - "
 
+        move_text = " - "
         if self.hint_move:
-            bit_board = chess.Board(self.hint_fen)
-            move_text = bit_board.san(self.hint_move)
-        else:
-            move_text = " - "
+            try:
+                # 3check FENs carry a check-count field that a standard chess.Board rejects
+                bit_board = chess.variant.find_variant(self._current_variant)(self.hint_fen)
+                move_text = bit_board.san(self.hint_move)
+            except (ValueError, AssertionError) as exc:
+                logger.debug("hint move %s not shown for fen %s: %s", self.hint_move, self.hint_fen, exc)
         short = True
         move_lang = self._move_language(move_text, self.dgttranslate.language, self.dgttranslate.capital, short)
         score.web_text = evaluation + " | " + move_lang
@@ -512,7 +516,43 @@ class DgtDisplay(AppBoardClockMixin, DisplayMsg):
             elif button == -0x40:
                 await self._process_lever(right_side_down=False, dev=message.dev)
 
-    async def _process_fen(self, fen, raw):
+    def _reset_artwork_lift(self) -> None:
+        self._last_artwork_scan = None
+        self._artwork_lift = None
+
+    def _track_artwork_lift(self, fen: str, raw: bool, timestamp: float) -> bool:
+        """Recognize a single piece removed and restored on consecutive changed board scans."""
+        if not raw:
+            self._reset_artwork_lift()
+            return False
+
+        previous_fen = self._last_artwork_scan
+        if previous_fen == fen:
+            return False
+        self._last_artwork_scan = fen
+
+        lift = self._artwork_lift
+        self._artwork_lift = None
+        if lift and fen == lift[0]:
+            # Ignore brief sensor flicker and returns to a long-abandoned lift.
+            if 0.12 <= timestamp - lift[1] <= 15:
+                logger.debug("confirmed physical lift-and-return for artwork")
+                return True
+            return False
+
+        if previous_fen:
+            before = chess.BaseBoard(previous_fen)
+            after = chess.BaseBoard(fen)
+            removed = before.occupied & ~after.occupied
+            if removed.bit_count() == 1:
+                before.remove_piece_at(chess.msb(removed))
+                if before.board_fen() == fen:
+                    self._artwork_lift = (previous_fen, timestamp)
+        return False
+
+    async def _process_fen(self, message):
+        fen = message.fen
+        raw = message.raw
         level_map = (
             "rnbqkbnr/pppppppp/8/q7/8/8/PPPPPPPP/RNBQKBNR",
             "rnbqkbnr/pppppppp/8/1q6/8/8/PPPPPPPP/RNBQKBNR",
@@ -603,8 +643,8 @@ class DgtDisplay(AppBoardClockMixin, DisplayMsg):
             fen = flip_board_fen(fen)
 
         logger.debug("DGT-Fen [%s]", fen)
-        rescan_allowed = self.dgtmenu.consume_dgt_fen_rescan(fen)
-        if fen == self.dgtmenu.get_dgt_fen() and not rescan_allowed:
+        artwork_lift_return = self._track_artwork_lift(fen, raw, message.timestamp)
+        if fen == self.dgtmenu.get_dgt_fen() and not artwork_lift_return:
             logger.debug("ignore same fen")
             self.have_seen_a_fen = True
             return
@@ -747,34 +787,14 @@ class DgtDisplay(AppBoardClockMixin, DisplayMsg):
             pos960 = bit_board.chess960_pos(ignore_castling=True)
             if pos960 is not None:
                 if pos960 == 518 or self.dgtmenu.get_engine_has_960():
-                    if self._setpieces_restore_pending:
-                        logger.debug("bypassing start-position new-game map after set pieces restore")
+                    if self._setpieces_restore_pending or self._start_position_restore_pending:
+                        logger.debug("bypassing start-position new-game map after board restore")
                         self._setpieces_restore_pending = False
                         self._start_position_restore_pending = False
-                        await Observable.fire(Event.FEN(fen=fen))
+                        await Observable.fire(Event.FEN(fen=fen, artwork_lift_return=artwork_lift_return))
                         self.have_seen_a_fen = True
                         return
-                    if self._start_position_restore_pending:
-                        logger.debug("bypassing start-position new-game map after quick restore")
-                        self._start_position_restore_pending = False
-                        await Observable.fire(Event.FEN(fen=fen))
-                        self.have_seen_a_fen = True
-                        return
-                    if self.last_pos_start:
-                        # trigger window switch
-                        if ModeInfo.get_emulation_mode() and self.dgtmenu.get_engine_rdisplay():
-                            cmd = get_window_command("switch_window")
-                            if cmd:
-                                process = await asyncio.create_subprocess_shell(
-                                    cmd,
-                                    stdout=asyncio.subprocess.PIPE,
-                                    stderr=asyncio.subprocess.PIPE,
-                                )
-                                stdout, stderr = await process.communicate()
-                                if process.returncode != 0:
-                                    logger.error("Command failed with error: %s", stderr.decode())
-                    else:
-                        self.last_pos_start = True
+                    self.last_pos_start = True
                     self._start_position_restore_pending = False
                     logger.debug("map: New game")
                     await Observable.fire(Event.NEW_GAME(pos960=pos960))
@@ -784,7 +804,7 @@ class DgtDisplay(AppBoardClockMixin, DisplayMsg):
             else:
                 self._setpieces_restore_pending = False
                 self._start_position_restore_pending = self.last_pos_start
-                await Observable.fire(Event.FEN(fen=fen))
+                await Observable.fire(Event.FEN(fen=fen, artwork_lift_return=artwork_lift_return))
         self.have_seen_a_fen = True  # remember that we have seen a fen for issue #76
 
     async def _process_engine_ready(self, message):
@@ -1312,12 +1332,14 @@ class DgtDisplay(AppBoardClockMixin, DisplayMsg):
         _, _, _, rnk_5, rnk_4, _, _, _ = self.dgtmenu.get_dgt_fen().split("/")
         return "8/8/8/" + rnk_5 + "/" + rnk_4 + "/8/8/8"
 
-    async def _exit_display(self, devs=None):
+    async def _exit_display(self, devs=None, *, restore_pending_move=False):
         if self.appboard_is_on():
             await self.appboard_show_again()
             return
         if devs is None:  # prevent W0102 error
             devs = {"ser", "i2c", "web"}
+        if restore_pending_move and not self.play_move:
+            return
         if self.play_move and self.dgtmenu.get_mode() in (
             Mode.NORMAL,
             Mode.BRAIN,
@@ -1326,14 +1348,14 @@ class DgtDisplay(AppBoardClockMixin, DisplayMsg):
             Mode.TRAINING,
         ):
             side = self._get_clock_side(self.play_turn)
-            beep = self.dgttranslate.bl(BeepLevel.BUTTON)
+            beep = self.dgttranslate.bl(BeepLevel.NO if restore_pending_move else BeepLevel.BUTTON)
             text = Dgt.DISPLAY_MOVE(
                 move=self.play_move,
                 fen=self.play_fen,
                 side=side,
                 wait=True,
                 # fork: without a DGT clock the display went back to the times after a second
-                maxtime=0 if lichess_is_on() else 1,
+                maxtime=0 if restore_pending_move or lichess_is_on() else 1,
                 beep=beep,
                 devs=devs,
                 uci960=self.uci960,
@@ -1341,7 +1363,8 @@ class DgtDisplay(AppBoardClockMixin, DisplayMsg):
                 capital=self.dgttranslate.capital,
                 long=self.dgttranslate.notation,
             )
-            await DispatchDgt.fire(Dgt.LIGHT_SQUARES(uci_move=self.play_move.uci(), devs={"ser", "web"}))
+            if not restore_pending_move:
+                await DispatchDgt.fire(Dgt.LIGHT_SQUARES(uci_move=self.play_move.uci(), devs={"ser", "web"}))
         else:
             text = None
             if self._inside_main_menu():
@@ -1588,9 +1611,14 @@ class DgtDisplay(AppBoardClockMixin, DisplayMsg):
 
         elif isinstance(message, Message.DGT_FEN):
             if self.dgtmenu.inside_updt_menu():
+                self._reset_artwork_lift()
                 logger.debug("inside update menu => ignore fen %s", message.fen)
             else:
-                await self._process_fen(message.fen, message.raw)
+                await self._process_fen(message)
+
+        elif isinstance(message, Message.EBOARD_CONNECTION):
+            if not message.connected:
+                self._reset_artwork_lift()
 
         elif isinstance(message, Message.DGT_CLOCK_VERSION):
             await DispatchDgt.fire(Dgt.CLOCK_VERSION(main=message.main, sub=message.sub, devs={message.dev}))
@@ -1635,6 +1663,7 @@ class DgtDisplay(AppBoardClockMixin, DisplayMsg):
             await DispatchDgt.fire(self.dgttranslate.text("Y00_errorjack"))
 
         elif isinstance(message, Message.DGT_EBOARD_VERSION):
+            self._reset_artwork_lift()
             if self.dgtmenu.inside_updt_menu():
                 logger.debug("inside update menu => board channel not displayed")
             else:
@@ -1680,15 +1709,14 @@ class DgtDisplay(AppBoardClockMixin, DisplayMsg):
         elif isinstance(message, Message.DGT_NO_EBOARD_ERROR):
             if self._is_board_connected():
                 logger.debug("discarding stale no-eBoard message after connection")
-            elif (
-                self.dgtmenu.inside_updt_menu()
-                or self.dgtmenu.inside_main_menu()
-                or self.dgtmenu.is_no_eboard_spinner_suppressed()
-            ):
-                pass  # avoid filling logbook with DGT search
-                # logger.debug("inside menu => board error not displayed")
             else:
-                await DispatchDgt.fire(message.text)
+                self._reset_artwork_lift()
+                if not (
+                    self.dgtmenu.inside_updt_menu()
+                    or self.dgtmenu.inside_main_menu()
+                    or self.dgtmenu.is_no_eboard_spinner_suppressed()
+                ):
+                    await DispatchDgt.fire(message.text)
 
         elif isinstance(message, Message.DGT_NO_CLOCK_ERROR):
             pass
@@ -1716,7 +1744,10 @@ class DgtDisplay(AppBoardClockMixin, DisplayMsg):
             logger.debug("user ignored move %s", message.move)
 
         elif isinstance(message, Message.EXIT_MENU):
-            await self._exit_display()
+            if getattr(message, "restore_pending_move", False):
+                await self._exit_display(restore_pending_move=True)
+            else:
+                await self._exit_display()
 
         elif isinstance(message, Message.WRONG_FEN):
             self._setpieces_restore_pending = True
@@ -1773,7 +1804,8 @@ class DgtDisplay(AppBoardClockMixin, DisplayMsg):
             await DispatchDgt.fire(self.dgttranslate.text("C10_seeking"))
 
         elif isinstance(message, Message.ENGINE_SETUP):
-            self._reset_moves_and_score()
+            if not getattr(message, "preserve_pending_move", False):
+                self._reset_moves_and_score()
             self.c_last_player = ""
             self.c_time_counter = 0
             await DispatchDgt.fire(self.dgttranslate.text("C20_enginesetup"))

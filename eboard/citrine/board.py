@@ -58,7 +58,7 @@ import re
 from typing import Optional
 
 import chess
-import serial_asyncio  # type: ignore  (pip install pyserial-asyncio)
+import serial_asyncio  # type: ignore[import-untyped]  # pip install pyserial-asyncio
 
 from appboard.clock import NOTICES
 from dgt.api import Event, Message
@@ -77,6 +77,9 @@ _STOPBITS = 1
 _XONXOFF  = False    # ← must be False  (Citrine has no flow control)
 _RTSCTS   = False    # ← must be False
 _RETRY_AFTER = 3     # seconds until the next attempt to reach the Citrine
+
+# Seconds after an echo in which an identical line is the echo of the second send
+_ECHO_REPEAT_WINDOW = 0.5
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Promotion letter -> chess piece type
@@ -174,7 +177,7 @@ def _novag_to_move(body: str, turn: chess.Color) -> Optional[chess.Move]:
 
 
 def _normalise_for_echo(text: str) -> str:
-    """Strip separators for echo comparison."""
+    """Strip separators for echo comparison. Fork: not the move number, see _handle_move_line()."""
     return text.upper().replace("-", "").replace("X", "").replace("/", "").strip()
 
 
@@ -219,6 +222,10 @@ class NovagDisplay(DisplayMsg):
                     await self._citrine_board.set_computer_color(computer_white)
                 elif isinstance(message, Message.APPBOARD):
                     await self._follow_app(message)
+                elif isinstance(message, Message.START_NEW_GAME):
+                    await self._citrine_board.follow_game(message.game, message.newgame)
+                elif isinstance(message, Message.TAKE_BACK):
+                    await self._citrine_board.follow_game(message.game, False)
             except Exception as exc:
                 logger.error("NovagDisplay: error processing message: %s", exc)
             finally:
@@ -272,6 +279,9 @@ class NovagBoard:
         # Last computer move sent (normalised), used to suppress echo
         self._last_sent: Optional[str] = None
         self._last_sent_move: Optional[chess.Move] = None
+        # Loop time until which a repeat of the consumed echo is still an echo
+        # (send_move sends every move twice); None until the first echo arrives.
+        self._echo_deadline: Optional[float] = None
 
         # Current side to move – maintained externally via set_turn()
         self._turn = chess.WHITE
@@ -291,6 +301,11 @@ class NovagBoard:
         # alternating USER_WHITE/USER_BLACK) can no longer trigger a spurious 'F'
         # board flip — which previously broke successive take-backs.
         self._orientation_locked = False
+
+        # True while the Citrine sits in a fresh game it was just reset to
+        # (connect, new_game() or its own NEW GAME button), so new_game()
+        # does not send a redundant N.
+        self._at_new_game = True
 
         self.board_version = "Novag Citrine"
 
@@ -466,8 +481,13 @@ class NovagBoard:
         Must be called when picochess starts a fresh game (not in response
         to the board's own NEW GAME button – that arrives as an event).
         """
-        if not self._connected:
+        # Fork: the game here begins anew even while the cable is out; _greet() sends N then.
+        self._game = chess.Board()
+        self._missed = None
+        self._last_sent_move = None
+        if not self._connected or self._at_new_game:
             return
+        self._at_new_game = True
         self._turn       = chess.WHITE
         self._last_sent  = None
         self._computer_is_white = False   # N resets the board to computer=Black
@@ -498,12 +518,14 @@ class NovagBoard:
         # Store normalised version for echo suppression
         self._last_sent = _normalise_for_echo(payload)
         self._last_sent_move = move
+        self._echo_deadline = None
         cmd = "m" + payload
         logger.info("NovagBoard → move %s  (cmd %r)", move.uci(), cmd)
         await self._send(cmd)
         await asyncio.sleep(0.15)
         await self._send(cmd)          # second send — Citrine needs it to light LEDs
         self._turn = not board.turn    # next to move is the opponent
+        self._at_new_game = False
         if not self._connected and self._game.board_fen() == board.board_fen():
             self._missed = (move, board.copy())  # Fork: the cable was pulled out just now
 
@@ -548,6 +570,21 @@ class NovagBoard:
         begins, self._app_uses_board = is_on and not self._app_uses_board, is_on
         if begins:
             await self._show_position()
+
+    async def follow_game(self, game: chess.Board, newgame: bool) -> None:
+        """
+        PicoChess has begun a new game or taken a move back.
+
+        Fork: Lichess and a chess app compare positions, so there the game of the Citrine stays the
+        measure: the player takes moves back on it. Only a game from the start is begun anew on it.
+        """
+        from_start = not game.move_stack and game.fen() == chess.STARTING_FEN
+        if newgame and from_start and not self._at_new_game:
+            await self.new_game()
+            if self._positions_are_wanted():
+                await self._show_position()
+        if not self._positions_are_wanted():
+            self.set_turn(game.turn)
 
     # ─────────────────────────────────────────────────────────────────────────
     # Internal helpers
@@ -640,6 +677,7 @@ class NovagBoard:
             self._game = chess.Board()
             self._computer_is_white = False
             self._orientation_locked = False
+            self._at_new_game = True
             if self._positions_are_wanted():
                 await self._show_position()
             else:
@@ -698,13 +736,12 @@ class NovagBoard:
         except ValueError:
             n = 0
 
-        # Fork: only a note in the log. The events that were fired here do not exist,
-        # and the exception ended the read loop, so that the board was dead until a
-        # restart. PicoChess itself finds mate, stalemate and too little material from
-        # the moves, but a repetition only when it is fivefold and moves without a
-        # capture or pawn move only after 75: a draw that the board declares earlier
-        # does not end the game here.
-        logger.info("NovagBoard: the board reports %s", "a draw" if n < 5 else "checkmate")
+        # There is no event for a board-reported result: picochess detects mate and
+        # draws from the moves itself, so only log the board's verdict.
+        # Fork: a repetition is found only when it is fivefold and moves without a
+        # capture or pawn move only after 75, so a draw that the board declares
+        # earlier does not end the game here.
+        logger.info("NovagBoard: board reports %s", "a draw" if n < 5 else "checkmate")
 
     async def _handle_move_line(self, body: str) -> None:
         """
@@ -717,18 +754,23 @@ class NovagBoard:
         Fork: the echo has a move number like every other line, says
         https://empiricalrabbit.blogspot.com/p/updated-novag-citrine-interface.html
         (its program compares number and colour of the echo with its own board).
-        Such an echo is not discarded, and PicoChess takes the move as made. An
+        Such an echo is not discarded, and PicoChess takes the move as made; the
+        original program discards it since 4.4.2, and the move of the engine would
+        then never count as made. An
         echo without a number is noted, so that the game here stays complete.
         """
         # ── Echo suppression ─────────────────────────────────────────────────
-        if self._last_sent is not None:
-            if _normalise_for_echo(body) == self._last_sent:
+        # The move is sent twice, so a repeat shortly after the first echo is
+        # still an echo. Later, the same text is a real reply (e.g. O-O after O-O).
+        if self._last_sent is not None and _normalise_for_echo(body) == self._last_sent:
+            now = self._loop.time()
+            if self._echo_deadline is None or now < self._echo_deadline:
                 logger.debug("NovagBoard: suppressed echo of %r", body)
-                self._last_sent = None   # consume the echo
-                if self._last_sent_move and self._last_sent_move in self._game.legal_moves:
+                if self._echo_deadline is None and self._last_sent_move in self._game.legal_moves:
                     self._game.push(self._last_sent_move)
                     if self._positions_are_wanted():
                         await self._show_position()
+                self._echo_deadline = now + _ECHO_REPEAT_WINDOW
                 return
 
         # ── Parse human move ─────────────────────────────────────────────────
@@ -748,6 +790,7 @@ class NovagBoard:
         # A real move has been played: freeze the board orientation for the rest
         # of the game so post-take-back PLAY_MODE messages cannot flip it.
         self._orientation_locked = True
+        self._at_new_game = False
 
         # Flip turn tracker
         self._turn = not self._turn

@@ -2883,25 +2883,26 @@ class LichessBoardLookTest(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(event, Event.FEN)
         self.assertEqual("the position", event.fen)
 
-    def test_main_loop_hands_an_early_move_to_lichess(self):
-        # PicoChess notices the case itself and then waits for the board to report the
-        # position again, which a DGT board does not do.
+    @patch("mainloop.Observable.fire", new_callable=AsyncMock)
+    async def test_main_loop_hands_an_early_move_to_lichess(self, fire):
+        # PicoChess notices the case itself and looks at the position again. On Lichess the host does it.
         early = "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R"
         for lichess_on, calls in ((True, 1), (False, 0)):
             controller = object.__new__(MainLoop)
             menu = Mock()
             menu.get_dgt_fen.return_value = early
-            controller.state = types.SimpleNamespace(error_fen=early, legal_fens=[early], dgtmenu=menu)
+            controller.state = types.SimpleNamespace(error_fen=early, legal_fens=[early], dgtmenu=menu, game=chess.Board())
             controller.lichess = types.SimpleNamespace(enabled=lichess_on)
             controller.lichess_early_move = Mock()
-            controller._allow_early_user_fen_rescan()
-            menu.allow_dgt_fen_rescan.assert_called_once_with(early)  # as before
+            fire.reset_mock()
+            await controller._retry_early_user_fen()
             self.assertEqual(calls, controller.lichess_early_move.call_count)
+            self.assertEqual(1 - calls, fire.await_count)
             if calls:
                 controller.lichess_early_move.assert_called_once_with(early)
         controller.state.legal_fens = []  # not a move: nothing is taken
         controller.lichess = types.SimpleNamespace(enabled=True)
-        controller._allow_early_user_fen_rescan()
+        await controller._retry_early_user_fen()
         controller.lichess_early_move.assert_not_called()
 
     async def test_opponents_move_tells_whether_it_was_taken(self):

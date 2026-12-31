@@ -70,7 +70,9 @@ This fork of Picochess focuses on:
 - Engines, books, and games database are distributed as external resource packs.
 - The obooksrv dataset is now read directly in `server.py` without an external service.
 - Built-in replay mode, while preserving the original PGN Replay engine.
-- Refreshed web client experience.
+- The web client's Analyses tab shows live engine and Tutor analysis, with optional browser-based Stockfish analysis.
+- The Watcher tab lists mistakes and blunders found during play when PicoTutor Watcher is enabled.
+- A multilingual touchscreen menu and touch-friendly web client designed primarily for 5–10-inch Raspberry Pi screens, phones, and tablets.
 
 User Manual
 -----------
@@ -82,8 +84,15 @@ Requirements
 - Raspberry Pi 3, Pi 4, Pi 5 (aarch64) or a Linux computer (x86_64)
 - RaspiOS Bookworm 64bit or Trixie 13 (released in 2025). Wayland is supported. Web/desktop installs default to `audio-backend = native`. DGTPi clock users may need either `native` or `sox`, depending on the Pi audio setup.
 
+On Bookworm the installer uses older `small` packages on both architectures
+and older `large` and MAME packages on aarch64. On x86_64 Bookworm, choose
+`small` for compatibility or confirm `large` to install v4.4.1 despite its
+newer library requirements. See
+[Linux runtime compatibility](install-engines.md#linux-runtime-compatibility).
+
 Alternatively, use 64-bit Windows 10/11 (x64/AMD64) or macOS on Apple silicon
-or 64-bit Intel, with native CPython 3.11-3.13. Follow the
+or 64-bit Intel, with native CPython (3.11-3.15 on Windows, 3.11-3.13 on
+macOS). Follow the
 [Windows installation](#windows-installation) or
 [macOS installation](#macos-installation) section below.
 
@@ -134,6 +143,8 @@ How to open the web page and play?
 Use `localhost` in your browser to open the web page. If you are running on another machine replace `localhost` with the IP address of your Pi. If you use a firewall, ensure the Picochess web port is allowed.
 For headless setups (for example DGT3000), you can use your phone browser as both display and audio output instead of local speakers.
 
+For local applications that follow a game, see the [experimental Event API](event-api.md).
+
 Wi-Fi setup (no network on first boot)
 --------------------------------------
 If your Pi boots without Wi‑Fi configured, you can set it from the web UI:
@@ -177,6 +188,61 @@ sessions are not affected. On normal updates, an existing `~/kiosk.sh` is
 refreshed from the repository and its previous contents are saved as
 `~/kiosk.sh.backup`. To keep a customized kiosk script unchanged, add an exact
 `# no update` comment line to it. Explicit `reset` mode overrides this marker.
+
+Switching between the local web board and retro artwork (experimental)
+---------------------------------------------------------------------
+With `board-type = noeboard` and `rdisplay = True`, open the live board on
+localhost and select a retro engine with artwork. Leave Explore off.
+
+- In landscape, tap the right arrow at the far end of the clock row to show
+  the current artwork. The arrow appears when a MAME engine is selected and
+  Retro Display is enabled.
+- Drag any piece, including either king, at least one square away and back to
+  its starting square within three seconds. Release it there to show the
+  current artwork.
+- In MAME, tap the return icon at the top right to go back to PicoChess.
+  Tap the right arrow below it to cycle to the next view while MAME stays open.
+- **System → Retro View** also advances the view, including from an
+  authenticated remote web client.
+
+The Linux helper uses GTK 3 and PyGObject from the system Python. On
+Raspberry Pi with labwc, the native Wayland helper uses `wlrctl` and the GTK
+Layer Shell bindings (`gir1.2-gtklayershell-0.1`). `install-picochess.sh`
+attempts to install these dependencies when available.
+
+Run `printf '%s\n' "$WAYLAND_DISPLAY" "$XDG_RUNTIME_DIR"` in a terminal in the
+Pi desktop session to find the values for `picochess.service`. Run
+`sudo systemctl edit picochess.service` and add a persistent drop-in using
+those values. A typical setup for the `pi` user is shown below.
+
+```ini
+[Service]
+Environment=WAYLAND_DISPLAY=wayland-0
+Environment=XDG_RUNTIME_DIR=/run/user/1000
+```
+
+Save the drop-in and run `sudo systemctl restart picochess.service` to apply
+it. The drop-in is loaded on subsequent boots. Use
+`window-control-backend = auto` and select **Retro Window → Fullscreen**
+(`rwindow = False`). MAME runs with `-window` and labwc provides fullscreen,
+so the overlay can receive touch input. After switching back to **Windowed**,
+restart the MAME engine to apply the setting.
+
+The X11 helper uses `xdotool` and the Wnck 3 bindings (`gir1.2-wnck-3.0` on
+Debian). On GNOME Wayland, run both MAME and Chromium through XWayland for
+this helper. To use the XWayland helper on labwc, keep the desktop session
+variables above, set `window-control-backend = xdotool`, and restart PicoChess.
+For the default web port, start the XWayland kiosk from the desktop session
+with the following command.
+
+```sh
+chromium --ozone-platform=x11 --kiosk \
+  --user-data-dir="$HOME/.config/picochess-kiosk-chromium" http://127.0.0.1/
+```
+
+Keep a single PicoChess browser window and one MAME window open in the same
+desktop session so the helper can identify both. Setting
+`window-control-backend = none` disables window switching.
 
 How to analyse a PGN game using Picotutor?
 ------------------------------------------
@@ -224,6 +290,14 @@ for preserved files, runtime requirements and rollback. The older
 explicit `large` reinstall through `install-picochess.sh`, remains a clean
 reinstall that requires manual restoration of user data.
 
+For AI assistance with keeping the engine installation up to date, use the
+[AI-assisted engine update guide](update-engine-resources.md). On Debian and
+Raspberry Pi it refreshes the standard large pack, including other engines and
+MAME and Rodent resources, then offers the choice of keeping its Stockfish NNUE
+and Lc0 binaries or compiling current stable releases. On Windows and macOS,
+the guide covers refreshing Stockfish from official downloads and checking the
+installer-provided Lc0 setup.
+
 The large package takes longer to download.
 Both package sizes download the shared LC0 personality weights into
 `/opt/picochess/engines/lc0_weights`, including Tiny Gyal and the Maia strengths.
@@ -235,6 +309,13 @@ To add more engine manually yourself you need:
 - add an executable engine file like "engineX" and a text file "engineX.uci" with the settings for that engine
 - add an [engineX] section in engines.ini file
 
+On Windows the folder is `engines\AMD64` and the files are `engineX.exe`, `engineX.exe.uci` and an `[engineX.exe]` section. On macOS it is `engines/arm64` or `engines/mac_x86_64`. See [Adding your own UCI engine](add-own-engine.md) for platform-specific paths, checks, level examples and an AI assistant prompt for Raspberry Pi, Linux, Windows and macOS.
+
+For MAME retro engines on Linux or Raspberry Pi, use the
+[retro engine guide and AI prompt](install-engines.md#adding-a-mame-retro-engine-with-ai-assistance).
+It explains how to identify missing ROMs, check the files you supply, and add
+the selected engine to the Retro menu.
+
 Books and games database resources
 ----------------------------------
 Opening books and the games database are downloaded as external resources via `install-picochess.sh` (or `install-books-games.sh`). Once downloaded, they are user-managed and won't be overwritten by normal code updates.
@@ -245,13 +326,13 @@ To add a custom book, place the `.bin` file in `books/` and add a matching entry
 
 Windows installation
 --------------------
-The experimental native Windows port has a non-administrative PowerShell installer. It creates or reuses a Python 3.11-3.13 x64/AMD64 virtual environment and installs the small Windows engine pack, books, opening data, and games database data by default. It does not install Windows services:
+The experimental native Windows port has a non-administrative PowerShell installer. It creates or reuses a Python 3.11-3.15 x64/AMD64 virtual environment and installs official Stockfish and Lc0 with PicoChess engine metadata and the shared Lc0 weights, books, opening data, and games database data by default. It does not install Windows services:
 
 ```powershell
 .\install-picochess-windows.ps1
 ```
 
-Windows users can also supply their own native UCI engines under `engines\AMD64`. See [the Windows installation guide](docs/windows-install.md) and [the engine setup guide](engines/README.md#experimental-windows-amd64-setup) for details and current limitations. A graphical installer and control panel are documented in [win/README.md](win/README.md).
+Windows users can also supply their own native UCI engines under `engines\AMD64`. See [the Windows installation guide](docs/windows-install.md) and [the engine setup guide](engines/README.md#experimental-windows-amd64-setup) for details and current limitations. To add an engine you already have, such as Fritz, on Windows or macOS, see [Adding your own UCI engine](add-own-engine.md). A graphical installer and control panel are documented in [win/README.md](win/README.md).
 
 If the user has separately installed Scid vs. PC for Windows, `start-picochess-windows.ps1` can start its `tcscid.exe` games helper together with PicoChess. Failure to find Scid affects only the optional Games tab.
 
@@ -304,6 +385,24 @@ Install the Fairy-Stockfish 14 engine along with fairy.uci and enable it in engi
 3. Atomic Chess: captures trigger an explosion that destroys the capturing piece, the victim, and all surrounding non-pawn pieces within a one-square radius.
 4. Racing Kings: the player whose king reaches the 8th rank first, wins. No checks allowed!
 5. Antichess: the player who loses all his pieces first or gets stalemated, wins.
+
+The PicoChess v4 Journey
+------------------------
+
+Each major step in the development of PicoChess v4 has a codename inspired by
+the world of Harry Potter, reflecting the evolution of the project.
+
+| Release | Codename | Theme |
+| --- | --- | --- |
+| [v4.1.9](https://github.com/JohanSjoblom/picochess/releases/tag/v4.1.9) | **Neville** | Clumsy at first, but with great potential. |
+| [v4.2.2](https://github.com/JohanSjoblom/picochess/releases/tag/v4.2.2) | **Weasley** | Inspired by Ron's passion for wizard chess and the introduction of chess variants. |
+| [v4.3.5](https://github.com/JohanSjoblom/picochess/releases/tag/v4.3.5) | **Marauder** | Inspired by the Marauder's Map and the introduction of modern touch-based menu navigation alongside the clock menu. |
+| [v4.4.1](https://github.com/JohanSjoblom/picochess/releases/tag/v4.4.1) | **Dobby** | Freedom to run PicoChess on Pi, Linux, Windows and Mac, with new MAME emulations on Linux and experimental native Windows and macOS support. |
+| [v4.4.2](https://github.com/JohanSjoblom/picochess/releases/tag/v4.4.2) | **Dobby** | Security fixes, improved e-board and clock support, and an experimental Event API for local observers. |
+| v4.5.0 (upcoming) | **Protego** | A protective spell symbolizing the focus on cybersecurity, stability improvements and bug fixes. |
+
+From humble beginnings towards a secure, modern and platform-independent chess
+system.
 
 Screenshots
 -----------
