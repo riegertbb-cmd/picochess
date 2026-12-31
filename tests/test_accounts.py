@@ -993,6 +993,13 @@ class WebTest(tornado.testing.AsyncHTTPTestCase):
             self.assertEqual(self.ask(path, body, cookie=ada, **foreign).code, 403, path)
         answer = self.ask("/channel", "action=sys_shutdown", cookie=ada, Content_Type="application/x-www-form-urlencoded", **foreign)
         self.assertEqual(answer.code, 403)
+        # A browser on the computer itself has every right without signing in, and so would a page from elsewhere in it.
+        for path in ("/upload-pgn", "/users/action", "/trainer/action", "/settings/save"):
+            self.assertEqual(self.here(path, {}, **foreign).code, 403, path)
+        self.assertEqual(self.here("/upload-pgn", {}, Origin="null").code, 403)
+        own = f"http://127.0.0.1:{self.get_http_port()}"
+        for same in ({}, {"Origin": own}):
+            self.assertEqual(self.here("/upload-pgn", {}, **same).code, 400)  # let in, only the file is missing
         self.assertEqual(len(self.trainer.players.liste()), 1)
 
     def test_a_user_of_the_operating_system(self):

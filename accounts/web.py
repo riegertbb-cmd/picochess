@@ -184,8 +184,8 @@ class Guard:
         visitor = self.visitor(handler)
         request = handler.request
         if visitor is not None and (visitor.admin or not admin):
-            # The browser sends the cookie by itself, so a page of another web site must not use it.
-            if not appliance.is_here(request) and request.method not in ("GET", "HEAD") and self._foreign(request):
+            # The browser sends the cookie by itself, and the display needs none, so a page of another web site must not use it.
+            if request.method not in ("GET", "HEAD") and self._foreign(request):
                 handler.set_status(403)
                 handler.finish({"error": "request from another web site"})
                 return False
