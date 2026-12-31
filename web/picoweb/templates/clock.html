@@ -3584,6 +3584,7 @@
                             var _curVoice = (cat === 'user-voice') ? (_cs.user_voice || '') : (_cs.comp_voice || '');
                             var _curVoiceLang = (cat === 'user-voice') ? (_cs.user_voice_lang || '') : (_cs.comp_voice_lang || '');
                             var _listLang = (data && data.lang) || '';
+                            var added = (data && data.added) || [];  // fork: speakers that the user has added
                             // prepend Mute option
                             ['mute'].concat(speakers).forEach(function(sp) {
                                 var btn = document.createElement('button');
@@ -3592,7 +3593,10 @@
                                     ? sp === _curVoice
                                     : sp === _curVoice && _curVoiceLang === _listLang;
                                 if (isSelected) btn.classList.add('selected');
-                                btn.innerHTML = '<strong>' + (sp === 'mute' ? menuKey('system.mute') : sp) + '</strong>';
+                                var spName = document.createElement('strong');  // a folder name of the user: text, not HTML
+                                spName.textContent = (sp === 'mute' ? menuKey('system.mute') : sp) +
+                                    (added.indexOf(sp) >= 0 ? ' *' : '');
+                                btn.appendChild(spName);
                                 btn.addEventListener('click', function() {
                                     listEl.querySelectorAll('.pico-picker-item').forEach(function(el) { el.classList.remove('selected'); });
                                     btn.classList.add('selected');
@@ -3603,6 +3607,18 @@
                                 });
                                 listEl.appendChild(btn);
                             });
+                            if (added.length) {
+                                var note = document.createElement('p');
+                                note.id = 'ovl-voices-added';
+                                note.style.cssText = 'font-size:0.8rem;opacity:0.8;margin:0.6rem 0.3rem;';
+                                note.textContent = menuKey('system.voices_added') + ' ';
+                                var licences = document.createElement('a');
+                                licences.href = '/licenses';
+                                licences.style.color = 'inherit';
+                                licences.textContent = menuKey('system.licenses');
+                                note.appendChild(licences);
+                                listEl.appendChild(note);
+                            }
                         })
                         .catch(function() {
                             listEl.innerHTML = '<div style="opacity:0.5;font-size:0.8rem;padding:0.3rem;">Failed to load voices</div>';

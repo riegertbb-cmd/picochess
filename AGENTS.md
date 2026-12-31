@@ -198,6 +198,19 @@ routing when changing audio, server, or web-client code.
 - Keep native and SoX backend behavior separate. SoX changes should not alter
   native playback except when native playback already falls back to SoX.
 
+## Speakers (Fork)
+
+`speakers.py` is the only place that knows which speakers there are (guide: [`docs/voices.md`](docs/voices.md)).
+
+- PicoChess never falls silent because a speaker is gone: `choose()` finds one who stands in. Only "mute" and the tones
+  of `en:beeper` have nobody. The setting itself is not changed, so that the speaker is back when the folder is.
+- `FREE` names the speakers with a free licence and all clips. They belong to every installation. A new clip that
+  `picotalker.py` asks for needs its line in `texts.txt` of both `thorsten` and `clara`; tests compare them.
+- `voices.ini` is written once at the installation. Read the menu from `menu()`, never from that file alone.
+- A speaker that is not in `licenses/components.json` was added by the user; the page shows a note about the rights.
+- The tones are calculated by `build/make_tones.py`. Do not add recorded ones.
+- `build/make_voice.py` needs a row in `WORDING` for each language that has whole moves in one clip.
+
 ## Audio Debug Runbook (Trixie/PipeWire)
 
 Use this short runbook before changing audio code:
@@ -1177,7 +1190,7 @@ small, because upstream is merged into this fork by merge commit.
   speaks `lichess_<id>.ogg` for a `K20_lichess_<id>` text only when the chosen
   speaker or `talker/fork-voices` has that clip (`talk_if_recorded`); otherwise
   it stays silent without a warning. Of the speakers only
-  `talker/voices/de/thorsten` has these clips. They
+  `talker/voices/de/thorsten` and `talker/voices/en/clara` have these clips. They
   are computer speech made by `build/make_voice.py` from `texts.txt` in that
   folder. Before making clips with another voice file, follow its licence
   chain to the end (see the README in that folder); do not commit clips from
@@ -1189,7 +1202,7 @@ small, because upstream is merged into this fork by merge commit.
   it (a leading `t_` of a part is ignored) and otherwise leaves the parts
   alone, so `say_last_move()` and the other callers keep building plain part
   lists. Do not put a hyphen into the name of an ordinary clip. Only
-  `talker/voices/de/thorsten` has joined clips; `build/make_voice.py` builds
+  `talker/voices/de/thorsten` and `talker/voices/en/clara` have joined clips; `build/make_voice.py` builds
   them from the words in `texts.txt`.
 - A speaker may have a second clip for a pronunciation variant, named
   `<clip>_<variant>.ogg`. `PicoTalker.with_variant()` plays it instead of the

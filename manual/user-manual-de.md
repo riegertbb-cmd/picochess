@@ -639,6 +639,11 @@ Englisch, Deutsch, Niederländisch, Französisch, Spanisch und Italienisch.
 
 Wählt den Sprecher der Computer- bzw. Engine-Stimme für gesprochene Zugansagen
 und die Ausgabe von PicoTalker. Stumm deaktiviert diese Stimme.
+Die Sprecher `clara` (Englisch) und `thorsten` (Deutsch) gehören zu PicoChess
+und haben alle Ansagen. Gibt es den gewählten Sprecher nicht mehr, springt
+einer von ihnen oder ein anderer Sprecher der Sprache ein. Ein Stern
+kennzeichnet Sprecher, die du selbst nachgerüstet hast; für die Rechte daran
+bist du selbst verantwortlich. Siehe `docs/voices.md`.
 
 ### Spielerstimme
 

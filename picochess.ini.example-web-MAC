@@ -195,10 +195,10 @@ log-level = warning
 ## Valid voice names are formed from 'talker/voices' folder structure. Please take a look there.
 ## If you want voice output, please uncomment these settings
 ## user-voice used for user moves announcement
-#user-voice = en:al
+#user-voice = en:clara
 ## computer-voice for computer moves announcement
-#computer-voice = en:christina
-computer-voice = en:christina
+#computer-voice = en:clara
+computer-voice = en:clara
 ## Increase, decrease the voice volume. Must be between 0 to 20. Default is 14 (70%)
 ## Each step is 5% starting from 0 towards 100%. Sets factor for both voices (user/computer)
 #volume-voice = 14

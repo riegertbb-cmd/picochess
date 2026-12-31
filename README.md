@@ -22,6 +22,8 @@ PicoChess
 > [docs/board-hints.md](docs/board-hints.md).
 > **Schachtrainer:** Lektionen mit kleinen Aufgaben laufen am Brett und am Display ab, mit eigener Seite, siehe
 > [docs/trainer.md](docs/trainer.md).
+> **Stimmen:** Je eine freie Stimme für Deutsch und Englisch ist dabei und springt ein, wenn eine gewählte Stimme fehlt,
+> siehe [docs/voices.md](docs/voices.md).
 > **Anmelden:** Handy, Tablet und PC melden sich mit den Benutzern des Trainers an, nicht mehr mit dem Benutzer des
 > Raspberry Pi. Ein einmaliger Code legt den ersten Verwalter an, siehe [docs/accounts.md](docs/accounts.md).
 > Alle Änderungen des Forks stehen wie PicoChess selbst unter der GPL-3.0-or-later und sind in

@@ -634,6 +634,10 @@ alemán, neerlandés, francés, español e italiano.
 
 Selecciona el locutor de la voz del ordenador/motor para el anuncio hablado de
 las jugadas y la salida de PicoTalker. Silenciar desactiva esa voz.
+Las voces `clara` (inglés) y `thorsten` (alemán) forman parte de PicoChess y
+tienen todos los anuncios. Si la voz elegida ya no existe, la sustituye una de
+ellas u otra voz del idioma. Una estrella marca las voces que has añadido tú;
+eres responsable de tener derecho a usarlas. Véase `docs/voices.md`.
 
 ### Voz del jugador
 

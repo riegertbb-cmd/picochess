@@ -633,6 +633,11 @@ Engels, Duits, Nederlands, Frans, Spaans en Italiaans.
 Kiest de spreker voor de stem van de computer/engine voor gesproken
 aankondigingen van zetten en de uitvoer van PicoTalker. Met Dempen schakel je
 die stem uit.
+De sprekers `clara` (Engels) en `thorsten` (Duits) horen bij PicoChess en
+hebben alle aankondigingen. Is de gekozen spreker er niet meer, dan valt een
+van hen of een andere spreker van de taal in. Een ster markeert sprekers die
+je zelf hebt toegevoegd; je bent zelf verantwoordelijk voor het recht om ze te
+gebruiken. Zie `docs/voices.md`.
 
 ### Spelerstem
 

@@ -39,6 +39,7 @@ import sys
 import tempfile
 import wave
 from pathlib import Path
+from typing import Any
 
 SAMPLE_RATE = 44100  # as the other PicoChess speakers
 TARGET_RMS_DB = -16.0
@@ -56,6 +57,13 @@ BREATH_LENGTH = {"h": 5.0}  # the breath of "Hah" is held longer still, to tell 
 LETTER_IN_A_MOVE = {
     "g": ("[[ ɡʰˈeː ]]", 3.2),
     "d": (None, 1.5),
+}
+# What differs from language to language in a joined clip: the words before a promoted piece, the letters that
+# need care, what follows the letter of a pawn that takes ("E-Bauer schlägt"; English says "E takes"), and how
+# much longer a letter is spoken. Another language needs its row before a speaker of it can have joined clips.
+WORDING: dict[str, dict[str, Any]] = {
+    "de": {"promotion": PROMOTION, "letters": LETTER_IN_A_MOVE, "file_pawn": "-{pawn}", "length": LETTER_LENGTH},
+    "en": {"promotion": "Becomes a", "letters": {}, "file_pawn": "", "length": 1.4},
 }
 LONGER_PART = r"\{(.+?)(?:\*([\d.]+))?\}"  # {text} or {text*length}
 
@@ -83,7 +91,7 @@ def split_lead_in(text: str):
     A single letter is too short for a voice to speak clearly. With a lead-in
     the voice speaks ``und, D!`` and the lead-in is cut away at the first pause.
     """
-    match = re.fullmatch(r"\[(.+?)\]\s*(.+)", text)
+    match = re.fullmatch(r"\[(?!\[)(.+?)\]\s*(.+)", text)  # not a phonetic spelling, [[ ... ]]
     if not match:
         return "", text
     if re.search(r"[,;:.!?]\s+\S", match.group(2)):
@@ -131,7 +139,7 @@ def plain_words(text: str) -> str:
     return split_lead_in(split_speed(text)[0])[1].rstrip(".!:?")
 
 
-def joined_texts(texts: dict) -> dict:
+def joined_texts(texts: dict, language: str = "de") -> dict:
     """Return the clips that speak a whole move in one go, such as ``knight-f-3``.
 
     PicoChess builds a move announcement from parts: "knight", "f", "3". A
@@ -142,6 +150,7 @@ def joined_texts(texts: dict) -> dict:
     """
     if "knight" not in texts:  # a table with the notices of this fork only has no moves
         return {}
+    wording = WORDING[language]
     word = {name: plain_words(text) for name, text in texts.items()}
     files, ranks = "abcdefgh", "12345678"
     joined = {}
@@ -149,7 +158,7 @@ def joined_texts(texts: dict) -> dict:
     for file in files:
         # the letter in curly brackets is spoken longer: it is the shortest
         # word of the move and the one that must not be misheard
-        text, length = LETTER_IN_A_MOVE.get(file, (None, None))
+        text, length = wording["letters"].get(file, (None, None))
         letter[file] = "{" + (text or word[file]) + (f"*{length}" if length else "") + "}"
     for file in files:
         for rank in ranks:
@@ -165,9 +174,9 @@ def joined_texts(texts: dict) -> dict:
                     pawn = files[index]
                     # "E schlägt D fünf" runs together into one word; "E-Bauer" does not
                     joined[f"{pawn}-takes-{file}-{rank}"] = (
-                        f"{letter[pawn]}-{word['pawn']} {word['takes']} {square}.")
+                        f"{letter[pawn]}{wording['file_pawn'].format(pawn=word['pawn'])} {word['takes']} {square}.")
     for piece in ("queen", "rook", "bishop", "knight"):
-        joined[f"promote-{piece}"] = f"{PROMOTION} {word[piece]}."
+        joined[f"promote-{piece}"] = f"{wording['promotion']} {word[piece]}."
     return joined
 
 
@@ -274,8 +283,11 @@ def trim_and_level(samples):
     return audio * gain
 
 
-def write_ogg(audio, rate: int, target: Path) -> None:
-    """Write mono float audio as Ogg Vorbis with a little silence at the edges."""
+def write_ogg(audio, rate: int, target: Path, gain: "float | None" = None) -> None:
+    """Write mono float audio as Ogg Vorbis with a little silence at the edges.
+
+    ``gain`` is the loudness tag in dB; without it the loudness is measured.
+    """
     import numpy
 
     edge = numpy.zeros(int(rate * EDGE_SECONDS))
@@ -287,18 +299,19 @@ def write_ogg(audio, rate: int, target: Path) -> None:
             wav_file.setsampwidth(2)
             wav_file.setframerate(rate)
             wav_file.writeframes(pcm.tobytes())
-        # PicoChess applies the ReplayGain tag of a clip, as the other speakers have it
-        measured = subprocess.run(
-            ["ffmpeg", "-hide_banner", "-nostats", "-i", str(wav_path), "-af", "replaygain", "-f", "null", "-"],
-            check=True, capture_output=True, text=True,
-        ).stderr
-        gain = re.search(r"track_gain = ([+-]?[0-9.]+) dB", measured)
-        if not gain:
-            raise ValueError(f"no loudness measured for {target.name}")
+        if gain is None:  # PicoChess applies the ReplayGain tag of a clip, as the other speakers have it
+            measured = subprocess.run(
+                ["ffmpeg", "-hide_banner", "-nostats", "-i", str(wav_path), "-af", "replaygain", "-f", "null", "-"],
+                check=True, capture_output=True, text=True,
+            ).stderr
+            found = re.search(r"track_gain = ([+-]?[0-9.]+) dB", measured)
+            if not found:
+                raise ValueError(f"no loudness measured for {target.name}")
+            gain = float(found.group(1))
         subprocess.run(
             ["ffmpeg", "-loglevel", "error", "-y", "-i", str(wav_path), "-ac", "1", "-ar", str(SAMPLE_RATE),
              "-c:a", "libvorbis", "-q:a", "4", "-map_metadata", "-1", "-fflags", "+bitexact",
-             "-flags:a", "+bitexact", "-metadata", f"REPLAYGAIN_TRACK_GAIN={float(gain.group(1)):+.2f} dB",
+             "-flags:a", "+bitexact", "-metadata", f"REPLAYGAIN_TRACK_GAIN={gain:+.2f} dB",
              str(target)],
             check=True,
         )
@@ -338,8 +351,8 @@ def main() -> int:
     parser.add_argument("--voice", required=True, type=Path, help="speaker folder with texts.txt; clips go there")
     parser.add_argument("--only", nargs="*", default=[], help="make only these clips")
     parser.add_argument("--length-scale", type=float, default=1.0, help="above 1 speaks more slowly")
-    parser.add_argument("--letter-length", type=float, default=LETTER_LENGTH,
-                        help="how much longer a part in curly brackets is spoken")
+    parser.add_argument("--letter-length", type=float,
+                        help="how much longer a part in curly brackets is spoken (by default as the language needs it)")
     args = parser.parse_args()
 
     card = args.model.parent / "MODEL_CARD"
@@ -353,7 +366,12 @@ def main() -> int:
     from piper import PiperVoice, SynthesisConfig  # type: ignore[import-not-found]
 
     texts = read_texts(args.voice / "texts.txt")
-    joined = joined_texts(texts)
+    language = args.voice.resolve().parent.name  # talker/voices/<language>/<speaker>
+    if "knight" in texts and language not in WORDING:
+        print(f"No wording of whole moves for the language '{language}', see WORDING.", file=sys.stderr)
+        return 2
+    letter_length = args.letter_length or WORDING.get(language, WORDING["de"])["length"]
+    joined = joined_texts(texts, language)
     texts.update(joined)
     # the signal belongs to a whole speaker only
     names = args.only or ([*texts, TONE_CLIP] if joined else [*texts])
@@ -376,7 +394,7 @@ def main() -> int:
             if lead_in:
                 raise ValueError(f"{name}: a text has either a lead-in or a longer part: {texts[name]}")
             session = session or session_with_sound_lengths(args.model)
-            samples = speak_with_sound_lengths(voice, session, text, args.letter_length, args.length_scale * slower)
+            samples = speak_with_sound_lengths(voice, session, text, letter_length, args.length_scale * slower)
             write_ogg(trim_and_level(samples), voice.config.sample_rate, target)
             continue
         config = SynthesisConfig(length_scale=args.length_scale * slower)
