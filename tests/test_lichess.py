@@ -1653,9 +1653,17 @@ class LichessGameEndTest(unittest.IsolatedAsyncioTestCase):
             game = self._server_game(chess.WHITE, "e2e4 e7e5")
             game.status, game.winner = status, winner
             shown = AsyncMock(side_effect=lambda message, order=order: order.append(type(message)))
-            with patch("lichess.host.DisplayMsg.show", new=shown), patch("lichess.host.asyncio.sleep", new=AsyncMock()):
+            with (
+                patch("lichess.host.DisplayMsg.show", new=shown),
+                patch("lichess.host.asyncio.sleep", new=AsyncMock()),
+                patch("lichess.host.flag_falls") as falls,
+            ):
                 await host.lichess_game_finished(game)
             self.assertEqual([Message.LOST_ON_TIME] * (status == "outoftime") + [(result, 7)], order)
+            if status == "outoftime":
+                falls.assert_called_once_with(host, chess.BLACK, gong=False)  # hands on the main page
+            else:
+                falls.assert_not_called()
 
     async def test_open_mate_can_be_closed_without_an_event(self):
         host = await self._mated_but_not_made()
@@ -2875,25 +2883,26 @@ class LichessBoardLookTest(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(event, Event.FEN)
         self.assertEqual("the position", event.fen)
 
-    def test_main_loop_hands_an_early_move_to_lichess(self):
-        # PicoChess notices the case itself and then waits for the board to report the
-        # position again, which a DGT board does not do.
+    @patch("mainloop.Observable.fire", new_callable=AsyncMock)
+    async def test_main_loop_hands_an_early_move_to_lichess(self, fire):
+        # PicoChess notices the case itself and looks at the position again. On Lichess the host does it.
         early = "rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R"
         for lichess_on, calls in ((True, 1), (False, 0)):
             controller = object.__new__(MainLoop)
             menu = Mock()
             menu.get_dgt_fen.return_value = early
-            controller.state = types.SimpleNamespace(error_fen=early, legal_fens=[early], dgtmenu=menu)
+            controller.state = types.SimpleNamespace(error_fen=early, legal_fens=[early], dgtmenu=menu, game=chess.Board())
             controller.lichess = types.SimpleNamespace(enabled=lichess_on)
             controller.lichess_early_move = Mock()
-            controller._allow_early_user_fen_rescan()
-            menu.allow_dgt_fen_rescan.assert_called_once_with(early)  # as before
+            fire.reset_mock()
+            await controller._retry_early_user_fen()
             self.assertEqual(calls, controller.lichess_early_move.call_count)
+            self.assertEqual(1 - calls, fire.await_count)
             if calls:
                 controller.lichess_early_move.assert_called_once_with(early)
         controller.state.legal_fens = []  # not a move: nothing is taken
         controller.lichess = types.SimpleNamespace(enabled=True)
-        controller._allow_early_user_fen_rescan()
+        await controller._retry_early_user_fen()
         controller.lichess_early_move.assert_not_called()
 
     async def test_opponents_move_tells_whether_it_was_taken(self):
@@ -3668,6 +3677,7 @@ class LichessHooksTest(unittest.IsolatedAsyncioTestCase):
                 get_fen=lambda: "",
                 get_board_fen=lambda: "",
                 user_move_revision=0,
+                variant="chess",
                 stop_clock=AsyncMock(),
             )
             controller._coach_may_continue = AsyncMock(return_value=False)

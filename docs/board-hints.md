@@ -47,7 +47,8 @@ standen.
 
 *In short: put your own king on a wrong square. After four seconds PicoChess names a square; leave the king there for
 three seconds and you resign. Both kings on d4, e4, d5, e5 end the game as well: both on light squares means White wins,
-both on dark squares Black wins, side by side on the same rank is a draw. Neither works on Lichess.*
+both on dark squares Black wins, side by side on the same rank is a draw. Nobody resigns this way on Lichess; only the
+draw sign with ranks 4 and 5 otherwise empty works there and offers or accepts a draw.*
 
 In einer Partie gegen die Engine kannst du am Brett aufgeben, ohne eine Taste zu drücken:
 
@@ -60,10 +61,12 @@ In einer Partie gegen die Engine kannst du am Brett aufgeben, ohne eine Taste zu
   auf derselben Reihe: Remis. Stehen auf der vierten und fünften Reihe noch andere Figuren, muss das eine Sekunde so
   bleiben, und die übrigen Figuren müssen wie in der Partie stehen. So endet keine Partie beim Wegräumen.
 
-Beides geht nicht auf Lichess und nicht, solange das Uhrmenü offen ist. Stand einer der Könige schon in der Mitte und der
-andere direkt daneben, zählt das Zeichen nur wie früher, also mit sonst leerer vierter und fünfter Reihe: Es könnte auch ein
-verbotener Zug sein. In Atomschach und Räuberschach gilt für die Mitte immer die alte Regel, weil sich Könige dort berühren
-dürfen. In Räuberschach nennt PicoChess kein Feld zum Aufgeben. Bei „Aufstellhilfe: aus" zeigt nur die Uhr das Feld.
+Beides geht nicht, solange das Uhrmenü offen ist. Auf Lichess gibt so niemand auf; nur das Remiszeichen bei sonst leerer
+vierter und fünfter Reihe wirkt dort: Es bietet Remis an oder nimmt ein Angebot des Gegners an. Stand einer der Könige
+schon in der Mitte und der andere direkt daneben, zählt das Zeichen nur wie früher, also mit sonst leerer vierter und
+fünfter Reihe: Es könnte auch ein verbotener Zug sein. In Atomschach und Räuberschach gilt für die Mitte immer die alte
+Regel, weil sich Könige dort berühren dürfen. In Räuberschach nennt PicoChess kein Feld zum Aufgeben. Bei
+„Aufstellhilfe: aus" zeigt nur die Uhr das Feld.
 
 ## Wenn eine Schach-App das Brett benutzt
 

@@ -697,6 +697,12 @@ moteurs rétro, lorsque c’est possible.
 Détermine si les illustrations rétro démarrent en mode fenêtré ou en plein
 écran, lorsque c’est pris en charge.
 
+### Vue rétro
+
+Affiche la vue suivante de l’illustration du moteur rétro. Touche encore une fois pour la
+suivante. Sur un échiquier électronique, soulève les deux rois et repose-les pour obtenir le
+même effet. La vue est conservée pour le prochain démarrage de ce moteur.
+
 ### Infos rétro
 
 Affiche les indicateurs de fonctionnalités du moteur rétro actuel.
@@ -756,6 +762,16 @@ Choisit le thème de l’interface Web :
 - Clair
 - Selon l’heure
 - Auto
+
+### Pendule à aiguilles
+
+Avec l’apparence « Ivoire et noir », les pendules de la page de la partie
+peuvent avoir des aiguilles et un drapeau, avec de petits chiffres en dessous
+ou sans. Il faut un temps fixe pour toute la partie, par exemple 15 minutes ;
+avec toute autre cadence, les chiffres restent. À 6 heures, le temps est
+écoulé : le drapeau tombe, l’anneau devient rouge et un gong retentit sur
+l’ordinateur d’échecs. « Sons de la pendule à aiguilles » permet de choisir le gong, le tic-tac, les
+deux ou aucun.
 
 ### Écran allumé pendant la partie
 

@@ -44,6 +44,7 @@ import copy
 import eboard.chesslink.chess_link_protocol as clp
 from twoplayers.feed import feed as board_feed  # fork
 import eboard.chesslink.chess_link_bluepy as tri
+import eboard.chesslink.chess_link_usb as tru
 
 # See document:
 # `magic-board.md <https://github.com/domschl/python-mchess/blob/master/mchess/magic-board.md>_
@@ -204,37 +205,23 @@ class ChessLink:
 
     def _search_board(self):
         if self.mill_config is None or "autodetect" not in self.mill_config or self.mill_config["autodetect"] is True:
-            address = None
-            tr = tri.Transport(self.trque)
-            logger.debug("created obj")
-            if tr.is_init() is True:
-                logger.debug(f"Transport {tr.get_name()} loaded.")
-                if self.mill_config is not None:
-                    btle = self.mill_config["btle_iface"]
-                else:
-                    btle = 0
-                address = tr.search_board(btle)
-                if address is not None:
-                    logger.debug(f"Found board on transport {tr.get_name()} at address {address}")
-                    self.mill_config = {"transport": tr.get_name(), "address": address}
-                    self.trans = tr
-                    self.write_configuration()
-            else:
-                logger.warning(f"Transport {tr.get_name()} failed to initialize")
-            if address is None:
-                self._search_usb()
-
-    def _search_usb(self):
-        """The board has a cable as well. Looked for only when none was found by Bluetooth."""
-        tr = self._open_transport("eboard.chesslink.chess_link_usb", False)
-        if tr is None:
-            return
-        address = tr.search_board()
-        if address is not None:
+            # USB first: a wired board answers quickly, BLE scanning takes seconds
             btle = (self.mill_config or {}).get("btle_iface", 0)
-            self.mill_config = {"transport": tr.get_name(), "address": address, "btle_iface": btle}
-            self.trans = tr
-            self.write_configuration()
+            for transport in (tru, tri):
+                tr = transport.Transport(self.trque)
+                logger.debug("created obj")
+                if tr.is_init() is True:
+                    logger.debug(f"Transport {tr.get_name()} loaded.")
+                    address = tr.search_board(btle)
+                    if address is not None:
+                        logger.debug(f"Found board on transport {tr.get_name()} at address {address}")
+                        # keep a user-set btle_iface
+                        self.mill_config = {"transport": tr.get_name(), "address": address, "btle_iface": btle}
+                        self.trans = tr
+                        self.write_configuration()
+                        return
+                else:
+                    logger.warning(f"Transport {tr.get_name()} failed to initialize")
 
     def _connect(self):
         address = self.mill_config["address"]

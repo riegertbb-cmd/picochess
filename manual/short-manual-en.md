@@ -39,11 +39,15 @@ a3 to h3 choose the books 1 to 8 of your book list, a4 to h4 the books 9 to 16.
 
 ## Resign or draw (kings in the middle)
 
-Ranks 4 and 5 must otherwise be empty.
+Other pieces may stay; only clear the two target squares. If other pieces stand on ranks 4 and 5, leave the kings there for a moment and the other pieces as in the game. If one king already stood in the middle and the other only needs one step to stand next to it, those two ranks must otherwise be empty.
 
 - White wins: kings on d5 and e4
 - Black wins: kings on d4 and e5
 - Draw: the kings side by side on d4 and e4, or on d5 and e5
+
+**Resigning with your own king only** (against the computer): put it on a square that it cannot move to. After about four seconds the display and the clock name another square. Put the king there and leave it for three seconds, and you have resigned. Put it back and the game goes on.
+
+Neither works while the clock menu is open. On Lichess nobody resigns this way; only the draw sign with ranks 4 and 5 otherwise empty works there: it offers a draw or accepts the opponent's offer.
 
 ## Switching off and restarting
 

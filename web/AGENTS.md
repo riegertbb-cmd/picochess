@@ -128,6 +128,12 @@ comment in the ini file itself. A new or changed comment needs its lines there (
   to `Other`.
 - If a category has no manufacturer metadata, preserve the previous flat list.
   Under engine or manufacturer sorting, that fallback list is alphabetical.
+- Keep the legacy `favorites.ini` category exposed as Special. The separate
+  Favorites category is built from the ordered `engine-favorites` profile IDs.
+- A web favorite star is a separate touch target of at least 44px. Toggling it
+  must only persist and synchronize favorites; it must not select the engine or
+  restart the game. Update stars in place after the atomic INI save succeeds.
+  Retain unavailable profile IDs on disk and ignore them in the running menu.
 
 ## MAME Capability Visibility
 
@@ -343,12 +349,21 @@ The full routing rules are in the top-level `AGENTS.md`, "PicoTalker Web Audio R
   according to NOEBOARD/REMOTE/eboard rules.
 - When the user explicitly turns Explore OFF, the web client must perform a
   full live-position sync, equivalent to the Sync button, including restoring
-  the last real move highlight/arrow and discarding explorer-only highlights.
+  the last real move highlight and discarding explorer-only highlights.
+- A confirmed engine move keeps its square highlights. Clear its yellow arrow
+  immediately on physical confirmation, or after at least 400 ms of visibility
+  in NOEBOARD. Sync and reconnect must not replay a confirmed arrow.
 - Avoid rebuilding a complex Explore state machine. Prefer preserving current
   user intent, explicit user toggles, and the small set of defensive OFF resets.
+- Mark browser-created Explore moves in the HTML move list. A confirmed move or takeback
+  on a physical eboard syncs the live tree immediately, discarding the local
+  line while preserving Explore ON. Repeated positions and background refreshes
+  preserve the line. Keep the labels out of PGN exports and Set Pos prefixes.
 - Pos-without-edit MAME history is composed on the server for every browser
   position transport, including Sync and reconnect. Keep the backend cache raw
   and project only copies; never feed the composed PGN to Tutor or the engine.
+  `history_prefix_plies` counts preserved half-moves from the displayed root
+  to the live root, independent of the FEN's fullmove number.
 - Require all projection guards together: the selected engine is MAME with
   `pos` and without `edit`, a preserved snapshot exists, and its game identity
   and rebase revision match the current history scope. Otherwise deliver the
@@ -455,6 +470,13 @@ work on the other one.
 - `#ivory` scrolls in place of the window, which chessground does not notice: hence
   the `scroll` events for the window.
 - `tests/ivory_page_test.js` runs the script with a made-up page.
+- The clocks with hands (`showHands()`, guide in `docs/look.md`) turn to the times that the original clock shows; the
+  page counts nothing. A flag falls when the server says so (`fallen`), not at 0:00 of that clock (`leftForHands()`).
+  `handsAreShown()` and `ClockHands.shown()` in `clockhands.py` decide alike when there are hands.
+  The digits stay in the page for screen readers when only the hands are seen. `iv-hands` on `#ivory` changes the layout, and the
+  board changes its size with it: `fitBoard()` has to run then.
+- `clock-dial.js` and `clock-dial.css` belong to the chess clock too. Look at `/chessclock` after a change, and raise
+  their numbers in `clock.html` and `clockview/analog.html`.
 - `ivory.css` overrides the original style sheets from outside. Take colours from
   its variables. No blur, shadows or gradients (Raspberry Pi 4). Keys on the
   7-inch display are at least 60 px high.

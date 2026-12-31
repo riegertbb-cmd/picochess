@@ -90,7 +90,7 @@ SOUND_TEXTS: dict[str, dict[str, str]] = {
         "say.the_b": "den Läufer",
         "say.the_r": "den Turm",
         "say.the_q": "die Dame",
-        "say.file_pawn": "der {0}-Bauer",
+        "say.file_pawn": "Bauer {0}",
         "say.on": "auf {0}",
         "say.from": "von {0}",
         "say.to": "nach {0}",

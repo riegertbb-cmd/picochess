@@ -39,6 +39,7 @@ engine-level = Livello all'avvio; i valori sono in engines/<piattaforma>/<motore
 engine-menu-sort = Ordine dei motori retro nel menu: file (predefinito), engine o manufacturer.
 engine-remote-home = Cartella dei motori sul computer remoto.
 engine-remote-key = Chiave SSH privata per l'accesso; il server deve avere quella pubblica.
+engine-remote-known-hosts = File con le chiavi host conosciute, altrimenti ~/.ssh/known_hosts. «none» disattiva il controllo e un altro computer potrebbe spacciarsi per il server.
 engine-remote-pass = Password sul computer remoto.
 engine-remote-server = Indirizzo IP del computer con il motore remoto; imposta anche engine-remote-home.
 engine-remote-user = Utente sul computer remoto.
@@ -88,6 +89,8 @@ user-voice = Voce per le tue mosse (cartella in talker/voices).
 volume-voice = Volume delle voci, da 0 a 20 (predefinito 14 = 70%).
 web-audio-backend-remote = Tenere muto l'altoparlante di questo computer finché una pagina web in rete ha l'audio attivo.
 web-board-theme = Scacchiera della pagina web: blue, green, metal, natural_wood (predefinito), newspaper, soft, wood o ivory.
+web-clock = Orologi dell'aspetto ivory con un tempo fisso per tutta la partita, per esempio 15 minuti: digits (cifre, predefinito), hands (lancette e cifre) o hands-only (solo lancette). Con ogni altra cadenza restano le cifre.
+web-clock-sounds = Suoni dell'orologio a lancette, dall'altoparlante del computer scacchistico: gong (quando un tempo è scaduto, predefinito), tick (ticchettio), both (entrambi) o off.
 web-look = Aspetto delle pagine web: ivory (orologi e tasti grandi, predefinito) o classic. Finché la riga non è impostata, anche la scacchiera natural_wood viene disegnata in ivory.
 web-server = Porta del server web integrato.
 web-speech-local = Sintesi vocale nel browser del computer scacchistico stesso.

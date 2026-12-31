@@ -649,6 +649,12 @@ Turns retro engine display or artwork support on or off where supported.
 
 Chooses whether retro artwork starts windowed or fullscreen where supported.
 
+### Retro View
+
+Shows the next artwork view of the retro engine. Tap again for the following view.
+On an electronic board, lift both kings and put them back for the same effect. The
+view is kept for the next start of that engine.
+
 ### Retro Info
 
 Shows the current retro engine feature flags.
@@ -708,6 +714,15 @@ Selects the web user-interface theme:
 - Light
 - Time
 - Auto
+
+### Clock with hands
+
+In the look "Ivory and Black" the clocks of the game page can have hands and a
+flag, with small digits below them or without. This needs one fixed time for the
+whole game, such as 15 minutes; with any other time the digits stay. A time is
+up at 6 o'clock: the flag falls, the ring turns red and the chess computer
+strikes a gong. "Sounds of the clock with hands" chooses gong, ticking, both or
+neither.
 
 ### Screen stays on during a game
 

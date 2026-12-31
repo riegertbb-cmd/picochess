@@ -24,6 +24,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import tempfile
 import time
@@ -467,6 +468,25 @@ class UpdaterTest(ApplianceTestCase):
         self.assertEqual([["setcap", "cap_net_bind_service=ep", "/usr/bin/python3.13"]], calls)
         self.assertFalse(marker.exists())
 
+    def test_python_loses_its_rights_when_the_service_has_them(self):
+        unit = "[Service]\nAmbientCapabilities=CAP_NET_BIND_SERVICE\n"
+        for text, settings, expected in (
+            (unit, "", [["setcap", "-r", "/usr/bin/python3.13"]]),
+            ("[Service]\n", "", []),  # of a version before 4.4.2
+            (unit, "dgtpi = True\n", []),
+        ):
+            calls = []
+            (self.folder / "units").mkdir(exist_ok=True)
+            (self.folder / "units/picochess.service").write_text(text)
+            (self.updater.repo / "picochess.ini").write_text(settings)
+            rights = {"/usr/bin/python3.13": "cap_net_bind_service=ep"}
+            with self.subTest(text=text, settings=settings), patch.object(update, "UNITS", self.folder / "units"):
+                with patch.object(self.updater, "python_rights", return_value=rights), patch.object(
+                    self.updater, "run", lambda command, **_: calls.append(list(command))
+                ):
+                    self.updater.drop_python_rights()
+                self.assertEqual(expected, calls)
+
     def test_a_new_version_that_ends_again_and_again_is_given_up_early(self):
         updater = update.Updater(self.updater.config)
         with patch.object(update, "service_state", return_value=update.GIVE_UP_AFTER):
@@ -554,9 +574,33 @@ class SystemTest(ApplianceTestCase):
                 self.assertIn(f"PYTHONPATH=/{system.LIBRARY}\n", text)
                 self.assertNotIn("/opt/picochess", re.sub("^Documentation=.*$", "", text, flags=re.MULTILINE))
         kept = common.STATE_DIR / "releases" / ("a" * 40)
-        self.assertEqual({"appliance", "etc", "requirements.txt"}, {path.name for path in kept.iterdir()})
+        self.assertEqual(set(update.SYSTEM_PATHS), {path.name for path in kept.iterdir()})
         library = self.root / system.LIBRARY / "appliance"
         self.assertEqual((ROOT / "appliance/update.py").read_text(), (library / "update.py").read_text())
+
+    def test_the_bluetooth_scripts_run_from_where_only_root_can_change_them(self):
+        """Until PicoChess 4.4.2 the rules for sudo named the scripts in the PicoChess folder."""
+        folder = (self.root / system.SUDOERS).parent
+        self.install()
+        self.assertEqual(["picochess-appliance"], [path.name for path in folder.iterdir()])  # nothing new by itself
+        for rule, script in system.BLUETOOTH_SCRIPTS.items():
+            (folder / rule).write_text(f"tester ALL=NOPASSWD: /opt/picochess/{script}\n")
+        system.refresh(ROOT, Config.load())
+        for rule, script in system.BLUETOOTH_SCRIPTS.items():
+            self.assertEqual(f"tester ALL=NOPASSWD: /usr/local/libexec/picochess/{script}\n", (folder / rule).read_text())
+            copy = self.root / system.HELPERS / script
+            self.assertEqual((ROOT / script).read_text(), copy.read_text())
+            self.assertEqual(0o755, copy.stat().st_mode & 0o777)
+            self.assertIn(f"/{system.HELPERS}/{script}", (ROOT / "server.py").read_text())
+
+    def test_the_bluetooth_helper_of_root_makes_the_other_one_needless(self):
+        self.write("root/opt/picochess/venv/lib/python3.13/site-packages/bluepy/bluepy-helper", "")
+        config = Config(user="tester", repo="/opt/picochess")
+        system.allow_bluetooth_helper(config)
+        system.subprocess.run.assert_called_once()
+        self.write(f"root/{system.HELPERS}/bluepy-helper", "")
+        system.allow_bluetooth_helper(config)
+        system.subprocess.run.assert_called_once()
 
     def test_the_engines_get_their_source_notes_as_the_user_of_picochess(self):
         self.install()
@@ -670,6 +714,17 @@ class SystemTest(ApplianceTestCase):
         )
         self.assertIn(("set-default", "graphical.target"), self.calls)
 
+    def test_the_control_of_the_fan_comes_and_goes(self):
+        self.write("boot/config.txt", "arm_boost=1\n")
+        with patch.object(boot, "translate_overlay", lambda path: self.write(f"boot/overlays/{path.name}", "x")):
+            self.install("fan=pwm", "sound=wm8960")
+        settings = (self.folder / "boot/config.txt").read_text()
+        self.assertIn("gpio=12=op,dh\ndtoverlay=picochess-fan\n", settings)
+        self.assertTrue((self.root / system.LIBRARY / "appliance/picochess-fan.dts").is_file())
+        system.remove()
+        self.assertEqual("arm_boost=1\n", (self.folder / "boot/config.txt").read_text())
+        self.assertFalse((self.folder / "boot/overlays/picochess-fan.dtbo").exists())
+
     def test_a_unit_that_a_later_version_gives_up_disappears(self):
         self.write("root/" + system.UNITS + "/picochess-appliance-old.service", "[Unit]\n")
         self.install()
@@ -716,6 +771,56 @@ class BootTest(ApplianceTestCase):
         settings, _ = self.apply(fan="switch")
         self.assertIn("dtoverlay=gpio-fan,gpiopin=14,temp=60000\n", settings)
         self.assertNotIn("pwm-gpio-fan", settings)
+
+    @unittest.skipUnless(shutil.which("dtc"), "needs the device tree compiler")
+    def test_a_fan_with_four_wires(self):
+        overlay = self.folder / "boot/overlays/picochess-fan.dtbo"
+        boot.refresh_fan(Config(fan="pwm"))
+        self.assertEqual(b"\xd0\x0d\xfe\xed", overlay.read_bytes()[:4])
+        written = overlay.stat().st_ino
+        boot.refresh_fan(Config(fan="pwm"))
+        self.assertEqual(written, overlay.stat().st_ino)  # the same again is not written
+        settings, line = self.apply(fan="pwm")
+        self.assertTrue(settings.startswith(self.text))
+        self.assertIn("[all]\ngpio=12=op,dh\ndtoverlay=picochess-fan\n", settings)
+        self.assertNotIn("enable_uart", settings)
+        self.assertEqual("console=serial0,115200 console=tty1 root=X rootwait\n", line)  # the serial port stays
+        boot.refresh_fan(Config())
+        self.assertFalse(overlay.exists())
+        self.assertEqual(["pwm-gpio-fan"], [path.stem for path in overlay.parent.iterdir()])
+
+    def test_every_temperature_asks_for_one_level_of_the_fan(self):
+        text = (ROOT / "appliance/picochess-fan.dts").read_text(encoding="utf-8")
+        levels = re.findall(r"cooling-device = <&picochess_fan (\d) (\d)>", text)
+        self.assertEqual([("1", "1"), ("2", "2"), ("3", "3"), ("4", "4")], levels)
+
+    def test_from_the_old_fan_to_the_new_one(self):
+        self.write("boot/overlays/picochess-fan.dtbo", "")
+        never = self.apply(fan="pwm")
+        self.assertNotIn("serial0", self.apply(fan="steps")[1])
+        self.assertEqual(never, self.apply(fan="pwm"))
+
+    def test_without_its_control_the_fan_runs_at_full_speed(self):
+        for error in (FileNotFoundError("dtc"), subprocess.CalledProcessError(1, "dtc")):
+            with patch.object(boot.subprocess, "run", side_effect=error), patch("builtins.print") as said:
+                boot.refresh_fan(Config(fan="pwm"))
+            said.assert_called_once()
+        messages = boot.apply(Config(fan="pwm", sound="wm8960"))
+        self.assertIn("full speed", messages[0])
+        settings = (self.folder / "boot/config.txt").read_text()
+        self.assertIn("gpio=12=op,dh\n", settings)
+        self.assertNotIn("picochess-fan", settings)
+
+    def test_an_update_that_fails_keeps_the_control_of_the_fan(self):
+        overlay = self.write("boot/overlays/picochess-fan.dtbo", "old")
+        with patch.object(boot.subprocess, "run", side_effect=FileNotFoundError("dtc")), patch("builtins.print"):
+            boot.refresh_fan(Config(fan="pwm"))
+        self.assertEqual("old", overlay.read_text())
+
+    def test_the_jack_shares_its_clock_with_the_fan(self):
+        self.write("boot/overlays/picochess-fan.dtbo", "")
+        self.assertIn("headphone jack", boot.apply(Config(fan="pwm"))[0])
+        self.assertNotIn("headphone jack", " ".join(boot.apply(Config(fan="pwm", sound="wm8960"))))
 
     def test_an_older_firmware_without_the_overlay_switches_the_fan(self):
         (self.folder / "boot/overlays/pwm-gpio-fan.dtbo").unlink()
@@ -1049,7 +1154,6 @@ class HooksTest(unittest.TestCase):
         self.assert_in_file(
             "dgt/menu.py",
             "if not appliance.installed():  # fork: an appliance updates without a restart of the computer",
-            "if not appliance.installed():  # fork: an appliance keeps its engines, there is nothing to restart for",
         )
         self.assert_in_file(
             "utilities.py",
@@ -1077,7 +1181,8 @@ class HooksTest(unittest.TestCase):
         for appliance_here, moved in ((True, False), (False, True)):
             with self.subTest(appliance=appliance_here), patch.object(common, "installed", return_value=appliance_here):
                 with patch.object(utilities.platform, "system", return_value="Linux"), patch.object(
-                    utilities.subprocess, "run"
+                    utilities.subprocess, "run",
+                    return_value=Mock(stdout="large\n")
                 ) as run, patch.object(utilities, "update_pico_v4") as flag_for_the_next_start:
                     utilities.update_pico_engines()
                 self.assertEqual(moved, run.called)
@@ -1148,6 +1253,14 @@ class InstallerTest(unittest.TestCase):
             for value in values or ():
                 result = self.run_script("check", f"{name}={value}")
                 self.assertEqual(0, result.returncode, f"{name}={value}: {result.stdout}{result.stderr}")
+
+    def test_the_fan_with_four_wires_is_for_the_raspberry_pi_4(self):
+        for model, fits in (("Raspberry Pi 4 Model B Rev 1.5", True), ("Raspberry Pi 5 Model B Rev 1.0", False)):
+            (self.folder / "model").write_text(model)
+            for fan in ("pwm", "steps"):
+                result = self.run_script("check", f"fan={fan}")
+                self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+                self.assertEqual(fan == "pwm" and not fits, "fan=pwm is made for" in result.stdout, (model, fan))
 
     def test_check_only_looks(self):
         result = self.run_script("check", "language=de")

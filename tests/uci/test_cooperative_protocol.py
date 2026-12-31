@@ -356,3 +356,86 @@ for command in sys.stdin:
                 self.assertIs(connection.create_subprocess.call_args.args[0], expected)
                 protocol.initialize.assert_awaited_once_with()
                 await asyncio.sleep(0)
+
+    async def test_remote_start_bounds_connect_and_uci_handshake(self):
+        engine = UciEngine("test_engine", UciShell(), "", asyncio.get_running_loop())
+        engine.remote_host = "test-host"
+        engine.is_remote = True
+        protocol = Mock()
+        protocol.initialize = AsyncMock(side_effect=asyncio.Event().wait)  # never sends uciok
+        connection = Mock()
+        connection.create_subprocess = AsyncMock(return_value=(Mock(), protocol))
+        connection.wait_closed = AsyncMock()
+        connect = AsyncMock(return_value=connection)
+        with patch("uci.engine.asyncssh.connect", new=connect), patch("uci.engine.REMOTE_ENGINE_INIT_TIMEOUT", 0.01):
+            await asyncio.wait_for(engine.open_engine(), 3)
+        self.assertIn("connect_timeout", connect.call_args.kwargs)
+        connection.close.assert_called_once_with()
+        self.assertIsNone(engine.remote_conn)
+        self.assertIsNone(engine.engine)
+
+    async def test_remote_start_bounds_a_hanging_remote_command_start(self):
+        engine = UciEngine("test_engine", UciShell(), "", asyncio.get_running_loop())
+        engine.remote_host = "test-host"
+        engine.is_remote = True
+        connection = Mock()
+
+        async def never_starts(*_args):
+            await asyncio.Event().wait()
+
+        connection.create_subprocess = AsyncMock(side_effect=never_starts)
+        connection.wait_closed = AsyncMock()
+        with patch("uci.engine.asyncssh.connect", new=AsyncMock(return_value=connection)), patch(
+            "uci.engine.REMOTE_ENGINE_INIT_TIMEOUT", 0.01
+        ):
+            await asyncio.wait_for(engine.open_engine(), 1)
+        connection.close.assert_called_once_with()
+        self.assertIsNone(engine.remote_conn)
+        self.assertIsNone(engine.engine)
+
+    async def test_remote_start_shares_one_deadline_for_command_start_and_uci_handshake(self):
+        engine = UciEngine("test_engine", UciShell(), "", asyncio.get_running_loop())
+        engine.remote_host = "test-host"
+        engine.is_remote = True
+        protocol = Mock()
+        protocol.initialize = AsyncMock(side_effect=asyncio.Event().wait)  # never sends uciok
+        connection = Mock()
+        connection.wait_closed = AsyncMock()
+
+        async def slow_start(*_args):
+            await asyncio.sleep(0.4)  # uses most of the 0.5 s budget
+            return Mock(), protocol
+
+        connection.create_subprocess = AsyncMock(side_effect=slow_start)
+        loop = asyncio.get_running_loop()
+        started = loop.time()
+        with patch("uci.engine.asyncssh.connect", new=AsyncMock(return_value=connection)), patch(
+            "uci.engine.REMOTE_ENGINE_INIT_TIMEOUT", 0.5
+        ):
+            await asyncio.wait_for(engine.open_engine(), 3)
+        # Separate budgets would give up only after 0.4 + 0.5 s.
+        self.assertLess(loop.time() - started, 0.75)
+        protocol.initialize.assert_awaited_once_with()
+        connection.close.assert_called_once_with()
+        self.assertIsNone(engine.remote_conn)
+        self.assertIsNone(engine.engine)
+
+    async def test_remote_connection_verifies_host_key_unless_opted_out(self):
+        for known_hosts, expected in (
+            (None, "default"),
+            ("/home/pi/.ssh/known_hosts", "/home/pi/.ssh/known_hosts"),
+            ("none", None),
+        ):
+            with self.subTest(known_hosts=known_hosts):
+                shell = UciShell(hostname="test-host", username="user", password="pass", known_hosts=known_hosts)
+                engine = UciEngine("test_engine", shell, "", asyncio.get_running_loop())
+                channel = Mock()
+                channel.wait_closed = AsyncMock()
+                protocol = Mock()
+                protocol.initialize = AsyncMock()
+                connection = Mock()
+                connection.create_subprocess = AsyncMock(return_value=(channel, protocol))
+                with patch("uci.engine.asyncssh.connect", new=AsyncMock(return_value=connection)) as connect:
+                    await engine._open_remote_engine()
+                self.assertEqual(connect.call_args.kwargs.get("known_hosts", "default"), expected)
+                await asyncio.sleep(0)

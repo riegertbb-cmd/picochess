@@ -39,6 +39,7 @@ engine-level = Niveau au démarrage ; valeurs dans engines/<plateforme>/<moteur>
 engine-menu-sort = Ordre des moteurs rétro dans le menu : file (par défaut), engine ou manufacturer.
 engine-remote-home = Dossier des moteurs sur l'ordinateur distant.
 engine-remote-key = Clé SSH privée pour la connexion ; le serveur doit avoir la clé publique.
+engine-remote-known-hosts = Fichier des clés d'hôte connues, sinon ~/.ssh/known_hosts. « none » désactive la vérification ; un autre ordinateur peut alors se faire passer pour le serveur.
 engine-remote-pass = Mot de passe sur l'ordinateur distant.
 engine-remote-server = Adresse IP de l'ordinateur du moteur distant ; définir aussi engine-remote-home.
 engine-remote-user = Utilisateur sur l'ordinateur distant.
@@ -88,6 +89,8 @@ user-voice = Voix pour vos coups (dossier dans talker/voices).
 volume-voice = Volume des voix, 0 à 20 (14 par défaut = 70 %).
 web-audio-backend-remote = Couper le haut-parleur de cet ordinateur tant qu'une page web du réseau a le son activé.
 web-board-theme = Échiquier de la page web : blue, green, metal, natural_wood (par défaut), newspaper, soft, wood ou ivory.
+web-clock = Pendules de la présentation ivory avec un temps fixe pour toute la partie, par exemple 15 minutes : digits (chiffres, par défaut), hands (aiguilles et chiffres) ou hands-only (aiguilles seules). Avec toute autre cadence, les chiffres restent.
+web-clock-sounds = Sons de la pendule à aiguilles, joués par l'ordinateur d'échecs : gong (quand un temps est écoulé, par défaut), tick (tic-tac), both (les deux) ou off.
 web-look = Présentation des pages web : ivory (grandes pendules et touches, par défaut) ou classic. Tant que la ligne n'est pas définie, l'échiquier natural_wood est aussi dessiné en ivory.
 web-server = Port du serveur web intégré.
 web-speech-local = Synthèse vocale dans le navigateur de l'ordinateur d'échecs lui-même.

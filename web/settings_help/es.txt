@@ -39,6 +39,7 @@ engine-level = Nivel al arrancar; los valores están en engines/<plataforma>/<mo
 engine-menu-sort = Orden de los motores retro en el menú: file (por defecto), engine o manufacturer.
 engine-remote-home = Carpeta de los motores en el equipo remoto.
 engine-remote-key = Clave SSH privada para entrar; el servidor necesita la pública.
+engine-remote-known-hosts = Archivo con las claves de host conocidas; si no, ~/.ssh/known_hosts. «none» desactiva la comprobación y otro equipo podría hacerse pasar por el servidor.
 engine-remote-pass = Contraseña en el equipo remoto.
 engine-remote-server = Dirección IP del equipo con el motor remoto; define también engine-remote-home.
 engine-remote-user = Usuario en el equipo remoto.
@@ -88,6 +89,8 @@ user-voice = Voz para tus jugadas (carpeta en talker/voices).
 volume-voice = Volumen de las voces, 0 a 20 (14 por defecto = 70 %).
 web-audio-backend-remote = Silenciar el altavoz de este equipo mientras una web de la red tenga el sonido activado.
 web-board-theme = Tablero de la web: blue, green, metal, natural_wood (por defecto), newspaper, soft, wood o ivory.
+web-clock = Relojes del aspecto ivory con un tiempo fijo para toda la partida, por ejemplo 15 minutos: digits (cifras, por defecto), hands (agujas y cifras) o hands-only (solo agujas). Con cualquier otro ritmo quedan las cifras.
+web-clock-sounds = Sonidos del reloj de agujas, en el altavoz del ordenador de ajedrez: gong (al agotarse un tiempo, por defecto), tick (tictac), both (ambos) u off.
 web-look = Aspecto de las páginas: ivory (relojes y teclas grandes, por defecto) o classic. Mientras la línea no esté definida, el tablero natural_wood también se dibuja en ivory.
 web-server = Puerto del servidor web integrado.
 web-speech-local = Voz sintética en el navegador del propio ordenador de ajedrez.

@@ -248,7 +248,7 @@ const tests = {
         const takes = { piece: 'p', san: 'exd5', from: 'e4', to: 'd5', captured: 'n', flags: 'c', color: 'w' };
         const other = (color) => ({ get: (square) => square === 'c4' ? { type: 'p', color: color } : null });
         assert.strictEqual(say(takes, other('b')), 'Bauer schlägt den Springer auf D 5');
-        assert.strictEqual(say(takes, other('w')), 'der E-Bauer schlägt den Springer auf D 5');
+        assert.strictEqual(say(takes, other('w')), 'Bauer E schlägt den Springer auf D 5');
         const pawn = { piece: 'p', san: 'e4', from: 'e2', to: 'e4', flags: 'b' };
         page.sound.info({ announcements: { pawn: false, captures: 'brief', castling_name: 'small' } });
         assert.strictEqual(say(pawn), 'E 4');

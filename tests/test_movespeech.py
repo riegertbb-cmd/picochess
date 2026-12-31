@@ -181,9 +181,15 @@ class CutTest(unittest.TestCase):
         self.assertEqual("^_v_o_n_ _ɡ_e_ _a_b_._$", "".join(sounds))
         self.assertEqual((0, sounds.index("e") + 2), kept)
         self.assertEqual([2.0, 2.0], lengths[sounds.index("e"): sounds.index("e") + 2])
-        self.assertEqual((1.0, make_voice.STOP_LENGTH), (lengths[sounds.index("ɡ")], lengths[sounds.index("ɡ") - 1]))
+        self.assertEqual([1.0, 1.0], lengths[sounds.index("ɡ"): sounds.index("ɡ") + 2])  # the closed mouth is not held
         _, _, kept = make_voice.sound_lengths(self.Voice(), "von {ge} <ab.>", 3.0)
         self.assertEqual((sounds.index("e") + 2, len(ids)), kept)
+
+    def test_no_breath_after_a_plain_g(self):
+        """What follows the "g" stays short, or "von G eins" is heard as "von W eins"."""
+        ids, lengths, _ = make_voice.sound_lengths(self.Voice(), "von {gˈe*2}", 3.0)
+        mark, vowel = (ids.index(self.Voice.config.phoneme_id_map[sound][0]) for sound in "ˈe")
+        self.assertEqual([1.0, 1.0, 2.0, 2.0], lengths[mark: mark + 2] + lengths[vowel: vowel + 2])
 
     def test_the_silence_at_a_cut(self):
         self.assertEqual((0.03, 0.03), make_voice.edges_of("Bauer, {E} vier."))

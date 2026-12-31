@@ -698,6 +698,12 @@ aus, soweit dies unterstützt wird.
 Legt fest, ob die Retro-Grafik im Fenster oder im Vollbild startet, soweit dies
 unterstützt wird.
 
+### Retro-Ansicht
+
+Zeigt die nächste Artwork-Ansicht der Retro-Engine. Tippe noch einmal für die folgende.
+Hebe auf einem elektronischen Brett beide Könige an und stelle sie zurück, das bewirkt
+dasselbe. Die Ansicht bleibt für den nächsten Start dieser Engine erhalten.
+
 ### Retro-Info
 
 Zeigt die aktuellen Funktionsschalter der Retro-Engine an.
@@ -758,6 +764,15 @@ Wählt das Design der Web-Benutzeroberfläche:
 - Hell
 - Zeitgesteuert
 - Automatisch
+
+### Uhr mit Zeigern
+
+Im Aussehen „Elfenbein und Schwarz“ können die Uhren der Partieseite Zeiger und
+ein Fähnchen haben, mit kleinen Ziffern darunter oder ohne. Das geht bei einer
+festen Zeit für die ganze Partie, zum Beispiel 15 Minuten; bei jeder anderen
+Bedenkzeit bleiben die Ziffern. Um 6 Uhr ist die Zeit um: Das Fähnchen fällt,
+der Ring wird rot, und am Schachcomputer ertönt ein Gong. „Töne der Uhr mit
+Zeigern“ wählt Gong, Ticken, beides oder keins davon.
 
 ### Bildschirm bleibt in der Partie an
 

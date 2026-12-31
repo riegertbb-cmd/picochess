@@ -693,6 +693,12 @@ compatible.
 Elige si las imágenes retro se abren en una ventana o en pantalla completa cuando
 es compatible.
 
+### Vista retro
+
+Muestra la siguiente vista de la ilustración del motor retro. Toca otra vez para ver la
+siguiente. En un tablero electrónico, levanta los dos reyes y vuelve a colocarlos para lograr
+lo mismo. La vista se conserva para el próximo inicio de ese motor.
+
 ### Información retro
 
 Muestra las funciones que tiene activadas el motor retro actual.
@@ -752,6 +758,15 @@ Selecciona el tema de la interfaz web:
 - Claro
 - Según la hora
 - Automático
+
+### Reloj de agujas
+
+Con el aspecto «Marfil y negro», los relojes de la página de la partida pueden
+tener agujas y una bandera, con cifras pequeñas debajo o sin ellas. Hace falta
+un tiempo fijo para toda la partida, por ejemplo 15 minutos; con cualquier otro
+ritmo se quedan las cifras. A las 6 el tiempo se ha agotado: cae la bandera, el
+anillo se pone rojo y suena un gong en el ordenador de ajedrez. «Sonidos del reloj de agujas»
+permite elegir gong, tictac, ambos o ninguno.
 
 ### Pantalla encendida durante la partida
 

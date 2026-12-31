@@ -60,10 +60,8 @@ LETTER_IN_A_MOVE = {
     "d": (None, 1.5),
     "g": ("[[ ɡʰˈeː ]]", 3.2),
 }
-# After a word without a pause between them ("von G eins") that breath makes "G" sound like "W": a plain "G" there,
-# with a short stop before it (STOP_LENGTH).
-LETTER_AFTER_A_WORD = {**LETTER_IN_A_MOVE, "g": (None, 1.8)}
-STOP_LENGTH = 3.0  # the closed mouth before a plain "g" that begins a longer part
+# After a word without a pause between them ("von G eins") that breath makes "G" sound like "W": a plain, long "G" there.
+LETTER_AFTER_A_WORD = {**LETTER_IN_A_MOVE, "g": (None, 2.8)}
 # The piece that is taken, in a full sentence and in a brief one.
 TAKEN = {
     "pawn": ("den Bauern", "Bauer"),
@@ -72,7 +70,9 @@ TAKEN = {
     "rook": ("den Turm", "Turm"),
     "queen": ("die Dame", "Dame"),
 }
-FILE_PAWN = "Der {letter}-Bauer"  # with the article: an "E" that begins a sentence is hard to understand
+FILE_PAWN = "Bauer {letter}"  # the letter comes last: an "E" that begins a sentence is hard to understand
+LETTER_OF_A_PAWN = {**LETTER_AFTER_A_WORD, "d": (None, 2.6), "e": (None, 2.0)}  # a short "D" is heard as "die" there
+PAUSE_AFTER_PAWN = "abdgh"  # these run into the next word without a pause ("A schlägt" is heard as a word of its own)
 RESIGN = "Zum Aufgeben: König"  # then the square follows
 SEAM_SECONDS = 0.015  # silence where a clip was cut out of a sentence, and another one goes on
 COMMA_SECONDS = 0.1  # the same after a comma
@@ -201,7 +201,8 @@ def joined_texts(texts: dict) -> dict:
     somewhere = example("")
     takers = {piece: word[piece] for piece in (*pieces, "pawn")}
     for file in files:
-        takers[f"{file}-pawn"] = FILE_PAWN.format(letter=letter(file, LETTER_AFTER_A_WORD))
+        pause = "," if file in PAUSE_AFTER_PAWN else ""
+        takers[f"{file}-pawn"] = FILE_PAWN.format(letter=letter(file, LETTER_OF_A_PAWN)) + pause
     for taken, (full, brief) in TAKEN.items():
         joined[f"takes-the-{taken}"] = f"{word['knight']}, <{word['takes']} {full}> auf {somewhere}."
         joined[f"takes-{taken}"] = f"{word['knight']}, <{word['takes']} {brief},> {somewhere}."
@@ -253,11 +254,9 @@ def sound_lengths(voice, text: str, factor: float):
     for match in re.finditer(LONGER_PART, text):
         begin = after_sounds_of(voice, sounds, text[:match.start()])
         for index in range(begin, after_sounds_of(voice, sounds, text[:match.end()])):
-            if sounds[index] != " " and sounds[index] not in NOT_HELD:
+            after_a_plain_g = sounds[max(0, index - 1): index + 1] == ["ɡ", "ˈ"]  # longer, it would be a breath
+            if sounds[index] != " " and sounds[index] not in NOT_HELD and not after_a_plain_g:
                 longer[index] = pause[index] = BREATH_LENGTH.get(sounds[index], float(match.group(2) or factor))
-        first = next(index for index in range(begin, len(sounds)) if sounds[index] not in "ˈˌ ,")
-        if first and sounds[first] == "ɡ" and sounds[first + 1] != "ʰ":
-            pause[first - 1] = STOP_LENGTH
     begin, end = text.find("<"), text.rstrip(">").find(">")  # what ends the sentence keeps the pause there, too
     cuts = [after_sounds_of(voice, sounds, text[:begin]) if begin > 0 else 0,
             after_sounds_of(voice, sounds, text[:end]) if end > 0 else len(sounds)]

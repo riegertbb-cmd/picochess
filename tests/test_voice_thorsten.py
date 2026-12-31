@@ -66,7 +66,7 @@ class ThorstenVoiceTest(unittest.TestCase):
         # "G" and "D" sound alike: "G" is harder and long, "D" is short
         self.assertEqual("Dame, {[[ ɡʰˈeː ]]*3.2} sieben.", joined["queen-g-7"])
         # what is in angle brackets is cut out of the sentence
-        self.assertEqual("<Ross von {G*1.8} eins> nach {Eh} vier.", joined["knight-from-g-1"])
+        self.assertEqual("<Ross von {G*2.8} eins> nach {Eh} vier.", joined["knight-from-g-1"])
         self.assertEqual("<Dame schlägt den Turm> auf {Eh} vier.", joined["queen-takes-the-rook"])
         self.assertEqual("Ross schlägt den Bauern <auf {F} Drei.>", joined["on-f-3"])
         self.assertEqual("Umwandlung in Dame.", joined["promote-queen"])

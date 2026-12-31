@@ -233,7 +233,8 @@ works the digital one (see "The lever of the case"); without a lever, tap a half
 
 | File | What it does |
 |---|---|
-| `clockview/analog.html` | Drawing of the dials and turning the hands; included in `chessclock.html` |
+| `web/picoweb/static/js/clock-dial.js`, `css/clock-dial.css` | One dial: face, star, hands and flag. The main page draws its clocks with it as well |
+| `clockview/analog.html` | What stands around the two dials, and setting the hands; included in `chessclock.html` |
 
 `view.py` says where the hands stand (`dial`: seconds after 12 o'clock); the
 page turns them there and counts no time. `suits_analog()` decides which
@@ -309,7 +310,7 @@ the device uses these pins: the WM8960 Audio HAT takes GPIO 2, 3, 17, 18, 19, 20
 and 21 ([Waveshare](https://www.waveshare.com/wiki/WM8960_Audio_HAT)), the Touch
 Display 2 takes only 5 V and ground
 ([Raspberry Pi](https://www.raspberrypi.com/documentation/accessories/touch-display-2.html)),
-the fan GPIO 14.
+the fan GPIO 14 or, with four wires, GPIO 12.
 
 To check the wiring and the adjusting screws, watch the sheet of the page (the
 first press starts the clock behind it; pause it and set it anew afterwards), or

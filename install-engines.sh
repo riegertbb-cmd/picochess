@@ -5,6 +5,45 @@
 # Run this as normal user, not as sudo
 #
 
+# Release assets are pinned by SHA-256. When an asset is re-uploaded or a new
+# release is used, update its *_SHA256 value from the release SHA256SUMS.
+verify_sha256() {
+    if command -v sha256sum >/dev/null 2>&1; then
+        actual=$(sha256sum "$1" | cut -d' ' -f1)
+    elif command -v shasum >/dev/null 2>&1; then
+        actual=$(shasum -a 256 "$1" | cut -d' ' -f1)
+    else
+        echo "Error: need sha256sum or shasum to verify $1" >&2
+        return 1
+    fi
+    if [ "$actual" != "$2" ]; then
+        echo "Error: SHA-256 mismatch for $1 (expected $2, got $actual)" >&2
+        return 1
+    fi
+}
+
+# Create the target only once the archive verifies and remove it if extraction fails,
+# so a failed install leaves no directory that makes the next run skip the package.
+# Returns 2 when the target was left untouched, so callers restore a backup only after
+# extraction started (status 1).
+extract_verified() {
+    verify_sha256 "$1" "$2" || return 2
+    extract_created=
+    if [ ! -d "$3" ]; then
+        # A file or dangling link here makes mkdir fail; leave it untouched.
+        mkdir -p "$3" || return 2
+        extract_created=1
+    fi
+    # fork: whatever follows the directory goes to tar (MAME leaves the ROMs out)
+    extract_archive=$1
+    extract_target=$3
+    shift 3
+    tar -xzf "$extract_archive" "$@" -C "$extract_target" && return 0
+    # Remove only a partial extraction into a directory this call created.
+    [ -n "$extract_created" ] && rm -rf "$extract_target"
+    return 1
+}
+
 usage() {
     cat <<EOF
 Usage: $0 [small|large]
@@ -16,6 +55,7 @@ Options:
 Notes:
   - Package choice controls contents and download size, independently of headless or desktop use.
   - "lite" is a deprecated alias for "large".
+  - Older Linux runtimes use historical small packs. On x86_64, large requires confirmation.
   - Script only installs engines when the target directories are missing.
   - ROMs of historic chess computers are never installed, see install-engines.md.
   - For an existing installation, use ./update-engines.py large to keep ROMs and menu selections.
@@ -32,7 +72,12 @@ if [ $# -eq 0 ]; then
     usage 1
 fi
 
+select_only=false
 case "$1" in
+    --select-only)
+        select_only=true
+        shift
+        ;;
     -h|--help|help)
         usage 0
         ;;
@@ -89,7 +134,7 @@ cd "$REPO_DIR" || {
     exit 1
 }
 
-echo "Checking architecture..."
+[ "$select_only" = true ] || echo "Checking architecture..."
 ARCH=$(uname -m)
 
 # --- Unsupported -------------------------------------------------------------
@@ -98,11 +143,99 @@ if [ "$ARCH" != "aarch64" ] && [ "$ARCH" != "x86_64" ]; then
     exit 2
 fi
 
-# Ensure top-level engines folder and tmp folder exist
+# BEGIN engine selection (kept identical in both standalone installers)
+select_engine_package() {
+    COMPAT=false
+    glibc=$(getconf GNU_LIBC_VERSION 2>/dev/null |
+        awk '$1 == "glibc" && $2 ~ /^[0-9]+\.[0-9]+$/ {print $2}')
+    case "$ARCH:$ENGINE_VARIANT" in
+        aarch64:small) required_cxx=GLIBCXX_3.4.30 ;;
+        *) required_cxx=GLIBCXX_3.4.32 ;;
+    esac
+
+    # ldconfig may be outside the install user's PATH. Ignore 32-bit entries.
+    libstdcpp=$(PATH="$PATH:/usr/sbin:/sbin" LC_ALL=C ldconfig -p 2>/dev/null |
+        awk '$1 == "libstdc++.so.6" && /libc6,(x86-64|AArch64)/ {print $NF; exit}')
+    # Compare numeric components, including versions such as 2.9 and 2.100.
+    if [ -n "$glibc" ]; then
+        major=${glibc%.*}
+        minor=${glibc#*.}
+        if [ "$major" -lt 2 ] || { [ "$major" -eq 2 ] && [ "$minor" -lt 34 ]; }; then
+            echo "Error: glibc $glibc is too old. Even the historical engines need glibc 2.34." >&2
+            return 1
+        fi
+    fi
+    if [ -r "$libstdcpp" ] && ! LC_ALL=C grep -aFq GLIBCXX_3.4.30 "$libstdcpp"; then
+        echo "Error: even the historical engines need libstdc++ with GLIBCXX_3.4.30." >&2
+        return 1
+    fi
+    if [ -n "$glibc" ] && [ "$major" -eq 2 ] && [ "$minor" -lt 38 ]; then
+        COMPAT=true
+    elif [ -r "$libstdcpp" ] && ! LC_ALL=C grep -aFq "$required_cxx" "$libstdcpp"; then
+        COMPAT=true
+    elif [ -z "$glibc" ] || [ ! -r "$libstdcpp" ]; then
+        echo "Warning: incomplete Linux runtime detection. Keeping current packages." >&2
+    fi
+
+    if [ "$COMPAT" != true ] || [ "$ARCH:$ENGINE_VARIANT" != x86_64:large ]; then
+        return 0
+    fi
+    if [ "$1" = "--confirmed-limited" ] && [ -t 0 ]; then
+        return 0
+    fi
+    cat >&2 <<EOF_WARNING
+
+WARNING: Limited engine compatibility on x86_64 (glibc ${glibc:-unknown})
+
+The v4.4.1 large package needs glibc 2.38 and GLIBCXX_3.4.32 for full support.
+MAME and some chess engines may fail to start with the detected libraries.
+EOF_WARNING
+    if [ ! -t 0 ]; then
+        echo "Error: non-interactive installation cancelled. Run again with small for Bookworm." >&2
+        return 1
+    fi
+    case "$2" in
+        main)
+            echo "Small keeps existing engines. Large backs them up and reinstalls them." >&2 ;;
+        updater)
+            echo "A large update stops before replacing files if MAME fails its startup check." >&2 ;;
+    esac
+    cat >&2 <<EOF_OPTIONS
+
+  1. Use the small package (recommended)
+  2. Install the latest large package (v4.4.1) despite library requirements
+  3. Cancel installation
+
+EOF_OPTIONS
+    while true; do
+        printf 'Selection [1]: ' >&2
+        IFS= read -r choice || choice=3
+        case "$choice" in
+            ""|1) ENGINE_VARIANT=small; return 0 ;;
+            2) return 0 ;;
+            3) echo "Installation cancelled." >&2; return 1 ;;
+            *) echo "Enter 1, 2 or 3." >&2 ;;
+        esac
+    done
+}
+# END engine selection
+
+if [ "$select_only" = true ]; then
+    select_engine_package "" updater || exit 1
+    echo "$ENGINE_VARIANT"
+    exit 0
+fi
+# The boot updater distinguishes incompatible runtimes from transient errors.
+select_engine_package "${2:-}" standalone || exit 3
+if [ "$COMPAT" = true ] && [ "$ARCH:$ENGINE_VARIANT" = x86_64:large ]; then
+    echo "Using v4.4.1 x86_64 large resources despite library requirements."
+elif [ "$COMPAT" = true ]; then
+    echo "Using historical $ARCH $ENGINE_VARIANT resources for older Linux (glibc ${glibc:-unknown})."
+    echo "The historical packs require at least glibc 2.34 and GLIBCXX_3.4.30."
+fi
+
 mkdir -p "$ENGINES_DIR" || exit 1
 mkdir -p "$TMP_DIR" || exit 1
-
-# All engine resources are published together in v4.4.1.
 
 # --- aarch64 -----------------------------------------------------------------
 if [ "$ARCH" = "aarch64" ]; then
@@ -110,17 +243,22 @@ if [ "$ARCH" = "aarch64" ]; then
 
     if [ ! -d "$ENGINES_DIR/aarch64" ]; then
         echo "No engines found for aarch64. Installing requested engine package..."
-        mkdir -p "$ENGINES_DIR/aarch64" || exit 1
 
-        if [ "$ENGINE_VARIANT" = "large" ]; then
+        if [ "$COMPAT" = true ] && [ "$ENGINE_VARIANT" = large ]; then
+            ENGINE_URL="https://github.com/JohanSjoblom/picochess/releases/download/v4.2.0/aarch64_engines_lite.tar.gz"
+            ENGINE_SHA256="30bdb29eac30eccfeff6cfc42774dede65ea7c7f6072dd2a3c54bc7183ad100b"
+        elif [ "$COMPAT" = true ]; then
+            ENGINE_URL="https://github.com/JohanSjoblom/picochess/releases/download/v4.2.0/engines-aarch64-small.tar.gz"
+            ENGINE_SHA256="67b507c1301227d51ccbada952aa1df1adaa38dcff34ac8afb591da8cc82acf0"
+        elif [ "$ENGINE_VARIANT" = large ]; then
             ENGINE_URL="https://github.com/JohanSjoblom/picochess/releases/download/v4.4.1/engines-aarch64-large.tar.gz"
-            TMPFILE="$TMP_DIR/engines-aarch64-large.tar.gz"
-            ENGINE_DESC="aarch64 large engine package"
+            ENGINE_SHA256="f5f3c5a9ee45ac5f09940f0521ab3945eba6a8487b9fc0a7f23ebbb703c2b73a"
         else
             ENGINE_URL="https://github.com/JohanSjoblom/picochess/releases/download/v4.4.1/engines-aarch64-small.tar.gz"
-            TMPFILE="$TMP_DIR/engines-aarch64-small.tar.gz"
-            ENGINE_DESC="aarch64 small engine package"
+            ENGINE_SHA256="c7dfbd25358b7935e6317f8c34d2ab97bd06cf7f568d1ad77009f1292dc8a9f3"
         fi
+        TMPFILE="$TMP_DIR/${ENGINE_URL##*/}"
+        ENGINE_DESC="aarch64 $ENGINE_VARIANT engine package"
 
         echo "Downloading $ENGINE_DESC..."
         if command -v curl >/dev/null 2>&1; then
@@ -133,9 +271,10 @@ if [ "$ARCH" = "aarch64" ]; then
         fi
 
         echo "Extracting $ENGINE_DESC..."
-        tar -xzf "$TMPFILE" -C "$ENGINES_DIR/aarch64" || {
+        extract_verified "$TMPFILE" "${ENGINE_SHA256}" "$ENGINES_DIR/aarch64" || {
+            extract_status=$?
             echo "Extraction failed for $ENGINE_DESC." 1>&2
-            sh "$RESTORE_SCRIPT" arch "$ARCH"
+            [ "$extract_status" -eq 1 ] && sh "$RESTORE_SCRIPT" arch "$ARCH"
             rm -f "$TMPFILE"
             exit 1
         }
@@ -149,10 +288,15 @@ if [ "$ARCH" = "aarch64" ]; then
     if [ "$ENGINE_VARIANT" = "large" ]; then
         if [ ! -d "$ENGINES_DIR/mame_emulation" ]; then
             echo "No MAME emulation files found. Installing package..."
-            mkdir -p "$ENGINES_DIR/mame_emulation" || exit 1
 
-            MAME_URL="https://github.com/JohanSjoblom/picochess/releases/download/v4.4.1/engines-mame-large.tar.gz"
-            MAME_TMP="$TMP_DIR/engines-mame-large.tar.gz"
+            if [ "$COMPAT" = true ]; then
+                MAME_URL="https://github.com/JohanSjoblom/picochess/releases/download/v4.2.0/aarch64_mame_lite.tar.gz"
+                MAME_SHA256="7cb5ddaa01892d2831aad31bab39ff51b1553204dc35655c5e9a059ad9162f9d"
+            else
+                MAME_URL="https://github.com/JohanSjoblom/picochess/releases/download/v4.4.1/engines-mame-large.tar.gz"
+                MAME_SHA256="9728dce5fa845615af0f7ac1c66e355e99f41db79eb673f7b0bdb32f294e890b"
+            fi
+            MAME_TMP="$TMP_DIR/${MAME_URL##*/}"
 
             echo "Downloading MAME emulation package..."
             if command -v curl >/dev/null 2>&1; then
@@ -166,8 +310,8 @@ if [ "$ARCH" = "aarch64" ]; then
 
             echo "Extracting MAME emulation package..."
             # The ROMs in the package are not free software: they are not installed.
-            tar -xzf "$MAME_TMP" --anchored --exclude='./roms/*' --exclude='roms/*' \
-                -C "$ENGINES_DIR/mame_emulation" || {
+            extract_verified "$MAME_TMP" "${MAME_SHA256}" "$ENGINES_DIR/mame_emulation" \
+                --anchored --exclude='./roms/*' --exclude='roms/*' || {
                 echo "Extraction failed for MAME emulation package." 1>&2
                 rm -f "$MAME_TMP"
                 exit 1
@@ -192,9 +336,9 @@ if [ "$ARCH" = "aarch64" ]; then
     if [ "$ENGINE_VARIANT" = "large" ]; then
         if [ ! -d "$ENGINES_DIR/rodent3" ]; then
             echo "No Rodent III files found. Installing package..."
-            mkdir -p "$ENGINES_DIR/rodent3" || exit 1
 
             RODENT3_URL="https://github.com/JohanSjoblom/picochess/releases/download/v4.4.1/engines-rodent3-large.tar.gz"
+            RODENT3_SHA256="2eb0a1980094442b81c3b424d651e1d2b67b4377a064e0de7076df37fd9c731b"
             RODENT3_TMP="$TMP_DIR/engines-rodent3-large.tar.gz"
 
             echo "Downloading Rodent III package..."
@@ -208,7 +352,7 @@ if [ "$ARCH" = "aarch64" ]; then
             fi
 
             echo "Extracting Rodent III package..."
-            tar -xzf "$RODENT3_TMP" -C "$ENGINES_DIR/rodent3" || {
+            extract_verified "$RODENT3_TMP" "${RODENT3_SHA256}" "$ENGINES_DIR/rodent3" || {
                 echo "Extraction failed for Rodent III package." 1>&2
                 rm -f "$RODENT3_TMP"
                 exit 1
@@ -222,9 +366,9 @@ if [ "$ARCH" = "aarch64" ]; then
 
         if [ ! -d "$ENGINES_DIR/rodent4" ]; then
             echo "No Rodent IV files found. Installing package..."
-            mkdir -p "$ENGINES_DIR/rodent4" || exit 1
 
             RODENT4_URL="https://github.com/JohanSjoblom/picochess/releases/download/v4.4.1/aarch64_rodent4_large.tar.gz"
+            RODENT4_SHA256="68175699265c297fdc615bc9a91d7e18dd0b3f5687b2f5ad6c5f2ae8b7a31afd"
             RODENT4_TMP="$TMP_DIR/aarch64_rodent4_large.tar.gz"
 
             echo "Downloading Rodent IV package..."
@@ -238,7 +382,7 @@ if [ "$ARCH" = "aarch64" ]; then
             fi
 
             echo "Extracting Rodent IV package..."
-            tar -xzf "$RODENT4_TMP" -C "$ENGINES_DIR/rodent4" || {
+            extract_verified "$RODENT4_TMP" "${RODENT4_SHA256}" "$ENGINES_DIR/rodent4" || {
                 echo "Extraction failed for Rodent IV package." 1>&2
                 rm -f "$RODENT4_TMP"
                 exit 1
@@ -260,17 +404,19 @@ if [ "$ARCH" = "x86_64" ]; then
 
     if [ ! -d "$ENGINES_DIR/x86_64" ]; then
         echo "No engines found for x86_64. Installing requested engine package..."
-        mkdir -p "$ENGINES_DIR/x86_64" || exit 1
 
-        if [ "$ENGINE_VARIANT" = "large" ]; then
+        if [ "$ENGINE_VARIANT" = large ]; then
             ENGINE_URL="https://github.com/JohanSjoblom/picochess/releases/download/v4.4.1/x86_64_engines_large.tar.gz"
-            TMPFILE="$TMP_DIR/x86_64_engines_large.tar.gz"
-            ENGINE_DESC="x86_64 large engine package"
+            ENGINE_SHA256="0daf5174329ae98d2cd0b1f02bd9f13a17fe02b1d8dc242149b2343e67171f36"
+        elif [ "$COMPAT" = true ]; then
+            ENGINE_URL="https://github.com/JohanSjoblom/picochess/releases/download/v4.2.0/engines-x86_64-small.tar.gz"
+            ENGINE_SHA256="2560234060a4807801b49fc8b312e9d8a374248ee63baa091826b99f9dc33816"
         else
             ENGINE_URL="https://github.com/JohanSjoblom/picochess/releases/download/v4.4.1/engines-x86_64-small.tar.gz"
-            TMPFILE="$TMP_DIR/engines-x86_64-small.tar.gz"
-            ENGINE_DESC="x86_64 small engine package"
+            ENGINE_SHA256="065ddef4d073eaf181527a8fd2478281a56ce6f4a4f1b132ee141d72236cac52"
         fi
+        TMPFILE="$TMP_DIR/${ENGINE_URL##*/}"
+        ENGINE_DESC="x86_64 $ENGINE_VARIANT engine package"
 
         echo "Downloading $ENGINE_DESC..."
         if command -v curl >/dev/null 2>&1; then
@@ -283,9 +429,10 @@ if [ "$ARCH" = "x86_64" ]; then
         fi
 
         echo "Extracting $ENGINE_DESC..."
-        tar -xzf "$TMPFILE" -C "$ENGINES_DIR/x86_64" || {
+        extract_verified "$TMPFILE" "${ENGINE_SHA256}" "$ENGINES_DIR/x86_64" || {
+            extract_status=$?
             echo "Extraction failed for $ENGINE_DESC." 1>&2
-            sh "$RESTORE_SCRIPT" arch "$ARCH"
+            [ "$extract_status" -eq 1 ] && sh "$RESTORE_SCRIPT" arch "$ARCH"
             rm -f "$TMPFILE"
             exit 1
         }
@@ -299,10 +446,10 @@ if [ "$ARCH" = "x86_64" ]; then
     if [ "$ENGINE_VARIANT" = "large" ]; then
         if [ ! -d "$ENGINES_DIR/mame_emulation" ]; then
             echo "No MAME emulation files found. Installing package..."
-            mkdir -p "$ENGINES_DIR/mame_emulation" || exit 1
 
             MAME_URL="https://github.com/JohanSjoblom/picochess/releases/download/v4.4.1/x86_64_mame_large.tar.gz"
-            MAME_TMP="$TMP_DIR/x86_64_mame_large.tar.gz"
+            MAME_SHA256="09b6082ef60126ec0c44eaa5236ed732741f378b89f85d831b173532e3a44de4"
+            MAME_TMP="$TMP_DIR/${MAME_URL##*/}"
 
             echo "Downloading MAME emulation package..."
             if command -v curl >/dev/null 2>&1; then
@@ -316,8 +463,8 @@ if [ "$ARCH" = "x86_64" ]; then
 
             echo "Extracting MAME emulation package..."
             # The ROMs in the package are not free software: they are not installed.
-            tar -xzf "$MAME_TMP" --anchored --exclude='./roms/*' --exclude='roms/*' \
-                -C "$ENGINES_DIR/mame_emulation" || {
+            extract_verified "$MAME_TMP" "${MAME_SHA256}" "$ENGINES_DIR/mame_emulation" \
+                --anchored --exclude='./roms/*' --exclude='roms/*' || {
                 echo "Extraction failed for MAME emulation package." 1>&2
                 rm -f "$MAME_TMP"
                 exit 1
@@ -342,9 +489,9 @@ if [ "$ARCH" = "x86_64" ]; then
     if [ "$ENGINE_VARIANT" = "large" ]; then
         if [ ! -d "$ENGINES_DIR/rodent3" ]; then
             echo "No Rodent III files found. Installing package..."
-            mkdir -p "$ENGINES_DIR/rodent3" || exit 1
 
             RODENT3_URL="https://github.com/JohanSjoblom/picochess/releases/download/v4.4.1/x86_64_rodent3_large.tar.gz"
+            RODENT3_SHA256="76b85a6b99164dae065c1f21cfb308ed2b3a1070fa84837690ab124b05d3d450"
             RODENT3_TMP="$TMP_DIR/x86_64_rodent3_large.tar.gz"
 
             echo "Downloading Rodent III package..."
@@ -358,7 +505,7 @@ if [ "$ARCH" = "x86_64" ]; then
             fi
 
             echo "Extracting Rodent III package..."
-            tar -xzf "$RODENT3_TMP" -C "$ENGINES_DIR/rodent3" || {
+            extract_verified "$RODENT3_TMP" "${RODENT3_SHA256}" "$ENGINES_DIR/rodent3" || {
                 echo "Extraction failed for Rodent III package." 1>&2
                 rm -f "$RODENT3_TMP"
                 exit 1
@@ -372,9 +519,9 @@ if [ "$ARCH" = "x86_64" ]; then
 
         if [ ! -d "$ENGINES_DIR/rodent4" ]; then
             echo "No Rodent IV files found. Installing package..."
-            mkdir -p "$ENGINES_DIR/rodent4" || exit 1
 
             RODENT4_URL="https://github.com/JohanSjoblom/picochess/releases/download/v4.4.1/x86_64_rodent4_large.tar.gz"
+            RODENT4_SHA256="7ad323312ea8322d9e1006fe0cb4fce3e6cc0624f8371ac6d2519c2c1bba506e"
             RODENT4_TMP="$TMP_DIR/x86_64_rodent4_large.tar.gz"
 
             echo "Downloading Rodent IV package..."
@@ -388,7 +535,7 @@ if [ "$ARCH" = "x86_64" ]; then
             fi
 
             echo "Extracting Rodent IV package..."
-            tar -xzf "$RODENT4_TMP" -C "$ENGINES_DIR/rodent4" || {
+            extract_verified "$RODENT4_TMP" "${RODENT4_SHA256}" "$ENGINES_DIR/rodent4" || {
                 echo "Extraction failed for Rodent IV package." 1>&2
                 rm -f "$RODENT4_TMP"
                 exit 1
@@ -407,9 +554,9 @@ fi
 # --- Common LC0 weights ------------------------------------------------------
 if [ ! -d "$ENGINES_DIR/lc0_weights" ]; then
     echo "Installing LC0 weights..."
-    mkdir -p "$ENGINES_DIR/lc0_weights" || exit 1
 
     WEIGHTS_URL="https://github.com/JohanSjoblom/picochess/releases/download/v4.4.1/lc0_weights.tar.gz"
+    WEIGHTS_SHA256="6b4d6b0c23fdd8f3e955a639b597aaefa403452b692ce012c03145b35f84e66f"
     TMPFILE="$TMP_DIR/lc0_weights.tar.gz"
 
     echo "Downloading LC0 weights..."
@@ -423,9 +570,10 @@ if [ ! -d "$ENGINES_DIR/lc0_weights" ]; then
     fi
 
     echo "Extracting LC0 weights..."
-    tar -xzf "$TMPFILE" -C "$ENGINES_DIR/lc0_weights" || {
+    extract_verified "$TMPFILE" "${WEIGHTS_SHA256}" "$ENGINES_DIR/lc0_weights" || {
+        extract_status=$?
         echo "Extraction failed for LC0 weights." 1>&2
-        sh "$RESTORE_SCRIPT" lc0
+        [ "$extract_status" -eq 1 ] && sh "$RESTORE_SCRIPT" lc0
         rm -f "$TMPFILE"
         exit 1
     }
@@ -439,9 +587,9 @@ fi
 # --- Script engines ----------------------------------------------------------
 if [ ! -d "$ENGINES_DIR/script_engines" ]; then
     echo "Installing script engines..."
-    mkdir -p "$ENGINES_DIR/script_engines" || exit 1
 
     SCRIPTS_URL="https://github.com/JohanSjoblom/picochess/releases/download/v4.4.1/script_engines.tar.gz"
+    SCRIPTS_SHA256="a9fecd3933b8a2b2d3d19ecfdce6fce46004eda094b210d6777dcce60116a2d0"
     TMPFILE="$TMP_DIR/script_engines.tar.gz"
 
     echo "Downloading script engines..."
@@ -455,7 +603,7 @@ if [ ! -d "$ENGINES_DIR/script_engines" ]; then
     fi
 
     echo "Extracting script engines..."
-    tar -xzf "$TMPFILE" -C "$ENGINES_DIR/script_engines" || {
+    extract_verified "$TMPFILE" "${SCRIPTS_SHA256}" "$ENGINES_DIR/script_engines" || {
         echo "Extraction failed for script engines." 1>&2
         rm -f "$TMPFILE"
         exit 1
@@ -471,9 +619,9 @@ fi
 if [ "$ENGINE_VARIANT" = "large" ]; then
     if [ ! -d "$ENGINES_DIR/pgn_engine/pgn_audio" ]; then
         echo "Installing pgn_audio files..."
-        mkdir -p "$ENGINES_DIR/pgn_engine/pgn_audio" || exit 1
 
         AUDIO_URL="https://github.com/JohanSjoblom/picochess/releases/download/v4.4.1/pgn_audio.tar.gz"
+        AUDIO_SHA256="500218e07a3f4c6587ae2b35858ac66fac79f50ecaeaf074b8bf68cba0ee3462"
         TMPFILE="$TMP_DIR/pgn_audio.tar.gz"
 
         echo "Downloading pgn_audio files..."
@@ -487,7 +635,7 @@ if [ "$ENGINE_VARIANT" = "large" ]; then
         fi
 
         echo "Extracting pgn_audio files..."
-        tar -xzf "$TMPFILE" -C "$ENGINES_DIR/pgn_engine/pgn_audio" || { rm -f "$TMPFILE"; exit 1; }
+        extract_verified "$TMPFILE" "${AUDIO_SHA256}" "$ENGINES_DIR/pgn_engine/pgn_audio" || { rm -f "$TMPFILE"; exit 1; }
         rm -f "$TMPFILE"
 
         echo "pgn_audio files installed successfully."

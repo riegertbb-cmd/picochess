@@ -69,6 +69,8 @@ auf einem anderen Gerät geändert wird, zeigt das Menü beim Öffnen und auch, 
 - **Uhren:** Oben die Seite, die auf dem Brett oben steht, unten die andere. Wer am Zug ist, trägt das blaue Schild.
   Ein Tipp auf den eigenen Namen (mit dem kleinen Kopf davor) öffnet ein Feld zum Abmelden, zum Anmelden und zur Seite
   „Benutzer“. Die Uhr läuft dabei weiter.
+- **Uhr mit Zeigern:** Unter **Anzeige > Uhr mit Zeigern** werden aus den Ziffern zwei Zifferblätter mit Fähnchen, siehe
+  [unten](#uhr-mit-zeigern).
 - **Blauer Streifen:** der letzte Zug in Worten und groß in Kurzschrift, dazu alles, was die Uhr sonst meldet.
   Schaust du dir eine frühere Stellung oder eine Partie aus der Liste an, steht dort der Knopf zurück zur
   aktuellen. Ein angesagter Zug der Engine bleibt stehen, bis er auf dem Brett ausgeführt ist.
@@ -84,6 +86,27 @@ Uhren und der blaue Streifen bleiben klein darüber stehen. Dieselbe Taste heiß
 **Am PC** (Maus, Fenster ab 1100 x 560 Punkten) steht das Menü links am Rand, und Züge und Analyse sind immer zu sehen.
 Verlauf und Menü als Tasten entfallen dort. Das eigene Display eines Schachcomputers zeigt immer die Anordnung für
 Finger, auch wenn eine Maus angeschlossen ist.
+
+## Uhr mit Zeigern
+
+**Menü > Anzeige > Uhr mit Zeigern** kennt drei Möglichkeiten: Ziffern (so ist es ausgeliefert), Zeiger und Ziffern, nur
+Zeiger. In der `picochess.ini` heißt es `web-clock = digits`, `hands` oder `hands-only`. Die Wahl gilt für alle Geräte.
+
+- Die beiden Uhren stehen nebeneinander wie bei einer echten Schachuhr. Auf dem Display und am PC stehen sie neben dem
+  Brett, am hochkant gehaltenen Handy über dem Brett. Der blaue Streifen liegt immer direkt darunter.
+- Die Uhr, die läuft, hat einen blauen Ring, und ihr Stern dreht sich jede Sekunde weiter. Um 6 Uhr ist die Zeit um. In den
+  letzten fünf Minuten davor hebt der große Zeiger das Fähnchen. Es fällt, wenn die Zeit um ist, und der Ring wird rot.
+- Zeiger gibt es nur bei einer festen Zeit für die ganze Partie, zum Beispiel 15 Minuten. Mit Zuschlag je Zug, einer Zeit
+  je Zug oder einer Zugzahl bleiben die Ziffern, weil die Zeiger sonst zurückspringen müssten.
+- In der Ansicht **Verlauf** stehen auf Display und Handy die Ziffern, weil dort kein Platz ist.
+- **Töne der Uhr mit Zeigern:** Gong bei Zeitablauf (so ist es ausgeliefert), Ticken, beides oder keins, in der
+  `picochess.ini` `web-clock-sounds = gong`, `tick`, `both` oder `off`. Die Töne kommen aus dem Schachcomputer, nie aus dem
+  Handy, auch wenn sonst nur das Handy spricht. Lautstärke, Art des Gongs und Verzögerung des Sterns sind die der
+  [Schachuhr](chessclock.md); ist der Gong dort aus, erklingt hier der volle. In Partien auf Lichess gibt es keinen Gong.
+  Fähnchen, roter Ring und Gong kommen zusammen, und erst, wenn die Zeit wirklich um ist.
+- Wie bisher endet die Partie gegen PicoChess nicht von selbst, wenn eine Zeit um ist: Die Uhr hält an, und du kannst
+  weiterspielen.
+- Das Aussehen „Klassisch“ zeigt immer Ziffern.
 
 ## Menü
 

@@ -1553,6 +1553,14 @@ class HostTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.called[5:], ["tutor", "analysis"])
         self.assertEqual(host.why_not(), "")
 
+    async def test_a_retro_computer_that_waits_for_its_starting_position_waits_no_longer(self):
+        self._install()
+        self.main.state.set_position_ack_mame_start = True
+        self.main._clear_set_position_ack = lambda: self.called.append("start board")
+        self.players.begin()
+        await self._settle()
+        self.assertEqual(self.called.count("start board"), 1)
+
     async def test_a_quick_end_stops_and_goes_on_in_order(self):
         self._install()
         self.players.begin()

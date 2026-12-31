@@ -48,8 +48,12 @@ is held five times as long, because "Hah" and "A" sound alike otherwise.
 "G" and "D" sound alike too: inside a move "G" is set on harder, with a
 breath after it, and held longer, while "D" is short (`LETTER_IN_A_MOVE`; a
 part written as `{D*1.5}` has a length of its own). Right after a word ("von G
-eins") that breath makes a "W" of it, so there "G" is a plain one, with a
-short stop before it (`LETTER_AFTER_A_WORD`).
+eins") that breath makes a "W" of it, so there "G" is a plain, long one
+(`LETTER_AFTER_A_WORD`).
+
+When two pawns can take, the file is named: `e-pawn-takes-the-knight.ogg` ("Bauer
+E schlägt den Springer"). After "A", "B", "D", "G" and "H" there is a short pause
+(`PAUSE_AFTER_PAWN`), because these letters run into "schlägt" otherwise.
 
 The joined clips are not listed in `texts.txt`. `build/make_voice.py` builds
 their texts from the words of the table, so a changed word changes them too.
@@ -137,12 +141,12 @@ spelling of Piper, for a word that the speech program stresses wrongly.
 
 The speech program does not speak a text the same way twice. The clips here
 were checked by letting a speech recogniser (Whisper "small") write down what
-it hears: the letters, numbers and piece names inside whole move
-announcements, and every joined clip. Clips it misheard were made again, up
-to ten times. Of the 820 joined clips it then wrote down 804 as intended. It
-does not confirm 11 of the 16 captures of the g-pawn, `g-8`, `knight-g-6`,
-`knight-g-8`, `king-d-7` and `rook-a-8`. It often writes the harder "G" as
-"K"; chess has no k-file, so that cannot be mistaken for another square.
+it hears, and clips it misheard were made again, up to nine times. Clips that
+are put together were heard as about 900 whole moves; most squares were written
+down as intended, and no "G" as "W". In the 80 captures that name the file of a
+pawn it understands every letter, each before two squares.
+It is no good judge of single words between chess terms, though: it often
+writes "Schlägtame" for "schlägt Dame", or "i5" for "E5".
 The twelve clips of the chess trainer were checked the same way, and all were
 written down as intended. "Richtig!" alone was heard as "Wichtig!" two times
 out of three, so that clip says "Ja, richtig!".

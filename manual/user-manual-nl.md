@@ -693,6 +693,12 @@ of uit, waar dit wordt ondersteund.
 Kiest of de retro-afbeeldingen in een venster of op volledig scherm starten,
 waar dit wordt ondersteund.
 
+### Retroweergave
+
+Toont de volgende artwork-weergave van de retro-engine. Tik nog eens voor de volgende.
+Til op een elektronisch bord beide koningen op en zet ze terug voor hetzelfde effect. De
+weergave blijft bewaard voor de volgende start van die engine.
+
 ### Retro-info
 
 Toont de huidige functievlaggen van de retro-engine.
@@ -751,6 +757,15 @@ Kiest het thema van de webinterface:
 - Licht
 - Tijd
 - Automatisch
+
+### Klok met wijzers
+
+Met het uiterlijk "Ivoor en zwart" kunnen de klokken van de partijpagina
+wijzers en een vlaggetje hebben, met kleine cijfers eronder of zonder. Dat
+vraagt één vaste tijd voor de hele partij, bijvoorbeeld 15 minuten; bij elk
+ander tempo blijven de cijfers. Om 6 uur is de tijd om: het vlaggetje valt, de
+ring wordt rood en de schaakcomputer laat een gong horen. "Geluiden van de klok met wijzers" kiest
+gong, tikken, allebei of geen van beide.
 
 ### Scherm blijft aan tijdens de partij
 

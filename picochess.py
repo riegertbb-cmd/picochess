@@ -40,7 +40,9 @@ from uci.engine_provider import EngineProvider
 
 from theme import ThemeResolver
 from utilities import update_pico_v4
+from artwork_overlay import overlay_backend, overlay_supported, restore_xwayland_authority
 from utilities import AsyncRepeatingTimer, DisplayMsg, Observable, version, set_window_control_backend_preference
+from utilities import drop_inherited_capabilities
 from pgn import Emailer, PgnDisplay, ModeInfo
 from server import WebDisplay, WebServer, WebVr, EventHandler
 from clockview.controller import ClockController  # fork: chess clock, see docs/chessclock.md
@@ -52,6 +54,7 @@ from accounts.service import install as install_accounts  # fork: who may sign i
 from trainer.host import install as install_trainer  # fork: the chess trainer, see docs/trainer.md
 from picotalker import PicoTalkerDisplay
 from announcements import CHOICES as ANNOUNCEMENTS, Announcements  # fork: the menu Sound > Announcements
+from clockhands import ClockHands  # fork: the clock with hands on the main page
 from dispatcher import Dispatcher
 
 from dgt.api import Event, Message
@@ -135,6 +138,7 @@ def _warn_unknown_parameters(unknown: list[str]) -> None:
 
 async def main() -> None:
     """Main function."""
+    drop_inherited_capabilities()  # before any engine or script is started
     # Use asyncio's event loop as the Tornado IOLoop
     AsyncIOMainLoop().install()
     main_loop = asyncio.get_event_loop()
@@ -173,7 +177,7 @@ async def main() -> None:
     logger.debug("startup parameters: %s", a_copy)
     _warn_unknown_parameters(unknown)
 
-    EngineProvider.init(args.engine_menu_sort)
+    EngineProvider.init(args.engine_menu_sort, args.engine_favorites)
 
     Rev2Info.set_dgtpi(args.dgtpi)
     try:
@@ -367,6 +371,8 @@ async def main() -> None:
         sample_beeper = False
 
     shared: dict = {
+        # PGN save and replay read the headers even when no web server creates them
+        "headers": {},
         "web_speech_local": args.web_speech_local,
         "web_speech_remote": args.web_speech_remote,
         "web_audio_backend_remote": bool(args.web_audio_backend_remote),
@@ -439,7 +445,14 @@ async def main() -> None:
             shared["chess_clock"] = chess_clock
         except Exception:  # PicoChess plays without it
             logger.exception("the chess clock cannot be used")
+        clock_hands = ClockHands(shared, args.web_clock, args.web_clock_sounds)  # fork: see docs/look.md
+        clock_hands.tell = announcements.tell
+        shared["clock_hands"] = clock_hands
         my_web_server = WebServer()
+        if getattr(args, "event_api", False):
+            from event_api import EventFeed
+
+            shared["event_api"] = EventFeed()
         shared["dgtmenu"] = state.dgtmenu
         shared["tutor_watch_active"] = bool(
             state.dgtmenu.get_picowatcher() or state.dgtmenu.get_picocoach() != PicoCoach.COACH_OFF
@@ -518,12 +531,12 @@ async def main() -> None:
         logger.debug("starting PicoChess in board mode")
         if eboard_connect_coro is not None:
             non_main_tasks.add(asyncio.create_task(eboard_connect_coro()))
-        elif args.dgtpi:
+        if args.dgtpi:
             my_dgtpi = DgtPi(dgtboard, main_loop)
             dgtdispatcher.register("i2c")
             non_main_tasks.add(asyncio.create_task(my_dgtpi.dgt_consumer()))
             non_main_tasks.add(asyncio.create_task(my_dgtpi.process_incoming_clock_forever()))
-        else:
+        elif eboard_connect_coro is None:
             logger.debug("(ser) starting the board connection")
             dgtboard.run()  # a clock can only be online together with the board, so we must start it infront
         my_dgthw = DgtHw(dgtboard, main_loop)
@@ -578,6 +591,17 @@ async def main() -> None:
         shutdown_complete,
     )
 
+    if sys.platform.startswith("linux"):
+        backend = overlay_backend(args.window_control_backend)
+        restored = False
+        if backend == "x11":
+            restored = await restore_xwayland_authority()
+        if backend and await overlay_supported(backend):
+            if backend == "wayland" or restored or os.getenv("WAYLAND_DISPLAY"):
+                my_main.artwork_overlay.desktop_backend = backend
+            overlay_task = my_main.artwork_overlay.supervise(state, backend, my_main.next_artwork_view)
+            non_main_tasks.add(main_loop.create_task(overlay_task))
+
     await my_main.initialise(time_text)
     shared["game_running"] = functools.partial(appliance_game_running, my_main)  # fork: no word of updates then
     install_two_players(my_main, chess_clock)
@@ -606,7 +630,14 @@ async def main() -> None:
     finally:
         if chess_clock is not None:
             await chess_clock.close()  # fork: saves the times
+        if "clock_hands" in shared:
+            await shared["clock_hands"].close()
     logger.debug("all tasks done, exiting main loop and picochess program")
+    if my_main.exit_status:
+        # A board search thread can keep the interpreter alive after the cleanup,
+        # and systemd restarts PicoChess only once the process has ended.
+        logging.shutdown()
+        os._exit(my_main.exit_status)
     # await asyncio.Event().wait()  # wait forever
 
 

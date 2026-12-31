@@ -3,7 +3,7 @@
 PicoChess is free software under the GNU General Public License, version 3 or
 (at your option) any later version; see [`LICENSE`](LICENSE). This fork
 (`riegertbb-cmd/picochess`) is based on
-[JohanSjoblom/picochess](https://github.com/JohanSjoblom/picochess) v4.4.1.
+[JohanSjoblom/picochess](https://github.com/JohanSjoblom/picochess) v4.4.2.
 Everything changed or added here is published under the same licence,
 GPL-3.0-or-later. The copyright notices of the original authors are kept
 unchanged. This file is the notice of modification that the licence asks for;
@@ -20,7 +20,7 @@ Die Änderungen dieses Forks stammen von Andreas Rieger (GitHub: `riegertbb-cmd`
 und Claude (KI von Anthropic). „riegertbb-cmd“ in den Dateiköpfen steht für
 Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 
-## 2026-12-29: Moves are announced as people say them
+## 2026-12-31: Moves are announced as people say them
 
 After the first test on a real board. The speaker "thorsten" and the voice of the browser say "Bauer, E vier", name the piece
 that is taken ("Dame schlägt den Turm auf F drei", or brief "Dame schlägt Turm, F drei") and, when two pieces can go to a
@@ -36,6 +36,66 @@ Modified files of the original program: `picotalker.py`, `configuration.py`, `pi
 `kingsign.py`, `build/make_voice.py`, `talker/voices/de/thorsten/README.md` and `texts.txt`, `web/sound_texts.py`,
 `web/picoweb/static/js/page-sound.js`, `web/settings_help/*.txt`, `docs/lichess.md`, `docs/board-hints.md`, `AGENTS.md`,
 `tests/test_announcements.py`, `tests/test_voice_thorsten.py`, `tests/test_kingsign.py`, `tests/page_sound_test.js`.
+
+## 2026-12-31: Hochladen nur von der eigenen Seite / uploads from the own page only
+
+A web page from elsewhere, open in a browser on the chess computer itself, could send a PGN file to PicoChess, because
+nobody has to sign in there. It is refused now, as for the other commands and as from other devices before.
+
+Modified files of this fork: `accounts/web.py`, `tests/test_accounts.py`.
+
+## 2026-12-31: PicoChess 4.4.2 übernommen / merged version 4.4.2 of the original
+
+Taken over with a merge commit: thirteen security fixes, corrections for boards and clocks, engine favourites, the Retro
+view, an event interface for programs on the same computer (off as delivered). What the original changed is described in
+its README and history. Differences that this fork keeps or adds:
+
+- The numbered echo of a Novag Citrine is not suppressed. It tells PicoChess that the move of the engine was made.
+- Who may do what from another device is decided by the users of this fork (`accounts/`), also for the new functions.
+- No script installs ROMs or replaces them, as before.
+- The new words of the page exist in six languages, the new questions are drawn like the others of the page.
+- An appliance gets the safer Bluetooth scripts and loses the old rights of the Python of the system with an update; the
+  original asks for its installer to be run again.
+- While a chess app, two players or Lichess have the board, the new check for the starting position of a retro computer
+  is given up.
+
+Modified files of the original program in which both had changes: `.github/workflows/ci.yml`, `README.md`,
+`configuration.py`, `dgt/{api,board,display,menu,translate,util}.py`, `dispatcher.py`, `eboard/ble_transport.py`,
+`eboard/certabo/board.py`, `eboard/chesslink/{chess_link,chess_link_usb}.py`, `eboard/chessnut/protocol.py`,
+`eboard/citrine/board.py`, `eboard/ichessone/protocol.py`, `install-engines.{md,sh}`, `install-picochess.sh`, `mainloop.py`,
+`manual/user-manual-en-GB.md`, `move-engines-to-backup.sh`, `pgn.py`, `picochess.ini.example-*`, `picochess.py`,
+`picostate.py`, `requirements.txt`, `restore-engines-from-backup.sh`, `server.py`, `tox.ini`, `uci/engine.py`,
+`update-engines.py`, `upload_pgn.py`, `utilities.py`, `web/menu_translate.py`, `web/picoweb/static/css/{base,custom}.css`,
+`web/picoweb/static/js/app.js`, `web/picoweb/templates/{clock,help}.html` and tests of these. Also changed: `appboard/host.py`,
+`appliance/{system,update}.py`, `lichess/host.py`, `trainer/host.py`, `twoplayers/host.py`, `web/game_texts.py`,
+`web/picoweb/static/css/ivory.css`, `web/picoweb/static/js/account-strip.js`, `web/settings_help/*.txt`,
+`manual/user-manual-{de,es,fr,it,nl}.md`, `docs/appliance.md`, `docs/boards.md`, `licenses/components.json`, `THIRD-PARTY.md`,
+`AGENTS.md`, `web/AGENTS.md`, `tools/known-type-errors.txt`.
+
+## 2026-12-31: Uhr mit Zeigern auf der Partieseite / a clock with hands on the game page
+
+In the look "Ivory and Black" the clocks of a game against PicoChess can have hands and a flag (Display > Clock with
+hands, `web-clock`), side by side as on a real chess clock; on a phone held upright they stand above the board. A gong
+tells that a time is up, a tick can be turned on (`web-clock-sounds`). As delivered the digits stay. The drawing of the
+dial was in the page of the chess clock and is now a file that both pages use.
+
+New files (GPL-3.0-or-later): `clockhands.py`, `web/picoweb/static/js/clock-dial.js`,
+`web/picoweb/static/css/clock-dial.css`, `tests/test_clockhands.py`.
+
+Modified files of the original program: `mainloop.py`, `picochess.py`, `configuration.py`, `server.py`,
+`picochess.ini.example-*`, `web/picoweb/templates/clock.html`, `web/picoweb/templates/settings.html`,
+`manual/user-manual-*.md`. Also changed: `clockview/analog.html`, `web/ivory_texts.py`,
+`web/picoweb/static/js/ivory.js`, `web/picoweb/static/js/account-strip.js`, `web/picoweb/static/css/ivory.css`,
+`web/settings_help/*.txt`, `tests/analog_page_test.js`, `tests/ivory_page_test.js`, `tests/test_clockview.py`,
+`tests/test_ivory.py`, `docs/look.md`, `docs/chessclock.md`, `AGENTS.md`, `web/AGENTS.md`, `lichess/host.py`,
+`tests/test_lichess.py`.
+
+## 2026-12-31: The short manual says how one resigns with the kings
+
+It still said that ranks 4 and 5 must be empty, and did not mention resigning with the own king alone.
+
+Modified files of this fork: `manual/short-manual-{en,de,nl,fr,es,it}.md` (CC BY-SA 4.0). Also changed: `docs/board-hints.md`
+(the draw sign on Lichess).
 
 ## 2026-12-29: The screen of a phone or a computer stays on during a game
 
@@ -1244,3 +1304,15 @@ Modified files of this fork: `clockview/chessclock.html`, `web/words/ui.json`, `
 
 Modified file of the original program: `server.py` (the settings page gets the explanation in its language,
 and shows it also where a setting stands twice in the ini file).
+
+## 2026-12-30: Lüfter mit vier Adern / a fan with four wires
+
+`fan=pwm` of `install-appliance.sh` controls a fan such as the Noctua NF-A4x10 5V PWM by hardware PWM (25 kHz) at GPIO 12 of a
+Raspberry Pi 4. It stands still while the computer is cool. The settings for the fan at GPIO 14 stay as they were.
+
+New file with a GPL-3.0-or-later header: `appliance/picochess-fan.dts`.
+
+Modified files of this fork: `appliance/boot.py`, `appliance/system.py`, `appliance/packages.txt`, `install-appliance.sh`,
+`docs/appliance.md`, `docs/chessclock.md`, `tests/test_appliance.py`, `AGENTS.md`.
+
+Modified file of the original program: `.github/workflows/ci.yml` (installs the device tree compiler for a test).
