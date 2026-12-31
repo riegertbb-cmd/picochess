@@ -45,9 +45,9 @@ Les autres pièces peuvent rester ; libère seulement les deux cases d'arrivée.
 - Les noirs gagnent : rois en d4 et e5
 - Nulle : les rois côte à côte en d4 et e4, ou en d5 et e5
 
-**Abandonner avec ton seul roi** (contre l'ordinateur) : pose-le sur une case où il ne peut pas aller. Au bout d'environ quatre secondes, l'écran et la pendule indiquent une case. Laisse le roi trois secondes sur cette case et tu as abandonné. Si tu le remets à sa place, la partie continue.
+**Abandonner avec ton seul roi** (contre l'ordinateur) : pose-le sur une case où il ne peut pas aller. Au bout d'environ quatre secondes, l'écran et la pendule indiquent une autre case. Pose le roi sur cette case et laisse-le trois secondes : tu as abandonné. Si tu le remets à sa place, la partie continue.
 
-Rien de cela ne fonctionne sur Lichess ni quand le menu de la pendule est ouvert.
+Rien de cela ne fonctionne quand le menu de la pendule est ouvert. Sur Lichess, personne n'abandonne ainsi ; seul le signe de nulle, avec les rangées 4 et 5 vides par ailleurs, y fonctionne : il propose la nulle ou accepte celle de l'adversaire.
 
 ## Éteindre et redémarrer
 

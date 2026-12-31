@@ -24,7 +24,8 @@ Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 
 It still said that ranks 4 and 5 must be empty, and did not mention resigning with the own king alone.
 
-Modified files of this fork: `manual/short-manual-{en,de,nl,fr,es,it}.md` (CC BY-SA 4.0).
+Modified files of this fork: `manual/short-manual-{en,de,nl,fr,es,it}.md` (CC BY-SA 4.0). Also changed: `docs/board-hints.md`
+(the draw sign on Lichess).
 
 ## 2026-12-29: The screen of a phone or a computer stays on during a game
 

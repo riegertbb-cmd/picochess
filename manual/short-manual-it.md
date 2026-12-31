@@ -45,9 +45,9 @@ Gli altri pezzi possono restare; libera solo le due case di arrivo. Se sulla 4ª
 - Vince il Nero: re in d4 ed e5
 - Patta: i re affiancati in d4 ed e4, oppure in d5 ed e5
 
-**Abbandonare solo con il proprio re** (contro il computer): mettilo su una casa in cui non può andare. Dopo circa quattro secondi il display e l'orologio indicano una casa. Lascia lì il re per tre secondi e hai abbandonato. Se lo rimetti al suo posto, la partita continua.
+**Abbandonare solo con il proprio re** (contro il computer): mettilo su una casa in cui non può andare. Dopo circa quattro secondi il display e l'orologio indicano un'altra casa. Metti lì il re e lascialo per tre secondi: hai abbandonato. Se lo rimetti al suo posto, la partita continua.
 
-Nessuna delle due cose funziona su Lichess o con il menu dell'orologio aperto.
+Nessuna delle due cose funziona con il menu dell'orologio aperto. Su Lichess nessuno abbandona così; solo il segno di patta, con la 4ª e la 5ª traversa per il resto vuote, funziona anche lì: offre la patta o accetta l'offerta dell'avversario.
 
 ## Spegnere e riavviare
 

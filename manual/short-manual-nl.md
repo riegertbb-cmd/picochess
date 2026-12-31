@@ -45,9 +45,9 @@ Andere stukken mogen blijven staan; maak alleen de twee doelvelden vrij. Staan e
 - Zwart wint: koningen op d4 en e5
 - Remise: de koningen naast elkaar op d4 en e4, of op d5 en e5
 
-**Opgeven met alleen je eigen koning** (tegen de computer): zet hem op een veld waar hij niet heen mag. Na ongeveer vier seconden noemen het scherm en de klok een veld. Laat de koning daar drie seconden staan en je hebt opgegeven. Zet je hem terug, dan gaat de partij verder.
+**Opgeven met alleen je eigen koning** (tegen de computer): zet hem op een veld waar hij niet heen mag. Na ongeveer vier seconden noemen het scherm en de klok een ander veld. Zet de koning daar neer en laat hem drie seconden staan, dan heb je opgegeven. Zet je hem terug, dan gaat de partij verder.
 
-Geen van beide werkt op Lichess of terwijl het klokmenu open is.
+Geen van beide werkt terwijl het klokmenu open is. Op Lichess geeft niemand zo op; alleen het remiseteken met verder lege 4e en 5e rij werkt daar: het biedt remise aan of neemt een aanbod van de tegenstander aan.
 
 ## Uitschakelen en opnieuw starten
 

@@ -45,9 +45,9 @@ Other pieces may stay; only clear the two target squares. If other pieces stand 
 - Black wins: kings on d4 and e5
 - Draw: the kings side by side on d4 and e4, or on d5 and e5
 
-**Resigning with your own king only** (against the computer): put it on a square that it cannot move to. After about four seconds the display and the clock name a square. Leave the king there for three seconds and you have resigned. Put it back and the game goes on.
+**Resigning with your own king only** (against the computer): put it on a square that it cannot move to. After about four seconds the display and the clock name another square. Put the king there and leave it for three seconds, and you have resigned. Put it back and the game goes on.
 
-Neither works on Lichess or while the clock menu is open.
+Neither works while the clock menu is open. On Lichess nobody resigns this way; only the draw sign with ranks 4 and 5 otherwise empty works there: it offers a draw or accepts the opponent's offer.
 
 ## Switching off and restarting
 

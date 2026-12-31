@@ -45,9 +45,9 @@ Andere Figuren dürfen stehen bleiben; räume nur die beiden Zielfelder frei. St
 - Schwarz gewinnt: Könige auf d4 und e5
 - Remis: die Könige nebeneinander auf d4 und e4 oder auf d5 und e5
 
-**Nur mit dem eigenen König aufgeben** (gegen den Computer): Stell ihn auf ein Feld, auf das er nicht ziehen darf. Nach etwa vier Sekunden nennen Display und Uhr ein Feld. Lass den König dort drei Sekunden stehen, dann hast du aufgegeben. Stellst du ihn zurück, geht die Partie weiter.
+**Nur mit dem eigenen König aufgeben** (gegen den Computer): Stell ihn auf ein Feld, auf das er nicht ziehen darf. Nach etwa vier Sekunden nennen Display und Uhr ein anderes Feld. Stell den König dorthin und lass ihn drei Sekunden stehen, dann hast du aufgegeben. Stellst du ihn zurück, geht die Partie weiter.
 
-Auf Lichess und bei offenem Uhrmenü geht beides nicht.
+Bei offenem Uhrmenü geht beides nicht. Auf Lichess gibt so niemand auf; nur das Remiszeichen bei sonst leerer 4. und 5. Reihe wirkt dort: Es bietet Remis an oder nimmt ein Angebot des Gegners an.
 
 ## Ausschalten und Neustart
 
