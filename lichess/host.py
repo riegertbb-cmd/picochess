@@ -36,6 +36,7 @@ import chess
 
 from appboard.host import appboard_on
 from board_position import boards_match_position_and_history, compute_legal_fens
+from clockhands import flag_falls
 from dgt.api import Event, Message
 from dgt.util import EBoard, GameResult, Mode, PicoCoach, PicoComment, PlayMode, TimeMode
 from lichess.http import LichessHttp
@@ -878,6 +879,8 @@ class LichessHostMixin:
             for _late in range(played - len(game.moves)):
                 state.game.pop()
         if game.status == "outoftime":
+            late = game.board.turn if game.winner is None else not game.winner
+            flag_falls(self, late, gong=False)  # the clock with hands on the main page
             await DisplayMsg.show(Message.LOST_ON_TIME())
             await asyncio.sleep(1.5)
         if game.winner is not None:

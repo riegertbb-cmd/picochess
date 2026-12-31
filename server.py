@@ -232,6 +232,7 @@ CHANNEL_REMOTE_AUTH_ACTIONS = frozenset(
         "rwindow",
         "phone_speaker",
         "announcements",
+        "clock_hands",
         "audio_backend",
     }
 )
@@ -1768,6 +1769,12 @@ class ChannelHandler(ServerRequestHandler):
             if line:
                 write_picochess_ini(*line)
                 logger.info("web announcements: %s = %s", *line)
+        elif action == "clock_hands":  # fork: Display > Clock with hands, see clockhands.py
+            hands = self.shared.get("clock_hands")
+            line = hands and hands.set(self.get_argument("name", ""), self.get_argument("value", ""))
+            if line:
+                write_picochess_ini(*line)
+                logger.info("web clock with hands: %s = %s", *line)
         elif action == "audio_backend":
             backend = self.get_argument("backend", "").strip().lower()
             if backend in ("sox", "native"):
@@ -2073,7 +2080,7 @@ class EventHandler(WebSocketHandler):
                 _si = {
                     k: v
                     for k, v in self.shared["system_info"].items()
-                    if isinstance(v, (str, int, float, bool, type(None)))
+                    if isinstance(v, (str, int, float, bool, type(None))) or k in ("clock_hands", "clock_times")  # fork
                 }
                 if _si:
                     self.write_message({"event": "SystemInfo", "msg": _si})
@@ -3185,6 +3192,12 @@ class SettingsSaveHandler(ServerRequestHandler):
                     words = {"yes": "true", "1": "true", "on": "true", "no": "false", "0": "false", "off": "false"}
                     choices.set(name, words.get(value, value))
 
+            hands = self.shared.get("clock_hands")  # fork
+            for key, name, unset in (("web-clock", "face", "digits"), ("web-clock-sounds", "sounds", "gong")):
+                if hands and key in entries_by_key:
+                    entry = entries_by_key[key]
+                    hands.set(name, entry["value"] if entry["enabled"] else unset)
+
         self.set_header("Content-Type", "application/json")
         self.write({"status": "ok"})
 
@@ -3454,8 +3467,24 @@ class WebVr(DgtIface):
             Message.DGT_CLOCK_TIME(time_left=self.l_time, time_right=self.r_time, connect=True, dev="web")
         )
         self._display_time(self.l_time, self.r_time)
+        hands = self.shared.get("clock_hands")  # fork: the clock with hands ticks
+        if hands and elapsed and self.side_running != ClockSide.NONE:
+            white = self.side_running == ClockSide.LEFT
+            time_left = self.l_time if white else self.r_time
+            if time_left:
+                hands.tick(white, time_left)
+
+    def _note_times(self):
+        """Fork: a page that is opened while the clock shows a text learns the times from the system info."""
+        sides = {"white": self.l_time, "black": self.r_time}
+        if max(sides.values()) >= 3600 * 10:
+            return  # not known yet, see _display_time()
+        self.shared.setdefault("system_info", {})["clock_times"] = {
+            side: "{}:{:02d}.{:02d}".format(*hms_time(left)) for side, left in sides.items()
+        }
 
     def _display_time(self, time_left: int, time_right: int):
+        self._note_times()  # fork
         if time_left >= 3600 * 10 or time_right >= 3600 * 10:
             logger.debug("time values not set - abort function")
             return False
@@ -3594,6 +3623,7 @@ class WebVr(DgtIface):
             return True
         self.l_time = time_left
         self.r_time = time_right
+        self._note_times()  # fork
         # CLOCK_SET and CLOCK_START are separate dispatch commands.  During
         # engine/menu setup the latter may be delayed or superseded by a timed
         # text message, leaving the browser on stale unequal values.  A stopped

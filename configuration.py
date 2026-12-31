@@ -548,6 +548,18 @@ class Configuration:
             help='Look of the web pages: "ivory" (big clocks and large keys) or "classic", default is "ivory"',
         )
         self.parser.add_argument(
+            "--web-clock",
+            type=str,
+            default="digits",
+            help='Clocks of the look "ivory" in a game with one fixed time: "digits", "hands" (with digits) or "hands-only", default is "digits"',
+        )
+        self.parser.add_argument(
+            "--web-clock-sounds",
+            type=str,
+            default="gong",
+            help='Sounds of the clock with hands: "gong" (when a time is up), "tick", "both" or "off", default is "gong"',
+        )
+        self.parser.add_argument(
             "--board-hints",
             type=str,
             default="blink",

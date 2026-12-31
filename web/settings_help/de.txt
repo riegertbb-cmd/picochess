@@ -84,6 +84,8 @@ user-voice = Stimme für deine eigenen Züge (Ordner unter talker/voices).
 volume-voice = Lautstärke der Stimmen, 0 bis 20 (Vorgabe 14 = 70 %).
 web-audio-backend-remote = Lautsprecher dieses Rechners stumm halten, solange eine Webseite im Netz den Ton eingeschaltet hat.
 web-board-theme = Brett der Webseite: blue, green, metal, natural_wood (Vorgabe), newspaper, soft, wood oder ivory.
+web-clock = Uhren im Aussehen ivory bei einer festen Zeit für die ganze Partie, zum Beispiel 15 Minuten: digits (Ziffern, Vorgabe), hands (Zeiger mit Ziffern darunter) oder hands-only (nur Zeiger). Bei jeder anderen Bedenkzeit bleiben die Ziffern.
+web-clock-sounds = Töne der Uhr mit Zeigern, aus dem Lautsprecher des Schachcomputers: gong (wenn eine Zeit abläuft, Vorgabe), tick (Ticken), both (beides) oder off.
 web-look = Aussehen der Webseiten: ivory (große Uhren und Tasten, Vorgabe) oder classic. Solange die Zeile nicht gesetzt ist, wird auch das Brett natural_wood in ivory gezeichnet.
 web-server = Port des eingebauten Webservers.
 web-speech-local = Sprachausgabe im Browser am Schachcomputer selbst.

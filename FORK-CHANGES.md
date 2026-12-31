@@ -20,6 +20,24 @@ Die Änderungen dieses Forks stammen von Andreas Rieger (GitHub: `riegertbb-cmd`
 und Claude (KI von Anthropic). „riegertbb-cmd“ in den Dateiköpfen steht für
 Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 
+## 2026-12-31: Uhr mit Zeigern auf der Partieseite / a clock with hands on the game page
+
+In the look "Ivory and Black" the clocks of a game against PicoChess can have hands and a flag (Display > Clock with
+hands, `web-clock`), side by side as on a real chess clock; on a phone held upright they stand above the board. A gong
+tells that a time is up, a tick can be turned on (`web-clock-sounds`). As delivered the digits stay. The drawing of the
+dial was in the page of the chess clock and is now a file that both pages use.
+
+New files (GPL-3.0-or-later): `clockhands.py`, `web/picoweb/static/js/clock-dial.js`,
+`web/picoweb/static/css/clock-dial.css`, `tests/test_clockhands.py`.
+
+Modified files of the original program: `mainloop.py`, `picochess.py`, `configuration.py`, `server.py`,
+`picochess.ini.example-*`, `web/picoweb/templates/clock.html`, `web/picoweb/templates/settings.html`,
+`manual/user-manual-*.md`. Also changed: `clockview/analog.html`, `web/ivory_texts.py`,
+`web/picoweb/static/js/ivory.js`, `web/picoweb/static/js/account-strip.js`, `web/picoweb/static/css/ivory.css`,
+`web/settings_help/*.txt`, `tests/analog_page_test.js`, `tests/ivory_page_test.js`, `tests/test_clockview.py`,
+`tests/test_ivory.py`, `docs/look.md`, `docs/chessclock.md`, `AGENTS.md`, `web/AGENTS.md`, `lichess/host.py`,
+`tests/test_lichess.py`.
+
 ## 2026-12-31: The short manual says how one resigns with the kings
 
 It still said that ranks 4 and 5 must be empty, and did not mention resigning with the own king alone.

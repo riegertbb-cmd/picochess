@@ -744,6 +744,16 @@ Choisit le thème de l’interface Web :
 - Selon l’heure
 - Auto
 
+### Pendule à aiguilles
+
+Avec l’apparence « Ivoire et noir », les pendules de la page de la partie
+peuvent avoir des aiguilles et un drapeau, avec de petits chiffres en dessous
+ou sans. Il faut un temps fixe pour toute la partie, par exemple 15 minutes ;
+avec toute autre cadence, les chiffres restent. À 6 heures, le temps est
+écoulé : le drapeau tombe, l’anneau devient rouge et un gong retentit sur
+l’ordinateur d’échecs. « Sons de la pendule à aiguilles » permet de choisir le gong, le tic-tac, les
+deux ou aucun.
+
 ### Écran allumé pendant la partie
 
 Seulement sur les téléphones et ordinateurs du réseau. Tant qu'une partie est en

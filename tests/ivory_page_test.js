@@ -12,7 +12,7 @@ const source = fs.readFileSync(process.argv[2], 'utf8');
 const end = source.indexOf('    buildGame();\n    loadSettings();');
 assert(end > 0, 'the script starts in another way now');
 const body = source.slice(source.indexOf("'use strict';"), end) + `
-    return { complete, describe, whatToSay, names, runningGame, liveNode, readClock, listen, loadSettings, refresh, show, part, times,
+    return { complete, describe, whatToSay, names, runningGame, liveNode, readClock, listen, loadSettings, refresh, show, showHands, part, times, dials,
              draw: function () { draw(); }, setReady: function () { ready = true; }, setWords: function (catalog) { words = catalog; } };`;
 
 const rules = {};
@@ -231,6 +231,71 @@ const tests = {
         page.look.setReady();
         page.look.refresh();
         assert.strictEqual(page.timers.size, 1);
+    },
+
+    'the hands follow the times of the page'() {
+        const page = open();
+        const look = page.look;
+        const marks = () => {
+            const all = new Set();
+            return { has: (name) => all.has(name), contains: (name) => all.has(name), toggle: (name, on) => { all[on ? 'add' : 'delete'](name); } };
+        };
+        const drawn = [];
+        look.part.root = { classList: marks() };
+        ['white', 'black'].forEach((colour) => {
+            look.part[colour] = { classList: marks() };
+            look.part[colour + 'Time'] = { textContent: '' };
+            const clock = { place: (dial, glide, runs) => drawn.push([colour, dial, glide, runs]), step: () => drawn.push([colour, 'step']) };
+            look.dials[colour] = { room: { classList: marks() }, clock: clock, shown: null };
+        });
+        const text = page.byId('DGTClockText');
+        const info = page.window._picoSystemInfo;
+        const at = (white, black) => {
+            page.timers.clear();
+            drawn.length = 0;
+            text.parts = { '.ctime-white': { textContent: white }, '.ctime-black': { textContent: black } };
+            look.readClock();
+            look.showHands();
+            page.timers.forEach((then) => then());
+            return drawn.slice();
+        };
+        const root = look.part.root.classList;
+        info.time_control = { mode: 'blitz' };
+        assert.deepStrictEqual(at('0:15.00', '0:15.00'), []);  // digits, as delivered
+        assert(!root.has('iv-hands'));
+        info.clock_hands = { face: 'hands', tick_delay: 100 };
+        const six = 6 * 3600;
+        assert.deepStrictEqual(at('0:15.00', '1:00.00'), [['white', six - 900, false, false], ['black', six - 3600, false, false]]);
+        assert(root.has('iv-hands') && !root.has('iv-no-digits'));
+        assert.deepStrictEqual(at('0:15.00', '1:00.00'), []);
+        assert.deepStrictEqual(at('0:14.59', '1:00.00'), [['white', six - 899, false, true], ['white', 'step']]);
+        assert.deepStrictEqual(at('0:14.56', '1:00.00'), [['white', six - 896, true, false]]);  // no clock runs so fast
+        at('0:14.59', '1:00.00');
+        assert.deepStrictEqual(at('0:14.57', '1:00.00'), [['white', six - 897, false, true], ['white', 'step']]);
+        assert.deepStrictEqual(at('0:20.00', '1:00.00'), [['white', six - 1200, true, false]]);  // set anew: it glides
+        assert(look.dials.white.room.classList.has('sweep'));
+        info.clock_hands = { face: 'hands-only' };
+        at('0:00.01', '1:00.00');
+        assert(root.has('iv-no-digits') && !look.part.white.classList.has('iv-fallen'));
+        // The clock of the page is ahead: the hand waits a second before 6 until the server says that the time is up
+        assert.deepStrictEqual(at('0:00.00', '1:00.00'), []);
+        assert(!look.part.white.classList.has('iv-fallen'));
+        assert.strictEqual(look.part.whiteTime.textContent, '0:01');
+        info.clock_hands = { face: 'hands-only', fallen: ['white'] };
+        assert.deepStrictEqual(at('0:00.00', '1:00.00'), [['white', six, false, true], ['white', 'step']]);
+        assert(look.part.white.classList.has('iv-fallen') && !look.part.black.classList.has('iv-fallen'));
+        at('0:00.01', '1:00.00');  // stopped before its last second
+        assert.strictEqual(look.part.whiteTime.textContent, '0:00');
+        assert(look.part.white.classList.has('iv-fallen'));
+        at('0:01.00', '1:00.00');  // a new time
+        assert(!look.part.white.classList.has('iv-fallen'));
+        at('0:00.00', '1:00.00');
+        info.time_control = { mode: 'fischer' };
+        assert.deepStrictEqual(at('0:00.00', '1:00.00'), []);
+        assert(!root.has('iv-hands') && !root.has('iv-no-digits') && !look.part.white.classList.has('iv-fallen'));
+        info.time_control = { mode: 'blitz' };
+        page.analyse(true);
+        assert.deepStrictEqual(at('0:15.00', '1:00.00'), []);
     },
 
     'the list of moves shows its end when it can be seen again'() {

@@ -797,8 +797,9 @@ class AnalogPageTest(unittest.TestCase):
     def test_the_script_of_the_clock_with_hands(self):
         folder = Path(__file__).parent
         page = folder.parent / "clockview" / "analog.html"
+        dial = folder.parent / "web" / "picoweb" / "static" / "js" / "clock-dial.js"
         run = subprocess.run(
-            ["node", str(folder / "analog_page_test.js"), str(page)], capture_output=True, text=True, timeout=60
+            ["node", str(folder / "analog_page_test.js"), str(page), str(dial)], capture_output=True, text=True, timeout=60
         )
         self.assertEqual(run.returncode, 0, run.stderr)
 

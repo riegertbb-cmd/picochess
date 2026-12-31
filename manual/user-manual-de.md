@@ -748,6 +748,15 @@ Wählt das Design der Web-Benutzeroberfläche:
 - Zeitgesteuert
 - Automatisch
 
+### Uhr mit Zeigern
+
+Im Aussehen „Elfenbein und Schwarz“ können die Uhren der Partieseite Zeiger und
+ein Fähnchen haben, mit kleinen Ziffern darunter oder ohne. Das geht bei einer
+festen Zeit für die ganze Partie, zum Beispiel 15 Minuten; bei jeder anderen
+Bedenkzeit bleiben die Ziffern. Um 6 Uhr ist die Zeit um: Das Fähnchen fällt,
+der Ring wird rot, und am Schachcomputer ertönt ein Gong. „Töne der Uhr mit
+Zeigern“ wählt Gong, Ticken, beides oder keins davon.
+
 ### Bildschirm bleibt in der Partie an
 
 Nur auf Handys und Computern im Netzwerk. Solange eine Partie läuft und diese

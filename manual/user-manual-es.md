@@ -743,6 +743,15 @@ Selecciona el tema de la interfaz web:
 - Según la hora
 - Automático
 
+### Reloj de agujas
+
+Con el aspecto «Marfil y negro», los relojes de la página de la partida pueden
+tener agujas y una bandera, con cifras pequeñas debajo o sin ellas. Hace falta
+un tiempo fijo para toda la partida, por ejemplo 15 minutos; con cualquier otro
+ritmo se quedan las cifras. A las 6 el tiempo se ha agotado: cae la bandera, el
+anillo se pone rojo y suena un gong en el ordenador de ajedrez. «Sonidos del reloj de agujas»
+permite elegir gong, tictac, ambos o ninguno.
+
 ### Pantalla encendida durante la partida
 
 Solo en móviles y ordenadores de la red. Mientras hay una partida en curso y esta
