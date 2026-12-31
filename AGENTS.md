@@ -1186,8 +1186,8 @@ small, because upstream is merged into this fork by merge commit.
   that was taken back the king on e1 with the rook still on f1 would otherwise be
   sent as Rh1-f1. Keep `OWN_MOVE_REST` above the
   time an own move normally needs: the clock is stopped first, which takes most
-  of a second. The same race exists in engine games (PicoChess then waits for
-  the piece to be touched again); it is corrected for Lichess only.
+  of a second. In engine games `_retry_early_user_fen()` of the original program
+  does the same since v4.4.2.
 - The rounds of the session come every `RECONCILE_INTERVAL`. While PicoChess
   could not take something yet, the next round comes after `RETRY_INTERVAL`:
   `lichess_opponent_move()` or `lichess_clock_changed()` returned False, an
@@ -1687,8 +1687,15 @@ that a computer without the appliance behaves as upstream does.
 - `install-appliance.sh` may break off anywhere and be run again. It checks what is
   there instead of remembering what it did, fetches engines into a folder of their own
   and moves only complete ones into place, and ends with a check of its own. Exit codes:
-  0 done, 1 stopped with a reason, 2 wrong option. `install-picochess.sh` reports success
-  even when a step failed, so never rely on its exit code.
+  0 done, 1 stopped with a reason, 2 wrong option. `install-picochess.sh` tells only some
+  failed steps with its exit code, so never rely on it.
+- Scripts that the user may start as root lie in `/usr/local/libexec/picochess` and belong to root. The installer puts
+  them there; `install_bluetooth_scripts()` in `appliance/system.py` renews them with an update. A new one belongs into
+  `HELPERS` there, and its source into `SYSTEM_PATHS` of `appliance/update.py`. Never let a sudo rule name a file in the
+  PicoChess folder.
+- The Python of the system gets no rights (`setcap`) any more: `picochess.service` gives them to PicoChess alone
+  (`AmbientCapabilities`). `drop_python_rights()` takes the old ones away at the next start of the computer, except with a
+  DGT Pi, and only when the unit has that line.
 - Everything the kiosk installs comes from the package sources of the operating system,
   free software only.
 - `HooksTest` in `tests/test_appliance.py` checks the hooks in the upstream files. When
@@ -1823,6 +1830,8 @@ saying so until it was. The tests are in `tests/test_other_eboards.py`.
   uses the board (`serve_app()`) it reports positions like the other boards, because there a takeback
   of the player is no command and a move has to be compared with what the server or the app waits for.
   It has made a move of the opponent as soon as it shows it; the hand follows, unseen.
+  The original suppresses the numbered echo of such a move since v4.4.2. This fork does not: that echo is what tells
+  PicoChess that the move was made (`_handle_move_line()`). Keep it so in a merge.
 - The chips of a Certabo do not tell their colour. `CertaboCalibrator._is_turned()` and
   `Protocol._colours_are_wrong()` find out who sits where; `colours_confirmed` in its settings ends
   that once White has begun with the colours that were found. Without it a black piece that is
@@ -2080,6 +2089,8 @@ The package `accounts/` decides who may do what from another device; the guide i
   an administrator, the trainer for any user. A new page that is not for everybody calls
   one of them in every method, after a wait once more. A merge from upstream must not bring
   back `WWW-Authenticate`: the browser would ask for the user of the Raspberry Pi again.
+  `_require_auth_if_remote()` is a plain function here and a coroutine in the original since v4.4.2: take the `await` away
+  from every call that a merge brings, or the page fails with an exception.
 - The display may do everything, except give rights (see below). `appliance.common.is_here()` alone decides what that is: an
   address of this computer and its name in `Host`, because a web site can lead its own name to
   127.0.0.1. Whatever would put a proxy on the computer in front of PicoChess gives

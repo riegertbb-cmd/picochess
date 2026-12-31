@@ -20,6 +20,34 @@ Die Änderungen dieses Forks stammen von Andreas Rieger (GitHub: `riegertbb-cmd`
 und Claude (KI von Anthropic). „riegertbb-cmd“ in den Dateiköpfen steht für
 Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 
+## 2026-12-31: PicoChess 4.4.2 übernommen / merged version 4.4.2 of the original
+
+Taken over with a merge commit: thirteen security fixes, corrections for boards and clocks, engine favourites, the Retro
+view, an event interface for programs on the same computer (off as delivered). What the original changed is described in
+its README and history. Differences that this fork keeps or adds:
+
+- The numbered echo of a Novag Citrine is not suppressed. It tells PicoChess that the move of the engine was made.
+- Who may do what from another device is decided by the users of this fork (`accounts/`), also for the new functions.
+- No script installs ROMs or replaces them, as before.
+- The new words of the page exist in six languages, the new questions are drawn like the others of the page.
+- An appliance gets the safer Bluetooth scripts and loses the old rights of the Python of the system with an update; the
+  original asks for its installer to be run again.
+- While a chess app, two players or Lichess have the board, the new check for the starting position of a retro computer
+  is given up.
+
+Modified files of the original program in which both had changes: `.github/workflows/ci.yml`, `README.md`,
+`configuration.py`, `dgt/{api,board,display,menu,translate,util}.py`, `dispatcher.py`, `eboard/ble_transport.py`,
+`eboard/certabo/board.py`, `eboard/chesslink/{chess_link,chess_link_usb}.py`, `eboard/chessnut/protocol.py`,
+`eboard/citrine/board.py`, `eboard/ichessone/protocol.py`, `install-engines.{md,sh}`, `install-picochess.sh`, `mainloop.py`,
+`manual/user-manual-en-GB.md`, `move-engines-to-backup.sh`, `pgn.py`, `picochess.ini.example-*`, `picochess.py`,
+`picostate.py`, `requirements.txt`, `restore-engines-from-backup.sh`, `server.py`, `tox.ini`, `uci/engine.py`,
+`update-engines.py`, `upload_pgn.py`, `utilities.py`, `web/menu_translate.py`, `web/picoweb/static/css/{base,custom}.css`,
+`web/picoweb/static/js/app.js`, `web/picoweb/templates/{clock,help}.html` and tests of these. Also changed: `appboard/host.py`,
+`appliance/{system,update}.py`, `lichess/host.py`, `trainer/host.py`, `twoplayers/host.py`, `web/game_texts.py`,
+`web/picoweb/static/css/ivory.css`, `web/picoweb/static/js/account-strip.js`, `web/settings_help/*.txt`,
+`manual/user-manual-{de,es,fr,it,nl}.md`, `docs/appliance.md`, `docs/boards.md`, `licenses/components.json`, `THIRD-PARTY.md`,
+`AGENTS.md`, `web/AGENTS.md`, `tools/known-type-errors.txt`.
+
 ## 2026-12-31: Uhr mit Zeigern auf der Partieseite / a clock with hands on the game page
 
 In the look "Ivory and Black" the clocks of a game against PicoChess can have hands and a flag (Display > Clock with
