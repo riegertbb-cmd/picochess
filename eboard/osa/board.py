@@ -402,6 +402,7 @@ class OsaBoard:
         self._writer: Optional[asyncio.StreamWriter] = None
         self._connected = False
         self._read_task: Optional[asyncio.Task] = None
+        self._heard = False  # Fork: the board has sent something; an open port alone says nothing, see lichess/host.py
 
         # Echo suppression: signature of the last move we injected.
         self._last_sent_sig: Optional[str] = None
@@ -914,6 +915,7 @@ class OsaBoard:
                 # Enable by running picochess with log_level = debug.
                 logger.debug("OsaBoard ← raw %r", chunk)
                 buf += chunk
+                self._heard = True  # Fork
                 while True:
                     # earliest separator wins; on a tie prefer the longest
                     # (so "\r\n" beats a bare "\r" at the same position)

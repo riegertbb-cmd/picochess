@@ -132,14 +132,15 @@ def lichess_board_problem(main: Any) -> str:
     """Return why the electronic board cannot be played on now, or "" when it can.
 
     Only values of the driver are read. Its question ``is_connected()`` is not harmless, see
-    ``_treiber_weiss()`` in ``trainer/host.py``. Every driver sets its value when the board has
-    answered, not when a port was opened, and takes it back when the board is gone.
+    ``_treiber_weiss()`` in ``trainer/host.py``. A driver takes its value back when the board or its
+    port is gone. A board that is switched off behind an adapter that stays connected is noticed only by
+    the driver of the DGT board, which asks it again and again.
     """
     if getattr(main, "board_type", EBoard.NOEBOARD) == EBoard.NOEBOARD:
         return "Lichess needs an electronic board"
     driver = getattr(main, "dgtboard", None)
-    # The Citrine and the OSA boards keep it under another name. The Citrine opens its port without an
-    # answer; what counts there is that it has said something.
+    # The Citrine and the OSA boards keep it under another name. Their ports open without an answer;
+    # what counts there is that the board has said something.
     there = getattr(driver, "connected", getattr(driver, "_connected", False)) and getattr(driver, "_heard", True)
     if there:
         return ""

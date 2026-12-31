@@ -30,7 +30,8 @@ New files (GPL-3.0-or-later): `lichess_noboard.ogg` of `thorsten`, `clara`, `kri
 
 Changed: `lichess/{host,links,page_texts,texts,web}.py`, `dgt/fork_texts.py`, `web/picoweb/static/js/lichess.js`,
 `web/picoweb/templates/lichess.html`, the `texts.txt` of these speakers, `talker/fork-voices/README.md`, tests,
-`docs/lichess.md`, `AGENTS.md`. Modified files of the original program: `dgt/api.py`, `picochess.py`.
+`docs/lichess.md`, `AGENTS.md`. Modified files of the original program: `dgt/api.py`, `picochess.py`,
+`eboard/osa/board.py`.
 
 ## 2026-12-31: Klang der Signaltöne wählbar / the sound of the tones can be chosen
 

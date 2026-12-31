@@ -1608,7 +1608,7 @@ class LichessNeedsABoardTest(unittest.IsolatedAsyncioTestCase):
             name = "connected" if hasattr(driver, "connected") else "_connected"
             self.assertIs(False, getattr(driver, name), board_type)
             setattr(driver, name, True)
-            if board_type == EBoard.CITRINE:  # its port is open, but it has not said anything yet
+            if board_type in (EBoard.CITRINE, EBoard.OSA):  # its port is open, but it has not said anything yet
                 self.assertEqual(self.AWAY, lichess_board_problem(main))
                 driver._heard = True
             self.assertEqual("", lichess_board_problem(main), board_type)
