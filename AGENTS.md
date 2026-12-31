@@ -1306,8 +1306,10 @@ small, because upstream is merged into this fork by merge commit.
 - While Lichess is on, the main page shows Lichess and nothing else in both looks: `lichess-view.js` (`PicoLichess`) has
   the search, "Lichess off", all questions and the check of a move before it is sent; the words are in
   `lichess/view_texts.py`. A page that belongs to somebody else shows no keys. A new key of the main page has to be hidden
-  there. An end of PicoChess, of the computer or a change of the board asks `ends()`; the clock has to be asked twice
-  (`lichess_refuses_end()`).
+  there. An end of PicoChess, of the computer or a change of the board asks `ends()`; clock and board (two queens) have
+  to want it twice (`lichess_refuses_end()`). Only a page may send such an event with `dev="web"`.
+- The page shows a move on the screen before PicoChess has taken it. `checkMove()` looks a moment later whether it was
+  taken, or a dropped move would stand there as made while the player's time runs.
 - Incoming challenges are only offered, never answered automatically. The
   session keeps the one pending challenge that the board can play (standard
   chess, clock, start position); accepting or declining happens only on the

@@ -299,10 +299,10 @@ class LichessScreenMixin:
         return ""
 
     def lichess_refuses_end(self, event: Any) -> bool:
-        """Return whether PicoChess must not end now: the clock has asked for it, and a game is running.
+        """Return whether PicoChess must not end now: clock or board have asked for it, and a game is running.
 
         The game goes on at Lichess, and so does the player's time. The pages ask before they send
-        this. The clock cannot, so it counts there when it is chosen once more.
+        this. Clock and board (two queens) cannot, so there it counts when it is wanted once more.
         """
         if not isinstance(event, (Event.SHUTDOWN, Event.REBOOT, Event.RESTART, Event.EXIT)):
             return False
@@ -312,6 +312,7 @@ class LichessScreenMixin:
         if now < self._lichess_sure_until:
             return False
         self._lichess_sure_until = now + SURE_WITHIN
+        self.state.dgtmenu.set_engine_restart(False)  # DgtDisplay takes no button any more once it has said goodbye
         return True
 
     def _lichess_screen_may_move(self) -> bool:

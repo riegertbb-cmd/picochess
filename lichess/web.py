@@ -298,7 +298,7 @@ def handlers(base: Any, shared: Optional[dict], guard: Guard, foreign: Callable[
                 if state(shared).get("enabled") and not (action == "off" and visitor is not None and visitor.admin):
                     self.refuse("somebody else plays on Lichess", 403)
                     return
-                if state(shared).get("state") == "playing":
+                if state(shared).get("state") == "playing" or self.get_argument("how", ""):  # resigning is for the player only
                     self.refuse("finish the Lichess game first")
                     return
             screen = self.get_argument("screen", "") == "1" if action == "on" else state(shared).get("screen")

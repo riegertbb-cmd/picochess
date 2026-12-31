@@ -22,6 +22,7 @@
     var START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR';
     var TICK_MS = 500;
     var LEARN_MS = 4000;
+    var TAKEN_MS = 3000;   // a move that was sent is taken long before
 
     var section = document.getElementById('xboardsection');
     var words = {};
@@ -421,6 +422,25 @@
         return Boolean(move);
     }
 
+    /**
+     * After a move was sent. The page shows it at once, but PicoChess may have dropped it: the game was just being set
+     * up, or the network was away. The time of the player would run while the page shows the move as made.
+     */
+    function checkMove() {
+        if (!isOn()) { return; }
+        var at = window.currentPosition;
+        function shows() { return isOn() && window.currentPosition === at; }
+        setTimeout(function () {
+            if (!shows()) { return; }
+            fetch('/dgt?action=get_last_move', { cache: 'no-store' }).then(function (response) { return response.json(); }).then(function (data) {
+                if (shows() && data && data.fen && position(data.fen) !== position(at.fen)) { window.goToDGTFen(); }
+            }).catch(checkMove);
+        }, TAKEN_MS);
+    }
+
+    /** The pieces and who is to move. */
+    function position(fen) { return fen.split(' ').slice(0, 2).join(' '); }
+
     /* -- the board --------------------------------------------------------------- */
 
     /** After updateChessGround() of the page: before the first game the starting position, that nothing may be moved in. */
@@ -532,7 +552,7 @@
         search: search, off: off, line: line, has: has, searchWord: searchWord, isOn: isOn, isBlank: isBlank,
         nobody: function () { return t('nobody'); },
         account: function () { return isBlank() ? status().account : ''; },
-        blocksMove: blocksMove, confirmMove: confirmMove, runs: function () { return Boolean(running()); },
+        blocksMove: blocksMove, confirmMove: confirmMove, checkMove: checkMove, runs: function () { return Boolean(running()); },
         refresh: refresh,
         setWords: function (catalog) { words = catalog || {}; refresh(); }
     };

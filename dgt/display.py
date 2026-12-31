@@ -768,14 +768,14 @@ class DgtDisplay(AppBoardClockMixin, DisplayMsg):
         elif fen in shutdown_map:
             logger.debug("map: shutdown")
             if self.have_seen_a_fen:
-                await self._power_off()
+                await self._power_off(dev="board")  # fork: see lichess_refuses_end()
             else:
                 logger.debug("map: shutdown ignored on first fen seen")
                 await DisplayMsg.show(Message.WRONG_FEN())
         elif fen in reboot_map:
             logger.debug("map: reboot")
             if self.have_seen_a_fen:
-                await self._reboot()
+                await self._reboot(dev="board")  # fork
             else:
                 logger.debug("map: reboot ignored on first fen seen")
                 await DisplayMsg.show(Message.WRONG_FEN())

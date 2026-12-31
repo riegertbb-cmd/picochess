@@ -1406,6 +1406,7 @@ var onSnapEnd = async function (source, target) {
         action: 'move', fen: currentPosition.fen, source: source, target: target,
         promotion: move.promotion ? move.promotion : ''
     }, function (data) { });
+    window.PicoLichess.checkMove();  // fork
     updateStatus();
 };
 

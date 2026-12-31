@@ -61,6 +61,10 @@ async function open(lichess, state) {
     const timers = [];
     const fetch = (address, options) => {
         if (address === '/lichess/status') { page.asked++; return Promise.resolve({ ok: true, status: 200, json: async () => ({ state: page.state }) }); }
+        if (address.startsWith('/dgt?')) {
+            page.looked = (page.looked || 0) + 1;
+            return page.away ? Promise.reject(new Error('no network')) : Promise.resolve({ json: async () => ({ fen: page.really }) });
+        }
         page.sent.push(String(options.body));
         return Promise.resolve(page.refuses ? { ok: false, status: 409, json: async () => ({ error: page.refuses }) } : { ok: true, status: 200 });
     };
@@ -75,6 +79,8 @@ async function open(lichess, state) {
     });
     (listeners.DOMContentLoaded || []).forEach((then) => then());
     page.ids = byId;
+    page.window.goToDGTFen = () => { page.back = (page.back || 0) + 1; };
+    page.later = async () => { timers.splice(0).forEach((then) => then()); await settle(); };
     /** The server tells how things stand. */
     page.tell = async (more) => {
         Object.assign(lichess, more);
@@ -210,6 +216,31 @@ const tests = {
         assert(lichess.blocksMove('white'), 'the pieces count again');
         page.window._picoSystemInfo.has_board = true;
         assert.strictEqual(page.tries, true);
+    },
+
+    async 'a move that PicoChess has dropped is not shown as made'() {
+        const page = await open(plays({ screen: true }));
+        const look = async (really, fen) => {
+            page.back = page.looked = 0;
+            page.really = really;
+            page.window.currentPosition = { fen: fen || 'made b KQkq - 0 1' };
+            page.window.PicoLichess.checkMove();
+            await page.later();
+            return [page.looked, page.back];
+        };
+        assert.deepStrictEqual(await look('made b - - 0 1'), [1, 0], 'taken');
+        assert.deepStrictEqual(await look('before w KQkq - 0 1'), [1, 1], 'dropped');
+        page.away = true;
+        assert.deepStrictEqual(await look('before w KQkq - 0 1'), [1, 0]);
+        page.away = false;
+        await page.later();
+        assert.deepStrictEqual([page.looked, page.back], [2, 1], 'the network is back');
+        page.window.PicoLichess.checkMove();
+        page.window.currentPosition = { fen: 'the answer w - - 0 2' };
+        await page.later();
+        assert.deepStrictEqual([page.looked, page.back], [2, 1], 'the game has gone on');
+        await page.tell({ enabled: false });
+        assert.deepStrictEqual(await look('before w KQkq - 0 1'), [0, 0], 'without Lichess nothing is different');
     },
 
     async 'the squares that differ are marked while the pieces are set up'() {

@@ -27,6 +27,8 @@ looks. Switching it off, or the computer, during a game asks first. Without an e
 play on the screen; every move is confirmed there. A board that fails in a game leads to a question (wait, connect anew,
 go on on the screen, draw, resign), and so does one that comes back. This replaces the refusal of the entry below.
 Lichess switches itself off after 30 minutes without a game, and a game that was running before a restart comes back.
+Final review: two queens on the board ask as well before the computer goes off, the clock takes buttons again after such a
+refusal, a move that got lost on its way does not stay on the page, and nobody but the player can resign by switching off.
 
 New files (GPL-3.0-or-later): `lichess/screen.py`, `lichess/view_texts.py`, `web/picoweb/static/js/lichess-view.js`,
 `web/picoweb/static/css/lichess-view.css`, `lichess_gameon.ogg` of `thorsten`, `clara`, `kristin` and in

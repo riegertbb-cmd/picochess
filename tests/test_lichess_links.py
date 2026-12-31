@@ -407,6 +407,8 @@ class WebTest(test_accounts.WebTest):
         self.assertEqual(401, self.tell("resign", self.ben)[0])
         self.assertEqual("playing", self.status(here=True)["state"])  # signing out ends no game
         self.plays("Ben", "idle")
+        body = urlencode({"action": "off", "how": "resign"})  # nobody but the player resigns, should a game begin just now
+        self.assertEqual(409, self.ask("/lichess/action", body, cookie=self.ada, Content_Type="application/x-www-form-urlencoded").code)
         self.assertEqual((200, ""), self.tell("off", self.ada))  # an administrator
         self.assertTrue(self.status(self.ada)["may_switch_off"])
         self.plays("Ada", "idle")

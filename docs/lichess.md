@@ -241,6 +241,7 @@ einer Zeile, was gerade geschieht. Engine, Tipps, Bewertung und Pause gibt es do
 Dieselbe Seite öffnet sich, wenn du bei „Neue Partie" auf „Gegen Menschen (Lichess)" tippst und einschaltest.
 Vor dem Ausschalten oder Neustarten des Geräts warnt PicoChess, wenn auf Lichess noch eine Partie läuft. Im
 Uhrmenü zeigt die Uhr dann „Partie an"; wer denselben Eintrag gleich noch einmal wählt, schaltet trotzdem aus.
+Auch zwei Damen auf dem Brett schalten erst beim zweiten Mal aus.
 
 An der Uhr geht das Ausschalten mit „Lichess aus", aber erst nach der Partie.
 

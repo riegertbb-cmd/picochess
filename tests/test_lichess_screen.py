@@ -98,7 +98,7 @@ class Host(LichessHostMixin):
             last_legal_fens=[],
             stop_fen_timer=Mock(),
             get_variant_board=lambda: None,
-            dgtmenu=types.SimpleNamespace(get_dgt_fen=lambda: self.pieces, focus_lichess=Mock()),
+            dgtmenu=types.SimpleNamespace(get_dgt_fen=lambda: self.pieces, focus_lichess=Mock(), set_engine_restart=Mock()),
         )
         self.folder = Path(tempfile.mkdtemp())
         test.addCleanup(lambda: [entry.unlink() for entry in self.folder.iterdir()] and None)
@@ -473,6 +473,7 @@ class AroundItTest(ScreenTest):
         with patch("lichess.host.DisplayMsg.show", AsyncMock()):
             self.assertTrue(await host.lichess_gate_event(Event.SHUTDOWN(dev="menu")))
             host.lichess_notice.assert_awaited_once_with("game on")
+            host.state.dgtmenu.set_engine_restart.assert_called_once_with(False)  # or no button would do anything
             self.current.now += 5
             self.assertFalse(host.lichess_refuses_end(Event.SHUTDOWN(dev="menu")))
         self.current.now += 60

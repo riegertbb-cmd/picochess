@@ -133,6 +133,7 @@ class HooksTest(unittest.TestCase):
         asks = dropped.index("await window.PicoLichess.confirmMove(move)")
         self.assertIn("before !== currentPosition || !canSubmitWebBoardMove(movingColor)", dropped[asks:])
         self.assertLess(asks, dropped.index("action: 'move'"))
+        self.assertIn("window.PicoLichess.checkMove();", dropped[dropped.index("action: 'move'"):])
 
 
 if __name__ == "__main__":

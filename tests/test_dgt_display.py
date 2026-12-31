@@ -164,6 +164,18 @@ class TestDgtDisplayStartPositionRouting(unittest.IsolatedAsyncioTestCase):
         self.assertIsInstance(event, Event.NEW_GAME)
         self.assertEqual(518, event.pos960)
 
+    @patch("dgt.display.DisplayMsg.show", new_callable=AsyncMock)
+    @patch("dgt.display.Observable.fire", new_callable=AsyncMock)
+    async def test_two_queens_say_that_the_board_wants_the_end(self, observable_fire, _show):
+        """Fork: "web" would mean that a page has asked whether to leave the running Lichess game."""
+        self.menu.set_engine_restart = lambda _flag: None
+        self.display.have_seen_a_fen = True
+        for fen, event in (("8/8/8/8/8/8/8/3QQ3", Event.SHUTDOWN), ("8/8/8/8/8/8/8/3qq3", Event.REBOOT)):
+            await self.display._process_fen(Message.DGT_FEN(fen=fen, raw=True))
+            wish = observable_fire.await_args.args[0]
+            self.assertIsInstance(wish, event)
+            self.assertEqual("board", wish.dev)
+
     @patch("dgt.display.Observable.fire", new_callable=AsyncMock)
     async def test_kings_lifted_from_the_start_position_stay_board_positions(self, observable_fire):
         fens = (
