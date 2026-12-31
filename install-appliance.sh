@@ -48,7 +48,8 @@ is safe: it goes on where it stopped, and changes only the options that are name
   rotate=auto       turn the picture: auto, 0, 90, 180, 270
   zoom=1            size of the picture, 0.5 to 3
   sound=keep        wm8960: set up a WM8960 audio HAT; keep: leave the sound as it is
-  fan=off           fan with its control wire at GPIO 14: steps (four speeds), switch (on or off), off
+  fan=off           pwm: fan with four wires, PWM wire at GPIO 12 (Raspberry Pi 4 only);
+                    fan with its control wire at GPIO 14: steps (four speeds), switch (on or off)
   quiet=off         on: no text on the display while the computer starts
 
 Shown are the values of a new installation. An option that is not named keeps what is set up.
@@ -115,7 +116,7 @@ for word in "$@"; do
         display=*) one_of display "${word#*=}" on off; APPLIANCE_OPTIONS+=("$word") ;;
         rotate=*) one_of rotate "${word#*=}" auto 0 90 180 270; APPLIANCE_OPTIONS+=("$word") ;;
         sound=*) one_of sound "${word#*=}" keep wm8960; APPLIANCE_OPTIONS+=("$word") ;;
-        fan=*) one_of fan "${word#*=}" off steps switch; APPLIANCE_OPTIONS+=("$word") ;;
+        fan=*) one_of fan "${word#*=}" off steps switch pwm; APPLIANCE_OPTIONS+=("$word") ;;
         quiet=*) one_of quiet "${word#*=}" off on; APPLIANCE_OPTIONS+=("$word") ;;
         cursor=*) one_of cursor "${word#*=}" auto show hide; APPLIANCE_OPTIONS+=("$word") ;;
         zoom=*)
@@ -196,6 +197,13 @@ case "$model" in
     *) say "Achtung: $model ist für das Display knapp. Empfohlen ist ein Raspberry Pi 4 oder 5." \
             "Note: $model is slow for the display. A Raspberry Pi 4 or 5 is recommended." ;;
 esac
+if [[ " ${APPLIANCE_OPTIONS[*]} " == *" fan=pwm "* ]]; then
+    case "$model" in
+        *"Raspberry Pi 4"*|*"Compute Module 4"*|"") ;;
+        *) say "Achtung: fan=pwm ist für den Raspberry Pi 4 gemacht, hier läuft $model. Der Lüfter läuft dann womöglich immer voll." \
+                "Note: fan=pwm is made for the Raspberry Pi 4, this is $model. The fan may then run at full speed all the time." ;;
+    esac
+fi
 [ "$memory" -ge 1700 ] || say "Achtung: Für das Display sind 2 GB Speicher oder mehr empfohlen." \
     "Note: 2 GB of memory or more are recommended for the display."
 needed=3000

@@ -24,6 +24,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import tempfile
 import time
@@ -670,6 +671,17 @@ class SystemTest(ApplianceTestCase):
         )
         self.assertIn(("set-default", "graphical.target"), self.calls)
 
+    def test_the_control_of_the_fan_comes_and_goes(self):
+        self.write("boot/config.txt", "arm_boost=1\n")
+        with patch.object(boot, "translate_overlay", lambda path: self.write(f"boot/overlays/{path.name}", "x")):
+            self.install("fan=pwm", "sound=wm8960")
+        settings = (self.folder / "boot/config.txt").read_text()
+        self.assertIn("gpio=12=op,dh\ndtoverlay=picochess-fan\n", settings)
+        self.assertTrue((self.root / system.LIBRARY / "appliance/picochess-fan.dts").is_file())
+        system.remove()
+        self.assertEqual("arm_boost=1\n", (self.folder / "boot/config.txt").read_text())
+        self.assertFalse((self.folder / "boot/overlays/picochess-fan.dtbo").exists())
+
     def test_a_unit_that_a_later_version_gives_up_disappears(self):
         self.write("root/" + system.UNITS + "/picochess-appliance-old.service", "[Unit]\n")
         self.install()
@@ -716,6 +728,56 @@ class BootTest(ApplianceTestCase):
         settings, _ = self.apply(fan="switch")
         self.assertIn("dtoverlay=gpio-fan,gpiopin=14,temp=60000\n", settings)
         self.assertNotIn("pwm-gpio-fan", settings)
+
+    @unittest.skipUnless(shutil.which("dtc"), "needs the device tree compiler")
+    def test_a_fan_with_four_wires(self):
+        overlay = self.folder / "boot/overlays/picochess-fan.dtbo"
+        boot.refresh_fan(Config(fan="pwm"))
+        self.assertEqual(b"\xd0\x0d\xfe\xed", overlay.read_bytes()[:4])
+        written = overlay.stat().st_ino
+        boot.refresh_fan(Config(fan="pwm"))
+        self.assertEqual(written, overlay.stat().st_ino)  # the same again is not written
+        settings, line = self.apply(fan="pwm")
+        self.assertTrue(settings.startswith(self.text))
+        self.assertIn("[all]\ngpio=12=op,dh\ndtoverlay=picochess-fan\n", settings)
+        self.assertNotIn("enable_uart", settings)
+        self.assertEqual("console=serial0,115200 console=tty1 root=X rootwait\n", line)  # the serial port stays
+        boot.refresh_fan(Config())
+        self.assertFalse(overlay.exists())
+        self.assertEqual(["pwm-gpio-fan"], [path.stem for path in overlay.parent.iterdir()])
+
+    def test_every_temperature_asks_for_one_level_of_the_fan(self):
+        text = (ROOT / "appliance/picochess-fan.dts").read_text(encoding="utf-8")
+        levels = re.findall(r"cooling-device = <&picochess_fan (\d) (\d)>", text)
+        self.assertEqual([("1", "1"), ("2", "2"), ("3", "3"), ("4", "4")], levels)
+
+    def test_from_the_old_fan_to_the_new_one(self):
+        self.write("boot/overlays/picochess-fan.dtbo", "")
+        never = self.apply(fan="pwm")
+        self.assertNotIn("serial0", self.apply(fan="steps")[1])
+        self.assertEqual(never, self.apply(fan="pwm"))
+
+    def test_without_its_control_the_fan_runs_at_full_speed(self):
+        for error in (FileNotFoundError("dtc"), subprocess.CalledProcessError(1, "dtc")):
+            with patch.object(boot.subprocess, "run", side_effect=error), patch("builtins.print") as said:
+                boot.refresh_fan(Config(fan="pwm"))
+            said.assert_called_once()
+        messages = boot.apply(Config(fan="pwm", sound="wm8960"))
+        self.assertIn("full speed", messages[0])
+        settings = (self.folder / "boot/config.txt").read_text()
+        self.assertIn("gpio=12=op,dh\n", settings)
+        self.assertNotIn("picochess-fan", settings)
+
+    def test_an_update_that_fails_keeps_the_control_of_the_fan(self):
+        overlay = self.write("boot/overlays/picochess-fan.dtbo", "old")
+        with patch.object(boot.subprocess, "run", side_effect=FileNotFoundError("dtc")), patch("builtins.print"):
+            boot.refresh_fan(Config(fan="pwm"))
+        self.assertEqual("old", overlay.read_text())
+
+    def test_the_jack_shares_its_clock_with_the_fan(self):
+        self.write("boot/overlays/picochess-fan.dtbo", "")
+        self.assertIn("headphone jack", boot.apply(Config(fan="pwm"))[0])
+        self.assertNotIn("headphone jack", " ".join(boot.apply(Config(fan="pwm", sound="wm8960"))))
 
     def test_an_older_firmware_without_the_overlay_switches_the_fan(self):
         (self.folder / "boot/overlays/pwm-gpio-fan.dtbo").unlink()
@@ -1148,6 +1210,14 @@ class InstallerTest(unittest.TestCase):
             for value in values or ():
                 result = self.run_script("check", f"{name}={value}")
                 self.assertEqual(0, result.returncode, f"{name}={value}: {result.stdout}{result.stderr}")
+
+    def test_the_fan_with_four_wires_is_for_the_raspberry_pi_4(self):
+        for model, fits in (("Raspberry Pi 4 Model B Rev 1.5", True), ("Raspberry Pi 5 Model B Rev 1.0", False)):
+            (self.folder / "model").write_text(model)
+            for fan in ("pwm", "steps"):
+                result = self.run_script("check", f"fan={fan}")
+                self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+                self.assertEqual(fan == "pwm" and not fits, "fan=pwm is made for" in result.stdout, (model, fan))
 
     def test_check_only_looks(self):
         result = self.run_script("check", "language=de")
