@@ -50,6 +50,7 @@ from boardview.host import install as install_board_help  # fork: shows which pi
 from kingsign import install as install_king_signs  # fork: resigning with the kings on the board
 from twoplayers.host import install as install_two_players  # fork: the board works the chess clock
 from lichess.links import install as install_lichess_links  # fork: the Lichess account of each user
+from lichess.screen import start_event as lichess_start_event
 from accounts.service import install as install_accounts  # fork: who may sign in on other devices, see docs/accounts.md
 from trainer.host import install as install_trainer  # fork: the chess trainer, see docs/trainer.md
 from picotalker import PicoTalkerDisplay
@@ -614,8 +615,9 @@ async def main() -> None:
     non_main_tasks.add(main_loop.create_task(trainer.pflege()))  # fork: reads the players, empties their bin
     non_main_tasks.add(main_loop.create_task(accounts.prepare()))  # fork: a setup code if nobody can sign in yet
     my_main.lichess_status_changed()  # tell the web pages that Lichess is off
-    if getattr(args, "lichess", False):
-        await Observable.fire(Event.LICHESS(action="on", at_start=True))
+    lichess_start = lichess_start_event(my_main, bool(getattr(args, "lichess", False)))
+    if lichess_start is not None:
+        await Observable.fire(lichess_start)
     my_main.appboard_status_changed()
     if getattr(args, "app_board", ""):
         await Observable.fire(Event.APPBOARD(action="on", value=args.app_board, from_clock=False))

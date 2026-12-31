@@ -20,6 +20,24 @@ Die Änderungen dieses Forks stammen von Andreas Rieger (GitHub: `riegertbb-cmd`
 und Claude (KI von Anthropic). „riegertbb-cmd“ in den Dateiköpfen steht für
 Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 
+## 2026-12-31: Lichess auf der Brettseite und am Bildschirm / Lichess on the main page and on the screen
+
+While Lichess is on, the main page shows Lichess only: account, opponent, search and a red key "Lichess off", in both
+looks. Switching it off, or the computer, during a game asks first. Without an electronic board the player can choose to
+play on the screen; every move is confirmed there. A board that fails in a game leads to a question (wait, connect anew,
+go on on the screen, draw, resign), and so does one that comes back. This replaces the refusal of the entry below.
+Lichess switches itself off after 30 minutes without a game, and a game that was running before a restart comes back.
+
+New files (GPL-3.0-or-later): `lichess/screen.py`, `lichess/view_texts.py`, `web/picoweb/static/js/lichess-view.js`,
+`web/picoweb/static/css/lichess-view.css`, `lichess_gameon.ogg` of `thorsten`, `clara`, `kristin` and in
+`talker/fork-voices/`, `tests/test_lichess_screen.py`, `tests/test_lichess_view.py`, `tests/lichess_view_test.js`.
+
+Changed: `lichess/{host,page_texts,session,texts,web}.py`, `dgt/fork_texts.py`, `web/game_texts.py`, `web/menu_translate.py`,
+`web/picoweb/static/js/{board-hints,game-keys,ivory,lichess}.js`, `web/picoweb/templates/lichess.html`, the `texts.txt` of
+these speakers, `talker/fork-voices/README.md`, tests, `docs/{lichess,look}.md`, `AGENTS.md`. Modified files of the original
+program: `dgt/{api,board,display}.py`, `picochess.py`, `server.py`, `web/picoweb/static/js/app.js`,
+`web/picoweb/templates/clock.html`.
+
 ## 2026-12-31: Lichess nur mit angeschlossenem Brett / Lichess only with an electronic board
 
 Lichess can be switched on, searched for an opponent and a challenge accepted only while an electronic board is

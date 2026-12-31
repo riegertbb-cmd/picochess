@@ -1026,7 +1026,7 @@ small, because upstream is merged into this fork by merge commit.
   online gates (no book, no tutor, no takeback) apply. `lichess_blocks_event()`
   refuses engine, mode, position, takeback and tutor events. The web server
   returns no book moves, and `app.js` stops browser Stockfish and games-database
-  lookups. Lichess cannot be switched off during a game. Any new feature that
+  lookups. Switching Lichess off during a game ends that game first (`lichess_leave()`). Any new feature that
   shows chess knowledge must respect this lock.
 - The Lichess server owns the position, the clock and the result.
   `PicochessState.server_clock_provider` makes `start_clock()` take over the
@@ -1287,11 +1287,27 @@ small, because upstream is merged into this fork by merge commit.
   guarded with `self.online_mode() and not lichess_online(self)`. Use the
   module function `lichess_online(main)`; tests call `MainLoop` methods on
   duck-typed stubs that have no mixin attributes.
-- Nobody plays on Lichess without an electronic board. `lichess_board_problem()` in `lichess/host.py` is the only
-  place that decides it, for "on", "seek" and "challenge_yes"; the page asks it with every status. It reads the
-  values of the drivers and never calls `is_connected()`. Only at the start of PicoChess (`at_start`) Lichess is
-  switched on before the board has answered: the engines have to be locked before the first position arrives.
-  Whatever ends a game (resign, abort, off) and connecting an account work without a board.
+- Exactly one of two counts at any time: the electronic board or the screen (`lichess/screen.py`). The screen counts only
+  after the player has asked for it (`screen` of "on", `play_screen`). `board_type` is `NOEBOARD` then, and
+  `_lichess_board_kind` keeps the board that is set. What that board reports is noted and moves nothing, and a move of a
+  page passes `_lichess_screen_may_move()`. `lichess_board_problem()` tells whether the board is there. It reads the
+  values of the drivers and never calls `is_connected()`; a board that is switched off behind its adapter is noticed
+  by the DGT driver only. Only at the start (`at_start`) Lichess is switched on before the board has answered: the
+  engines have to be locked before the first position arrives.
+- `_lichess_watch()` changes nothing by itself while a game runs. A board that is gone or there again leads to a question
+  (`LOST`, `WAITING`, `BACK`, `MOVING`), drawn by `lichess-view.js`; a search ends first. In `MOVING` the page names the
+  squares that differ, and the board counts only when all pieces have stood as in the game for a moment. Boards in
+  `KEEPS_ITS_OWN_GAME` cannot join a running game.
+- After `IDLE_OFF_AFTER` without game, search and challenge Lichess switches off. A pending challenge is declined when
+  Lichess is switched off. The file `running` beside the accounts brings a game back after a restart (`resume`), never
+  a token in it; Lichess goes off again when that game is over by then, and the engine answers a move that was made
+  meanwhile (`_lichess_engine_answers()`), or a game that was begun at once would stand still.
+- `connect_anew()` of the DGT driver closes the port and lets the search begin again. It must not wait.
+- While Lichess is on, the main page shows Lichess and nothing else in both looks: `lichess-view.js` (`PicoLichess`) has
+  the search, "Lichess off", all questions and the check of a move before it is sent; the words are in
+  `lichess/view_texts.py`. A page that belongs to somebody else shows no keys. A new key of the main page has to be hidden
+  there. An end of PicoChess, of the computer or a change of the board asks `ends()`; the clock has to be asked twice
+  (`lichess_refuses_end()`).
 - Incoming challenges are only offered, never answered automatically. The
   session keeps the one pending challenge that the board can play (standard
   chess, clock, start position); accepting or declining happens only on the
@@ -2330,7 +2346,9 @@ rights as `unclear`; do not guess a licence.
   - installation, kiosk, updates, boot settings (fork feature)
 
 - `lichess/`
-  - Lichess Board API client, session and `MainLoop` mixin (fork feature)
+  - Lichess Board API client, session and `MainLoop` mixins, playing on the screen (fork feature)
+- `web/picoweb/static/js/lichess-view.js`
+  - the main page while Lichess is on (fork feature)
 - `appboard/`
   - the boards that chess apps see, their Bluetooth helper, and `MainLoop` and
     `DgtDisplay` mixins (fork feature)

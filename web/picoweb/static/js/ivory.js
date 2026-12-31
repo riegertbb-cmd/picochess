@@ -271,6 +271,7 @@
         key(game, 'fresh', 'fresh', 'game.new', pressing('newGameBtn'));
         key(game, 'draw', 'draw', 'game.draw', pressing('drawBtn'));
         key(game, 'resign', 'flag', 'game.resign', pressing('resignBtn'));
+        key(game, 'lichessOff', 'close', 'lv.off', pressing('lichessOffBtn'));  // while Lichess is on
         key(game, 'history', 'history', 'history', function () {
             show(part.root.dataset.view === 'game' ? 'more' : 'game');
         });
@@ -563,6 +564,9 @@
             }).find(function (given) { return given && given !== '?'; });
         }
         function shown(given) { return given && window.shownName ? window.shownName(given) : given; }
+        if (window.PicoLichess.isBlank()) {
+            return { white: (window._picoSystemInfo || {}).user_name || t('white'), black: window.PicoLichess.nobody() };
+        }
         return { white: shown(name('White')) || t('white'), black: shown(name('Black')) || t('black') };
     }
 
@@ -584,7 +588,8 @@
         var elsewhere = !window.livePgnTreeActive || (shown !== live && !window.isCurrentPicoLivePosition());
         if (!connected) { return { text: t('no_server') }; }
         if (document.querySelector('.dgt-clock-menu-active')) { return { text: message, large: true }; }
-        if (byId('picoFooterDgt').classList.contains('footer-disconnected')) { return { text: t('no_board') }; }
+        if (window.PicoLichess.line()) { return { text: window.PicoLichess.line() }; }
+        if (!window.PicoLichess.isOn() && byId('picoFooterDgt').classList.contains('footer-disconnected')) { return { text: t('no_board') }; }
         if (window.webExploreMovesActive) { return { text: t('trying'), back: true }; }
         if (window.PicoGame.drawIsOffered()) { return { text: t('draw_offered'), move: pending ? shortForm(pending) : '' }; }
         if (window.PicoBoardHints.words) { return { text: window.PicoBoardHints.words }; }  // pieces stand wrong
@@ -621,12 +626,13 @@
         var players = names();
         var turn = turnOf(live.fen);
         var points = { '1-0': ['1', '0'], '0-1': ['0', '1'], '1/2-1/2': ['½', '½'] }[result];
-        var hidden = window.isAnalysisClockMode();  // no clock is running there
+        var blank = window.PicoLichess.isBlank();  // no opponent on Lichess yet
+        var hidden = blank || window.isAnalysisClockMode();  // no clock is running there
         ['white', 'black'].forEach(function (colour, index) {
             var other = colour === 'white' ? t('white') : t('black');
-            var toMove = !points && turn === colour;
+            var toMove = !points && !blank && turn === colour;
             setText(part[colour + 'Name'], players[colour]);
-            setText(part[colour + 'Tag'], points ? points[index] : toMove ? t('to_move')
+            setText(part[colour + 'Tag'], blank ? (index ? '' : window.PicoLichess.account()) : points ? points[index] : toMove ? t('to_move')
                 : players[colour] === other ? '' : other);
             part[colour].classList.toggle('iv-to-move', toMove);
             part[colour].classList.toggle('iv-over', !!points);
@@ -734,7 +740,12 @@
         part.draw.disabled = byId('drawBtn').disabled;
         part.draw.classList.toggle('iv-attention', byId('drawBtn').classList.contains('gk-attention'));  // an offer waits
         part.resign.disabled = byId('resignBtn').disabled;
-        part.fresh.classList.toggle('iv-attention', /^[01]/.test(runningGame().result || ''));  // the game is over
+        changeKey(part.fresh, 'fresh', window.PicoLichess.searchWord());
+        part.fresh.disabled = byId('newGameBtn').disabled;
+        ['fresh', 'draw', 'resign', 'lichessOff'].forEach(function (name) {
+            part[name].hidden = byId({ fresh: 'newGameBtn', draw: 'drawBtn', resign: 'resignBtn' }[name] || 'lichessOffBtn').hidden;
+        });
+        part.fresh.classList.toggle('iv-attention', !window.PicoLichess.isOn() && /^[01]/.test(runningGame().result || ''));  // the game is over
         part.sync.classList.toggle('iv-attention', byId('DgtSyncBtn').classList.contains('sync-attention'));
         ['download', 'sound'].forEach(function (name) {
             var original = name === 'sound' ? byId('btn-mute') : byId('clockPgnActions');
@@ -837,6 +848,7 @@
         after('updateWebExploreButton', refresh);
         after('syncClockControls', refresh);
         document.addEventListener('picoboardhints', refresh);
+        document.addEventListener('picolichess', function () { refresh(); fitBoard(); });
         document.addEventListener('picoinfo', refresh);  // hands or digits, another time
         document.addEventListener('picowords', loadSettings);  // another language, see clock.html
         var menuWasOpen = false;

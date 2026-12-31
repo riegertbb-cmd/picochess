@@ -1011,6 +1011,18 @@ class DgtBoard(EBoard):
         self.last_clock_command = []
         self.clock_resend_attempts = 0
 
+    def connect_anew(self):
+        """Close the port and begin from scratch (fork: asked for on the page). May wait for the port.
+
+        A port that is open but silent is otherwise asked only now and then.
+        """
+        if self.connected or self.stop_requested.is_set():
+            return
+        with self.lock:
+            self._close_serial_for_shutdown()
+        self.bt_retry_after = 0.0
+        self._on_disconnect()
+
     async def _retry_handshake(self):
         """Keep requesting version info without blocking the shared event loop."""
         await asyncio.to_thread(self._retry_handshake_blocking)

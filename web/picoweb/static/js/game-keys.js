@@ -125,6 +125,11 @@
         });
     }
 
+    /** For who has keys of their own in the body: the question is over, as with the safe answer. */
+    ask.end = function () { if (open) { open.end(''); } };
+    ask.isOpen = function () { return Boolean(open); };
+    ask.update = function () { if (open && open.update) { open.update(); } };
+
     /** Shows a line for a moment. */
     function toast(text) {
         var line = byId('gk-toast') || make('div', 'gk-toast', document.body);
@@ -244,7 +249,7 @@
     function newGame(chosen) {
         if (appHasBoard()) { return goElsewhere('play.app_on', 'play.to_app', '/appboard'); }
         if (trainerHasBoard()) { return toTrainer(); }
-        if (lichess().enabled) { return goElsewhere('play.lichess_on', 'play.to_lichess', '/lichess'); }
+        if (lichess().enabled) { return window.PicoLichess.search(); }
         var side = '';
         var engine = null;
         var time = null;
@@ -265,6 +270,7 @@
             if (info().engine_name) { engine = row(body, t('play.opponent'), function () { change('ovl-engine'); }); }
         }
         if (info().time_label) { time = row(body, t('tile.time'), function () { change('ovl-time'); }); }
+        button(body, 'gk-change gk-people', t('lv.against_people'), function () { window.location.href = '/lichess'; });
         function change(page) {
             window.picoOverlay.openAt(page, function () { newGame(side); }, side || 'white');
         }
@@ -417,6 +423,7 @@
 
     function refresh() {
         showTrainer();
+        window.PicoLichess.refresh();
         byId('drawBtn').disabled = isOff('draw');
         byId('drawBtn').classList.toggle('gk-attention', drawIsOffered());
         byId('resignBtn').disabled = isOff('resign');

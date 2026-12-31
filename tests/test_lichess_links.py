@@ -32,6 +32,7 @@ from accounts import store
 from lichess import page_texts, web
 from lichess.http import LichessHttp
 from lichess.links import OAUTH, TYPED, Link, LinkError, Links
+from lichess.view_texts import ON_BOTH_PAGES, for_lichess_page
 from tests import test_accounts
 from tests.lichess_fake import TOKEN, FakeLichess
 
@@ -519,7 +520,7 @@ class WebTest(test_accounts.WebTest):
             page = answer.body.decode()
             self.assertIn(f'<html lang="{language}">', page)
             words = json.loads(re.search(r"window.PicoLichessWords = (.*);</script>", page).group(1))
-            self.assertEqual(page_texts.page(language), words["page"])
+            self.assertEqual({**page_texts.page(language), **for_lichess_page(language)}, words["page"])
         self.assertEqual("DENY", answer.headers["X-Frame-Options"])
         self.assertEqual("no-store", answer.headers["Cache-Control"])
 
@@ -551,7 +552,8 @@ class TextsTest(unittest.TestCase):
         script = (ROOT / "web/picoweb/static/js/lichess.js").read_text(encoding="utf-8")
         used = set(re.findall(r'data-t="(\w+)"', template)) | set(re.findall(r"\bt\('(\w+)'", script))
         used -= {"s_", "st_", "confirm_"}
-        self.assertEqual(set(), used - set(page_texts.PAGE))
+        self.assertEqual(set(), used - set(page_texts.PAGE) - set(ON_BOTH_PAGES))
+        self.assertEqual(set(), set(ON_BOTH_PAGES) & set(page_texts.PAGE))
         for state in ("off", "connecting", "idle", "seeking", "playing", "error", "busy"):
             self.assertIn("s_" + state, page_texts.PAGE)
         ids = set(re.findall(r'id="([\w-]+)"', template))
@@ -565,7 +567,7 @@ class HooksTest(unittest.TestCase):
     def test_hooks(self):
         for name, hook in (
             ("picochess.py", "install_lichess_links(my_main)"),
-            ("picochess.py", 'Observable.fire(Event.LICHESS(action="on", at_start=True))'),
+            ("picochess.py", "lichess_start_event(my_main,"),
             ("server.py", "may_play_on_lichess(self, self.shared)"),
             ("server.py", "lichess_handlers("),
         ):

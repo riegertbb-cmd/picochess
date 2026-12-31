@@ -15,6 +15,7 @@ lichess_toofast = Questa partita è troppo veloce per la scacchiera.
 lichess_variant = Sulla scacchiera si gioca solo a scacchi classici con l'orologio.
 lichess_refused = In questo momento non è possibile.
 lichess_noboard = Nessuna scacchiera è collegata.
+lichess_gameon = La partita su Lichess è ancora in corso.
 lichess_error = C'è un errore su Li-ces.
 lichess_is_off = Li-ces è disattivato.
 trainer_aufbauen = Prepara la posizione.

@@ -39,6 +39,7 @@ from dgt.util import EBoard, Game, GameResult, Mode, PicoCoach, PicoComment, Pla
 from lichess import LichessGame, LichessHttp, LichessHttpError, LichessSession, board_api_allows, read_token_file
 from lichess.host import (
     ANNOUNCED_MOVE_REST,
+    BOARD_ACTIONS,
     OWN_MOVE_REST,
     LichessHostMixin,
     lichess_blocks_event,
@@ -77,6 +78,17 @@ from server import (
 from tests.lichess_fake import TOKEN, FakeLichess
 from timecontrol import TimeControl
 from uci.engine import FairPlayLock, UciEngine
+
+
+def idle_session(game=None):
+    """A session between two games, for the end of it."""
+    return types.SimpleNamespace(
+        enabled=True,
+        game_in_progress=False,
+        game=game,
+        decline_before_leaving=AsyncMock(),
+        stop=AsyncMock(),
+    )
 
 
 class FakeHost:
@@ -1570,7 +1582,7 @@ class LichessNeedsABoardTest(unittest.IsolatedAsyncioTestCase):
     """Without an electronic board that answers nobody gets into a game."""
 
     AWAY = "connect the electronic board first"
-    NONE = "Lichess needs an electronic board"
+    NONE = "no electronic board is set, so you play on the screen"
 
     def _host(self, board_type=EBoard.DGT, connected=False):
         host = _host_stub({}, types.SimpleNamespace(interaction_mode=Mode.NORMAL, variant="chess", dgtmenu=None))
@@ -1905,7 +1917,7 @@ class LichessDrawResignTest(unittest.IsolatedAsyncioTestCase):
             "challenge_yes": ("answer_challenge", (True,)),
             "challenge_no": ("answer_challenge", (False,)),
         }
-        self.assertEqual(set(ACTIONS), {"on", "off", *commands})
+        self.assertEqual(set(ACTIONS), {"on", "off", *BOARD_ACTIONS, *commands})
         names = {name for name, _arguments in commands.values()}
         for action, (method, arguments) in commands.items():
             host = self._host()
@@ -2096,20 +2108,22 @@ class LichessBoardSetupTest(unittest.IsolatedAsyncioTestCase):
         order: list = []
         host._lichess_close_open_end = AsyncMock(side_effect=lambda: order.append("closed"))
         host.lichess = types.SimpleNamespace(
-            enabled=True, game_in_progress=False, game=None, stop=AsyncMock(side_effect=lambda: order.append("stopped"))
+            enabled=True,
+            game_in_progress=False,
+            game=None,
+            decline_before_leaving=AsyncMock(side_effect=lambda: order.append("declined")),
+            stop=AsyncMock(side_effect=lambda: order.append("stopped")),
         )
         host.tutor_analysis_enabled_for_current_mode = lambda: False
         self.assertEqual("", await host.lichess_disable())
-        self.assertEqual(["closed", "stopped"], order)
+        self.assertEqual(["closed", "declined", "stopped"], order)
 
     async def test_switching_off_waits_for_the_result_and_begins_a_new_game(self):
         host = self._host("e2e4")
         host.state.dgtmenu = types.SimpleNamespace(
             get_dgt_fen=lambda: chess.STARTING_BOARD_FEN, inside_main_menu=lambda: False
         )
-        host.lichess = types.SimpleNamespace(
-            enabled=True, game_in_progress=False, game=self._game("x", chess.BLACK, "e2e4", "aborted"), stop=AsyncMock()
-        )
+        host.lichess = idle_session(self._game("x", chess.BLACK, "e2e4", "aborted"))
         host._lichess_board_game = "x"
         host.tutor_analysis_enabled_for_current_mode = lambda: False
         with patch("lichess.host.Observable.fire", new=AsyncMock()) as fire:
@@ -2317,7 +2331,7 @@ class LichessBoardSetupTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_own_time_control_returns_when_lichess_is_switched_off(self):
         host = self._host()
-        host.lichess = types.SimpleNamespace(enabled=True, game_in_progress=False, game=None, stop=AsyncMock())
+        host.lichess = idle_session()
         host.tutor_analysis_enabled_for_current_mode = lambda: False
         host._lichess_remember_time_control()
         await host._lichess_apply_setup(self._game("game0001", chess.WHITE))
@@ -2329,7 +2343,7 @@ class LichessBoardSetupTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_time_control_chosen_while_lichess_is_on_is_kept(self):
         host = self._host()
-        host.lichess = types.SimpleNamespace(enabled=True, game_in_progress=False, game=None, stop=AsyncMock())
+        host.lichess = idle_session()
         host.tutor_analysis_enabled_for_current_mode = lambda: False
         host._lichess_remember_time_control()
         await host._lichess_apply_setup(self._game("game0001", chess.WHITE))
@@ -2340,7 +2354,7 @@ class LichessBoardSetupTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual("", await host.lichess_disable())
         self.assertIs(chosen, host.state.time_control)
         # and also when another game follows
-        host.lichess = types.SimpleNamespace(enabled=True, game_in_progress=False, game=None, stop=AsyncMock())
+        host.lichess = idle_session()
         self.assertFalse(host.lichess_filter_event(event))
         await host._lichess_apply_setup(self._game("game0002", chess.WHITE))
         self.assertEqual((TimeMode.FISCHER, 10, 5), self._clock(host))
@@ -2361,7 +2375,7 @@ class LichessBoardSetupTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_tutor_stands_on_the_board_again_after_lichess(self):
         host = self._host("e2e4 e7e5")  # played while Lichess was on: the tutor saw none of it
-        host.lichess = types.SimpleNamespace(enabled=True, game_in_progress=False, game=None, stop=AsyncMock())
+        host.lichess = idle_session()
         host.tutor_analysis_enabled_for_current_mode = lambda: True
         calls: list = []
         tutor = host.state.picotutor = types.SimpleNamespace(board=chess.Board())
@@ -2379,7 +2393,7 @@ class LichessBoardSetupTest(unittest.IsolatedAsyncioTestCase):
         # first the position (Lichess is off by then), then the analysis
         self.assertEqual([("position", False, None), ("analysis", True)], calls)
         calls.clear()
-        host.lichess = types.SimpleNamespace(enabled=True, game_in_progress=False, game=None, stop=AsyncMock())
+        host.lichess = idle_session()
         self.assertEqual("", await host.lichess_disable())
         self.assertEqual([("analysis", True)], calls)  # a tutor that is on the position keeps what it knows
 
@@ -2424,7 +2438,7 @@ class LichessBoardSetupTest(unittest.IsolatedAsyncioTestCase):
         tutor = state.picotutor = types.SimpleNamespace(board=chess.Board(), set_analysis_enabled=AsyncMock())
         with patch("lichess.host.LichessSession") as new, patch("lichess.links.write_file") as saved:
             new.return_value.game_in_progress, new.return_value.game = False, None
-            new.return_value.stop = AsyncMock()
+            new.return_value.stop = new.return_value.decline_before_leaving = AsyncMock()
             # the connection may stand within a moment and has to find "login..." shown, or that stays
             shown_before: list = []
             new.return_value.start = lambda: shown_before.append(type(self.shown[-1]))
@@ -2468,7 +2482,7 @@ class LichessBoardSetupTest(unittest.IsolatedAsyncioTestCase):
         host.lichess = None
         log: list = []
 
-        async def enable(player="", _at_start=False):
+        async def enable(player="", *_more):
             log.append(f"on {player}")
             await asyncio.sleep(0.01)
             log.append("done")
@@ -3669,7 +3683,7 @@ class LichessRulesTest(unittest.TestCase):
     def test_page_knows_every_reason(self):
         source = "".join(
             pathlib.Path(lichess_package.__file__).with_name(name).read_text(encoding="utf-8")
-            for name in ("host.py", "session.py", "links.py", "web.py")
+            for name in ("host.py", "session.py", "links.py", "web.py", "screen.py")
         )
         reasons = set(re.findall(r'(?:return|return "",|error =) "([^"]*[A-Za-z][^"]*)"', source))
         reasons.update(re.findall(r'(?:LinkError|self\.refuse)\("([^"]*)"', source), re.findall(r'"(Lichess does not answer)"', source))

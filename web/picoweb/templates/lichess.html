@@ -74,6 +74,10 @@
         <div class="muted" id="account"></div>
         <div class="error hidden" id="message"></div>
         <div class="error hidden" id="board-note"></div>
+        <div class="hidden" id="to-board">
+            <p data-t="back_text"></p>
+            <button data-action="play_board" data-t="to_board">Change to the board</button>
+        </div>
         <label class="field hidden" id="player-box"><span data-t="who">Who plays?</span> <select id="player"></select></label>
         <div class="row" id="switch" style="margin-top:.8rem">
             <button class="primary" id="btn-on" data-action="on" data-t="on">Switch on</button>
@@ -177,6 +181,6 @@
     </section>
 </main>
 <script>window.PicoLichessWords = {% raw words %};</script>
-<script src="/static/js/lichess.js?v=2"></script>
+<script src="/static/js/lichess.js?v=3"></script>
 </body>
 </html>

@@ -21,7 +21,7 @@ def table(folder: Path) -> set:
 class ForkVoicesTest(unittest.TestCase):
     def test_every_language_has_everything_that_is_spoken(self):
         wanted = table(REPO / "talker" / "voices" / "de" / "thorsten")
-        self.assertEqual(25, len(wanted))
+        self.assertEqual(26, len(wanted))
         for language in LANGUAGES:
             folder = REPO / FORK_VOICES / language
             with self.subTest(language):

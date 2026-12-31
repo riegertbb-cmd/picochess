@@ -22,7 +22,10 @@ asks this module for every text id that starts with ``lichess_``.
 """
 
 import time
+from typing import Any
 
+from dgt.api import Message
+from dgt.util import flip_board_fen
 from lichess.session import SEEK_PRESETS
 
 # text id -> (English, German), each (web, 11 characters, 8 characters, 6 characters);
@@ -138,6 +141,10 @@ CLOCK_TEXTS: dict[str, tuple[tuple[str, str, str, str], tuple[str, str, str, str
         ("Not possible right now", "not now", "not now", "notnow"),
         ("Geht gerade nicht", "geht nicht", "gehtnich", "nein"),
     ),
+    "lichess_gameon": (
+        ("Your Lichess game is still running", "game runs", "game on", "gameon"),
+        ("Die Lichess-Partie läuft noch", "Partie an", "Part. an", "partie"),
+    ),
     "lichess_noboard": (
         ("No electronic board connected", "no board", "no board", "no brd"),
         ("Kein elektronisches Brett verbunden", "kein Brett", "k. Brett", "kbrett"),
@@ -161,6 +168,7 @@ NOTICE_TEXT_IDS = {
     "error": "lichess_error",
     "refused": "lichess_refused",
     "no board": "lichess_noboard",
+    "game on": "lichess_gameon",
 }
 
 # The Lichess submenu of the clock: (action, text id, text argument, minutes, increment).
@@ -182,13 +190,14 @@ CLOCK_MENU_ITEMS: list[tuple[str, str, str, int, int]] = (
 
 
 # What the clock menu should offer first; the host keeps it up to date.
-_menu_context = {"state": "off", "challenge": False, "takeback": False}
+_menu_context = {"state": "off", "challenge": False, "takeback": False, "screen": False}
 
 
 def set_menu_context(status: dict) -> None:
     """Remember the parts of the Lichess status that decide the first menu entry."""
     game = status.get("game") or {}
     _menu_context["state"] = str(status.get("state") or "off")
+    _menu_context["screen"] = bool(status.get("screen"))
     _menu_context["challenge"] = bool(status.get("challenge"))
     _menu_context["takeback"] = bool(game.get("opponent_proposes_takeback"))
 
@@ -196,6 +205,21 @@ def set_menu_context(status: dict) -> None:
 def lichess_is_on() -> bool:
     """Return whether Lichess is switched on. For the clock, which asks before it acts on a button."""
     return _menu_context["state"] != "off"
+
+
+def take_position(message: Any, display: Any) -> bool:
+    """The gate of the clock display for positions of the board. True: noted, and nothing moves.
+
+    While Lichess is played on the screen the board is only looked at: whether its pieces stand as
+    in the game, before the player changes to it. See screen.py.
+    """
+    if not _menu_context["screen"] or not isinstance(message, Message.DGT_FEN):
+        return False
+    if message.raw and not display.dgtmenu.inside_updt_menu():
+        pieces = str(message.fen).split(" ")[0]
+        display.dgtmenu.set_dgt_fen(flip_board_fen(pieces) if display.dgtmenu.get_flip_board() else pieces)
+        display.have_seen_a_fen = True
+    return True
 
 
 def waiting_text_id() -> str:

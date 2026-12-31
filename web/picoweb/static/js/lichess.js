@@ -18,6 +18,8 @@
     var said = '';          // the answer to the last command here, already in the language of the page
     var sending = false;
     var abortable = false;
+    var toTheBoard = false; // Lichess is being switched on here: the page with the board comes next
+    var asksForBoard = false;
     var answer = null;      // what to do when the question on the page is answered
 
     function t(key, values) {
@@ -36,7 +38,7 @@
     }
 
     // How the board stands is asked every time, so an older answer about it is out of date.
-    var ABOUT_THE_BOARD = ['Lichess needs an electronic board', 'connect the electronic board first'];
+    var ABOUT_THE_BOARD = ['no electronic board is set, so you play on the screen', 'connect the electronic board first'];
     function isAboutTheBoard(words) {
         return ABOUT_THE_BOARD.some(function (reason) { return ownWords(reason) === words; });
     }
@@ -58,6 +60,7 @@
 
     function closeQuestion() {
         answer = null;
+        asksForBoard = false;
         byId('ask-password').value = '';
         show('ask', false);
         show('switch', true);
@@ -118,6 +121,27 @@
         });
     }
 
+    /** Switches on, after the questions that belong to it: about the game that runs, and how to play without a board. */
+    function switchOn(asked, screen) {
+        if (now.engine_game && !asked) {
+            question(t('engine_game'), 'on', false, function () { switchOn(true); });
+        } else if (now.board && !screen) {
+            question(t('no_board'), 'play_screen', false, function () { switchOn(true, true); });
+            asksForBoard = true;
+        } else {
+            withPassword(!(user() || {}).here, function (password) {
+                play('on', Object.assign({player: chosen, password: password}, screen ? {screen: '1'} : {}));
+                toTheBoard = true;
+            });
+        }
+    }
+
+    function switchOff() {
+        if (now.state !== 'playing' || !now.game) { play('off'); return; }
+        var how = abortable ? 'abort' : 'resign';
+        question(t(abortable ? 'off_start' : 'off_running'), how + '_off', false, function () { play('off', {how: how}); });
+    }
+
     /* -- showing how things stand -- */
 
     function renderPlayers(status) {
@@ -169,17 +193,25 @@
         byId('account').textContent = status.account || '';
         var problem = said || ownWords(status.message || status.error || '');
         if (isAboutTheBoard(problem)) { problem = ''; }
-        var noBoard = Boolean(status.board);
-        byId('board-note').textContent = noBoard ? ownWords(status.board) : '';
-        show('board-note', noBoard);
+        if (toTheBoard && !sending) {
+            if (status.enabled) { window.location.href = '/'; return; }
+            if (problem) { toTheBoard = false; }
+        }
+        if (asksForBoard && !status.board) { closeQuestion(); }
+        var screen = Boolean(status.enabled && status.screen);
+        var noBoard = Boolean(status.board) && !screen;
+        byId('board-note').textContent = screen ? t('board_screen') : noBoard ? ownWords(status.board) : '';
+        byId('board-note').classList.toggle('good', screen);
+        show('board-note', noBoard || screen);
+        show('to-board', screen && !status.board);
         show('how-box', !playing && !busy);
         show('how-link', !status.kiosk);
         var message = problem || good;
         byId('message').textContent = message;
         byId('message').classList.toggle('good', !problem);
         show('message', Boolean(message));
-        byId('btn-on').disabled = noBoard || Boolean(status.enabled) || !user() || !user().account;
-        byId('btn-off').disabled = !status.enabled || playing || !status.may_switch_off;
+        byId('btn-on').disabled = Boolean(status.enabled) || !user() || !user().account;
+        byId('btn-off').disabled = !status.enabled || !status.may_switch_off || (playing && !game);
         show('seek-box', Boolean(status.enabled) && !playing && !busy && state !== 'error');
         byId('btn-cancel').disabled = state !== 'seeking';
         Array.prototype.forEach.call(document.querySelectorAll('#presets button'), function (button) {
@@ -234,7 +266,9 @@
             if (abortable) { action = 'abort'; }    // a move that comes in meanwhile must not turn it into a resignation
             question(t('confirm_' + action), action, false, function () { play(action); });
         } else if (action === 'on') {
-            withPassword(!(user() || {}).here, function (password) { play('on', {player: chosen, password: password}); });
+            switchOn();
+        } else if (action === 'off') {
+            switchOff();
         } else if (action === 'seek') {
             play('seek', {
                 minutes: button.getAttribute('data-minutes'),

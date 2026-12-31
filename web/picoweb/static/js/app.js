@@ -624,6 +624,7 @@ function shouldAutoExploreWebClientAction() {
 
 function canSubmitWebBoardMove(movingColor) {
     var psi = window._picoSystemInfo || {};
+    if (window.PicoLichess.blocksMove(movingColor)) { return false; }  // fork: see lichess-view.js
     if (!isLiveMoveEntryPosition() || !Object.prototype.hasOwnProperty.call(psi, 'has_board')) {
         return false;
     }
@@ -1389,7 +1390,10 @@ var onSnapEnd = async function (source, target) {
         return;
     }
 
-    if (!canSubmitWebBoardMove(movingColor)) {
+    // fork: Lichess takes no move back, so it asks first; the game may have gone on or ended meanwhile
+    var before = currentPosition;
+    var sure = !canSubmitWebBoardMove(movingColor) || await window.PicoLichess.confirmMove(move);
+    if (!sure || before !== currentPosition || !canSubmitWebBoardMove(movingColor)) {
         updateChessGround();
         updateStatus();
         return;
