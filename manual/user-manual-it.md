@@ -621,14 +621,18 @@ Seleziona il backend audio locale:
 
 È un'impostazione tecnica e può richiedere il riavvio di PicoChess.
 
-### Segnale DGT
+### Segnali sonori
 
-Controlla i segnali acustici dell'orologio DGT:
+PicoChess può emettere bip o suoni per le mosse, le conferme e una posizione sbagliata. Disattivo, Alcuni bip e Tutti
+i bip riguardano l'orologio DGT. I quattro suoni escono dall'altoparlante, sostituiscono i bip e valgono subito:
 
 - Disattivo
-- Alcuni
-- Attivo
-- Esempio
+- Alcuni bip
+- Tutti i bip
+- Legno
+- Marimba
+- Campane
+- Toni semplici
 
 ### Lingua
 

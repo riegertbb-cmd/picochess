@@ -616,14 +616,19 @@ Selecciona el sistema de audio local:
 
 Es un ajuste técnico y puede requerir reiniciar PicoChess.
 
-### Pitido DGT
+### Señales sonoras
 
-Controla los pitidos del reloj DGT:
+PicoChess puede emitir pitidos o tonos con las jugadas, las confirmaciones y una posición equivocada. No, Algunos
+pitidos y Todos los pitidos se refieren al reloj DGT. Los cuatro sonidos salen por el altavoz, sustituyen a los pitidos y
+valen enseguida:
 
 - No
-- Algunos
-- Sí
-- Muestra
+- Algunos pitidos
+- Todos los pitidos
+- Madera
+- Marimba
+- Campanas
+- Tonos sencillos
 
 ### Idioma
 

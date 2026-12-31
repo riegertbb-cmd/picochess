@@ -8,10 +8,12 @@ import re
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import chess
 from configobj import ConfigObj  # type: ignore
 
+from announcements import CHOICES
 from picotalker import FORK_VOICES, PicoTalker, PicoTalkerDisplay
 
 REPO = Path(__file__).resolve().parents[1]
@@ -149,7 +151,21 @@ class TonesTest(unittest.TestCase):
         wanted = set(re.findall(r'talk\(\["(\w+)\.ogg"\], self\.BEEPER\)', source))
         self.assertGreater(len(wanted), 5)
         self.assertEqual(set(), wanted - set(make_tones.TONES))
-        self.assertEqual(set(make_tones.TONES), {path.stem for path in BEEPER.glob("*.ogg")})
+
+    def test_every_tone_has_every_sound(self):
+        files = {make_tones.file_name(name, sound) for name in make_tones.TONES for sound in make_tones.SOUNDS}
+        self.assertEqual(files, {path.name for path in BEEPER.glob("*.ogg")})
+        self.assertEqual(make_tones.SOUNDS, CHOICES["tones"][1])
+
+    def test_the_sound_belongs_to_the_tones_only(self):
+        said = []
+        for speaker in ("en:beeper", "de:thorsten", "en:clara"):
+            talker = PicoTalker(speaker, 1.0, asyncio.Queue())
+            with patch.object(PicoTalker, "tones", "marimba"), patch.object(PicoTalker, "variant", "roschade"):
+                said += talker.with_variant(["new_game.ogg", "castlekingside.ogg"])
+        self.assertEqual(["new_game_marimba.ogg", "castlekingside.ogg"], said[:2])
+        self.assertEqual(["new_game.ogg", "castlekingside_roschade.ogg"], said[2:4])
+        self.assertEqual("new_game.ogg", said[4])
 
 
 if __name__ == "__main__":

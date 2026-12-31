@@ -9,7 +9,8 @@ announce-origin = Bei jedem Zug auch das Ursprungsfeld ansagen („Springer von 
 announce-own-moves = Auch deine eigenen Züge ansagen. Die Züge des Gegners werden immer angesagt, ebenso Schach, Matt und Remis nach einem eigenen Zug. Vorgabe: aus.
 announce-pawn = Bauernzüge mit dem Wort „Bauer“ ansagen („Bauer, E vier“, Vorgabe) oder nur mit dem Feld. Gilt für de:thorsten, en:clara, en:kristin und die Stimme des Browsers.
 audio-backend = Wiedergabe der Stimme: native (Vorgabe) oder sox. sox für reine ALSA-Systeme oder wenn du den SoX-Spieler bevorzugst.
-beep-config = Töne des DGTPi-Summers oder Klangproben: none (keine), some (einige), all (alle) oder sample (eigene ogg-Dateien in talker/voices/en/beeper).
+beep-config = Töne des DGTPi-Summers oder Klangproben: none (keine), some (einige), all (alle) oder sample (Töne aus dem Lautsprecher, siehe beep-sound).
+beep-sound = Klang der Töne bei beep-config = sample: wood (Holz), marimba, bell (Glocken) oder simple (einfache Töne).
 beep-some-level = Nur bei beep-config = some: welche Ereignisse piepen, als Summe aus 1 (Rücknahme, Partieende, neue Partie, Computerzug, Figuren stellen), 2 (Tastendruck), 4 (Damen-Menü), 8 (Bestätigungen). Bei sample: 0 aus, 1 Zugbestätigung, 2 auch Tasten.
 board-hints = Zeigt auf der Webseite, welche Figuren auf dem elektronischen Brett falsch stehen und wohin sie gehören: blink (blinkend, Vorgabe), steady (ohne Blinken) oder off.
 board-type = Art des elektronischen Bretts: certabo, chesslink, chessnut, citrine (braucht dgt-port), dgt (Vorgabe), ichessone oder noeboard (nur über die Webseite).

@@ -24,11 +24,15 @@
 
 ## beep-config enables or disables the internal DGTPi beeper sounds or allows sound samples to be used instead. The options
 ## are 'none', 'some', 'all' or 'sample'. 'none' disables all beeps. 'all' enables all beeps. 'some' enables
-## beeps depending on the level set by the beep-some-level setting below. 'sample' is used to select audio samples for specific
-## actions and requires correctly named sound samples (in ogg format) to be installed in the talker/voices/en/beeper folder.
+## beeps depending on the level set by the beep-some-level setting below. 'sample' plays the tones of the folder
+## talker/voices/en/beeper instead (see beep-sound).
 ## These samples can be used with or without a DGTPi/DGT3000 but only support two settings of beep-some-level.
 #beep-config = ('none', 'some', 'all', or 'sample')
 beep-config = none
+
+## The sound of the tones that are played with beep-config = sample: wooden blocks, a marimba, bells or simple tones
+#beep-sound = ('wood', 'marimba', 'bell', or 'simple')
+beep-sound = wood
 
 ## When beep-config is set to 'some', beep-some-level changes the frequency of occurrence of beeps. Minimum value is 0 (no beeps),
 ## maximum is 15 (all beeps). Please keep in mind: values 0 and 15 make no sense (but are allowed) since they are the same as 

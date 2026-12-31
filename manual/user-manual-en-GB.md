@@ -577,14 +577,18 @@ Selects the local audio backend:
 
 This is a technical setting and may require a PicoChess restart.
 
-### DGT Beep
+### Beeps and tones
 
-Controls DGT clock beeps:
+PicoChess can beep or play tones for moves, confirmations and a wrong position. Off, Some beeps and All beeps
+concern the DGT clock. The four tones come out of the loudspeaker, take the place of the beeps and count at once:
 
 - Off
-- Some
-- On
-- Sample
+- Some beeps
+- All beeps
+- Wooden blocks
+- Marimba
+- Bells
+- Simple tones
 
 ### Language
 
