@@ -75,3 +75,8 @@ to expect. Of the joined clips it heard 1295 test sentences that contain every
 clip at least once ("Knight from G one to C four"), and it understood all of
 them. A recogniser hears no odd accent or intonation; only listening does
 that.
+
+A second check found 13 clips that were hard to understand in other sentences; they were made again until both
+models understood them. `rook-at-e-8` is still misheard in one of eight tries. `rook-f-1` was made with `--letter-length 2.2`, `rook-f-3` with `1.6`.
+Clips whose speech came out too soft were made as loud as the others (`even_level()` in `build/make_voice.py`), so that
+no sentence made of two clips jumps by more than 4 dB.

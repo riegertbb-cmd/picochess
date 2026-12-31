@@ -1350,13 +1350,13 @@ small, because upstream is merged into this fork by merge commit.
 - A sentence made of several clips is one item of the talker queue, a tuple. It is played by one
   call of SoX and goes to a page as one clip: a pause of a tenth of a second between "schlägt den
   Turm" and "auf F drei" would be heard. Such clips are cut out of a whole sentence between two
-  sounds; do not record them alone.
+  sounds; do not record them alone. The parts have to be equally loud: `even_level()` in `build/make_voice.py`.
 - A speaker may have further clips for a variant, named
   `<clip>_<variant>.ogg`. `PicoTalker.with_variant()` plays it instead of the
   ordinary clip when the variant is chosen and the speaker has the clip; other
   speakers are not affected. The variants are `roschade` (`castling-voice`), `small`
   (`castling-name`) and `small_roschade`, for the castling clips of
-  `talker/voices/de/thorsten`. `PicoTalker.variant` and `PicoTalker.style` are one value for all
+  `talker/voices/de/thorsten`; `clara` and `kristin` know `small` only. `PicoTalker.variant` and `PicoTalker.style` are one value for all
   speakers, taken from `announcements.py` before each announcement.
 - Every user of `accounts/` has a Lichess account of their own, `lichess/links.py`. A token
   is a secret: never in `picochess.ini`, a log, an exception text, status data, a page or a

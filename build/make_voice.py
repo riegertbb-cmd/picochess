@@ -44,6 +44,8 @@ from typing import Any, Optional
 SAMPLE_RATE = 44100  # as the other PicoChess speakers
 TARGET_RMS_DB = -16.0
 PEAK_LIMIT_DB = -1.0
+SOFT_DB = -17.3  # a joined clip whose speech is softer than this is made as loud as EVEN_DB
+EVEN_DB = -16.0
 EDGE_SECONDS = 0.03  # silence kept before and after the speech
 SILENCE_DB = -45.0
 TONE_CLIP = "set_pieces_sound"  # a signal, not speech
@@ -67,7 +69,8 @@ LETTER_OF_A_PAWN = {**LETTER_AFTER_A_WORD, "d": (None, 2.6), "e": (None, 2.0)}  
 # have such clips. "letters": letters that need care in a move, after a word, and of a pawn that takes; "length": how much
 # longer a letter is spoken; "taken": the piece that is taken, in a full sentence and in a brief one; "promotion": more
 # than the single word "promote"; "pause_after_pawn": files that run into the next word without a pause ("A schlägt" is
-# heard as a word of its own); "resign": the square follows.
+# heard as a word of its own); "resign": the square follows; "even":
+# whether clips that came out too soft are made as loud as the others.
 WORDING: dict[str, dict[str, Any]] = {
     "de": {
         "letters": (LETTER_IN_A_MOVE, LETTER_AFTER_A_WORD, LETTER_OF_A_PAWN),
@@ -86,6 +89,7 @@ WORDING: dict[str, dict[str, Any]] = {
         "pause_after_pawn": "abdgh",
         "promotion": "Umwandlung in",
         "resign": "Zum Aufgeben: König",
+        "even": False,  # no clip of "thorsten" is too soft
     },
     "en": {
         "letters": ({}, {}, {}),
@@ -98,6 +102,7 @@ WORDING: dict[str, dict[str, Any]] = {
         "pause_after_pawn": "",
         "promotion": "Becomes a",
         "resign": "To resign, put the king",
+        "even": True,
     },
 }
 SEAM_SECONDS = 0.015  # silence where a clip was cut out of a sentence, and another one goes on
@@ -396,6 +401,45 @@ def trim_and_level(samples):
     return audio * gain
 
 
+def spoken_level(audio, rate: int) -> float:
+    """Return the loudness of what is spoken in dB, without the pauses."""
+    import numpy
+
+    step = int(rate * 0.02)
+    frames = numpy.array([math.sqrt(float(numpy.mean(audio[start: start + step] ** 2)))
+                          for start in range(0, len(audio) - step, step)])
+    frames = frames[frames > frames.max() * 0.1]
+    return 10 * math.log10(float(numpy.mean(frames**2)))
+
+
+def held_peaks(audio, rate: int):
+    """Return the speech with its highest peaks turned down smoothly, never above the limit."""
+    import numpy
+
+    reach = int(rate * 0.005)
+    limit = 10 ** (PEAK_LIMIT_DB / 20)
+    wanted = numpy.minimum(1.0, limit / numpy.maximum(numpy.abs(audio), 1e-9))
+    padded = numpy.pad(wanted, 2 * reach, constant_values=1.0)
+    lowest = numpy.lib.stride_tricks.sliding_window_view(padded, 2 * reach + 1).min(axis=1)
+    window = numpy.hanning(2 * reach + 3)[1:-1]
+    return audio * numpy.convolve(lowest, window / window.sum(), mode="valid")
+
+
+def even_level(audio, rate: int):
+    """Return the clip of a sentence made of two clips as loud as the others.
+
+    A few high peaks keep some words soft ("knight" of clara). Beside the other half of the sentence that would be heard
+    as a jump. Only such clips are changed, the others come back as they are.
+    """
+    if spoken_level(audio, rate) >= SOFT_DB:
+        return audio
+    louder, gain = audio, 1.0
+    for _ in range(8):
+        gain *= 10 ** ((EVEN_DB - spoken_level(louder, rate)) / 20)
+        louder = held_peaks(audio * gain, rate)
+    return louder
+
+
 def edges_of(text: str) -> tuple[float, float]:
     """Return the seconds of silence before and after the clip of this text."""
     end = EDGE_SECONDS
@@ -520,7 +564,10 @@ def main() -> int:
                 raise ValueError(f"{name}: a text has either a lead-in or a longer part: {texts[name]}")
             session = session or session_with_sound_lengths(args.model)
             samples = speak_with_sound_lengths(voice, session, text, letter_length, args.length_scale * slower)
-            write_ogg(trim_and_level(samples), voice.config.sample_rate, target, edges_of(text), gain)
+            audio = trim_and_level(samples)
+            if name in joined and WORDING[language]["even"]:
+                audio = even_level(audio, voice.config.sample_rate)
+            write_ogg(audio, voice.config.sample_rate, target, edges_of(text), gain)
             continue
         config = SynthesisConfig(length_scale=args.length_scale * slower)
         chunks = list(voice.synthesize(f"{lead_in} {text}".strip(), syn_config=config))

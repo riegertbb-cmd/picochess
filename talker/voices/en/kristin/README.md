@@ -14,7 +14,7 @@ The clips are computer speech. Nobody was recorded for this folder.
 | --- | --- | --- |
 | Texts (`texts.txt`) | written for this fork, nearly the same as those of `clara` | GPL-3.0-or-later |
 | Speech program | [Piper](https://github.com/OHF-Voice/piper1-gpl) 1.9.3 (`piper-tts` from PyPI) | GPL-3.0-or-later |
-| Voice file | `en_US-kristin-medium` from [rhasspy/piper-voices](https://huggingface.co/rhasspy/piper-voices), fetched 2026-12-31 | public domain, see below |
+| Voice file | `en_US-kristin-medium` from [rhasspy/piper-voices](https://huggingface.co/rhasspy/piper-voices), revision `8d2c956`, fetched 2026-12-31 | public domain, see below |
 | Recordings behind the voice | [LibriVox](https://librivox.org), chosen by Bryce Beattie | public domain |
 | Base voice | none | – |
 | `set_pieces_sound.ogg` | two notes calculated by `build/make_voice.py` | GPL-3.0-or-later |
@@ -64,3 +64,9 @@ needs to expect. Of the joined clips it heard 1295 test sentences that contain
 every clip at least once ("Knight from G one to C four"), and it understood
 1294; in the last one the "to" after "eight" gets lost. A recogniser hears no
 odd accent or intonation; only listening does that.
+
+A second check found 10 clips that were hard to understand in other sentences; they were made again until both
+models understood them. Three of them are still misheard in one of eight tries: `rook-from-h-8`, `queen-at-d-8` and `bishop-at-a-8`.
+`rook-from-h-8` was made with `--letter-length 1.6`.
+Clips whose speech came out too soft were made as loud as the others (`even_level()` in `build/make_voice.py`), so that
+no sentence made of two clips jumps by more than 4 dB.

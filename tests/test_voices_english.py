@@ -110,6 +110,30 @@ class KristinVoiceTest(ClaraVoiceTest):
     NAME, RECORDINGS = "kristin", "LibriVox"
 
 
+class EvenLevelTest(unittest.TestCase):
+    RATE = 22050
+
+    def setUp(self):
+        try:
+            import numpy
+        except ImportError:
+            self.skipTest("numpy is only needed to make clips")
+        time = numpy.arange(self.RATE) / self.RATE
+        self.speech = 0.1 * numpy.sin(2 * numpy.pi * 200 * time)
+
+    def test_a_clip_with_a_high_peak_becomes_as_loud_as_the_others(self):
+        self.speech[5000:5030] *= 8
+        self.assertLess(make_voice.spoken_level(self.speech, self.RATE), -20)
+        louder = make_voice.even_level(self.speech, self.RATE)
+        self.assertEqual(len(self.speech), len(louder))
+        self.assertAlmostEqual(make_voice.EVEN_DB, make_voice.spoken_level(louder, self.RATE), delta=0.3)
+        self.assertLessEqual(abs(louder).max(), 10 ** (make_voice.PEAK_LIMIT_DB / 20) + 1e-9)
+
+    def test_a_loud_clip_stays_as_it_is(self):
+        loud = self.speech * 2.5
+        self.assertIs(loud, make_voice.even_level(loud, self.RATE))
+
+
 class ClipsTest(unittest.TestCase):
     def test_all_are_ogg_vorbis_with_a_loudness_tag(self):
         for path in [clip for name in ("clara", "kristin", "beeper") for clip in (ENGLISH / name).glob("*.ogg")]:
