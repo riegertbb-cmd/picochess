@@ -22,11 +22,11 @@ Status: on record = belegt, likely = wahrscheinlich, unclear = ungeklärt, restr
 | Certabo and ChessLink drivers (parts) | 2018 | Dominik Schlösser | MIT; usb_transport.py: MIT and GPL-3.0-or-later | eboard/certabo, eboard/chesslink | on record |
 | Citrine and OSA drivers | – | contributed by "Etienne" (Git history) | unknown | eboard/citrine, eboard/osa | unclear |
 | PGN engine | – | PicoChess ("molli") | GPL-3.0-or-later (project licence) | engines/pgn_engine | likely |
-| dgtpicom, dgtpicom.so | – | DGT; Lucas van der Ploeg | GPL-3.0-or-later | etc/dgtpicom-source, https://github.com/lucasvdp/dgtpi | on record |
+| dgtpicom, dgtpicom.so | – | DGT; Lucas van der Ploeg; 64-bit files: Ghislain Bourgeois | GPL-3.0-or-later | etc/dgtpicom-source, https://github.com/lucasvdp/dgtpi | on record |
 
 - **PicoChess (with the changes of this fork):** The changes of the fork are listed in FORK-CHANGES.md. / Die Änderungen des Forks stehen in FORK-CHANGES.md.
 - **Citrine and OSA drivers:** No licence stated. / Keine Lizenz genannt.
-- **dgtpicom, dgtpicom.so:** Two binaries for the DGT Pi; their source is in etc/dgtpicom-source. Four small changes of unknown origin that the published source lacks were written back from the files. Compiled, it gives the same instructions in every function; see SOURCE.md there. / Zwei Programmdateien für die DGT Pi, der Quelltext liegt in etc/dgtpicom-source. Vier kleine Änderungen unbekannter Herkunft, die im veröffentlichten Quelltext fehlen, wurden aus den Dateien zurückgeschrieben. Übersetzt ergibt er in jeder Funktion dieselben Befehle; Näheres in SOURCE.md dort.
+- **dgtpicom, dgtpicom.so:** Two binaries for the DGT Pi; their source is in etc/dgtpicom-source. Four small changes that the published source lacks came with the files of Ghislain Bourgeois in January 2024 and were written back from the files. Compiled, it gives the same instructions in every function; see SOURCE.md there. / Zwei Programmdateien für die DGT Pi, der Quelltext liegt in etc/dgtpicom-source. Vier kleine Änderungen, die im veröffentlichten Quelltext fehlen, kamen im Januar 2024 mit den Dateien von Ghislain Bourgeois dazu und wurden aus den Dateien zurückgeschrieben. Übersetzt ergibt er in jeder Funktion dieselben Befehle; Näheres in SOURCE.md dort.
 
 ## Web client: scripts, fonts, images / Weboberfläche: Skripte, Schriften, Bilder
 

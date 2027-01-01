@@ -18,8 +18,9 @@
  *
  * MODIFIED, this is not the file of https://github.com/lucasvdp/dgtpi (commit 6a5883e):
  * it has the changes that are in etc/aarch64/dgtpicom and dgtpicom.so, in dgtpicom_init(),
- * dgt3000Receive(), i2cSend() and timer(). They were written back into the source on
- * 2027-01-01 by Andreas Rieger and Claude (AI by Anthropic). See SOURCE.md.
+ * dgt3000Receive(), i2cSend() and timer(). These changes came into PicoChess in January 2024
+ * with the programs that Ghislain Bourgeois committed, without their source. They were written
+ * back into the source on 2027-01-01 by Andreas Rieger and Claude (AI by Anthropic). See SOURCE.md.
  */
 
 

@@ -78,13 +78,13 @@
    "id": "dgtpicom",
    "name": "dgtpicom, dgtpicom.so",
    "version": "",
-   "author": "DGT; Lucas van der Ploeg",
+   "author": "DGT; Lucas van der Ploeg; 64-bit files: Ghislain Bourgeois",
    "license": "GPL-3.0-or-later",
    "source": "etc/dgtpicom-source, https://github.com/lucasvdp/dgtpi",
    "status": "clear",
    "note": {
-    "de": "Zwei Programmdateien für die DGT Pi, der Quelltext liegt in etc/dgtpicom-source. Vier kleine Änderungen unbekannter Herkunft, die im veröffentlichten Quelltext fehlen, wurden aus den Dateien zurückgeschrieben. Übersetzt ergibt er in jeder Funktion dieselben Befehle; Näheres in SOURCE.md dort.",
-    "en": "Two binaries for the DGT Pi; their source is in etc/dgtpicom-source. Four small changes of unknown origin that the published source lacks were written back from the files. Compiled, it gives the same instructions in every function; see SOURCE.md there."
+    "de": "Zwei Programmdateien für die DGT Pi, der Quelltext liegt in etc/dgtpicom-source. Vier kleine Änderungen, die im veröffentlichten Quelltext fehlen, kamen im Januar 2024 mit den Dateien von Ghislain Bourgeois dazu und wurden aus den Dateien zurückgeschrieben. Übersetzt ergibt er in jeder Funktion dieselben Befehle; Näheres in SOURCE.md dort.",
+    "en": "Two binaries for the DGT Pi; their source is in etc/dgtpicom-source. Four small changes that the published source lacks came with the files of Ghislain Bourgeois in January 2024 and were written back from the files. Compiled, it gives the same instructions in every function; see SOURCE.md there."
    },
    "texts": [
     "GPL-3.0"
