@@ -148,40 +148,25 @@ class TestSettingsTemplate(unittest.TestCase):
         self.assertIn("backButton.addEventListener('click', () => window.location.assign('/'))", template)
         self.assertNotIn("clock_menu_exit", template)
 
-    def test_clock_only_menu_offers_all_three_displays(self):
+    def test_clock_only_menu_offers_the_drawn_clocks(self):
         template = (Path(__file__).parents[1] / "web/picoweb/templates/clock.html").read_text(encoding="utf-8")
 
-        for label, value in (
-            ("Retro touch display", "retro"),
-            ("DGT 3000 Original", "original"),
-            ("DGT 3000 Limited Edition", "limited"),
-        ):
+        for label, value in (("Retro touch display", "retro"), ("Chess clock for two players", "chessclock")):
             self.assertIn(f"['{label}', '{value}']", template)
         self.assertIn("showDisplayCat(cat.key)", template)
-        self.assertIn("val === 'retro' ? '/clock' : '/clock?artwork=' + val", template)
+        self.assertIn("window.location.assign('/clock');", template)
 
-    def test_clock_only_artwork_is_validated_and_renders(self):
+    def test_clock_only_renders_without_asking_for_artwork(self):
         from tornado.template import Loader
 
-        root = Path(__file__).parents[1]
-        loader = Loader(str(root))
-        clock_template = loader.load("web/picoweb/templates/retro_clock.html")
-        for requested, selected in (("original", "original"), ("limited", "limited"), ("unknown", "")):
-            with self.subTest(requested=requested):
-                handler = Mock()
-                handler.get_query_argument.return_value = requested
-                RetroClockHandler.get(handler)
-                handler.render.assert_called_once_with(
-                    "web/picoweb/templates/retro_clock.html", theme=handler.theme, artwork=selected
-                )
-                rendered = clock_template.generate(theme="dark", artwork=selected).decode("utf-8")
-                if selected:
-                    self.assertIn(f"/static/img/dgt3000-{selected}.webp", rendered)
-                    self.assertIn('id="photo-rocker"', rendered)
-                    self.assertIn("bindClockPhotoRocker", rendered)
-                else:
-                    self.assertIn('id="lever"', rendered)
-                    self.assertNotIn("clock-photo.js", rendered)
+        handler = Mock()
+        RetroClockHandler.get(handler)
+        handler.get_query_argument.assert_not_called()
+        handler.render.assert_called_once_with("web/picoweb/templates/retro_clock.html", theme=handler.theme)
+        loader = Loader(str(Path(__file__).parents[1]))
+        page = loader.load("web/picoweb/templates/retro_clock.html").generate(theme="dark").decode("utf-8")
+        self.assertIn('id="lever"', page)
+        self.assertIn("button: leverRight ? '64' : '-64'", page)
 
     def test_normal_web_clock_exposes_contextual_menu_back_button(self):
         template = (Path(__file__).parents[1] / "web/picoweb/templates/clock.html").read_text(encoding="utf-8")

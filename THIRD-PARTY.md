@@ -22,11 +22,11 @@ Status: on record = belegt, likely = wahrscheinlich, unclear = ungeklärt, restr
 | Certabo and ChessLink drivers (parts) | 2018 | Dominik Schlösser | MIT; usb_transport.py: MIT and GPL-3.0-or-later | eboard/certabo, eboard/chesslink | on record |
 | Citrine and OSA drivers | – | contributed by "Etienne" (Git history) | unknown | eboard/citrine, eboard/osa | unclear |
 | PGN engine | – | PicoChess ("molli") | GPL-3.0-or-later (project licence) | engines/pgn_engine | likely |
-| dgtpicom, dgtpicom.so | – | Lucas van der Ploeg (AUTHORS) | unknown | https://github.com/lucasvdp/dgtpi | unclear |
+| dgtpicom, dgtpicom.so | – | DGT; Lucas van der Ploeg; 64-bit files: Ghislain Bourgeois | GPL-3.0-or-later | etc/dgtpicom-source, https://github.com/lucasvdp/dgtpi | on record |
 
 - **PicoChess (with the changes of this fork):** The changes of the fork are listed in FORK-CHANGES.md. / Die Änderungen des Forks stehen in FORK-CHANGES.md.
 - **Citrine and OSA drivers:** No licence stated. / Keine Lizenz genannt.
-- **dgtpicom, dgtpicom.so:** Two binaries for the DGT Pi. The source there is under GPL-3.0-or-later. It is not proven that the files were built from it. The files carry the notice "Copyright 2015 DGT". / Zwei Programmdateien für die DGT Pi. Der Quelltext dort steht unter GPL-3.0-or-later. Nicht belegt ist, dass die Dateien daraus gebaut sind. Die Dateien tragen den Vermerk "Copyright 2015 DGT".
+- **dgtpicom, dgtpicom.so:** Two binaries for the DGT Pi; their source is in etc/dgtpicom-source. Four small changes that the published source lacks came with the files of Ghislain Bourgeois in January 2024 and were written back from the files. Compiled, it gives the same instructions in every function; see SOURCE.md there. / Zwei Programmdateien für die DGT Pi, der Quelltext liegt in etc/dgtpicom-source. Vier kleine Änderungen, die im veröffentlichten Quelltext fehlen, kamen im Januar 2024 mit den Dateien von Ghislain Bourgeois dazu und wurden aus den Dateien zurückgeschrieben. Übersetzt ergibt er in jeder Funktion dieselben Befehle; Näheres in SOURCE.md dort.
 
 ## Web client: scripts, fonts, images / Weboberfläche: Skripte, Schriften, Bilder
 
@@ -49,7 +49,6 @@ Status: on record = belegt, likely = wahrscheinlich, unclear = ungeklärt, restr
 | Chess pieces "chessnut" | – | Alexis Luengas | Apache-2.0 | https://github.com/LexLuengas/chessnut-pieces (2b8eaf14a31e) | on record |
 | Chess pieces "fantasy" | – | Maurizio Monge | MIT | https://github.com/lichess-org/lila (public/piece, faafd1a522d9) | on record |
 | Board images (blue, green, ivory, metal, newspaper, soft, wood) | – | Andreas Rieger and Claude (AI by Anthropic) | GPL-3.0-or-later | build/make_boards.py | on record |
-| Photos of the DGT 3000 | – | unknown | unknown | web/picoweb/static/img | unclear |
 | favicon.ico | – | Andreas Rieger and Claude (AI by Anthropic) | GPL-3.0-or-later | build/make_boards.py | on record |
 
 - **Stockfish.js (WASM, lite single):** stockfish.wasm is identical to the one in the npm package stockfish 18.0.x. stockfish.js differs from it. No licence is stated for the net nn-9067e33176e. / stockfish.wasm ist bytegleich mit dem npm-Paket stockfish 18.0.x. stockfish.js weicht davon ab. Die Lizenz des Netzes nn-9067e33176e ist nicht genannt.
@@ -60,14 +59,12 @@ Status: on record = belegt, likely = wahrscheinlich, unclear = ungeklärt, restr
 - **Atkinson Hyperlegible Next:** Font of the look "Ivory and Black", unchanged from the npm package @fontsource-variable/atkinson-hyperlegible-next. / Schrift des Aussehens „Elfenbein und Schwarz“, unverändert aus dem npm-Paket @fontsource-variable/atkinson-hyperlegible-next.
 - **Chess pieces "chessnut":** Copyright 2015 Alexis Luengas. Files unchanged except for line endings. / Copyright 2015 Alexis Luengas. Dateien bis auf die Zeilenenden unverändert.
 - **Chess pieces "fantasy":** From https://github.com/maurimo/chess-art, in the version of lila. / Aus https://github.com/maurimo/chess-art, in der Fassung von lila.
-- **Photos of the DGT 3000:** No permission on record. Brand and design belong to DGT. To be removed. / Keine Erlaubnis belegt. Marke und Gestaltung gehören DGT. Sollen entfernt werden.
 
 ## Books, games, documents / Bücher, Partien, Dokumente
 
 | Component / Bestandteil | Version / Version | Author / Urheber | Licence / Lizenz | Source / Quelle | Status / Stand |
 |---|---|---|---|---|---|
 | Lessons of the chess trainer | – | Andreas Rieger and Claude (AI by Anthropic); some positions after Jean Dufresne, Kleines Lehrbuch des Schachspiels, 5th edition, Leipzig 1887 | CC-BY-SA-4.0 | lektionen/ | on record |
-| DGT Electronic Board protocol (PDF) | – | probably DGT | unknown | manual/ | unclear |
 | ShortManual.pdf | – | unknown | unknown | web/picoweb/static/manual | unclear |
 | 24 PGN files of the PGN engine | – | various | unknown | engines/pgn_engine/pgn_games | unclear |
 | chess-eco_pos.txt | – | Mario Lang; Free Software Foundation (2008) | GPL-2.0-or-later | repository | on record |
