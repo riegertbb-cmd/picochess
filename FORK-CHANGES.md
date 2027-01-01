@@ -36,6 +36,16 @@ Removed files of the original program: `web/picoweb/static/img/dgt3000-{original
 Modified files of the original program: `server.py`, `web/picoweb/templates/{clock,retro_clock}.html`, `tests/test_server.py`.
 Also changed: `licenses/components.json`, `web/words/ui.json`, `THIRD-PARTY.md`, `AGENTS.md`, `web/AGENTS.md`.
 
+## 2027-01-01: Python-Bibliotheken aktualisiert / Python libraries updated
+
+Five of the libraries had known security problems: Tornado (the web server of PicoChess; among others, requests that hold up
+the whole program), Flask, requests, AsyncSSH (remote engines) and geopy. They and six others are at their newest version
+that works with Python 3.11, which Raspberry Pi OS Bookworm has. The licences have not changed. chess stays at 1.11.2,
+because version 2 changes its interface.
+
+Changed: `licenses/components.json`, `THIRD-PARTY.md`. Modified files of the original program: `requirements.txt`,
+`.github/workflows/issue-agent.yml`, `tests/test_windows_requirements.py`.
+
 ## 2026-12-31: Lichess auf der Brettseite und am Bildschirm / Lichess on the main page and on the screen
 
 While Lichess is on, the main page shows Lichess only: account, opponent, search and a red key "Lichess off", in both
