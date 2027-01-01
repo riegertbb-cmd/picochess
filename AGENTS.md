@@ -246,9 +246,19 @@ routing when changing audio, server, or web-client code.
 - The browser speaks with a voice of its own only when PicoChess has no speaker (`recorded_voice` in the system
   info), in the language of the page and with the words of `web/sound_texts.py`. Two voices at once must not happen.
 - Preferences for what is said and how are in `announcements.py` (menu Sound > Announcements). A new one belongs there: it
-  counts at once, is kept in `picochess.ini` and reaches the pages as `announcements` in the system info. Moves of the
-  player are said through `say_own_move()` only: as delivered nothing but check, mate and draw (`say_state()`).
-  `page-sound.js` follows the same rule for the voice of the browser.
+  counts at once, is kept in `picochess.ini` and reaches the pages as `announcements` in the system info. Moves are
+  said through `say_move()` only, which asks `move_is_spoken()` (`announce-moves`: none, opponent, both).
+  `page-sound.js` follows the same rule for the voice of the browser. `announce-own-moves` is the line of older files and
+  counts only without the new one.
+- What everybody has to know (check, mate, stalemate, draw, time, illegal move, result, draw offer; `NEEDED`) goes through
+  `say_needed()`, whatever was chosen. It also tells the pages (`Needed`), and `game-notice.js` shows it where nobody hears
+  it: on the display when PicoChess is silent, elsewhere when the page is. A new announcement of that kind belongs there.
+- `Message.ILLEGAL_MOVE` comes when exactly one piece has rested where no legal move brings it, once for a placement
+  (`IllegalMoves`), also while PicoChess already names wrong squares. It must not come for a legal move that is not complete
+  yet, for a move on its way back, or for the last wrong piece of several.
+- Several recordings of the same words: `check.2.ogg` beside `check.ogg`, see `takes.py`. `pick()` is the last step before the
+  queue; everything before it knows the plain names only. Whoever counts or lists clips leaves the others out
+  (`is_further_take()`).
 - In the browser a clip may never tell that it has ended (the computer was asleep). Every clip has a time limit, and
   what has waited too long is not said any more. A browser lets a page speak only after a tap; until then the key
   shows "off". `tests/page_sound_test.js` plays these cases.

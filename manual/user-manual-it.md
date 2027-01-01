@@ -657,10 +657,14 @@ Seleziona la voce per l'utente. Muto disattiva questa voce.
 Le preferenze per le mosse annunciate a voce. Ogni scelta vale subito e resta
 salvata.
 
-- **Annuncia le proprie mosse**: disattivato in origine. PicoChess annuncia
-  allora solo le mosse dell'avversario e, dopo le tue, solo scacco, matto o
-  patta. I suggerimenti non cambiano. Quando si rivede una partita viene
-  annunciata ogni mossa.
+- **Mosse annunciate**: nessuna mossa, solo quelle dell'avversario (in origine) o
+  entrambe le parti. Scacco, matto, stallo, patta e offerta di patta, la fine della
+  partita, il tempo scaduto e le mosse non valide vengono sempre annunciati. Con
+  «nessuna mossa» PicoChess non fa nemmeno commenti. I suggerimenti non cambiano.
+  Quando si muovono entrambe le parti su una scacchiera, nessuna mossa è di un
+  avversario: vengono annunciate tutte solo con «entrambe le parti». Quando si
+  rivede una partita viene annunciata ogni mossa, tranne con «nessuna mossa». Due
+  giocatori all'orologio dello schermo non vengono disturbati.
 - **Dire «pedone»**: in origine «pedone, E quattro», altrimenti solo «E
   quattro».
 - **Annunciare le catture**: per esteso («donna cattura la torre in F tre») o in
@@ -677,7 +681,10 @@ tutti con "thorsten" (tedesco), tutti tranne l'ultimo con "clara" e "kristin"
 (inglese). Dopo un tocco si sente un esempio. Se non è
 scelta alcuna voce e parla il browser, appaiono tutti tranne l'ultimo.
 
-Se la voce giocatore è muta, dopo le tue mosse non viene detto nulla.
+Se la voce giocatore è muta, dopo le tue mosse non viene detto nulla. Quando
+nessuno pronuncia un annuncio necessario, per esempio perché la voce è muta o il
+volume è a zero, appare per un momento a grandi lettere nella pagina. Un telefono o
+un PC lo mostra quando il suo audio è spento.
 
 ### Velocità voce
 

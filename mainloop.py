@@ -141,6 +141,7 @@ from lichess.host import LichessHostMixin, lichess_online
 from appliance import common as appliance
 from appliance.web import start_update as start_appliance_update
 from clockhands import flag_falls, gong_first  # fork: the clock with hands on the main page
+from announcements import IllegalMoves  # fork
 from gamekeys import give_black, handle_draw_offer, note_new_game, note_opinion  # fork: see docs/look.md
 from boardview.host import no_hints, without_hints  # fork: shows which pieces stand wrong
 from twoplayers.host import two_players_hold, two_players_take_event  # fork: see docs/chessclock.md
@@ -163,6 +164,7 @@ from picotutor import PicoTutor
 
 
 logger = logging.getLogger("picochess")
+ILLEGAL_MOVES = IllegalMoves()  # fork: what the players were told of already
 
 
 FLOAT_MIN_BACKGROUND_TIME = 1.0  # how often to send PV,SCORE,DEPTH
@@ -2270,6 +2272,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
             handled_fen = False
         elif fen == self.state.get_board_fen():
             logger.debug("Already in this fen: %s", fen)
+            ILLEGAL_MOVES.fits()  # fork
             self.state.flag_startup = False
             setpieces_switch_pending = bool(
                 self.state.position_mode and self.state.setpieces_switch_anchor_fen
@@ -4565,6 +4568,9 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                     self.state.setpieces_switch_armed = False
                     await self.switch_artwork_window()
 
+                if fen_res and not self.state.game_declared and not self.state.set_position_ack_pending:
+                    if ILLEGAL_MOVES.is_new(self.state.get_move_check_board(), external_fen):
+                        await DisplayMsg.show(Message.ILLEGAL_MOVE())  # fork
                 if (not self.state.position_mode) and fen_res:
                     lifted_piece_char = fen_res[4] if len(fen_res) > 4 else ""
                     is_king_lift = lifted_piece_char in ("K", "k")

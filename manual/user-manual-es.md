@@ -653,10 +653,14 @@ Selecciona el locutor de la voz del usuario. Silenciar desactiva esa voz.
 Las preferencias para las jugadas habladas. Cada elección vale enseguida y queda
 guardada.
 
-- **Anunciar las jugadas propias**: desactivado de fábrica. PicoChess anuncia
-  entonces solo las jugadas del rival y, tras las tuyas, solo jaque, mate o
-  tablas. Las indicaciones no cambian. Al reproducir una partida se anuncian
-  todas las jugadas.
+- **Jugadas anunciadas**: ninguna jugada, solo las del rival (de fábrica) o ambos
+  bandos. El jaque, el mate, el rey ahogado, las tablas y su oferta, el final de la
+  partida, el tiempo agotado y las jugadas ilegales se anuncian siempre. Con
+  «ninguna jugada» PicoChess tampoco hace comentarios. Las indicaciones no cambian.
+  Cuando se mueven ambos bandos en un tablero, ninguna jugada es de un rival: solo
+  se anuncian todas con «ambos bandos». Al reproducir una partida se anuncian todas
+  las jugadas, salvo con «ninguna jugada». A dos jugadores con el reloj de ajedrez
+  de la pantalla no se les molesta.
 - **Decir «peón»**: de fábrica «peón, E cuatro»; si no, solo «E cuatro».
 - **Anunciar las capturas**: completo («dama captura la torre en F tres») o
   breve («dama captura torre, F tres»). Si pueden capturar dos peones, se dice
@@ -672,7 +676,10 @@ grabaciones: todos con «thorsten» (alemán), todos menos el último con «clar
 «kristin» (inglés). Tras tocar oyes un ejemplo. Si
 no hay ninguna voz elegida y habla el navegador, aparecen todos menos el último.
 
-Si la voz del jugador está silenciada, no se dice nada tras tus jugadas.
+Si la voz del jugador está silenciada, no se dice nada tras tus jugadas. Cuando
+nadie dice un anuncio necesario, por ejemplo porque la voz está silenciada o el
+volumen está a cero, aparece un momento en letras grandes en la página. Un teléfono
+o un PC lo muestra cuando su propio sonido está apagado.
 
 ### Velocidad de voz
 

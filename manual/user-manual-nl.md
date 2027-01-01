@@ -651,10 +651,14 @@ Kiest de spreker voor de stem van de speler. Met Dempen schakel je die stem uit.
 
 De voorkeuren voor gesproken zetten. Elke keuze geldt meteen en blijft bewaard.
 
-- **Eigen zetten uitspreken**: standaard uit. PicoChess noemt dan alleen de
-  zetten van de tegenstander, en na je eigen zetten alleen schaak, mat of
-  remise. Aanwijzingen vallen hier niet onder. Bij het naspelen van een partij
-  wordt elke zet genoemd.
+- **Uitgesproken zetten**: geen zetten, alleen die van de tegenstander
+  (standaard) of beide kanten. Schaak, mat, pat, remise en een remiseaanbod, het
+  einde van de partij, verstreken tijd en ongeldige zetten worden altijd
+  uitgesproken. Bij "geen zetten" maakt PicoChess ook geen opmerkingen.
+  Aanwijzingen vallen hier niet onder. Worden beide kanten op één bord gespeeld,
+  dan is geen zet van een tegenstander: alle zetten hoor je dan alleen met "beide
+  kanten". Bij het naspelen wordt elke zet genoemd, behalve bij "geen zetten".
+  Twee spelers aan de schaakklok op het scherm worden niet gestoord.
 - **“Pion” meezeggen**: standaard "pion, E vier", anders alleen "E vier".
 - **Slaan uitspreken**: volledig ("dame slaat de toren op F drie") of kort
   ("dame slaat toren, F drie"). Kunnen twee pionnen slaan, dan wordt ook de lijn
@@ -672,7 +676,10 @@ heeft: alle bij "thorsten" (Duits), alle behalve de laatste bij "clara" en
 voorbeeld. Is er geen spreker gekozen en spreekt de browser, dan verschijnen ze
 allemaal behalve de laatste.
 
-Is de spelerstem gedempt, dan wordt na eigen zetten niets gezegd.
+Is de spelerstem gedempt, dan wordt na eigen zetten niets gezegd. Spreekt niemand
+een noodzakelijke melding uit, bijvoorbeeld omdat de stem gedempt is of het volume
+op nul staat, dan verschijnt ze even in grote letters op de pagina. Een telefoon of
+pc toont ze als het geluid daar uit staat.
 
 ### Stemsnelheid
 

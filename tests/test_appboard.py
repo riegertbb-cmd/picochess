@@ -37,6 +37,7 @@ import tornado.testing
 
 import tests.test_dgt_display as display_tests
 import tests.test_menu as menu_tests
+from announcements import Announcements
 from appboard.boards import BOARDS
 from appboard.clock import MENU_ITEMS, NOTICES
 from appboard.host import ANNOUNCE, NO_PIECES, STATE_TEXTS, AppBoardHostMixin, appboard_on
@@ -1234,6 +1235,11 @@ class VoiceTest(unittest.TestCase):
         talker.talk = AsyncMock()
         talker.talk_if_recorded = lambda clip: talker.talk([clip])
         talker.say_last_move = lambda game: [game.peek().uci()]
+        talker.say_state = lambda game: []
+        talker._lacks_one = lambda needed, dev: False
+        talker.announcements = Announcements({"system_info": {}})
+        for name in "say_move", "say_needed", "_tell_needed":
+            setattr(talker, name, getattr(PicoTalkerDisplay, name).__get__(talker))
         asyncio.run(PicoTalkerDisplay.process_picotalker_messages(talker, Message.APPBOARD(**fields)))
         return [call.args[0] for call in talker.talk.await_args_list]
 
