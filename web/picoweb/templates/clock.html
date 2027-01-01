@@ -2340,14 +2340,12 @@
                     label: 'Clock Only',
                     items: [
                         ['Retro touch display', 'retro'],
-                        ['DGT 3000 Original', 'original'],
-                        ['DGT 3000 Limited Edition', 'limited'],
                         ['Chess clock for two players', 'chessclock']
                     ],
                     getCurrent: function() { return null; },
                     apply: function(val) {
                         if (val === 'chessclock') { window.location.assign('/chessclock'); return; }
-                        window.location.assign(val === 'retro' ? '/clock' : '/clock?artwork=' + val);
+                        window.location.assign('/clock');
                     }
                 },
                 board: {

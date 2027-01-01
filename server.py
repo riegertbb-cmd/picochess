@@ -2835,10 +2835,8 @@ class RetroClockHandler(ServerRequestHandler):
 
     def get(self):
         self.set_header("Cache-Control", "no-store")
-        artwork = self.get_query_argument("artwork", "")
-        if artwork not in ("original", "limited"):
-            artwork = ""
-        self.render("web/picoweb/templates/retro_clock.html", theme=self.theme, artwork=artwork)
+        # Fork: the photos of the DGT 3000 are gone; an old address with ?artwork= shows the drawn clock.
+        self.render("web/picoweb/templates/retro_clock.html", theme=self.theme)
 
 
 class HelpHandler(ServerRequestHandler):
