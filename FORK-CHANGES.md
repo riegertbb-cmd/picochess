@@ -20,6 +20,15 @@ Die Änderungen dieses Forks stammen von Andreas Rieger (GitHub: `riegertbb-cmd`
 und Claude (KI von Anthropic). „riegertbb-cmd“ in den Dateiköpfen steht für
 Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 
+## 2027-01-01: Menü zeigt eine neue Wahl sofort richtig / the menu keeps showing what was just chosen
+
+After a choice in the menu Tutor (seen with Comment and Coach) the tile could fall back to the value of before, for half a
+second or until the menu was opened again: the page had read the settings back before PicoChess had taken the choice.
+Over a slow network the preferences under Display did the same.
+
+New file (GPL-3.0-or-later): `tests/test_menu_choices.py`. Changed: `AGENTS.md`. Modified file of the original program:
+`web/picoweb/templates/clock.html`.
+
 ## 2027-01-01: Weitere kleine Fehler beseitigt / more small faults removed
 
 - Chess clock: the tick keeps up with very fast moves. The page says why the lever does not start a game while the hands

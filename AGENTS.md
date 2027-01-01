@@ -2199,6 +2199,9 @@ The package `accounts/` decides who may do what from another device; the guide i
   a setting from the menu uses both. A new setting that needs an administrator goes into `AGAIN` of that script if it may be
   made up after signing in; nothing that ends a game or switches the computer off belongs there. `login.js` asks with
   the event `picologin` first, so that a refusal is said in one place. Only `closeNow()` closes the menu at once.
+- The menu reads settings back through `ask()` only, which waits for a choice that is still on its way. What was chosen for
+  the tutor stays on its tile until PicoChess has confirmed it (`tutorChosen`, up to half a second for Coach), because
+  `get_current_settings` tells the old value until then. Without a confirmation the page shows what is set after three seconds.
 - `[data-plain]` keeps the translation of the menu away from names.
 - Names are put into pages with `textContent`. `after_login()` keeps `/login?next=` from
   leading to another web site. A changing request needs the same origin.
