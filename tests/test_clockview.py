@@ -760,6 +760,22 @@ class TickFileTest(unittest.TestCase):
             loud.append(max(map(abs, left)))
         self.assertEqual(loud, sorted(set(loud)))  # the volume setting reaches the tick
 
+    def test_the_files_are_those_of_the_script(self):
+        names = []
+        for number in range(1, len(make_sounds.STROKES) + 1):
+            values = make_sounds.stroke(number)
+            for name, channel in make_sounds.TICK_NAMES.items():
+                for level, factor in enumerate(sounds.VOLUMES, start=1):
+                    names.append(f"{name}-{number}-{level}")
+                    made = make_sounds.clock_tick(values, channel, factor)
+                    made = struct.unpack(f"<{len(made) // 2}h", made)
+                    _, (left, right) = self._channels(names[-1])
+                    self.assertEqual((len(left), len(right)), (len(made) // 2,) * 2)
+                    for file, script in ((left, made[::2]), (right, made[1::2])):
+                        # Another computer may round the last digit in another way.
+                        self.assertLessEqual(max(abs(a - b) for a, b in zip(file, script)), 1, names[-1])
+        self.assertEqual(sorted(names), sorted(path.stem for path in sounds.FOLDER.glob("tick-*.wav")))
+
     def test_the_strokes_differ_and_are_short(self):
         strokes = [make_sounds.stroke(number) for number in (1, 2, 3, 4)]
         self.assertEqual(len({tuple(values) for values in strokes}), 4)
@@ -772,7 +788,9 @@ class TickerTest(unittest.TestCase):
     def test_the_file_of_the_chosen_volume_is_played_unchanged(self):
         with patch.object(Player, "play") as play:
             for volume in (0, 1, 2, 3):
-                Ticker().play("tick-left", volume)
+                ticker = Ticker()
+                ticker._running.add("the tick before")  # type: ignore  # its program still runs
+                ticker.play("tick-left", volume)
         self.assertEqual([call.args for call in play.call_args_list],
                          [("tick-left-1", 3), ("tick-left-1", 3), ("tick-left-2", 3), ("tick-left-3", 3)])  # fmt: skip
 
@@ -1109,6 +1127,15 @@ class AnalogControllerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(ticker.played, ["tick-left-2", "tick-right-2"])
         sides = controller.service.snapshot().sides
         self.assertEqual([side.main_ns for side in sides], [59 * S, 59 * S])  # nothing was rounded away
+        # A tap counts from the moment of the touch: that fills the second of the other side at once.
+        self._to(controller, 0.99)  # black has 10 ms left of this second
+        press("right")
+        self.assertEqual(len(ticker.played), 2)
+        self.now += 50 * S // 1000
+        controller.command({"cmd": "tap", "at": "left", "age_ms": 20})
+        self._to(controller, 0)
+        self.assertEqual(ticker.played[2:], ["tick-right-3"])
+        del ticker.played[2:]
         # Away and back again before the clock was looked at: no tick for a second of before.
         self._to(controller, 0.5)
         controller.command({"cmd": "tap", "at": "right"})
@@ -1383,6 +1410,10 @@ class PageTest(tornado.testing.AsyncHTTPTestCase):
             self.assertEqual(await socket.read_message(), first)
             clock.rocker("left", clock.service.now_ns())
             self.assertEqual(clock.view()["phase"], phase)
+            if setting:  # the page says why nothing happened, until the hands are set
+                self.assertTrue(json.loads(await socket.read_message())["lever_waits"])
+                clock.hands_being_set(next(iter(clock._setting)), False)
+                self.assertEqual(await socket.read_message(), first)
         socket.close()
         await clock.close()
 

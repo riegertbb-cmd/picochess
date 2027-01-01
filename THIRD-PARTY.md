@@ -55,7 +55,7 @@ Status: on record = belegt, likely = wahrscheinlich, unclear = ungeklärt, restr
 - **Bootstrap:** The file name says 5.5.2, the content is 5.2.2. / Der Dateiname nennt 5.5.2, der Inhalt ist 5.2.2.
 - **MDB UI Kit (free):** mdb.min.js is identical to the one in the npm package mdb-ui-kit 6.0.0. / mdb.min.js ist bytegleich mit dem npm-Paket mdb-ui-kit 6.0.0.
 - **chess960.min.js:** Probably derived from chess.js (BSD licence), without a notice. Not proven. / Vermutlich aus chess.js abgeleitet (BSD-Lizenz), ohne Vermerk. Nicht belegt.
-- **FreeSerif:** Whether the font exception applies was not checked. / Ob die Schriftausnahme gilt, wurde nicht geprüft.
+- **FreeSerif:** The file states the font exception: a document that embeds the font does not fall under the GPL by that. / Die Datei nennt die Schriftausnahme: Ein Dokument, das die Schrift enthält, fällt dadurch nicht unter die GPL.
 - **Atkinson Hyperlegible Next:** Font of the look "Ivory and Black", unchanged from the npm package @fontsource-variable/atkinson-hyperlegible-next. / Schrift des Aussehens „Elfenbein und Schwarz“, unverändert aus dem npm-Paket @fontsource-variable/atkinson-hyperlegible-next.
 - **Chess pieces "chessnut":** Copyright 2015 Alexis Luengas. Files unchanged except for line endings. / Copyright 2015 Alexis Luengas. Dateien bis auf die Zeilenenden unverändert.
 - **Chess pieces "fantasy":** From https://github.com/maurimo/chess-art, in the version of lila. / Aus https://github.com/maurimo/chess-art, in der Fassung von lila.
@@ -65,7 +65,6 @@ Status: on record = belegt, likely = wahrscheinlich, unclear = ungeklärt, restr
 | Component / Bestandteil | Version / Version | Author / Urheber | Licence / Lizenz | Source / Quelle | Status / Stand |
 |---|---|---|---|---|---|
 | Lessons of the chess trainer | – | Andreas Rieger and Claude (AI by Anthropic); some positions after Jean Dufresne, Kleines Lehrbuch des Schachspiels, 5th edition, Leipzig 1887 | CC-BY-SA-4.0 | lektionen/ | on record |
-| ShortManual.pdf | – | unknown | unknown | web/picoweb/static/manual | unclear |
 | 24 PGN files of the PGN engine | – | various | unknown | engines/pgn_engine/pgn_games | unclear |
 | chess-eco_pos.txt | – | Mario Lang; Free Software Foundation (2008) | GPL-2.0-or-later | repository | on record |
 | opening_name_fen.txt, online_game.txt | – | unknown | unknown | repository | unclear |
@@ -78,7 +77,7 @@ Status: on record = belegt, likely = wahrscheinlich, unclear = ungeklärt, restr
 | books.ini (list of the books) | – | PicoChess contributors | unknown | Release v4.2.0, https://github.com/JohanSjoblom/picochess/releases | unclear |
 | Scripts of the games database (get_games.tcl, start.sh, README.md) | – | PicoChess contributors | unknown | Release v4.2.0, https://github.com/JohanSjoblom/picochess/releases | unclear |
 | Syzygy tablebases (optional download by hand) | – | Ronald de Man; Ballicora | unknown | https://archive.org/compress/Syzygy345 | unclear |
-| docs: picochess_move_cycle.pdf, picotutor_constants.xlsx | – | unknown | unknown | docs/ | unclear |
+| docs: picotutor_constants.xlsx | – | unknown | unknown | docs/ | unclear |
 | Python packages of mcp-server (mcp, websockets), installed by hand | – | unknown | unknown | mcp-server/requirements.txt | unclear |
 
 - **Lessons of the chess trainer:** Teaching content of this fork. From the public domain book by Dufresne (died 1893) only positions and rules were taken, no texts and no pictures; every task names its source. The program for them (trainer/) is under the GPL. / Lehrinhalte dieses Forks. Aus dem gemeinfreien Buch von Dufresne (gestorben 1893) sind nur Stellungen und Regeln übernommen, keine Texte und keine Bilder; bei jeder Aufgabe steht ihre Quelle. Das Programm dazu (trainer/) steht unter der GPL.
@@ -89,7 +88,7 @@ Status: on record = belegt, likely = wahrscheinlich, unclear = ungeklärt, restr
 - **books.ini (list of the books):** No licence of its own is stated. / Keine eigene Lizenz genannt.
 - **Scripts of the games database (get_games.tcl, start.sh, README.md):** Author and licence are not stated. / Urheber und Lizenz sind nicht genannt.
 - **Syzygy tablebases (optional download by hand):** Not part of the installation. tablebases/download-syzygy345.sh downloads them. / Nicht Teil der Installation. tablebases/download-syzygy345.sh lädt sie.
-- **docs: picochess_move_cycle.pdf, picotutor_constants.xlsx:** No author stated. / Verfasser nicht genannt.
+- **docs: picotutor_constants.xlsx:** No author stated. / Verfasser nicht genannt.
 - **Python packages of mcp-server (mcp, websockets), installed by hand:** Only for the MCP server used for testing. Licences not surveyed. / Nur für den MCP-Server zum Testen. Lizenzen nicht erhoben.
 
 ## Voices / Stimmen
@@ -139,12 +138,12 @@ Status: on record = belegt, likely = wahrscheinlich, unclear = ungeklärt, restr
 | Component / Bestandteil | Version / Version | Author / Urheber | Licence / Lizenz | Source / Quelle | Status / Stand |
 |---|---|---|---|---|---|
 | Stockfish (a-stockf) | 16 | The Stockfish developers | GPL-3.0-or-later | https://github.com/official-stockfish/Stockfish | on record |
-| Stockfish (NNUE/StockfishNN) | 19 | The Stockfish developers | GPL-3.0-or-later | https://github.com/official-stockfish/Stockfish | on record |
+| Stockfish (NNUE/StockfishNN; x86_64 small: a-stockf) | 19 | The Stockfish developers | GPL-3.0-or-later | https://github.com/official-stockfish/Stockfish | on record |
 | Stockfish net nn-5af11540bbfe.nnue | – | Stockfish | CC0-1.0 | https://github.com/official-stockfish/networks | on record |
 | Leela Chess Zero (lc0) | 0.32.1 | The LCZero authors | GPL-3.0-or-later | https://github.com/LeelaChessZero/lc0 | likely |
 
-- **Stockfish (a-stockf):** From release v4.4.1 of JohanSjoblom/picochess. Whether the binary was built unmodified is not checked. Source: tag sf_16. / Aus dem Release v4.4.1 von JohanSjoblom/picochess. Ob die Datei unverändert gebaut wurde, ist nicht geprüft. Quelltext: Marke sf_16.
-- **Stockfish (NNUE/StockfishNN):** From release v4.4.1 of JohanSjoblom/picochess. Whether the binary was built unmodified is not checked. Source: tag sf_19. / Aus dem Release v4.4.1 von JohanSjoblom/picochess. Ob die Datei unverändert gebaut wurde, ist nicht geprüft. Quelltext: Marke sf_19.
+- **Stockfish (a-stockf):** From release v4.4.1 of JohanSjoblom/picochess. Whether the binary was built unmodified is not checked. Source: tag sf_16. On x86_64 in the package large only; the package small has Stockfish 19 under this name there. / Aus dem Release v4.4.1 von JohanSjoblom/picochess. Ob die Datei unverändert gebaut wurde, ist nicht geprüft. Quelltext: Marke sf_16. Auf x86_64 nur im Paket large; das Paket small hat dort unter diesem Namen Stockfish 19.
+- **Stockfish (NNUE/StockfishNN; x86_64 small: a-stockf):** From release v4.4.1 of JohanSjoblom/picochess. Whether the binary was built unmodified is not checked. Source: tag sf_19. / Aus dem Release v4.4.1 von JohanSjoblom/picochess. Ob die Datei unverändert gebaut wurde, ist nicht geprüft. Quelltext: Marke sf_19.
 - **Leela Chess Zero (lc0):** Source: tag v0.32.1. The build settings are not known. / Quelltext: Marke v0.32.1. Die Einstellungen beim Bauen sind nicht bekannt.
 
 ## Nets for Lc0 / Netze für Lc0
@@ -179,7 +178,7 @@ Status: on record = belegt, likely = wahrscheinlich, unclear = ungeklärt, restr
 | CT800 | 1.46 | Rasmus Althoff | GPL-3.0-or-later | Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases | on record |
 | Dragontooth | 0.3 | Dylan Hunn | GPL-3.0 | Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases | likely |
 | Rodent IV | 0.33 | Koziol, Maerz; Pablo Vazquez (Sungorus) | GPL-3.0 | Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases | likely |
-| Fairy-Stockfish | 14 | Fabian Fichter | GPL-3.0 | https://github.com/fairy-stockfish/Fairy-Stockfish | likely |
+| Fairy-Stockfish | 14 (aarch64), 220226 (x86_64) | Fabian Fichter | GPL-3.0 | https://github.com/fairy-stockfish/Fairy-Stockfish | likely |
 | WyldChess | 20171120 | Manik Charan | GPL-3.0 | Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases | likely |
 | Sayuri | 2018.05.23 | Hironori Ishibashi | MIT | https://github.com/MetalPhaeton/sayuri | on record |
 | Floyd | 0.9 | Marcel van Kervinck | BSD-2-Clause | Release v4.4.1, https://github.com/JohanSjoblom/picochess/releases | likely |
@@ -262,6 +261,7 @@ Status: on record = belegt, likely = wahrscheinlich, unclear = ungeklärt, restr
 | Werkzeug | 3.1.9 | Pallets | BSD-3-Clause | https://pypi.org/project/Werkzeug/ | on record |
 
 - **bumble:** Bluetooth part of the app board. It is in an environment of its own (appboard/venv), made by install-appboard.sh or by the appliance, with the packages that Bumble needs: importlib_resources, libusb-package, libusb1, platformdirs, prompt_toolkit, pyee, pyusb, wcwidth and websockets. / Bluetooth-Teil des App-Bretts. Liegt in einer eigenen Umgebung (appboard/venv), die install-appboard.sh oder die Appliance einrichtet, zusammen mit den Paketen, die Bumble braucht: importlib_resources, libusb-package, libusb1, platformdirs, prompt_toolkit, pyee, pyusb, wcwidth und websockets.
+- **gpiod:** Contains libgpiod 2.3.2 (LGPL-2.1-or-later) and a header of the Linux kernel (GPL-2.0 with the exception for programs that call the kernel). / Enthält libgpiod 2.3.2 (LGPL-2.1-or-later) und eine Kopfdatei des Linux-Kernels (GPL-2.0 mit Ausnahme für Programme, die den Kernel aufrufen).
 - **libusb-package:** Brings the library libusb (https://libusb.info). / Bringt die Bibliothek libusb mit (https://libusb.info).
 
 ## Operating system and other platforms / Betriebssystem und andere Plattformen
@@ -269,7 +269,9 @@ Status: on record = belegt, likely = wahrscheinlich, unclear = ungeklärt, restr
 | Component / Bestandteil | Version / Version | Author / Urheber | Licence / Lizenz | Source / Quelle | Status / Stand |
 |---|---|---|---|---|---|
 | Debian and Raspberry Pi OS packages installed by the scripts | – | the respective authors | various free licences; on the device: /usr/share/doc/<package>/copyright | https://www.debian.org, https://archive.raspberrypi.com | likely |
-| Engine packs and libraries for x86_64, Windows and macOS | – | various | unknown | see the install scripts | unclear |
+| DejaVu Sans (fonts-dejavu-core, kiosk only) | 2.37 | Stepan Roh and others; Bitstream, Inc. | Bitstream Vera licence, changes public domain; on the device: /usr/share/doc/fonts-dejavu-core/copyright | https://dejavu-fonts.github.io | on record |
+| Noto Color Emoji (fonts-noto-color-emoji, kiosk only) | – | Google Inc. | OFL-1.1 (font), Apache-2.0 (tools) | https://github.com/googlefonts/noto-emoji | on record |
+| Libraries for x86_64, engine packs for Windows and macOS | – | various | unknown | see the install scripts | unclear |
 
-- **Debian and Raspberry Pi OS packages installed by the scripts:** git, sox, unzip, wget, tcl/tk, telnet, i2c-tools, avahi, vorbis-tools, Python, PortAudio, libsndfile, SDL, PipeWire, labwc, Chromium, fonts and others. Not every package's licence was looked up, nor that of the Raspberry Pi firmware. / git, sox, unzip, wget, tcl/tk, telnet, i2c-tools, avahi, vorbis-tools, Python, PortAudio, libsndfile, SDL, PipeWire, labwc, Chromium, Schriften und weitere. Nicht für jedes Paket wurde die Lizenz erhoben; auch die Firmware des Raspberry Pi nicht.
-- **Engine packs and libraries for x86_64, Windows and macOS:** Not surveyed. macOS fetches Stockfish 19 from its makers with licence and source note. / Nicht erhoben. macOS lädt Stockfish 19 vom Hersteller mit Lizenz und Quellhinweis.
+- **Debian and Raspberry Pi OS packages installed by the scripts:** git, sox, unzip, wget, tcl/tk, telnet, i2c-tools, avahi, vorbis-tools, Python, PortAudio, libsndfile, SDL, PipeWire, labwc, Chromium and others. Not every package's licence was looked up, nor that of the Raspberry Pi firmware. / git, sox, unzip, wget, tcl/tk, telnet, i2c-tools, avahi, vorbis-tools, Python, PortAudio, libsndfile, SDL, PipeWire, labwc, Chromium und weitere. Nicht für jedes Paket wurde die Lizenz erhoben; auch die Firmware des Raspberry Pi nicht.
+- **Libraries for x86_64, engine packs for Windows and macOS:** Not surveyed. The engines for x86_64 are listed with the engines; MAME has the same version there, the script engines are the same file; some personalities and books of Rodent III differ. macOS fetches Stockfish 19 from its makers with licence and source note. / Nicht erhoben. Die Engines für x86_64 stehen bei den Engines; MAME hat dort die gleiche Version, die Script-Engines sind dieselbe Datei; die Persönlichkeiten und Bücher von Rodent III weichen teilweise ab. macOS lädt Stockfish 19 vom Hersteller mit Lizenz und Quellhinweis.

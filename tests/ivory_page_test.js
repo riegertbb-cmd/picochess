@@ -246,6 +246,21 @@ const tests = {
         assert.strictEqual(page.timers.size, 1);
     },
 
+    'a page that is opened behind a text knows the times'() {
+        const page = open();
+        const text = page.byId('DGTClockText');
+        text.parts = {};
+        text.textContent = 'e2-e4';
+        page.look.readClock();
+        assert.strictEqual(page.look.times.white, null);
+        page.window._picoSystemInfo.clock_times = { white: '1:02.05', black: '0:00.09' };
+        page.look.readClock();
+        assert.deepStrictEqual(page.look.times, { white: '1:02:05', black: '0:09' });
+        page.window._picoSystemInfo.clock_times = { white: '0:30.00', black: '0:30.00' };
+        page.look.readClock();  // from now on the page has times of its own
+        assert.deepStrictEqual(page.look.times, { white: '1:02:05', black: '0:09' });
+    },
+
     'the hands follow the times of the page'() {
         const page = open();
         const look = page.look;
@@ -300,7 +315,9 @@ const tests = {
         at('0:00.01', '1:00.00');  // stopped before its last second
         assert.strictEqual(look.part.whiteTime.textContent, '0:00');
         assert(look.part.white.classList.has('iv-fallen'));
-        at('0:01.00', '1:00.00');  // a new time
+        at('0:00.05', '1:00.00');  // as SET_ANEW in clockhands.py
+        assert(look.part.white.classList.has('iv-fallen'));
+        at('0:00.06', '1:00.00');  // a new time
         assert(!look.part.white.classList.has('iv-fallen'));
         at('0:00.00', '1:00.00');
         info.time_control = { mode: 'fischer' };

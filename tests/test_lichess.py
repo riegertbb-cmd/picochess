@@ -1768,6 +1768,7 @@ class LichessGameEndTest(unittest.IsolatedAsyncioTestCase):
     async def test_only_lost_time_is_said_before_the_result(self):
         for status, winner, result in (
             ("outoftime", chess.WHITE, GameResult.WIN_WHITE),
+            ("outoftime", None, GameResult.DRAW),
             ("resign", chess.BLACK, GameResult.WIN_BLACK),
             ("draw", None, GameResult.DRAW),
             ("aborted", None, GameResult.ABORT),
@@ -1786,7 +1787,8 @@ class LichessGameEndTest(unittest.IsolatedAsyncioTestCase):
                 await host.lichess_game_finished(game)
             self.assertEqual([Message.LOST_ON_TIME] * (status == "outoftime") + [(result, 7)], order)
             if status == "outoftime":
-                falls.assert_called_once_with(host, chess.BLACK, gong=False)  # hands on the main page
+                # Hands on the main page: of the loser, and of the side to move when the winner could not mate.
+                falls.assert_called_once_with(host, chess.BLACK if winner else chess.WHITE, gong=False)
             else:
                 falls.assert_not_called()
 

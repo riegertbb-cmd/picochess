@@ -46,8 +46,13 @@ def components() -> list[dict]:
     return json.loads((FOLDER / "components.json").read_text(encoding="utf-8"))["components"]
 
 
-def known() -> dict[str, dict]:
-    return {name: entry for entry in components() for name in entry.get("engine_files", ())}
+def known() -> dict[str, list[dict]]:
+    """Return what the packages ship under each name; the small and the large one do not always ship the same."""
+    found: dict[str, list[dict]] = {}
+    for entry in components():
+        for name in entry.get("engine_files", ()):
+            found.setdefault(name, []).append(entry)
+    return found
 
 
 def checksum(path: Path) -> str:
@@ -96,20 +101,25 @@ class Run:
                 pass  # without it the next run only takes longer
 
 
-def compare(run: Run, path: Path, name: str, entry: dict | None, architecture: str = "") -> str:
-    """Return "same" for the surveyed file, "other" for a different one and "unchecked" when nobody can tell."""
-    recorded = (entry or {}).get("sha256", {}).get(name)
+def identify(run: Run, path: Path, name: str, entries: dict[str, list[dict]]) -> tuple[dict | None, str]:
+    """Return the entry of a file and how sure that is.
+
+    "same" is the surveyed file, "other" a different one, and "unchecked" means that nobody can tell.
+    """
+    candidates = entries.get(name, [])
+    first = candidates[0] if candidates else None
+    recorded = [entry for entry in candidates if entry.get("sha256", {}).get(name)]
     if not recorded or not path.is_file():
-        return "unchecked"
+        return first, "unchecked"
     try:
         value = run.checksum(path)
     except OSError as error:
         run.problems.append(f"{path}: {error.strerror or error}")
-        return "unchecked"
-    if value in recorded:
-        return "same"
-    # only the files for aarch64 were surveyed; nets are the same on all machines
-    return "unchecked" if architecture not in ("", "aarch64") else "other"
+        return first, "unchecked"
+    for entry in recorded:
+        if value in entry["sha256"][name]:
+            return entry, "same"
+    return first, "other"
 
 
 def note(name: str, entry: dict | None, state: str = "unchecked") -> str:
@@ -170,8 +180,8 @@ def real_folder(path: Path) -> bool:
     return path.is_dir() and not path.is_symlink()
 
 
-def beside(run: Run, path: Path, entry: dict | None, name: str = "", architecture: str = "") -> None:
-    state = compare(run, path, name, entry, architecture)
+def beside(run: Run, path: Path, entries: dict, name: str) -> None:
+    entry, state = identify(run, path, name, entries)
     target = path.with_name(path.name + ".source.txt")
     run.attempt(target, write, target, note(path.name, entry, state))
     if entry and state != "other":
@@ -191,13 +201,13 @@ def architecture_engines(run: Run, folder: Path, entries: dict) -> None:
             # an engine that is on the list, or else any other program
             program = path.is_file() and path.suffix not in NOT_ENGINES and os.access(path, os.X_OK)
             if (entry and path.is_file()) or program:
-                beside(run, path, entry, name, folder.name)
+                beside(run, path, entries, name)
 
 
 def script_engines(run: Run, folder: Path, entries: dict) -> None:
     for path in sorted(folder.iterdir()):
         if real_folder(path):
-            beside(run, path, entries.get(path.name))
+            beside(run, path, entries, path.name)
 
 
 def net_notes(run: Run, weights: Path, entries: dict) -> None:
@@ -210,8 +220,7 @@ def net_notes(run: Run, weights: Path, entries: dict) -> None:
         return
     notes = []
     for net in nets:
-        entry = entries.get(net)
-        state = compare(run, weights / net, net, entry)
+        entry, state = identify(run, weights / net, net, entries)
         notes.append(f"== {net} ==\n{note(net, entry, state)}")
         if entry and state != "other":
             run.attempt(weights, copy_texts, weights, entry)
@@ -231,8 +240,7 @@ def write_notes(engines: Path) -> list[str]:
             run.attempt(engines / name, action, run, engines / name, entries)
     for name in ("mame_emulation", "rodent3", "rodent4"):
         if real_folder(engines / name):
-            entry = entries.get("mame_emulation" if name == "mame_emulation" else name)
-            beside(run, engines / name, entry)
+            beside(run, engines / name, entries, name)
     run.save()
     return run.problems
 

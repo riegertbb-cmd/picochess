@@ -344,6 +344,8 @@ nav.behind { visibility: hidden; }
               l_no_pins: 'This computer has no pins for it.', l_no_library: 'The program "gpiod" is missing.',
               l_denied: 'PicoChess may not use the pins (group "gpio").', l_busy: 'Another program uses the pins.',
               l_noise: 'A fast signal at the pins: switched off. Check the wiring.',
+              l_shaky: 'The signal does not come to rest. Check the wiring and the distance of the magnets.',
+              n_lever_waits: 'The hands are being set. The lever starts the game only after \u201cDone\u201d.',
               l_failed: 'The pins cannot be read. The log says why.',
               password: 'On another device only an administrator who has signed in may do this.',
               hands: 'Set hands', remaining: 'remaining', equal: 'Both like', oneperiod: 'Set by hand there is one time only, without further periods.',
@@ -384,6 +386,8 @@ nav.behind { visibility: hidden; }
               l_middle: 'Keine Seite ist unten, oder das Kabel ist ab', l_fault: 'Fehler: beide Seiten zugleich. Verdrahtung pr\u00fcfen.',
               l_no_pins: 'Dieser Computer hat keine Anschl\u00fcsse daf\u00fcr.', l_no_library: 'Das Programm \u201egpiod\u201c fehlt.',
               l_denied: 'PicoChess darf die Anschl\u00fcsse nicht benutzen (Gruppe \u201egpio\u201c).', l_busy: 'Ein anderes Programm benutzt die Anschl\u00fcsse.',
+              l_shaky: 'Das Signal kommt nicht zur Ruhe. Verdrahtung und Abstand der Magnete pr\u00fcfen.',
+              n_lever_waits: 'Die Zeiger werden gerade gestellt. Die Wippe startet die Partie erst nach \u201eFertig\u201c.',
               l_noise: 'Dauersignal an den Anschl\u00fcssen: abgeschaltet. Verdrahtung pr\u00fcfen.',
               l_failed: 'Die Anschl\u00fcsse lassen sich nicht lesen. Der Grund steht im Protokoll.',
               password: 'Auf einem anderen Ger\u00e4t darf das nur ein angemeldeter Verwalter.',
@@ -528,6 +532,14 @@ nav.behind { visibility: hidden; }
     }
 
     function drawNote() {
+        if (state.lever_waits) {  // only before the start
+            byId('boardnote-text').textContent = t('n_lever_waits');
+            show('boardnote', true);
+            show('promotion', false);
+            show('ask-result', false);
+            byId('paused').classList.remove('asks');
+            return;
+        }
         var game = state.game, text = game.promotion ? t('n_promotion') : (game.notice ? t('n_' + game.notice) : '');
         if (!game.promotion && game.squares) { text += ': ' + game.squares; }
         byId('boardnote-text').textContent = text;
