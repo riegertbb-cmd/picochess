@@ -34,6 +34,7 @@ var assert = require('assert');
 var chessGameType = 0, START_FEN = new Chess().fen(), setupBoardFen = START_FEN;
 var computerside = 'w', webHistoryMerged = false;
 var window = {_picoSystemInfo: {has_board: true}}, livePgnTreeActive = true;
+window.PicoScreenPlay = {settleMove: async () => false};  // fork: nobody is asked with a board
 var gameHistory = {fen: setupBoardFen, variations: []};
 var currentPosition = gameHistory;
 var fenHash = {first: gameHistory, last: gameHistory};

@@ -86,8 +86,8 @@ def lichess_board_problem(main: Any) -> str:
     port is gone. A board that is switched off behind an adapter that stays connected is noticed only by
     the driver of the DGT board, which asks it again and again.
     """
-    kind = getattr(main, "_lichess_board_kind", None) or getattr(main, "board_type", EBoard.NOEBOARD)
-    if kind == EBoard.NOEBOARD:
+    kind = getattr(main, "_lichess_board_kind", None) or getattr(main, "_screen_board_kind", None)  # see screenplay.py
+    if (kind or getattr(main, "board_type", EBoard.NOEBOARD)) == EBoard.NOEBOARD:
         return NO_BOARD_SET
     driver = getattr(main, "dgtboard", None)
     # The Citrine and the OSA boards keep it under another name. Their ports open without an answer;

@@ -57,6 +57,7 @@ pgn-elo = Je Elo-rating voor het PGN-bestand en voor automatisch aangepaste ster
 pgn-file = PGN-bestand waarin partijen aan het einde worden geschreven (map games).
 pgn-user = Je naam in het PGN-bestand.
 pieces = Stukkenset van de webpagina: cburnett, chessnut, fantasy of merida (standaard).
+player-below = Op de webpagina staan de stukken van de speler onderaan, ook met zwart (standaard True). Bij False staat wit onderaan. Met de hand draaien kan altijd.
 ponder-interval = Hoe lang elke gegevensregel bij wisselende weergave op de klok blijft staan (bv. in de modus Analyse), 1-8 seconden (standaard 3).
 premove = Vooruit gedane zetten herkennen. Standaard aan.
 rating-deviation = Spreiding van je rating voor automatische Elo-aanpassing (begin 350).

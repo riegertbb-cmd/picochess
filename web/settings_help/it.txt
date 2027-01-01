@@ -57,6 +57,7 @@ pgn-elo = Il tuo Elo per il PGN e per il livello regolato automaticamente.
 pgn-file = File PGN in cui le partite vengono scritte alla fine (cartella games).
 pgn-user = Il tuo nome nel file PGN.
 pieces = Pezzi della pagina web: cburnett, chessnut, fantasy o merida (predefinito).
+player-below = Sulla pagina web i pezzi del giocatore stanno in basso, anche con il nero (predefinito True). Con False stanno in basso i bianchi. Si può sempre girare a mano.
 ponder-interval = Quanto resta ogni informazione quando il display dell'orologio le alterna (p. es. in modalità Analisi), da 1 a 8 secondi (predefinito 3).
 premove = Riconoscere le mosse anticipate. Attivo di norma.
 rating-deviation = Scarto del tuo punteggio per la regolazione automatica dell'Elo (350 all'inizio).

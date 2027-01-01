@@ -20,6 +20,23 @@ Die Änderungen dieses Forks stammen von Andreas Rieger (GitHub: `riegertbb-cmd`
 und Claude (KI von Anthropic). „riegertbb-cmd“ in den Dateiköpfen steht für
 Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 
+## 2027-01-01: Gegen die Engine ohne Brett spielen / playing against the engine without the board
+
+When the electronic board that is set is not connected, the main page asks before a move and before a new game whether to
+play on the screen; until now such a move got no answer. A board that fails in a game leads to a question, and so does
+one that comes back. The setting of the board stays. In a game begun with White on the screen the own clock runs at once. New
+setting `player-below` (Display > At the bottom). Corrected: with the board turned round the clock with hands showed the
+times of the other side, and its flag stayed down when the clock was set anew.
+
+New files (GPL-3.0-or-later): `screenplay.py`, `web/screen_texts.py`, `web/picoweb/static/js/screen-play.js`,
+`tests/test_screenplay.py`, `tests/screen_play_test.js`.
+
+Changed: `clockhands.py`, `gamekeys.py`, `appboard/host.py`, `boardview/host.py`, `lichess/{host,screen}.py`, `trainer/host.py`,
+`twoplayers/host.py`, `web/menu_translate.py`, `web/settings_help/`, `web/picoweb/static/js/{game-keys,ivory}.js`,
+`web/picoweb/static/css/lichess-view.css`, tests, `docs/{boards,look}.md`, `AGENTS.md`. Modified files of the original program:
+`configuration.py`, `mainloop.py`, `picochess.py`, `server.py`, `dgt/display.py`, `web/picoweb/static/js/app.js`,
+`web/picoweb/templates/clock.html`, the five `picochess.ini.example-*`.
+
 ## 2026-12-31: Lichess auf der Brettseite und am Bildschirm / Lichess on the main page and on the screen
 
 While Lichess is on, the main page shows Lichess only: account, opponent, search and a red key "Lichess off", in both

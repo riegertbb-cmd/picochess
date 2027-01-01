@@ -49,6 +49,7 @@ from clockview.controller import ClockController  # fork: chess clock, see docs/
 from boardview.host import install as install_board_help  # fork: shows which pieces stand wrong
 from kingsign import install as install_king_signs  # fork: resigning with the kings on the board
 from presence import install as install_presence  # fork: the name of who has signed in, see docs/accounts.md
+from screenplay import install as install_screen_play, player_is_below  # fork: playing without a board, docs/look.md
 from twoplayers.host import install as install_two_players  # fork: the board works the chess clock
 from lichess.links import install as install_lichess_links  # fork: the Lichess account of each user
 from lichess.screen import start_event as lichess_start_event
@@ -506,6 +507,7 @@ async def main() -> None:
         shared["web-board-theme"] = args.web_board_theme
         shared["web-look"] = args.web_look
         shared["board-hints"] = args.board_hints
+        shared["system_info"]["player_below"] = player_is_below(args.player_below)
         shared["web-system-login"] = args.web_system_login
         shared["dgttranslate"] = state.dgttranslate
         web_app = my_web_server.make_app(
@@ -609,6 +611,7 @@ async def main() -> None:
     install_two_players(my_main, chess_clock)
     install_board_help(my_main)
     install_king_signs(my_main)
+    install_screen_play(my_main)
     trainer = install_trainer(my_main)
     trainer.grenze = args.trainer_max_players  # before the players are read
     accounts = install_accounts(my_main)

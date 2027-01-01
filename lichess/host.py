@@ -53,6 +53,7 @@ from lichess.texts import (
 from uci.engine import FairPlayLock
 from pgn import ModeInfo
 from timecontrol import TimeControl
+from screenplay import board_counts, leave_screen
 from trainer.gate import trainer_on
 from twoplayers.host import two_players_hold
 from utilities import DisplayMsg, Observable, write_picochess_ini
@@ -382,6 +383,7 @@ class LichessHostMixin(LichessScreenMixin):
 
         # From here on no engine may run, whatever else happens.
         FairPlayLock.set_active(True)
+        leave_screen(self)  # a game against the engine was played there; Lichess asks for itself
         links.playing = player
         self._invalidate_engine_search_results()  # type: ignore[attr-defined]
         await self.stop_search_and_clock()  # type: ignore[attr-defined]
@@ -1043,7 +1045,7 @@ class LichessHostMixin(LichessScreenMixin):
         self.shared.setdefault("system_info", {})
         self.shared["system_info"]["lichess"] = status
         news: dict[str, Any] = {"lichess": status}
-        has_board = ModeInfo.get_eboard_type() != EBoard.NOEBOARD and not status["screen"]
+        has_board = board_counts(self.shared)
         if self.shared["system_info"].get("has_board", has_board) != has_board:
             # the pages take moves from now on, or not any more
             self.shared["system_info"]["has_board"] = news["has_board"] = has_board

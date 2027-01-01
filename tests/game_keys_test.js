@@ -56,6 +56,11 @@ function open(info) {
     page.window = {
         _picoSystemInfo: info, location: { href: '' }, chessground1: { state: { orientation: 'white' } },
         PicoLichess: { refresh() {}, search() { page.searches = (page.searches || 0) + 1; } },
+        PicoScreenPlay: {
+            isMissing: () => Boolean(page.boardIsMissing),
+            beforeNewGame: () => Promise.resolve(page.ready),
+            addRow() {}
+        },
         picoOverlay: { close() { page.closed++; }, openAt(id, then, note) { page.opened.push(id); page.back = then; page.note = note; } }
     };
     new Function('window', 'document', 'performance', 'fetch', 'setTimeout', 'clearTimeout', source)(
@@ -172,6 +177,33 @@ const tests = {
         assert.strictEqual(page.below(), 'black', 'nobody has a side in an analysis');
         page.tell({ interaction_mode: 'normal' });
         page.wait(500);
+        assert.strictEqual(page.below(), 'white');
+    },
+
+    async 'without its board the page asks before a new game'() {
+        const page = open(playing());
+        page.boardIsMissing = true;
+        for (page.ready of [false, true]) {
+            page.ids.newGameBtn.click();
+            assert(!page.dialog(), 'the other question comes first, see screen-play.js');
+            await new Promise((then) => setImmediate(then));
+            assert.strictEqual(Boolean(page.dialog()), page.ready);
+        }
+    },
+
+    async 'White stays below if the player wants that'() {
+        const page = open(playing({ play_mode: 'user_black', player_below: false }));
+        assert.strictEqual(page.below(), 'white');
+        page.ids.newGameBtn.click();
+        await page.press('common.black');
+        await page.press('play.start');
+        assert.deepStrictEqual(page.sent, ['/channel action=new_game&side=black']);
+        assert.strictEqual(page.below(), 'white');
+        page.tell({ player_below: true });  // changed in the menu of any page
+        page.wait(9000);
+        assert.strictEqual(page.below(), 'black');
+        page.tell({ player_below: false });
+        page.wait(9000);
         assert.strictEqual(page.below(), 'white');
     },
 

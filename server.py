@@ -73,6 +73,7 @@ import playername  # fork: whose name stands in the game
 from appliance.web import ApplianceTransform, handlers as appliance_handlers, start_update as start_appliance_update
 from boardview.picture import way_of_hints  # fork: which pieces stand wrong
 from clockview.web import handlers as chess_clock_handlers  # fork: chess clock, see docs/chessclock.md
+from screenplay import ACTIONS as SCREEN_ACTIONS, board_counts, player_is_below  # fork: the board or the screen, docs/look.md
 from trainer.web import handlers as trainer_handlers, holds as trainer_holds  # fork: see docs/trainer.md
 from web.picoweb import picoweb as pw
 from web.menu_translate import get_menu_catalog, get_menu_source_map, get_menu_text
@@ -1466,6 +1467,16 @@ class ChannelHandler(ServerRequestHandler):
             await Observable.fire(Event.DRAWRESIGN(result=result))
         elif action == "offer_draw":  # fork
             await Observable.fire(Event.OFFER_DRAW())
+        elif action == "screen_play":  # fork: the board or the screen, see screenplay.py
+            screen, wanted = self.shared.get("screen_play"), self.get_argument("do", "")
+            if screen is None or wanted not in SCREEN_ACTIONS:
+                self.set_status(400)
+                return
+            reason = await screen.command(wanted)
+            info = self.shared["system_info"]
+            self.write(
+                {"success": not reason, "error": reason, "screen_play": screen.status(), "has_board": info["has_board"]}
+            )
         elif action == "set_position":
             if mame_set_position_is_engine_turn(self.shared):
                 pending_engine_move = bool(
@@ -3153,6 +3164,7 @@ APPBOARD_REFUSES = frozenset(
         "restore_position_checkpoint",
         "resign_game",
         "offer_draw",
+        "screen_play",
         "set_position",
         "pgn_replay",
         "save_game",
@@ -3372,6 +3384,12 @@ class SettingsSaveHandler(ServerRequestHandler):
             hints_entry = entries_by_key.get("board-hints")  # fork
             if hints_entry and hints_entry["enabled"]:
                 self.shared["board-hints"] = hints_entry["value"]
+
+            below_entry = entries_by_key.get("player-below")  # fork
+            if below_entry:
+                below = player_is_below(below_entry["value"] if below_entry["enabled"] else True)
+                self.shared.setdefault("system_info", {})["player_below"] = below
+                EventHandler.write_to_clients({"event": "SystemInfo", "msg": {"player_below": below}})
 
             theme_entry = entries_by_key.get("theme")
             if theme_entry and theme_entry["enabled"]:
@@ -3621,6 +3639,8 @@ class WebServer:
 class WebVr(DgtIface):
     """Handle the web (clock) communication."""
 
+    black_left = False  # fork: with the board turned round ("B" in front) the left time of a clock is that of Black
+
     def __init__(self, shared, dgtboard: EBoardProtocol, loop: asyncio.AbstractEventLoop):
         super(WebVr, self).__init__(dgtboard, loop)
         self.shared = shared
@@ -3685,14 +3705,16 @@ class WebVr(DgtIface):
         self._display_time(self.l_time, self.r_time)
         hands = self.shared.get("clock_hands")  # fork: the clock with hands ticks
         if hands and elapsed and self.side_running != ClockSide.NONE:
-            white = self.side_running == ClockSide.LEFT
-            time_left = self.l_time if white else self.r_time
+            left = self.side_running == ClockSide.LEFT
+            time_left = self.l_time if left else self.r_time
             if time_left:
-                hands.tick(white, time_left)
+                hands.tick(left != self.black_left, time_left)
 
     def _note_times(self):
         """Fork: a page that is opened while the clock shows a text learns the times from the system info."""
         sides = {"white": self.l_time, "black": self.r_time}
+        if self.black_left:
+            sides = {"white": self.r_time, "black": self.l_time}
         if max(sides.values()) >= 3600 * 10:
             return  # not known yet, see _display_time()
         self.shared.setdefault("system_info", {})["clock_times"] = {
@@ -3719,6 +3741,8 @@ class WebVr(DgtIface):
                 icon_d = "fa-caret-right" if self.side_running == ClockSide.LEFT else "fa-caret-left"
                 left_running = self.side_running == ClockSide.RIGHT
                 l_colour, r_colour = "ctime-black", "ctime-white"
+            if self.black_left:
+                l_colour, r_colour = r_colour, l_colour
             if self.side_running == ClockSide.NONE:
                 icon_d = "fa-sort"
                 l_cls, r_cls = "ctime-l", "ctime-r"
@@ -3839,7 +3863,12 @@ class WebVr(DgtIface):
             return True
         self.l_time = time_left
         self.r_time = time_right
-        self._note_times()  # fork
+        dgtmenu = self.shared.get("dgtmenu")  # fork
+        self.black_left = bool(dgtmenu and dgtmenu.get_flip_board())
+        self._note_times()
+        hands = self.shared.get("clock_hands")
+        if hands:
+            hands.set_anew(*(reversed if self.black_left else tuple)((time_left, time_right)))
         # CLOCK_SET and CLOCK_START are separate dispatch commands.  During
         # engine/menu setup the latter may be delayed or superseded by a timed
         # text message, leaving the browser on stale unequal values.  A stopped
@@ -4415,10 +4444,7 @@ class WebDisplay(DisplayMsg):
             playername.note_news(self.shared, message.info)  # fork
             # Let the web client know whether a physical board is connected so it
             # can make the diagram read-only when appropriate.
-            self.shared["system_info"]["has_board"] = (
-                ModeInfo.get_eboard_type() != EBoardType.NOEBOARD
-                and not _lichess_status(self.shared).get("screen")  # fork: the moves are made on the page
-            )
+            self.shared["system_info"]["has_board"] = board_counts(self.shared)  # fork: or the moves are made on the page
             if "rdisplay" in message.info:
                 EventHandler.write_to_clients({"event": "SystemInfo", "msg": {"rdisplay": message.info["rdisplay"]}})
             # store old/original values of everything from start

@@ -617,6 +617,12 @@ class Configuration:
             help='Show on the web page which pieces stand wrong on the electronic board: "blink", "steady" (without blinking) or "off", default is "blink"',
         )
         self.parser.add_argument(
+            "--player-below",
+            type=str,
+            default="true",
+            help='Turn the board of the web page so that the pieces of the player stand below: "true" or "false" (White below), default is "true"',
+        )
+        self.parser.add_argument(
             "--web-system-login",
             action="store_true",
             help="Let programs on other devices also sign in with a user of the operating system (HTTP Basic), default is off",

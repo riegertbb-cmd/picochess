@@ -560,7 +560,7 @@
     <script type="text/javascript" src="/static/js/chessground.min.js"></script>
     <link rel="stylesheet" href="/static/css/boardview.css?v=1" />
     <link rel="stylesheet" href="/static/css/game-keys.css?v=4" />
-    <link rel="stylesheet" href="/static/css/lichess-view.css?v=2" />
+    <link rel="stylesheet" href="/static/css/lichess-view.css?v=3" />
     <link rel="stylesheet" href="/static/css/account-strip.css?v=1" />
     {% if look == 'ivory' %}
     <script>
@@ -899,16 +899,17 @@
         </script>
         {% if look == 'ivory' %}
         <script type="text/javascript" src="/static/js/clock-dial.js?v=1"></script>
-        <script type="text/javascript" src="/static/js/ivory.js?v=9"></script>
+        <script type="text/javascript" src="/static/js/ivory.js?v=10"></script>
         {% end %}
         <script type="text/javascript" src="/static/js/boardview.js?v=1"></script>
         <script type="text/javascript" src="/static/js/board-hints.js?v=2"></script>
         <script type="text/javascript" src="/static/js/lichess-view.js?v=2"></script>
-        <script type="text/javascript" src="/static/js/game-keys.js?v=5"></script>
+        <script type="text/javascript" src="/static/js/screen-play.js?v=1"></script>
+        <script type="text/javascript" src="/static/js/game-keys.js?v=6"></script>
         <script type="text/javascript" src="/static/js/stay-awake.js?v=1"></script>
         <script type="text/javascript" src="/static/js/account-strip.js?v=4"></script>
         <script type="text/javascript" src="/static/js/page-sound.js?v=4"></script>
-        <script type="text/javascript" src="/static/js/app.js?v=39-442"></script>
+        <script type="text/javascript" src="/static/js/app.js?v=40-442"></script>
         <script>
             document.addEventListener('DOMContentLoaded', function () {
                 // Script del input de movimientos
@@ -1212,6 +1213,7 @@
                 menuCatalog = settings.menu_catalog || {};
                 window.PicoGame.setWords(menuCatalog);
                 window.PicoLichess.setWords(menuCatalog);  // fork
+                window.PicoScreenPlay.setWords(menuCatalog);
                 window.PicoSound.setWords(menuCatalog, settings.language);
                 window.PicoAccount.setWords(menuCatalog);
                 translateStaticMenu();
@@ -2300,6 +2302,18 @@
                             }).catch(function(){});
                     }
                 },
+                below: {  // fork: see sideBelow() in static/js/game-keys.js
+                    label: 'At the bottom',
+                    items: [
+                        ['Your own pieces', 'True'],
+                        ['Always White',    'False']
+                    ],
+                    getCurrent: function() { return (window._picoSystemInfo || {}).player_below === false ? 'False' : 'True'; },
+                    apply: function(val) {
+                        fetch('/settings/save', {method:'POST', headers:{'Content-Type':'application/json'},
+                            body: JSON.stringify({entries:[{key:'player-below',value:val,enabled:true}]})}).catch(function(){});
+                    }
+                },
                 hands: {  // fork: see clockhands.py and static/js/ivory.js
                     label: 'Clock with hands',
                     note: 'display.hands_note',
@@ -2451,6 +2465,7 @@
                     { icon:'🕕', label:'Clock with hands', key:'hands' },  // fork
                     { icon:'🔔', label:'Sounds of the clock with hands', key:'handsounds' },
                     { icon:'🧩', label:'Setup help', key:'hints' },
+                    { icon:'🔃', label:'At the bottom', key:'below' },
                     { icon:'↳', label:'PGN Lines', key:'pgn-lines' },
                     { icon:'☀️', label:'Screen stays on during a game', key:'awake' }  // fork: stay-awake.js
                 ].filter(function(cat) {

@@ -42,7 +42,7 @@ function open(fetch) {
         localizeSanPieceLetters: (san) => san, analysisClockLanguage: () => 'en', isAnalysisClockMode: () => analysing,
         isCurrentPicoLivePosition: () => window.currentPosition === window.fenHash.last,
         dispatchEvent: () => {}, matchMedia: () => ({ matches: false, addEventListener: () => {} }), PicoBoardHints: { words: '' },
-        PicoLichess: { line: () => lichess.line, isOn: () => Boolean(lichess.line), isBlank: () => lichess.blank, nobody: () => 'nobody', account: () => 'Account', searchWord: () => 'game.new' }, PicoGame: { ownSide: () => 'white', drawIsOffered: () => offered, isOver: () => false, isOff: () => false },
+        PicoLichess: { line: () => lichess.line, isOn: () => Boolean(lichess.line), isBlank: () => lichess.blank, nobody: () => 'nobody', account: () => 'Account', searchWord: () => 'game.new' }, PicoScreenPlay: { isOn: () => onScreen }, PicoGame: { ownSide: () => 'white', drawIsOffered: () => offered, isOver: () => false, isOff: () => false },
         loadGame(lines, options) {
             window.livePgnTreeActive = (options || {}).livePgnTree !== false;
             window.gameHistory = tree(lines.moves, lines.headers.Result);
@@ -53,6 +53,7 @@ function open(fetch) {
     let analysing = false;
     let offered = false;
     const lichess = { line: '', blank: false };
+    let onScreen = false;  // playing on the screen although a board is set
     ['highlightBoard', 'removeHighlights', 'updateStatus', 'updateWebExploreButton', 'syncClockControls',
         'setClockMenuActive', 'getAllInfo'].forEach((name) => { window[name] = () => {}; });
     /** Moves as [from, to, san] or complete ones, one after the other. */
@@ -86,6 +87,7 @@ function open(fetch) {
         analyse(on) { analysing = on; },
         offerDraw(on) { offered = on; },
         openMenu(on) { menu = on; },
+        playOnScreen(on) { onScreen = on; },
         write(id, text) {
             byId(id).textContent = text;
             observers.filter(([target]) => target === byId(id)).forEach(([, then]) => then([]));
@@ -199,6 +201,15 @@ const tests = {
         assert.deepStrictEqual([say(page).text, say(page).move], ['draw_offered', 'Nf3']);
         page.offerDraw(false);
         assert.strictEqual(say(page).text, 'plays');
+    },
+
+    'who plays on the screen does not read that there is no board'() {
+        const page = open();
+        page.tree([]);
+        page.byId('picoFooterDgt').classList = { contains: () => true, toggle() {} };
+        assert.strictEqual(page.look.whatToSay('').text, 'no_board');
+        page.playOnScreen(true);
+        assert.strictEqual(page.look.whatToSay('').text, 'starts');
     },
 
     'squares that are lit without an announced move say nothing'() {

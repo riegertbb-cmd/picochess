@@ -468,6 +468,10 @@ web-board-theme = natural_wood
 ## 'blink', 'steady' (without blinking) or 'off'. Default is 'blink'.
 #board-hints = blink
 
+## The pieces of the player stand below on the web page, also with Black. With False White stands below.
+## Turning the board by hand works either way. Default is True.
+#player-below = True
+
 ## How many players the chess trainer keeps, 1 to 1024 (docs/trainer.md)
 #trainer-max-players = 256
 

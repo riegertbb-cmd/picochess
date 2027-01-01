@@ -1374,6 +1374,9 @@ var onSnapEnd = async function (source, target) {
         return;
     }
 
+    // fork: without its board nobody would answer this move, so the page asks; see screen-play.js
+    if (await window.PicoScreenPlay.settleMove(movingColor, function () { onSnapEnd(source, target); })) { return; }
+
     var move = await getMove(tmpGame, source, target);
     if (!move) {
         updateChessGround();
@@ -1407,6 +1410,7 @@ var onSnapEnd = async function (source, target) {
         promotion: move.promotion ? move.promotion : ''
     }, function (data) { });
     window.PicoLichess.checkMove();  // fork
+    window.PicoScreenPlay.checkMove();
     updateStatus();
 };
 

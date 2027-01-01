@@ -2326,6 +2326,30 @@ The main page has keys for a new game, a draw offer and resigning in both looks;
   began meanwhile.
 - `OFFER_DRAW` is refused by default while an app or two players have the board. Keep it so.
 
+## Playing On The Screen Without The Board (Fork Feature)
+
+`screenplay.py` lets the player go on on the page when the electronic board that is set is not there; guide:
+[`docs/look.md`](docs/look.md). `web/picoweb/static/js/screen-play.js` asks, words are in `web/screen_texts.py`, and in
+`lichess/view_texts.py` where Lichess asks the same. It is the counterpart of `lichess/screen.py` for games against the engine.
+
+- Exactly one counts, the board or the screen, and the screen only after the player has asked for it. `board_type` is
+  `NOEBOARD` then and `_screen_board_kind` keeps the board that is set. Who needs to know which board it is asks
+  `set_board()`; whether the pages take moves tells `board_counts()`, the only place that decides `has_board`.
+- While the board is there nobody gets to the screen (`why_not()`), and the server refuses moves of a page.
+- A move of a page must never stay without an answer: `missing` in the status makes the page ask before the move. Whatever
+  closes the question without a choice puts the piece back. A new way to make moves on a page has to call `settleMove()` first
+  and `checkMove()` afterwards.
+- Nothing changes by itself, with one exception: no page is open and somebody moves a piece on the board. A restart goes back
+  to the board; nothing is saved.
+- While the screen counts, positions of the board are noted only (`screen_take_message()`), and an announced move of the
+  engine is made without hands. Whoever takes the board for something else calls `leave_screen()` first.
+- `start_whites_clock()` (`gamekeys.py`) starts the clock only for a game that was begun with White on a page and without a
+  board. Opening a page, a restart and `NEW_GAME` of a board start none. `note_new_game()` lets such a game be replaced
+  although nothing was moved.
+- `player-below` is about the pages only and goes through `sideBelow()` in `game-keys.js`. It never turns the board of the clock
+  round (`get_flip_board()`); with that one turned, the left time of a clock is that of Black (`WebVr.black_left`).
+- `HooksTest` in `tests/test_screenplay.py` checks the hooks. When one fails after a merge from upstream, put it back.
+
 ## Third-Party Components (Fork Feature)
 
 `licenses/components.json` is the only list of third-party components. Whoever adds, updates
@@ -2381,6 +2405,8 @@ rights as `unclear`; do not guess a licence.
   - resigning with the kings on the board (fork feature)
 - `movespeech.py`, `announcements.py`
   - how moves are worded, and the choices for it (fork feature)
+- `screenplay.py`, `web/picoweb/static/js/screen-play.js`
+  - playing against the engine on the screen while the board is not there (fork feature)
 - `gamekeys.py`, `web/picoweb/static/js/game-keys.js`
   - new game with a colour, draw offer, resigning on the main page (fork feature)
 

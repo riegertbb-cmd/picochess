@@ -121,6 +121,13 @@ class ClockHands:
             self.fallen.append(side)
         self.publish()
 
+    def set_anew(self, white: int, black: int) -> None:
+        """The times were set, by a new game or by hand: a flag goes up again if its side has time once more."""
+        down = [side for side in self.fallen if {"white": white, "black": black}[side] <= SET_ANEW]
+        if down != self.fallen:
+            self.fallen = down
+            self.publish()
+
     def tick(self, white: bool, left: int) -> None:
         """A second of a running clock is over: tick, out of the speaker on the side where the page shows it."""
         side = "white" if white else "black"

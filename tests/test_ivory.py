@@ -62,6 +62,7 @@ PAGE = read("web/picoweb/templates/clock.html")
 APP = read("web/picoweb/static/js/app.js") + read("web/picoweb/static/js/page-sound.js") + read("web/picoweb/static/js/account-strip.js")
 HINTS = read("web/picoweb/static/js/board-hints.js") + read("web/picoweb/static/js/game-keys.js")
 HINTS += read("web/picoweb/static/js/clock-dial.js")
+LICHESS, SCREEN_PLAY = read("web/picoweb/static/js/lichess-view.js"), read("web/picoweb/static/js/screen-play.js")
 MENU = SCRIPT[SCRIPT.index("var MENU = ["):].split("\n    ];")[0]
 MENU_WORDS = set(re.findall(r": '([a-z_.]+)'", MENU)) | set(re.findall(r"\['([a-z_]+)'", MENU))
 
@@ -155,7 +156,7 @@ class HooksTest(unittest.TestCase):
         used -= {"location", "dispatchEvent", "matchMedia", "Chess"}  # of the browser and of chess960.min.js
         for name in used:
             declared = rf"(?m)^(?:var|function) (?:\w+, )*{name}\b|window\.{name} ="
-            self.assertTrue(re.search(declared, APP + PAGE + HINTS + read("web/picoweb/static/js/lichess-view.js")), name)
+            self.assertTrue(re.search(declared, APP + PAGE + HINTS + LICHESS + SCREEN_PLAY), name)
 
     def test_the_words_that_are_translated_are_those_of_the_page(self):
         block = re.search(r"var ENGLISH = \{(.*?)\};", SCRIPT, re.S).group(1)
