@@ -142,3 +142,32 @@
 .iv-desk .gk-trainer { top: auto; bottom: 140px; }
 .gk-trainer.gk-inline { position: static; justify-content: center; margin: 0 0 8px; }
 .gk-trainer[hidden] { display: none; }
+
+/* what had to be said and was not heard, see static/js/game-notice.js */
+#pico-notice {
+    position: fixed;
+    bottom: 4px;
+    left: 50%;
+    z-index: 100001;
+    width: max-content;
+    max-width: 94vw;
+    padding: .35em .8em;
+    transform: translateX(-50%);
+    border: 3px solid #fff;
+    background: #b3261e;
+    color: #fff;
+    font-size: clamp(28px, 7vmin, 56px);
+    font-weight: 700;
+    line-height: 1.15;
+    text-align: center;
+    pointer-events: none;
+}
+#pico-notice.is-over-keys {
+    bottom: auto;
+    display: flex;
+    box-sizing: border-box;
+    align-items: center;
+    justify-content: center;
+    max-width: none;
+    transform: none;
+}

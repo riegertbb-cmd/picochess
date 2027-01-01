@@ -19,6 +19,12 @@ Weboberfläche zeigt den Sprecher sofort, das Uhrmenü nach einem Neustart. Wie 
 `talker/voices/voices.ini` festlegen (Muster: `voices-example.ini`). Auf der Weboberfläche trägt er einen Stern: Er
 gehört nicht zu PicoChess, und du bist selbst dafür verantwortlich, dass du ihn benutzen darfst.
 
+**Abwechslung:** Ein Sprecher kann dieselben Worte mehrmals aufgenommen haben. Neben `check.ogg` liegen dann
+`check.2.ogg`, `check.3.ogg` und so weiter. PicoChess wählt jedes Mal zufällig, aber nie dieselbe Aufnahme zweimal
+hintereinander. Das geht bei jeder Aufnahme, auch bei Satzteilen (`on-f-3.2.ogg`) und Varianten
+(`castlekingside_small.2.ogg`). Die Aufnahme ohne Nummer muss es geben. Alle sollten gleich laut sein. Neue Dateien gelten
+sofort.
+
 **Töne statt Sprache:** Mit `beep-config = sample` spielt PicoChess kurze Töne zu Zügen, Bestätigungen und falscher
 Stellung. Im Menü Ton unter „Signaltöne“ wählst du den Klang: Holz (Voreinstellung), Marimba, Glocken oder einfache Töne
 (`beep-sound = wood`, `marimba`, `bell`, `simple`). Er gilt sofort. Das Menü der Uhr schaltet die Töne nur ein und aus.
@@ -39,6 +45,11 @@ one says it. The setting stays as it is. Only "Mute" is silent.
 speaker at once, the clock menu after a restart. `talker/voices/voices.ini` can give it a name for the clock (see
 `voices-example.ini`). The web page marks it with a star: it is not part of PicoChess, and you are responsible for your
 right to use it.
+
+**Variety:** A speaker may have recorded the same words several times: `check.2.ogg`, `check.3.ogg` and so on beside
+`check.ogg`. PicoChess takes one of them at random each time, but never the same one twice in a row. This works for every
+clip, also for parts of sentences (`on-f-3.2.ogg`) and for variants (`castlekingside_small.2.ogg`). The clip without a number
+has to be there. All should be equally loud. New files count at once.
 
 **Tones instead of speech:** With `beep-config = sample` PicoChess plays short tones for moves, confirmations and a wrong
 position. Choose their sound in the menu Sound under "Beeps and tones": wooden blocks (default), marimba, bells or simple

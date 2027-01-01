@@ -613,9 +613,14 @@ Selects the user's voice speaker. Mute disables that voice.
 
 The preferences for spoken moves. Every choice counts at once and is kept.
 
-- **Announce own moves**: off as delivered. PicoChess then announces only the
-  moves of the opponent, and after your own only check, mate or draw. Hints are
-  not affected. When a game is replayed, every move is announced.
+- **Announced moves**: no moves, only the opponent's (as delivered), or both
+  sides. Check, mate, stalemate, a draw or an offer of one, the end of a game,
+  the end of the time and illegal moves are announced in any case. With "no
+  moves" PicoChess makes no remarks either. Hints are not affected. When both
+  sides are moved at one board, no move is the opponent's: all of them are
+  announced only with "both sides". In a replay every move is announced, except
+  with "no moves". Two players at the chess clock of the display are not disturbed
+  by announcements.
 - **Say the pawn**: "pawn, e 4" as delivered, otherwise only "e 4".
 - **Announce captures**: in full ("queen takes the rook on f 3") or brief
   ("queen takes rook, f 3"). When two pawns can take, the file is said as well.
@@ -631,7 +636,10 @@ all with "thorsten" (German), all but the last one with "clara" and "kristin"
 (English). After a tap you hear an example. When no
 speaker is chosen and the browser speaks, all but the last one appear.
 
-With User Voice muted nothing is said after your own moves.
+With User Voice muted nothing is said after your own moves. When nobody says a
+necessary announcement, for example because the voice is muted or the volume is
+zero, it appears in large letters on the page for a moment. A phone or PC shows it
+when its own sound is off.
 
 ### Voice Speed
 

@@ -140,6 +140,7 @@ from lichess.host import LichessHostMixin, lichess_online
 from appliance import common as appliance
 from appliance.web import start_update as start_appliance_update
 from clockhands import flag_falls, gong_first  # fork: the clock with hands on the main page
+from announcements import is_illegal_move  # fork
 from gamekeys import give_black, handle_draw_offer, note_new_game, note_opinion  # fork: see docs/look.md
 from boardview.host import no_hints, without_hints  # fork: shows which pieces stand wrong
 from twoplayers.host import two_players_hold, two_players_take_event  # fork: see docs/chessclock.md
@@ -4615,6 +4616,10 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                                 if not self.state.setpieces_switch_anchor_fen:
                                     self.state.setpieces_switch_anchor_fen = external_fen
                                     self.state.setpieces_switch_armed = False
+                            if not self.state.game_declared and is_illegal_move(
+                                self.state.get_move_check_board(), external_fen
+                            ):
+                                await DisplayMsg.show(Message.ILLEGAL_MOVE())  # fork
                             await DisplayMsg.show(Message.WRONG_FEN())
                             await asyncio.sleep(2)
                     self.state.delay_fen_error = 4

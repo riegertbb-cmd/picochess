@@ -5,8 +5,8 @@
 allow-onboard-without-auth = WLAN-Einrichtung ohne Anmeldung von privaten Adressen erlauben, bis PicoChess einen Verwalter hat (docs/accounts.md).
 alt-move = In den Modi Normal und „Pondern ein“ darf ein anderer Zug für PicoChess direkt ausgeführt werden. Vorgabe: aus.
 announce-captures = Ansage beim Schlagen: natural („Dame schlägt den Turm auf F drei“, Vorgabe) oder brief („Dame schlägt Turm, F drei“). Gilt für de:thorsten, en:clara, en:kristin und die Stimme des Browsers.
+announce-moves = Welche Züge angesagt werden: none (keine), opponent (nur die des Gegners, Vorgabe) oder both (beide). Schach, Matt, Remis, abgelaufene Zeit und ungültige Züge werden immer angesagt. Ersetzt announce-own-moves.
 announce-origin = Bei jedem Zug auch das Ursprungsfeld ansagen („Springer von G eins nach F drei“). Sonst nur, wenn zwei gleiche Figuren dorthin ziehen können. Vorgabe: aus.
-announce-own-moves = Auch deine eigenen Züge ansagen. Die Züge des Gegners werden immer angesagt, ebenso Schach, Matt und Remis nach einem eigenen Zug. Vorgabe: aus.
 announce-pawn = Bauernzüge mit dem Wort „Bauer“ ansagen („Bauer, E vier“, Vorgabe) oder nur mit dem Feld. Gilt für de:thorsten, en:clara, en:kristin und die Stimme des Browsers.
 audio-backend = Wiedergabe der Stimme: native (Vorgabe) oder sox. sox für reine ALSA-Systeme oder wenn du den SoX-Spieler bevorzugst.
 beep-config = Töne des DGTPi-Summers oder Klangproben: none (keine), some (einige), all (alle) oder sample (Töne aus dem Lautsprecher, siehe beep-sound).

@@ -5,8 +5,8 @@
 allow-onboard-without-auth = Autoriser la configuration du Wi-Fi sans connexion depuis des adresses privées, tant que PicoChess n'a pas d'administrateur (docs/accounts.md).
 alt-move = Dans les modes Normal et « Réflexion active », un autre coup peut être joué directement pour PicoChess. Désactivé par défaut.
 announce-captures = Annonce des prises : natural (« dame prend la tour en F trois », par défaut) ou brief (« dame prend tour, F trois »). Vaut pour de:thorsten, en:clara, en:kristin et la voix du navigateur.
+announce-moves = Quels coups sont annoncés : none (aucun), opponent (seulement ceux de l'adversaire, par défaut) ou both (les deux). L'échec, le mat, la nulle, le temps écoulé et les coups illégaux sont toujours annoncés. Remplace announce-own-moves.
 announce-origin = Dire aussi la case de départ à chaque coup (« cavalier de G un en F trois »). Sinon seulement si deux pièces du même type peuvent y aller. Désactivé par défaut.
-announce-own-moves = Annoncer aussi vos propres coups. Les coups de l'adversaire sont toujours annoncés, de même que l'échec, le mat et la nulle après un de vos coups. Désactivé par défaut.
 announce-pawn = Dire le mot « pion » avec les coups de pion (« pion, E quatre », par défaut) ou seulement la case. Vaut pour de:thorsten, en:clara, en:kristin et la voix du navigateur.
 audio-backend = Lecture de la voix : native (par défaut) ou sox. sox pour les systèmes ALSA seuls ou si vous préférez SoX.
 beep-config = Bips du DGTPi ou sons enregistrés : none (aucun), some (certains), all (tous) ou sample (sons par le haut-parleur, voir beep-sound).

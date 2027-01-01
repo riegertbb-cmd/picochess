@@ -20,6 +20,22 @@ Die Änderungen dieses Forks stammen von Andreas Rieger (GitHub: `riegertbb-cmd`
 und Claude (KI von Anthropic). „riegertbb-cmd“ in den Dateiköpfen steht für
 Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 
+## 2027-01-01: Angesagte Züge wählbar, Abwechslung in der Stimme / which moves are announced, and several recordings
+
+The menu Sound > Announcements chooses whether no moves, only those of the opponent (as delivered) or both sides are
+announced (`announce-moves`). It replaces `announce-own-moves`, which still counts in older files. Check, mate, stalemate,
+draw, a draw offer, the end of the time, results and illegal moves on the board are announced in any case; a page where
+nobody hears them shows them in large letters. A speaker may have several recordings of the same words (`check.2.ogg`);
+PicoChess takes one at random, never the same twice in a row.
+
+New files (GPL-3.0-or-later): `takes.py`, `web/picoweb/static/js/game-notice.js`, `tests/test_takes.py`,
+`tests/game_notice_test.js`.
+
+Modified files of the original program: `picotalker.py`, `mainloop.py`, `configuration.py`, `picochess.py`, `server.py`,
+`dgt/api.py`, `picochess.ini.example-*`, `web/picoweb/static/js/app.js`, `web/picoweb/templates/clock.html`,
+`manual/user-manual-*.md`. Also changed: `announcements.py`, `web/sound_texts.py`, `web/settings_help/*.txt`,
+`web/picoweb/static/js/page-sound.js`, `web/picoweb/static/css/game-keys.css`, `docs/{voices,lichess}.md`, `AGENTS.md`, tests.
+
 ## 2026-12-31: Lichess auf der Brettseite und am Bildschirm / Lichess on the main page and on the screen
 
 While Lichess is on, the main page shows Lichess only: account, opponent, search and a red key "Lichess off", in both

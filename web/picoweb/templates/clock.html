@@ -559,7 +559,7 @@
     <script type="text/javascript" src="/static/js/chess960.min.js"></script>
     <script type="text/javascript" src="/static/js/chessground.min.js"></script>
     <link rel="stylesheet" href="/static/css/boardview.css?v=1" />
-    <link rel="stylesheet" href="/static/css/game-keys.css?v=4" />
+    <link rel="stylesheet" href="/static/css/game-keys.css?v=5" />
     <link rel="stylesheet" href="/static/css/lichess-view.css?v=2" />
     <link rel="stylesheet" href="/static/css/account-strip.css?v=1" />
     {% if look == 'ivory' %}
@@ -907,8 +907,9 @@
         <script type="text/javascript" src="/static/js/game-keys.js?v=5"></script>
         <script type="text/javascript" src="/static/js/stay-awake.js?v=1"></script>
         <script type="text/javascript" src="/static/js/account-strip.js?v=4"></script>
-        <script type="text/javascript" src="/static/js/page-sound.js?v=4"></script>
-        <script type="text/javascript" src="/static/js/app.js?v=39-442"></script>
+        <script type="text/javascript" src="/static/js/page-sound.js?v=5"></script>
+        <script type="text/javascript" src="/static/js/game-notice.js?v=1"></script>
+        <script type="text/javascript" src="/static/js/app.js?v=40-442"></script>
         <script>
             document.addEventListener('DOMContentLoaded', function () {
                 // Script del input de movimientos
@@ -1213,6 +1214,7 @@
                 window.PicoGame.setWords(menuCatalog);
                 window.PicoLichess.setWords(menuCatalog);  // fork
                 window.PicoSound.setWords(menuCatalog, settings.language);
+                window.PicoGameNotice.setWords(menuCatalog);
                 window.PicoAccount.setWords(menuCatalog);
                 translateStaticMenu();
             }
@@ -3613,7 +3615,8 @@
                     { label:'🛠 Audio Backend',  value:'audio-backend' }
                 ] },
                 'announce-group': { path: 'Sound > Announcements', items: [
-                    { label:'💬 Announce own moves', choice:'own_moves' },
+                    { label:'💬 Announced moves', choice:'moves',
+                      subs: { none:'No moves', opponent:"Only the opponent's", both:'Both sides' } },
                     { label:'♟ Say the pawn', choice:'pawn' },
                     { label:'⚔ Announce captures', choice:'captures', subs: { natural:'In full', brief:'Brief' } },
                     { label:'📍 Say the start square', choice:'origin' },
@@ -3645,7 +3648,7 @@
                 _sysGroupShown = group;
                 var source = group ? _sysGroups[group].items.filter(function(it) {
                     // only some speakers have the clips for both ways to say it
-                    if (it.choice && it.choice !== 'own_moves') {
+                    if (it.choice && it.choice !== 'moves') {
                         return (getAnnouncements().offered || []).indexOf(it.choice) >= 0;
                     }
                     return !it.remote || window.PicoSound.isRemote();
@@ -3671,11 +3674,10 @@
                     return it;
                 });
                 renderSubTileGrid(gridEl, items, 0, undefined, function(item) {
-                    if (item.choice) {  // two ways: a tap takes the other one
+                    if (item.choice) {  // a tap takes the next way
                         var now = getAnnouncements()[item.choice];
-                        setAnnouncement(item.choice, item.subs ? Object.keys(item.subs).filter(function(way) {
-                            return way !== now;
-                        })[0] : !now);
+                        var ways = Object.keys(item.subs || {});
+                        setAnnouncement(item.choice, item.subs ? ways[(ways.indexOf(now) + 1) % ways.length] : !now);
                         return;
                     }
                     if (item.value === 'phone-speaker') {
