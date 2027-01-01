@@ -29,6 +29,7 @@ from timecontrol import TimeControl
 from utilities import (
     Observable,
     DispatchDgt,
+    DisplayMsg,
     eboard_change_requires_manual_restart,
     is_latest_eboard_selection,
     new_eboard_selection,
@@ -88,7 +89,7 @@ from dgt.util import (
     PlayMode,
 )
 
-from dgt.api import Dgt, Event
+from dgt.api import Dgt, Event, Message
 from dgt.board import Rev2Info
 from dgt.translate import DgtTranslate
 from appboard.boards import BOARDS as APP_BOARDS
@@ -3782,6 +3783,7 @@ class DgtMenu(object):
             language = langs[self.menu_system_language]
             self.dgttranslate.set_language(language)
             write_picochess_ini("language", language)
+            await DisplayMsg.show(Message.SYSTEM_INFO(info={"language": language}))  # fork: the open pages follow
             await self._fire_event(Event.PICOCOMMENT(picocomment="ok"))
             text = await self._fire_dispatchdgt(self.dgttranslate.text("B10_oklang"))
 

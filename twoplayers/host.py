@@ -264,6 +264,21 @@ def install(main: Any, chess_clock: Any) -> None:
 
     feed.heard = heard
     table.arrive()
+    position = two_players_position()
+    expect = getattr(getattr(main, "dgtboard", None), "expect_position", None)
+    if position is not None and expect is not None:
+        expect(position)  # PicoChess may have told such a board its own position already
+
+
+def two_players_position() -> Optional[chess.Board]:
+    """Return the position of the game of two players that the pieces show, or None.
+
+    For a board that only knows occupied squares (Sentio): it has to be told which pieces stand there.
+    """
+    table = None if _host is None else _host.table
+    if table is None or table.stage is Stage.OFF or table.game is None or table.game.by_hand:
+        return None
+    return table.game.board.copy()
 
 
 def two_players_hold(main: Any) -> bool:

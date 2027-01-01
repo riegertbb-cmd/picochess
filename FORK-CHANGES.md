@@ -49,6 +49,26 @@ Modified files of this fork: `screenplay.py` (nobody can have the board connecte
 or two players have it; without a board a page cannot move for the engine any more, after which the game stood still),
 `boardview/host.py` (no hints for a board that is not connected; they lay over the pieces of the page), `web/picoweb/static/js/app.js` (after "back to the game" the pieces can be moved at once), `tests/test_dispatcher_texts.py`, `tests/test_screenplay.py`, `AGENTS.md`.
 
+## 2027-01-01: Kleine Fehler beseitigt / small faults removed
+
+- The letters and numbers on the board have a rim in the colour of their square and stay readable on the pieces.
+- A new game that is started just after a move takes that move away, too.
+- Only games of the player whom the rating belongs to change it.
+- A level that was chosen with a queen for an engine that then did not start is not saved for another engine.
+- A language that is chosen on the clock reaches the open pages at once.
+- "not here", "in game" and "error" for an update on the appliance come in all six languages on the clock.
+- A game of two players on a Certabo Sentio goes on at the board after a restart.
+- The Bluetooth service for chess apps is started again when it has died; all its packages have fixed versions.
+
+New file with a GPL-3.0-or-later header: `appliance/texts.py`.
+
+Modified files of this fork: `playername.py`, `appboard/session.py`, `appboard/requirements.txt`, `twoplayers/host.py`,
+`dgt/fork_texts.py`, `web/picoweb/static/css/ivory.css`, `docs/accounts.md`, `docs/appboard.md`, `docs/appliance.md`,
+`docs/chessclock.md`, `AGENTS.md`, `web/AGENTS.md` and tests.
+
+Modified files of the original program: `mainloop.py`, `server.py`, `dgt/api.py`, `dgt/display.py`, `dgt/menu.py`,
+`dgt/translate.py`, `eboard/certabo/board.py`, `web/picoweb/templates/clock.html`.
+
 ## 2027-01-01: Fotos und Protokoll von DGT entfernt, Quelltext zu dgtpicom / photos and protocol of DGT removed, source of dgtpicom
 
 The two photos of the DGT 3000 and the PDF with the protocol of the DGT boards are removed: nobody has permission to pass
@@ -262,6 +282,7 @@ Review before the merge: two signs of the kings for the same position declare on
 Modified files of the original program: `dispatcher.py`, `dgt/translate.py`, `picochess.py`, `mainloop.py`,
 `docs/usage.rst`. Also changed: `docs/boards.md`, `boardview/follow.py`, `boardview/host.py`, `boardview/texts.py`, `dgt/fork_texts.py`,
 `tests/test_fork_clock_texts.py`, `docs/board-hints.md`, `AGENTS.md`.
+
 ## 2026-12-29: The name of the user in the game
 
 Who starts a new game on a page after signing in stands in it with that name, on the page and in the saved PGN. In all other

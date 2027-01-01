@@ -62,6 +62,23 @@ class TestDgtMenu(unittest.IsolatedAsyncioTestCase):
         )
         return menu
 
+    @patch.dict(os.environ, {}, clear=True)
+    @patch("platform.machine")
+    async def test_a_language_chosen_on_the_clock_is_told_to_the_pages(self, machine_mock):
+        menu = self.create_menu(machine_mock)
+        menu.state = MenuState.SYS_LANG_NAME
+        menu.menu_system_language = Language.FR
+        with (
+            patch("dgt.menu.write_picochess_ini") as write_ini,
+            patch("dgt.menu.DisplayMsg.show", new_callable=AsyncMock) as show,
+            patch.object(menu, "_fire_event", new_callable=AsyncMock),
+            patch.object(menu, "_fire_dispatchdgt", new_callable=AsyncMock),
+        ):
+            await menu.main_down()
+        write_ini.assert_called_once_with("language", "fr")
+        self.assertEqual({"language": "fr"}, show.await_args.args[0].info)
+        self.assertEqual("fr", menu.dgttranslate.language)
+
     async def test_brain_and_hand_coach_values_are_in_tutor_cycle(self):
         self.assertEqual(PicoCoach.COACH_BRAIN, PicoCoach.from_str("brain"))
         self.assertEqual(PicoCoach.COACH_HAND, PicoCoach.from_str("hand"))

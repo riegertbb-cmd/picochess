@@ -27,6 +27,7 @@ import chess
 import chess.pgn
 
 import server
+import mainloop
 from accounts.service import AccountError, Visitor
 from accounts.web import Guard
 from dgt.api import Event, Message
@@ -74,6 +75,30 @@ class WhoPlaysTest(unittest.TestCase):
         self.assertEqual("", state.new_game_msg(newgame=True).player)
         state.player = "Ada"
         self.assertEqual("Ada", state.new_game_msg(newgame=False).player)
+
+
+class RatingTest(unittest.IsolatedAsyncioTestCase):
+    """There is one rating. Only games of the player it belongs to change it."""
+
+    async def rated(self, player, own_name):
+        main = object.__new__(mainloop.MainLoop)
+        main.engine = Mock(is_adaptive=True, update_rating=AsyncMock(return_value="new"))
+        main.state = SimpleNamespace(player=player, rating="old", play_mode=PlayMode.USER_WHITE, game=chess.Board())
+        main.shared = {} if own_name is None else {"system_info": {"own_name": own_name}}
+        await main.update_elo("1-0")
+        return main.state.rating == "new"
+
+    async def test_whose_result_counts(self):
+        for player, own_name, counts in (
+            ("", "Ada", True),  # at the display, where nobody signs in
+            ("Ada", "Ada", True),
+            ('Ada "x"', "Ada 'x'", True),  # as it is written in the game
+            ("Ben", "Ada", False),
+            ("Ben", "Player", True),  # nobody in particular owns the rating
+            ("Ben", None, True),
+        ):
+            with self.subTest(player=player, own_name=own_name):
+                self.assertEqual(counts, await self.rated(player, own_name))
 
 
 class HeadersTest(unittest.IsolatedAsyncioTestCase):

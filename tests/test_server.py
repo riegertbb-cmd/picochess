@@ -1376,6 +1376,18 @@ class TestServerWebDisplayLevelSnapshot(unittest.IsolatedAsyncioTestCase):
         self.shared = {}
         self.display = WebDisplay(self.shared, asyncio.get_running_loop())
 
+    async def test_a_language_chosen_on_the_clock_reaches_the_pages(self):
+        await self.display.task(Message.SYSTEM_INFO(info={"language": "fr"}))
+        self.assertEqual("fr", self.shared["system_info"]["language"])
+        EventHandler.write_to_clients.assert_any_call({"event": "SystemInfo", "msg": {"language": "fr"}})
+
+    async def test_a_language_chosen_while_observing_leaves_the_name_of_the_player_alone(self):
+        await self.display.task(Message.SYSTEM_INFO(info={"user_name": "Ada", "user_elo": "1500", "language": "en"}))
+        self.shared["system_info"].update(user_name="Player A", user_elo="?")  # as Mode.OBSERVE shows them
+        await self.display.task(Message.SYSTEM_INFO(info={"language": "fr"}))
+        self.assertEqual("Ada", self.shared["system_info"]["user_name_orig"])
+        self.assertEqual("1500", WebDisplay.user_elo_sav)
+
     async def start(self, level_name):
         await self.display.task(Message.SYSTEM_INFO(info={
             "engine_name": "Lc0", "engine_elo": "3000", "user_name": "Player", "user_elo": "1500",

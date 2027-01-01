@@ -44,6 +44,7 @@ from twoplayers.host import (
     install,
     two_players_hold,
     two_players_let_go,
+    two_players_position,
     two_players_take_event,
     two_players_take_message,
 )
@@ -1567,6 +1568,26 @@ class HostTest(unittest.IsolatedAsyncioTestCase):
         self.players.table.set_result("1-0")
         await self._settle()
         self.assertNotIn("stop", self.called)
+
+    async def test_a_board_that_knows_only_occupied_squares_is_told_the_pieces(self):
+        self._install()
+        self.assertIsNone(two_players_position())
+        self.players.begin()
+        self.players.table.game.board.push_uci("e2e4")
+        position = two_players_position()
+        self.assertEqual(position.move_stack, [chess.Move.from_uci("e2e4")])
+        position.pop()  # the board goes on with a copy of its own
+        self.assertEqual(len(self.players.table.game.board.move_stack), 1)
+        told = self.main.dgtboard = unittest.mock.Mock()
+        install(self.main, types.SimpleNamespace(table=self.players.table))  # as after a restart
+        self.addCleanup(setattr, feed, "heard", feed.heard)
+        self.assertEqual(told.expect_position.call_args.args[0], self.players.table.game.board)
+        self.players.table.game.by_hand = True  # moved on the page: nobody knows where the pieces are
+        self.assertIsNone(two_players_position())
+        self.players.table.game.by_hand = False
+        self.players.table.set_result("1-0")
+        self.players.table.taken_over()
+        self.assertIsNone(two_players_position())
 
     async def test_something_that_fails_leaves_the_lock(self):
         self._install()

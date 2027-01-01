@@ -58,6 +58,17 @@ def note_news(shared: dict[str, Any], news: dict[str, Any]) -> None:
         system_info["user_elo"] = "-"
 
 
+def rating_counts(state: Any, shared: dict[str, Any]) -> bool:
+    """Return whether the result of this game belongs to the rating that PicoChess keeps.
+
+    There is one rating, that of the name in picochess.ini. The game of a user with another name does not change
+    it. As long as no name stands there, nobody in particular owns it, and every game counts.
+    """
+    player = getattr(state, "player", "")
+    own_name = str((shared.get("system_info") or {}).get("own_name") or "")
+    return not player or own_name.lower() in ("", "player") or _written(player) == own_name
+
+
 def set_own(shared: dict[str, Any], news: dict[str, Any]) -> dict[str, Any]:
     """Take over what was set in the menu; returns what the pages have to know.
 
