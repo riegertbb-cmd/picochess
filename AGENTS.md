@@ -2345,6 +2345,10 @@ rights as `unclear`; do not guess a licence.
 
 - A licence that names its owner (MIT, BSD) gets a text of its own for that component, with the
   real copyright notice; never the empty template.
+- `etc/dgtpicom-source/` is the source of the two programs in `etc/aarch64/`. They belong together: whoever takes other
+  programs, also in a merge from upstream, needs the source of exactly those (`SOURCE.md` there tells how to compare).
+- The photos of the DGT 3000 and the protocol PDF of DGT were removed on purpose; a merge from upstream must not bring
+  them back. `tests/test_removed_files.py` checks both rules.
 - `licenses/engine_notes.py` claims the details only for the surveyed file: `sha256` in
   `components.json` holds the checksums of the files of release v4.4.1 (aarch64). Whoever takes
   other engine files or nets into the list updates their checksums, or the notes call them

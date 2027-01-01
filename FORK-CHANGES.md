@@ -36,6 +36,22 @@ Modified files of the original program: `picotalker.py`, `mainloop.py`, `configu
 `manual/user-manual-*.md`. Also changed: `announcements.py`, `web/sound_texts.py`, `web/settings_help/*.txt`,
 `web/picoweb/static/js/page-sound.js`, `web/picoweb/static/css/game-keys.css`, `docs/{voices,lichess}.md`, `AGENTS.md`, tests.
 
+## 2027-01-01: Fotos und Protokoll von DGT entfernt, Quelltext zu dgtpicom / photos and protocol of DGT removed, source of dgtpicom
+
+The two photos of the DGT 3000 and the PDF with the protocol of the DGT boards are removed: nobody has permission to pass
+them on. Display > Clock Only offers the drawn clock and the chess clock for two players; an old address with a photo
+shows the drawn clock. The source of `dgtpicom` and `dgtpicom.so` (clock of the DGT Pi) is in the repository now, with
+the changes that these two programs have and the published source lacks; the programs stay as they were.
+
+New files: `etc/dgtpicom-source/` (GPL-3.0-or-later, Copyright (C) 2015 DGT; `dgtpicom.c` is modified, see `SOURCE.md`
+there), `tests/test_removed_files.py` (GPL-3.0-or-later).
+
+Removed files of the original program: `web/picoweb/static/img/dgt3000-{original,limited}.webp`,
+`web/picoweb/static/css/clock-photo.css`, `web/picoweb/static/js/clock-photo.js`, `manual/DGT Electronic Board DLL.pdf`.
+
+Modified files of the original program: `server.py`, `web/picoweb/templates/{clock,retro_clock}.html`, `tests/test_server.py`.
+Also changed: `licenses/components.json`, `web/words/ui.json`, `THIRD-PARTY.md`, `AGENTS.md`, `web/AGENTS.md`.
+
 ## 2027-01-01: Python-Bibliotheken aktualisiert / Python libraries updated
 
 Five of the libraries had known security problems: Tornado (the web server of PicoChess; among others, requests that hold up

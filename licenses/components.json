@@ -78,13 +78,13 @@
    "id": "dgtpicom",
    "name": "dgtpicom, dgtpicom.so",
    "version": "",
-   "author": "Lucas van der Ploeg (AUTHORS)",
-   "license": "",
-   "source": "https://github.com/lucasvdp/dgtpi",
-   "status": "unclear",
+   "author": "DGT; Lucas van der Ploeg; 64-bit files: Ghislain Bourgeois",
+   "license": "GPL-3.0-or-later",
+   "source": "etc/dgtpicom-source, https://github.com/lucasvdp/dgtpi",
+   "status": "clear",
    "note": {
-    "de": "Zwei Programmdateien für die DGT Pi. Der Quelltext dort steht unter GPL-3.0-or-later. Nicht belegt ist, dass die Dateien daraus gebaut sind. Die Dateien tragen den Vermerk \"Copyright 2015 DGT\".",
-    "en": "Two binaries for the DGT Pi. The source there is under GPL-3.0-or-later. It is not proven that the files were built from it. The files carry the notice \"Copyright 2015 DGT\"."
+    "de": "Zwei Programmdateien für die DGT Pi, der Quelltext liegt in etc/dgtpicom-source. Vier kleine Änderungen, die im veröffentlichten Quelltext fehlen, kamen im Januar 2024 mit den Dateien von Ghislain Bourgeois dazu und wurden aus den Dateien zurückgeschrieben. Übersetzt ergibt er in jeder Funktion dieselben Befehle; Näheres in SOURCE.md dort.",
+    "en": "Two binaries for the DGT Pi; their source is in etc/dgtpicom-source. Four small changes that the published source lacks came with the files of Ghislain Bourgeois in January 2024 and were written back from the files. Compiled, it gives the same instructions in every function; see SOURCE.md there."
    },
    "texts": [
     "GPL-3.0"
@@ -343,20 +343,6 @@
   },
   {
    "section": "web",
-   "id": "dgt-photos",
-   "name": "Photos of the DGT 3000",
-   "version": "",
-   "author": "",
-   "license": "",
-   "source": "web/picoweb/static/img",
-   "status": "unclear",
-   "note": {
-    "de": "Keine Erlaubnis belegt. Marke und Gestaltung gehören DGT. Sollen entfernt werden.",
-    "en": "No permission on record. Brand and design belong to DGT. To be removed."
-   }
-  },
-  {
-   "section": "web",
    "id": "favicon",
    "name": "favicon.ico",
    "version": "",
@@ -384,16 +370,6 @@
    "texts": [
     "CC-BY-SA-4.0"
    ]
-  },
-  {
-   "section": "data",
-   "id": "dgt-protocol",
-   "name": "DGT Electronic Board protocol (PDF)",
-   "version": "",
-   "author": "probably DGT",
-   "license": "",
-   "source": "manual/",
-   "status": "unclear"
   },
   {
    "section": "data",
