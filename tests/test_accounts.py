@@ -31,16 +31,18 @@ import types
 import unittest
 import unittest.mock
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 import tornado.testing
 import tornado.web
 
 import server
+import tests.test_gamecontrol as game
 from accounts import __main__ as command
 from accounts import service, store, texts, web
 from accounts.service import Accounts, Brake, Visitor, source
 from accounts.store import AccountError, Store
+from gamecontrol import COOKIE, Who, who_asks
 from trainer.host import TrainerHost
 from trainer.spieler import SpielerFehler, Spielerverzeichnis
 
@@ -1073,6 +1075,67 @@ class WebTest(tornado.testing.AsyncHTTPTestCase):
         with unittest.mock.patch.object(server.pairing_ipc, "is_active", return_value=True):
             self.assertEqual(self.press("action=clockbutton&button=2"), (401, []))  # it would confirm a phone
 
+    def test_who_plays_sets_the_voice_and_nothing_else(self):
+        ada = self.set_up()
+        ben = self.add_ben()
+        main = game.Main(moves="")
+        main.shared = self.shared
+        self.shared["presence"] = main.presence
+        control = self.shared["control"] = game.Control(main, self.folder / "game")
+        kept = []
+        patches = (
+            unittest.mock.patch.object(game.Control, "_save", lambda _self: None),
+            unittest.mock.patch("gamecontrol.trainer_on", lambda _main: False),
+            unittest.mock.patch("twoplayers.host.two_players_have_pieces", lambda _main: False),
+            unittest.mock.patch("gamecontrol.ModeInfo.get_game_ending", lambda: "*"),
+            unittest.mock.patch.object(server.speakers, "names", lambda language: ["clara"]),
+            unittest.mock.patch.object(server, "set_system_volume"),
+            unittest.mock.patch.object(server, "write_picochess_ini", lambda *line: kept.append(line)),
+        )
+        for patch in patches:
+            patch.start()
+            self.addCleanup(patch.stop)
+        voice = ("action=set_voice&type=comp&speaker=clara", "action=voice_speed&val=4", "action=voice_volume&val=7")
+        device = f"{COOKIE}={'p' * 24}"
+
+        def codes(cookie="", **headers):
+            fire = unittest.mock.AsyncMock()
+            with unittest.mock.patch.object(server.Observable, "fire", fire):
+                answers = [
+                    self.ask("/channel", body, Cookie=cookie, Content_Type="application/x-www-form-urlencoded", **headers) for body in voice
+                ]
+            codes = {answer.code for answer in answers}
+            self.assertEqual(len(voice) if codes == {200} else 0, fire.await_count)
+            self.assertEqual(1, len(codes))
+            return codes.pop()
+
+        def signed_in(token, cookie=device):
+            return f"{cookie}; picochess_login={token}"
+
+        self.assertEqual((401, 403, 200), (codes(device), codes(signed_in(ben)), codes(signed_in(ada))))  # no game
+        control.allows(Who(who_asks(game.request("p"), None).device), "new_game")
+        self.assertEqual(401, codes(device))  # and it has not begun yet
+        main.state.game.push_uci("e2e4")
+        del kept[:]
+        self.assertEqual(200, codes(device))
+        self.assertEqual([("computer-voice", "en:clara"), ("speed-voice", 4), ("volume-voice", "7")], kept)
+        other = f"{COOKIE}={'q' * 24}"
+        self.assertEqual((401, 403, 200), (codes(other), codes(signed_in(ben, other)), codes(signed_in(ada, other))))
+        self.assertEqual((401, 403), (codes(), codes(device, Origin="http://evil.example")))
+        for action in server.CHANNEL_REMOTE_AUTH_ACTIONS - server.PLAYER_SETS:
+            self.assertEqual(self.ask("/channel", "action=" + action, Cookie=device, Content_Type="application/x-www-form-urlencoded").code, 401, action)
+        self.menu(main=True)  # the menu of the clock has the voice as well, and everything else
+        self.assertEqual(self.ask("/channel", "action=clockbutton&button=2", Cookie=device, Content_Type="application/x-www-form-urlencoded").code, 401)
+        self.shared.pop("dgtmenu")
+        del kept[:]
+        for name in ("../../evil", "clara\nweb-system-login = True", "unknown", ".", "en/clara"):
+            body = urlencode({"action": "set_voice", "type": "comp", "speaker": name})
+            for cookie in (device, signed_in(ada)):
+                answer = self.ask("/channel", body, Cookie=cookie, Content_Type="application/x-www-form-urlencoded")
+                self.assertEqual((400, []), (answer.code, kept), name)
+        main.state.game_declared = True
+        self.assertEqual(401, codes(device))
+
     def test_a_position_is_no_command_from_elsewhere(self):
         ada = self.set_up()
         two_queens = "8/8/8/8/8/8/8/3QQ3"
@@ -1231,6 +1294,9 @@ class HooksTest(unittest.TestCase):
             'system_login = _system_login if (shared or {}).get("web-system-login") else None',
             "guard = Guard(shared, _request_from_another_site, system_login)",
             "if _channel_action_requires_remote_auth(action) or _leads_beyond_the_game(self, action):",
+            'if not _player_sets_it(self, action) and not _require_auth_if_remote(self, "Control"):',
+            'PLAYER_SETS = frozenset({"set_voice", "voice_speed", "voice_volume"})',
+            "speaker not in speakers.names(lang)",
             "    if appliance.is_here(handler.request):\n        return True\n    return handler.application.settings",
             'if action != "wifi-hotspot" or not _onboard_is_open(self):',
             "account_handlers(ServerRequestHandler, shared, guard, _request_from_another_site)",

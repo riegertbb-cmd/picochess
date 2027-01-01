@@ -263,6 +263,24 @@ class Control:
         lent = "" if _begun_on_a_device(owner) else self._lent()
         return bool(who.kennung) and who.kennung in (owner.kennung if owner is not None else "", lent)
 
+    def plays(self, who: Who) -> bool:
+        """Return whether a game is running that this device plays, which lets it set the voice without an administrator.
+
+        Stricter than ``may()``: where nobody knows whose game it is, nobody is meant. On Lichess it is the user whose
+        account plays. Two players at the clock, a lesson and a chess app name no device that plays."""
+        session = getattr(self.main, "lichess", None)
+        if session is not None and session.enabled:
+            links = self.main.shared.get("lichess_links")
+            return bool(session.game_in_progress and links is not None and who.kennung and links.playing == who.kennung)
+        if self._ending or not self.runs() or (self.owner is None and not self.on_board()):
+            return False
+        return self.may(who)
+
+    def sets_voice(self, request: Any) -> bool:
+        """What the server asks when somebody who is no administrator wants another voice, its speed or volume."""
+        self._see_where()
+        return self.plays(self.who(request))
+
     def _held_from(self, who: Who, now: float) -> bool:
         """Nothing runs yet, but somebody else has just begun a game, or may begin one now."""
         device, until = self._reserved
@@ -650,6 +668,7 @@ class Control:
         runs = self.runs() and not self._ending  # then somebody is about to begin another one
         owner = self.owner
         status: dict[str, Any] = {"runs": runs, "watches": watches, "offer": self.offer(who), "board": self.on_board()}
+        status["voice"] = self.plays(who)
         if watches:
             status["player"] = self._names.get(owner.kennung, "") if owner is not None and runs else ""
             if runs:

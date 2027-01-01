@@ -64,7 +64,7 @@ function open(status, kept) {
             removeItem: (key) => page.store.delete(key)
         },
         picoOverlay: { waitingFor: () => page.waiting },
-        PicoControl: { watches: () => Boolean(page.watches) },
+        PicoControl: { watches: () => Boolean(page.watches), setsVoice: () => Boolean(page.plays) },
         PicoGame: { say: (text) => page.said.push(text), newGame: (side) => page.games.push(side), engineChosen: () => page.said.push('engine') },
         fetch: (address, options) => {
             if (address === '/login/status') {
@@ -108,6 +108,47 @@ const tests = {
                 assert.deepStrictEqual(page.keys(page.strip()), keys);
             }
         }
+    },
+
+    async 'who plays reads that the voice can be set, as long as the game runs'() {
+        for (const [status, words, before] of [[NOBODY, 'account.voice_guest', 'account.sign_in_first'],
+            [{ signed_in: true, admin: false, name: 'Bo', here: false }, 'account.voice_user', 'account.not_admin']]) {
+            const page = open(status);
+            page.window.PicoAccount.opened();
+            await settled();
+            assert(page.strip().textContent.includes(before));
+            page.plays = true;
+            page.document.dispatchEvent({ type: 'picoinfo' });
+            assert(page.strip().textContent.includes(words), page.strip().textContent);
+            const key = page.strip().all().find((one) => one.tag === 'button');
+            page.document.dispatchEvent({ type: 'picoinfo' });
+            assert(page.strip().contains(key));  // it does not vanish below the finger
+            page.plays = false;
+            page.document.dispatchEvent({ type: 'picoinfo' });
+            assert(page.strip().textContent.includes(before));
+        }
+        const admin = open(ADMIN);
+        admin.plays = true;
+        admin.window.PicoAccount.opened();
+        await settled();
+        assert(!admin.strip().textContent.includes('voice'));
+    },
+
+    async 'a refused voice says who may set it, unless something else was refused as well'() {
+        const page = open(NOBODY);
+        page.window.PicoAccount.opened();
+        await settled();
+        page.window.PicoAccount.refuse('', 'user');  // login.js comes first and does not know what it was
+        page.window.PicoAccount.refuse('action=voice_volume&val=3', 'user');
+        assert(page.strip().textContent.includes('account.refused_voice account.later'));
+        page.plays = true;
+        page.document.dispatchEvent({ type: 'picoinfo' });
+        assert(page.strip().textContent.includes('account.refused_voice'));
+        page.window.PicoAccount.refuse('action=new_time&time=5', 'user');
+        assert(page.strip().textContent.includes('account.refused_user'));
+        page.press(page.strip(), 'play.cancel');
+        page.window.PicoAccount.refuse('action=set_voice&type=comp&speaker=mute', 'admin');
+        assert(page.strip().textContent.includes('account.refused_voice'));
     },
 
     async 'it says when somebody else has the board'() {

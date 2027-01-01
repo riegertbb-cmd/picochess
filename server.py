@@ -257,6 +257,10 @@ CHANNEL_REMOTE_AUTH_ACTIONS = frozenset(
     }
 )
 
+# fork: these a device may also change without an administrator while it plays, see docs/accounts.md. Nothing else belongs here
+# without the consent of the owner of the project.
+PLAYER_SETS = frozenset({"set_voice", "voice_speed", "voice_volume"})
+
 # fork: what the clock is for while playing: last move, evaluation, pause, hint and the lever
 CLOCK_BUTTONS_OF_THE_GAME = frozenset({0, 1, 2, 3, 0x40, -0x40})
 
@@ -1132,6 +1136,12 @@ def _channel_action_requires_remote_auth(action: str) -> bool:
     return action in CHANNEL_REMOTE_AUTH_ACTIONS
 
 
+def _player_sets_it(handler, action: str) -> bool:
+    """Fork: return whether who plays changes the voice. Whatever is not certain here is left to the administrator."""
+    control = (handler.shared or {}).get("control")
+    return action in PLAYER_SETS and control is not None and control.sets_voice(handler.request)
+
+
 def _require_auth_if_remote(handler, realm: str) -> bool:
     """
     Fork: another device needs an administrator of PicoChess, see docs/accounts.md.
@@ -1350,7 +1360,7 @@ class ChannelHandler(ServerRequestHandler):
         dgttranslate = self.shared.get("dgttranslate") if self.shared else None
         dgtmenu = self.shared.get("dgtmenu") if self.shared else None
         if _channel_action_requires_remote_auth(action) or _leads_beyond_the_game(self, action):
-            if not _require_auth_if_remote(self, "Control"):
+            if not _player_sets_it(self, action) and not _require_auth_if_remote(self, "Control"):
                 return
         if action in LICHESS_PLAYERS_ONLY and not may_play_on_lichess(self, self.shared):  # fork
             return
@@ -1938,6 +1948,11 @@ class ChannelHandler(ServerRequestHandler):
             voice_type, ini_key = _voice_type_and_ini_key(voice_type_name)
             dgttranslate = self.shared.get("dgttranslate")
             lang = getattr(dgttranslate, "language", "en") if dgttranslate else "en"
+            if speaker and speaker != speakers.MUTE and speaker not in speakers.names(lang):  # fork
+                # The name goes into picochess.ini and into a path, and no administrator may have sent it
+                self.set_status(400)
+                self.write({"success": False, "error": "There is no such speaker"})
+                return
             if speaker:
                 config = _get_picochess_config()
                 speed_factor = _bounded_voice_speed(config.get("speed-voice", "2"))
