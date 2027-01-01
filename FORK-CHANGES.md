@@ -20,6 +20,15 @@ Die Änderungen dieses Forks stammen von Andreas Rieger (GitHub: `riegertbb-cmd`
 und Claude (KI von Anthropic). „riegertbb-cmd“ in den Dateiköpfen steht für
 Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 
+## 2027-01-01: Wer spielt, stellt die Stimme ein / who plays sets the voice
+
+Whoever plays just now may choose the voice, its speed and the volume from their own device, without an administrator and without
+signing in. Who only watches may not, and everything else still needs an administrator. The name of a speaker is now checked
+before it is saved. See `docs/accounts.md`.
+
+Changed: `gamecontrol.py`, `web/account_texts.py`, `web/picoweb/static/js/{account-strip,control}.js`, `docs/accounts.md`,
+`AGENTS.md`, tests. Modified files of the original program: `server.py`, `web/picoweb/templates/clock.html`.
+
 ## 2027-01-01: Nur wer spielt, steuert / only who plays controls the game
 
 A game against the engine is controlled by the device it is played on; all others watch. On an electronic board the board, its

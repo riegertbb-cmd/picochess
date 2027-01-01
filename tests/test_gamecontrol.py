@@ -942,6 +942,94 @@ class ControlTest(unittest.IsolatedAsyncioTestCase):
                 task.cancel()
         self.assertEqual(1, len(logged.output))  # and not four times a second
 
+    # ------------------------------------------------------------- who may set the voice
+
+    async def test_who_plays_on_the_screen_sets_the_voice(self):
+        page, guest = self.page("p")
+        _, other = self.page("q")
+        _, anna = self.page("r", A)
+        self.assertEqual([False] * 3, [self.control.plays(who) for who in (guest, other, anna)])  # nobody knows whose game it is
+        self.plays(guest)
+        self.assertEqual([True, False, False], [self.control.plays(who) for who in (guest, other, anna)])
+        await self.control.look()
+        self.assertTrue(page.said[-1]["msg"]["voice"])
+        await self.control.ask(other)
+        await self.control.answer(guest, "yes")
+        self.assertEqual([False, True, False], [self.control.plays(who) for who in (guest, other, anna)])
+
+    async def test_without_a_running_game_nobody_sets_the_voice(self):
+        state = self.main.state
+        _, guest = self.page("p")
+        self.plays(guest)
+        game = state.game
+
+        def over():
+            state.game_declared = True
+
+        def not_begun():
+            state.game, state.game_started = chess.Board(), False
+
+        for change in (over, not_begun):
+            change()
+            self.assertFalse(self.control.plays(guest), change.__name__)
+            state.game, state.game_started, state.game_declared = game, True, False
+        for mode in (Mode.PONDER, Mode.ANALYSIS, Mode.KIBITZ, Mode.OBSERVE, Mode.REMOTE, Mode.PGNREPLAY):
+            state.interaction_mode = mode
+            self.assertFalse(self.control.plays(guest), mode)
+        state.interaction_mode = Mode.NORMAL
+        self.assertTrue(self.control.plays(guest))
+        self.main.appboard = object()
+        self.assertFalse(self.control.plays(guest))
+        self.main.appboard = None
+        for what in ("gamecontrol.trainer_on", "twoplayers.host.two_players_have_pieces"):
+            with patch(what, lambda main: True):
+                self.assertFalse(self.control.plays(guest), what)
+        self.control._ending = True  # the game is being saved for its user
+        self.assertFalse(self.control.plays(guest))
+
+    async def test_a_user_who_has_signed_out_sets_no_voice(self):
+        _, anna = self.page("p", A)
+        self.plays(anna)
+        self.assertTrue(self.control.sets_voice(request("p", A)))
+        self.assertFalse(self.control.sets_voice(request("p")))
+        self.assertFalse(self.control.sets_voice(request("p", B)))
+
+    async def test_at_a_board_the_voice_belongs_to_the_devices_with_the_keys(self):
+        self.begin(EBoard.DGT)
+        _, guest = self.page("p")
+        _, other = self.page("q")
+        _, anna = self.page("r", A)
+        _, annas_phone = self.page("s", A)
+        everybody = (guest, other, anna, annas_phone)
+        self.assertEqual([False] * 4, [self.control.plays(who) for who in everybody])  # begun on the board
+        self.plays(guest)
+        self.assertEqual([True, False, False, False], [self.control.plays(who) for who in everybody])
+        await self.control.ask(other)
+        await self.control.answer(guest, "yes")
+        self.assertEqual([True, True, False, False], [self.control.plays(who) for who in everybody])
+        self.begin(EBoard.DGT)
+        self.plays(anna)
+        self.assertEqual([False, False, True, True], [self.control.plays(who) for who in everybody])
+        self.begin(EBoard.DGT)
+        self.main.presence.lent = A  # her name stands in a game that was begun on the board
+        self.assertEqual([False, False, True, True], [self.control.plays(who) for who in everybody])
+
+    async def test_on_lichess_the_user_whose_account_plays_sets_the_voice(self):
+        _, guest = self.page("p")
+        _, anna = self.page("q", A)
+        _, ben = self.page("r", B)
+        self.plays(guest)
+        self.main.online = True
+        self.main.lichess = types.SimpleNamespace(enabled=True, game_in_progress=True)
+        self.main.shared["lichess_links"] = links = types.SimpleNamespace(playing=A)
+        self.assertEqual([False, True, False], [self.control.plays(who) for who in (guest, anna, ben)])
+        self.main.lichess.game_in_progress = False  # on, but no game
+        self.assertFalse(self.control.plays(anna))
+        self.main.lichess.game_in_progress = True
+        for nobody in ("", "-"):  # the account is gone
+            links.playing = nobody
+            self.assertEqual([False] * 3, [self.control.plays(who) for who in (guest, anna, ben)])
+
     async def test_a_page_is_told_only_what_is_new(self):
         page, guest = self.page("p")
         _, other = self.page("q")

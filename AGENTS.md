@@ -2203,6 +2203,11 @@ The package `accounts/` decides who may do what from another device; the guide i
   the tutor stays on its tile until PicoChess has confirmed it (`tutorChosen`, up to half a second for Coach), because
   `get_current_settings` tells the old value until then. Without a confirmation the page shows what is set after three seconds.
 - `[data-plain]` keeps the translation of the menu away from names.
+- `PLAYER_SETS` in `server.py` (voice, its speed, volume) is all that a device may set without an administrator, and only while
+  it plays. `Control.plays()` decides that. It is stricter than `may()`: no running game, a game of which nobody knows whose it is,
+  the trainer, an app or two players at the clock leave it to the administrator. The owner of the project chose these three; ask
+  them before another one is added. What such a command brings along comes from anybody in the network, so it has to be checked like
+  the name of the speaker, which goes into `picochess.ini` and into a path. The menu of the clock stays closed.
 - Names are put into pages with `textContent`. `after_login()` keeps `/login?next=` from
   leading to another web site. A changing request needs the same origin.
 - Every reason of `AccountError` has its words in `accounts/texts.py`; a test compares them.

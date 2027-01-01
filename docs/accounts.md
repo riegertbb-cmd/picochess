@@ -40,7 +40,8 @@ installiert hat, bekommt ihn nach dem Update mit diesem Befehl auf dem Schachcom
 | Auf Lichess spielen, siehe [lichess.md](lichess.md) | nur mit dem eigenen Konto | nur mit dem eigenen Konto | nein |
 | Mitspielen auf der Hauptseite, während jemand auf Lichess spielt | nur der Spieler | nur der Spieler | nein |
 | Schachtrainer | alle Spieler | nur sich selbst | nein |
-| Einstellungen, Engine, WLAN, Updates, Ausschalten, Neustart, PGN hochladen | ja | nein | nein |
+| Stimme, Sprechtempo und Lautstärke, siehe [unten](#stimme-lautstärke-und-sprechtempo) | ja | nur wer gerade spielt | nur wer gerade spielt |
+| Andere Einstellungen, Engine, WLAN, Updates, Ausschalten, Neustart, PGN hochladen | ja | nein | nein |
 | Menü der virtuellen Uhr; Befehle, die eine Brettstellung vortäuschen | ja | nein | nein |
 | Benutzer und Passwörter | alle | nur das eigene Passwort | nein |
 | Neue Benutzer anlegen | ja | je nach Einstellung, siehe unten | nein |
@@ -89,6 +90,23 @@ Geräte dieses Verwalters sind abgemeldet.
   danach übernommen, wenn die Anmeldung im selben Browserfenster innerhalb von zehn Minuten gelingt. Das gilt nur für
   Einstellungen wie Engine, Bedenkzeit, Modus, Tutor und Stimme, nie für Ausschalten, Neustart oder etwas in der Partie.
 - Am Schachcomputer selbst steht dort nichts, weil sich niemand anmelden muss.
+
+## Stimme, Lautstärke und Sprechtempo
+
+*In short: whoever plays just now may set the voice, its speed and the volume from their own device, even without signing in. Who
+only watches may not. The change counts for the whole chess computer and stays after the game.*
+
+Wer gerade spielt, stellt diese drei im Menü unter **Ton** auch ohne Anmeldung auf dem eigenen Gerät ein. Wer nur zuschaut, kann
+das nicht, damit niemand dem Spieler die Ansage verstellt. Am Display und als Verwalter geht es immer.
+
+- Die Änderung gilt für den **ganzen Schachcomputer** und bleibt nach der Partie so. Wer mithört, hört sie auch.
+- **Gegen die Engine** sind es die Geräte, die [die Partie steuern](#wer-die-partie-steuert): am Bildschirm das eine, auf dem
+  gespielt wird, am elektronischen Brett alle, die dort die Tasten haben.
+- **Auf Lichess** ist es der angemeldete Benutzer, mit dessen Konto gespielt wird.
+- **Zwei Spieler an der Schachuhr**, eine Lektion im Trainer, eine Schach-App und die Analyse zählen nicht, denn dort weiß PicoChess
+  nicht, welches Gerät einem Spieler gehört. Dann geht es am Display oder als Verwalter.
+- Eine Partie läuft ab dem ersten Zug oder sobald die Uhr läuft, bis zum Ergebnis.
+- Welche Züge angesagt werden, die Töne und „Nur Handy/PC spricht“ ändert weiter nur ein Verwalter.
 
 ## Dein Name in der Partie
 

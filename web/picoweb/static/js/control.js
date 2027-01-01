@@ -44,6 +44,9 @@
     /** Somebody else plays, or is just beginning. Nothing on this page touches the game then. */
     function watches() { return Boolean(status.watches); }
 
+    /** This device plays, so it may set the voice, its speed and the volume, see PLAYER_SETS in server.py. */
+    function setsVoice() { return Boolean(status.voice); }
+
     /** PicoChess tells how things stand for this page. */
     function news(now) {
         var watched = watches();
@@ -235,7 +238,7 @@
     }, true);
 
     window.PicoControl = {
-        watches: watches, news: news, say: say, ask: ask, refused: refused, addRows: addRows,
+        watches: watches, setsVoice: setsVoice, news: news, say: say, ask: ask, refused: refused, addRows: addRows,
         words: function (key) { return t(key); },
         setWords: function (catalog) { words = catalog || {}; shown = ''; draw(); }
     };

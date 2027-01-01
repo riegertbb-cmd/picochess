@@ -19,10 +19,16 @@
         'voice_speed', 'voice_volume', 'rspeed', 'rsound', 'rdisplay', 'rwindow', 'phone_speaker', 'audio_backend',
         'announcements', 'clock_hands', 'set_engine_favorite'];
 
+    // Who plays may choose these without an administrator, see PLAYER_SETS in server.py
+    var VOICE = ['set_voice', 'voice_speed', 'voice_volume'];
+
     var catalog = {};
     var me = null;         // what /login/status says
     var refused = '';      // 'user' or 'admin' while the menu shows a refusal, 'other' when signing in would not help
     var choices = [];      // the settings that were refused since the menu was opened
+    var voice = false;     // a setting of the voice was refused ...
+    var more = false;      // ... and something else
+    var drawnVoice = null; // what the strip was drawn for
     var field = null;      // the field at the own name
 
     function t(key) { return catalog[key] || key; }
@@ -108,11 +114,12 @@
     function show() {
         var line = strip();
         if (!line) { return; }
+        var mayVoice = drawnVoice = window.PicoControl.setsVoice();
         line.textContent = '';
         line.className = refused ? 'pa-refused' : '';
         line.hidden = false;
         if (refused) {
-            var words = t({ user: 'account.refused_user', admin: 'account.refused_admin', other: window.PicoControl.watches() ? 'control.menu' : 'account.refused' }[refused]);
+            var words = t(voice && !more && refused !== 'other' ? 'account.refused_voice' : { user: 'account.refused_user', admin: 'account.refused_admin', other: window.PicoControl.watches() ? 'control.menu' : 'account.refused' }[refused]);
             make('span', 'pa-text', line, words + (choices.length && refused !== 'other' ? ' ' + t('account.later') : ''));
             if (refused !== 'other') { key(line, 'account.sign_in', signIn, true); }
             key(line, refused === 'other' ? 'account.ok' : 'play.cancel', forget);
@@ -121,11 +128,11 @@
         } else if (!me || me.here) {
             line.hidden = true;  // at the chess computer itself nobody has to sign in
         } else if (!me.signed_in) {
-            make('span', 'pa-text', line, t('account.sign_in_first'));
+            make('span', 'pa-text', line, t(mayVoice ? 'account.voice_guest' : 'account.sign_in_first'));
             key(line, 'account.sign_in', signIn, true);
         } else {
             make('strong', 'pa-name', line, me.name || t('account.signed_in'));
-            make('span', 'pa-text', line, me.admin ? '' : t('account.not_admin'));
+            make('span', 'pa-text', line, me.admin ? '' : t(mayVoice ? 'account.voice_user' : 'account.not_admin'));
             if (me.name) { key(line, 'account.sign_out', signOut); }
         }
     }
@@ -133,14 +140,16 @@
     function forget() {
         refused = '';
         choices = [];
+        voice = more = false;
         show();
     }
 
     /** PicoChess has refused something that was chosen in the menu. body is what was sent. */
     function refuse(body, who) {
-        refused = who || 'other';
         var values = new URLSearchParams(body || '');
         var action = values.get('action');
+        if (VOICE.indexOf(action) >= 0) { voice = true; } else if (action) { more = true; }
+        refused = who || 'other';
         if (refused !== 'other' && AGAIN.indexOf(action) >= 0) {
             var kind = action + ' ' + (values.get('tutor') || values.get('type') || values.get('profile_id') || '');
             choices = choices.filter(function (one) { return one.kind !== kind; });
@@ -154,6 +163,11 @@
         if (!menuIsOpen()) { return; }
         event.preventDefault();
         refuse('', event.detail);
+    });
+
+    // A game has begun or ended while the menu is open. Drawn only when that changes: a key must not vanish below the finger.
+    document.addEventListener('picoinfo', function () {
+        if (menuIsOpen() && !refused && drawnVoice !== window.PicoControl.setsVoice()) { show(); }
     });
 
     /** The page is back from signing in: makes the refused choices now, one after the other. */

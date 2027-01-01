@@ -24,7 +24,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from dgt.api import Message
-from server import CHANNEL_REMOTE_AUTH_ACTIONS, WebDisplay
+from server import CHANNEL_REMOTE_AUTH_ACTIONS, PLAYER_SETS, WebDisplay
 from web.account_texts import ACCOUNT_TEXTS
 from web.menu_translate import ENGLISH, SUPPORTED_LANGUAGES
 
@@ -55,6 +55,10 @@ class PageTest(unittest.TestCase):
         self.assertTrue(again)
         self.assertEqual(set(), again - set(CHANNEL_REMOTE_AUTH_ACTIONS))
         self.assertFalse({action for action in again if action.startswith("sys_")})
+
+    def test_the_page_and_the_server_mean_the_same_settings_of_the_voice(self):
+        self.assertEqual(PLAYER_SETS, set(re.findall(r"'(\w+)'", re.search(r"var VOICE = \[(.*?)\];", SCRIPT)[1])))
+        self.assertEqual(set(), PLAYER_SETS - CHANNEL_REMOTE_AUTH_ACTIONS)
 
     def test_the_menu_waits_for_the_answer_before_it_closes(self):
         for hook in (
