@@ -24,14 +24,31 @@ Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 
 Stockfish.js, the engine in the browser, is at version 19 (was 18): a quarter of the size. jQuery is at 3.8.0 (was 3.6.1),
 DataTables at 1.13.11 (was 1.12.1), its extension Select at 1.7.1 (was 1.4.0). All files are now identical to those of the npm
-packages. The combined file of DataTables is gone, because the page loaded its parts a second time anyway. DataTables 2 is
-not used: it changes names that the page relies on. The licences have not changed.
+packages. The combined file of DataTables is gone, because the page loaded its parts a second time anyway. These
+are the newest versions of their series. The newest of all, jQuery 4.1.0 and DataTables 3.1.8, are major steps that drop or
+rename functions and CSS classes that the page relies on; they are left for a change of their own. The licences have not changed.
 
 Added: `tests/test_web_libraries.py`; `jquery-3.8.0.min.js`, `jquery.dataTables.min.js`, `stockfish-19-lite-single.js` and `.wasm` in
 `web/picoweb/static/js`. Removed there: `jquery-3.6.1.min.js`, `datatables.min.js`, `stockfish.js`, `stockfish.wasm`, and
 `datatables.min.css` in `static/css`. Changed: `dataTables.bootstrap5.min.js`, `dataTables.select.min.js`,
 `dataTables.bootstrap5.min.css`, `select.dataTables.css`, `licenses/components.json`, `THIRD-PARTY.md`, `web/words/ui.json`.
 Modified files of the original program: `app.js`, `clock.html`, `help.html`.
+
+## 2027-01-01: Fotos und Protokoll von DGT entfernt, Quelltext zu dgtpicom / photos and protocol of DGT removed, source of dgtpicom
+
+The two photos of the DGT 3000 and the PDF with the protocol of the DGT boards are removed: nobody has permission to pass
+them on. Display > Clock Only offers the drawn clock and the chess clock for two players; an old address with a photo
+shows the drawn clock. The source of `dgtpicom` and `dgtpicom.so` (clock of the DGT Pi) is in the repository now, with
+the changes that these two programs have and the published source lacks; the programs stay as they were.
+
+New files: `etc/dgtpicom-source/` (GPL-3.0-or-later, Copyright (C) 2015 DGT; `dgtpicom.c` is modified, see `SOURCE.md`
+there), `tests/test_removed_files.py` (GPL-3.0-or-later).
+
+Removed files of the original program: `web/picoweb/static/img/dgt3000-{original,limited}.webp`,
+`web/picoweb/static/css/clock-photo.css`, `web/picoweb/static/js/clock-photo.js`, `manual/DGT Electronic Board DLL.pdf`.
+
+Modified files of the original program: `server.py`, `web/picoweb/templates/{clock,retro_clock}.html`, `tests/test_server.py`.
+Also changed: `licenses/components.json`, `web/words/ui.json`, `THIRD-PARTY.md`, `AGENTS.md`, `web/AGENTS.md`.
 
 ## 2027-01-01: Python-Bibliotheken aktualisiert / Python libraries updated
 
