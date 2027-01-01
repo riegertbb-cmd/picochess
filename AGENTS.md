@@ -1361,7 +1361,7 @@ small, because upstream is merged into this fork by merge commit.
   `talker/fork-voices/<language>/` (computer voices), all but `beeper`, which only
   beeps. A new notice needs its text and clip there too (`tests/test_fork_voices.py`).
 - Spoken Lichess notices are optional per speaker. `PicoTalkerDisplay`
-  speaks `lichess_<id>.ogg` for a `K20_lichess_<id>` text only when the chosen
+  speaks `lichess_<id>.ogg` for a `K20_lichess_<id>` text (and `control_ask.ogg`, see `gamecontrol.py`) only when the chosen
   speaker or `talker/fork-voices` has that clip (`talk_if_recorded`); otherwise
   it stays silent without a warning. Of the speakers only
   `talker/voices/de/thorsten` and `talker/voices/en/{clara,kristin}` have these clips. They
@@ -2372,6 +2372,29 @@ The main page has keys for a new game, a draw offer and resigning in both looks;
   round (`get_flip_board()`); with that one turned, the left time of a clock is that of Black (`WebVr.black_left`).
 - `HooksTest` in `tests/test_screenplay.py` checks the hooks. When one fails after a merge from upstream, put it back.
 
+## Who Controls A Game (Fork Feature)
+
+`gamecontrol.py` decides which device may touch a game against the engine; guide: [`docs/accounts.md`](docs/accounts.md),
+"Wer die Partie steuert". The pages have `web/picoweb/static/js/control.js` (`PicoControl`), the words are in
+`web/control_texts.py`. The owner of the project decided the rules; an administrator is no exception.
+
+- The server refuses, the pages only show it. `may_control()` guards the actions of `LICHESS_PLAYERS_ONLY` on `/channel`, so a new
+  action there that concerns a game belongs in that list, and into `BEGINS` if who sends it begins to play. Whatever takes the
+  board away from a game (as Lichess, a chess app or the trainer) asks `may_start()`. The answer is HTTP 403 with the header
+  `HEADER`; a page that sends such a command says so through `PicoControl.refused()`.
+- A device is a browser with a random cookie, never an address. Only its digest is kept, no name and no cookie in the file or in
+  the log. Every page that is fetched gets the cookie (`remember_device()`). The display is the device `DISPLAY`.
+- The game of a user goes to the same user only. For anybody else `_end_for()` saves it with its times and ends it; nobody gets
+  it to play on. A new way to a game (loading, resuming) has to keep that.
+- `runs()` is the only place that says whether somebody has a game. Another way to use the board belongs into `_others_play()`.
+- On a board the owner says whose game it is, and `_keys` holds the devices of guests who were allowed in. Its moves, its clock
+  and the display are never refused. Who carries the game to the screen (`_mover`) plays alone there.
+- Whatever who plays does answers a request (`_still_there()`, `_look_at_pieces()`, a tap beside the question).
+- `tell()` runs before news are sent: a page has to know how things stand before it is told that it may begin.
+- After a restart the name in the headers of `last_game.pgn` decides whose game goes on, the saved owner only without one.
+- While who plays types or thinks nothing may cover the board: the strip lies above the keys, not over the pieces.
+- `HooksTest` in `tests/test_gamecontrol.py` checks the hooks. When one fails after a merge from upstream, put it back.
+
 ## Third-Party Components (Fork Feature)
 
 `licenses/components.json` is the only list of third-party components. Whoever adds, updates
@@ -2431,6 +2454,8 @@ rights as `unclear`; do not guess a licence.
   - resigning with the kings on the board (fork feature)
 - `movespeech.py`, `announcements.py`
   - how moves are worded, and the choices for it (fork feature)
+- `gamecontrol.py`, `web/picoweb/static/js/control.js`
+  - which device may control a game against the engine, requests between devices (fork feature)
 - `screenplay.py`, `web/picoweb/static/js/screen-play.js`
   - playing against the engine on the screen while the board is not there (fork feature)
 - `gamekeys.py`, `web/picoweb/static/js/game-keys.js`

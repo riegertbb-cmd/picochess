@@ -1,0 +1,48 @@
+/*
+  The strip that says who plays and who asks, see static/js/control.js.
+  Copyright (C) 2026 riegertbb-cmd and PicoChess contributors.
+  Copyright (C) 2026 Andreas Rieger and Claude (AI by Anthropic)
+  This file is part of PicoChess and is licensed under the GNU General Public
+  License, version 3 or (at your option) any later version. See LICENSE.
+
+  For both looks, after lichess-view.css, which draws the strip. No blurring, shadows or gradients.
+*/
+
+/* it takes the place of the keys that help, and of the strip of screen-play.js */
+.ct-strip-on .iv-help, .ct-strip-on .sp-strip { display: none !important; }
+.ct-strip-on #ivory[data-view="more"] { --iv-keys: calc(2 * var(--iv-row)); }
+
+.ct-strip .ct-time { margin-left: .5em; font-variant-numeric: tabular-nums; }
+.ct-strip .lv-key { min-width: 0; min-height: 44px; }
+/* the keys below stay where they are: a box that needs more room grows upwards, over what is there */
+.iv-keys > .ct-strip { position: relative; flex: 1 1 0; min-height: 0; z-index: 3; }
+.iv-keys .ct-strip .lv-strip { position: absolute; inset: auto 0 0; min-height: 100%; margin: 0; padding-block: 4px; font-size: clamp(15px, 2.4dvh, 20px); }
+.iv-keys .ct-strip .lv-key { font-size: clamp(15px, 2.2dvh, 18px); }
+/* three keys go below the words */
+.ct-strip .ct-many { flex-wrap: wrap; gap: 6px; }
+.ct-strip .ct-many .lv-text { flex: 1 1 100%; }
+.ct-strip .ct-many .lv-key { flex: 1 1 0; }
+
+@media (max-width: 480px) {
+    .ct-strip .lv-strip, .iv-keys .ct-strip .lv-strip, .iv-keys .ct-strip .lv-key { font-size: 15px; }
+    .ct-strip .lv-key { flex: 0 1 auto; padding: 4px 8px; }
+}
+/* little room: the question takes the place of both rows of keys, so that the clock can still be read */
+@media (max-width: 480px), (max-height: 480px) {
+    .iv-keys .ct-strip .lv-strip.ct-many { bottom: -100%; min-height: 200%; }
+}
+
+/* above the keyboard of the display, which has 4000 (appliance.js) */
+.gk-ask.gk-types { bottom: var(--pa-keys, 0px); z-index: 3400; }
+.ct-password { display: flex; align-items: center; gap: 12px; margin: 0; font-weight: 400; }
+.ct-password input {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 52px;
+    padding: 0 12px;
+    border: 2px solid #171512;
+    border-radius: 0;
+    background: #fff;
+    color: #171512;
+    font-size: 20px;
+}

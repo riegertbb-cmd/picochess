@@ -167,6 +167,9 @@ Claude Code starts the server when the session begins. After changing `picochess
 
 ## Limitations
 
+- While somebody plays against the engine on a page, only their device controls the game, and everything that
+  concerns it is refused (HTTP 403). For PicoChess the MCP server is a device of its own, a guest: games that it begins are its own. See
+  [who controls a game](../docs/accounts.md#wer-die-partie-steuert).
 - Standard chess only. Variants are refused.
 - Losing on time does not end a local PicoChess game, so play can continue after the flag falls.
   After resignation, checkmate or a draw, `make_move` reports that the game is over.

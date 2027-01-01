@@ -73,6 +73,7 @@ import playername  # fork: whose name stands in the game
 from appliance.web import ApplianceTransform, handlers as appliance_handlers, start_update as start_appliance_update
 from boardview.picture import way_of_hints  # fork: which pieces stand wrong
 from clockview.web import handlers as chess_clock_handlers  # fork: chess clock, see docs/chessclock.md
+from gamecontrol import handlers as control_handlers, may_control, may_start, remember_device  # fork: docs/accounts.md
 from screenplay import ACTIONS as SCREEN_ACTIONS, board_counts, player_is_below  # fork: the board or the screen, docs/look.md
 from trainer.web import handlers as trainer_handlers, holds as trainer_holds  # fork: see docs/trainer.md
 from web.picoweb import picoweb as pw
@@ -1251,6 +1252,7 @@ class ServerRequestHandler(tornado.web.RequestHandler):
         # CSRF guard: localhost skips auth and browsers resend cached Basic auth to cross-site POSTs.
         if self.request.method == "POST" and _is_cross_origin_request(self.request):
             raise tornado.web.HTTPError(403)
+        remember_device(self)  # fork: see gamecontrol.py
 
     def data_received(self, chunk):
         pass
@@ -1351,6 +1353,8 @@ class ChannelHandler(ServerRequestHandler):
             if not _require_auth_if_remote(self, "Control"):
                 return
         if action in LICHESS_PLAYERS_ONLY and not may_play_on_lichess(self, self.shared):  # fork
+            return
+        if action in LICHESS_PLAYERS_ONLY and not may_control(self, self.shared, action):  # fork: somebody else plays
             return
         if action in LINUX_ONLY_CHANNEL_ACTIONS and not _supports_linux_host_integration():
             self.set_status(501)
@@ -3241,6 +3245,8 @@ class AppBoardActionHandler(ServerRequestHandler):
             self.set_status(400)
             self.write({"success": False, "error": "unknown action"})
             return
+        if action == "on" and not may_start(self, self.shared):
+            return
         await Observable.fire(Event.APPBOARD(action=action, value=self.get_argument("value", "")[:20], from_clock=False))
         self.write({"success": True})
 
@@ -3633,6 +3639,7 @@ class WebServer:
         handlers.extend(
             lichess_handlers(ServerRequestHandler, shared, guard, _request_from_another_site, _web_look, theme)
         )
+        handlers.extend(control_handlers(ServerRequestHandler, shared, _request_from_another_site))
         handlers.append((r".*", tornado.web.FallbackHandler, {"fallback": wsgi_app}))
         return tornado.web.Application(handlers, transforms=[ApplianceTransform, LoginTransform], guard=guard)
 

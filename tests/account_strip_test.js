@@ -64,6 +64,7 @@ function open(status, kept) {
             removeItem: (key) => page.store.delete(key)
         },
         picoOverlay: { waitingFor: () => page.waiting },
+        PicoControl: { watches: () => Boolean(page.watches) },
         PicoGame: { say: (text) => page.said.push(text), newGame: (side) => page.games.push(side), engineChosen: () => page.said.push('engine') },
         fetch: (address, options) => {
             if (address === '/login/status') {

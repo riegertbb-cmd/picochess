@@ -31,6 +31,7 @@ function open(status, more) {
     page.ask.isOpen = () => Boolean(page.dialog);
     page.window = {
         _picoSystemInfo: info, chessground1: {}, webExploreMode: true, webExploreMovesActive: false, currentPosition: { fen: 'after w - 0 1' },
+        PicoControl: { watches: () => Boolean(page.watches) },
         PicoAsk: page.ask, PicoLichess: { isOn: () => Boolean(page.lichess) }, PicoBoardHints: { refresh() {} },
         PicoGame: {
             say: (text) => page.said.push(text), ownSide: () => 'white', isOver: () => Boolean(page.over), canEnd: () => page.runs !== false,

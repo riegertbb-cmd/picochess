@@ -1,6 +1,6 @@
 # Fork announcements in en, nl, fr, es and it
 
-What this fork says about Lichess and in the chess trainer (26 announcements),
+What this fork says about Lichess, in the chess trainer and when somebody else would like to play (27 announcements),
 for the speakers who have no clip of their own for it. PicoChess takes the
 folder of the language of the chosen speaker. These folders are not speakers
 and are not offered in any menu. The English speaker `beeper` only beeps and gets none of it. German has no folder here: the speaker

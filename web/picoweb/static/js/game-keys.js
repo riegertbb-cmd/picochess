@@ -59,7 +59,8 @@
     /**
      * Asks a question. choices are {word, value, kind}; the kind "danger" is red, "main" is blue. The first
      * choice without a kind is the safe one: it has the focus, and Escape or a tap beside the dialog mean it.
-     * Answers with the value of the choice, or '' for the safe one.
+     * Answers with the value of the choice, or '' for the safe one. field is an input in a form in the body: it has the
+     * focus, and Enter there means the main choice.
      */
     function ask(options) {
         if (open) { open.end(''); }
@@ -67,6 +68,7 @@
             var before = document.activeElement;
             var since = performance.now();
             var root = make('div', 'gk-ask', document.body);
+            if (options.field) { root.classList.add('gk-types'); }  // room for the keyboard of the display
             root.setAttribute('role', 'dialog');
             root.setAttribute('aria-modal', 'true');
             var box = make('div', 'gk-box', root);
@@ -78,6 +80,7 @@
             var keys = make('div', 'gk-choices', box);
             var mine = { still: options.still, update: options.update, end: end };
             var safe = null;
+            var main = null;
             open = mine;
 
             function end(value) {
@@ -95,19 +98,25 @@
                 var key = choice.key = button(keys, 'gk-choice' + (choice.kind ? ' gk-' + choice.kind : ''), choice.word,
                     function () { choose(choice.kind ? choice.value : ''); });
                 if (!choice.kind) { safe = key; }
+                if (choice.kind === 'main') { main = key; }
             });
-            safe.focus({ preventScroll: true });
+            if (options.field) {
+                options.field.form.addEventListener('submit', function (event) { event.preventDefault(); main.click(); });
+            }
+            (options.field || safe).focus({ preventScroll: true });
             // The page behind it takes keys for a move that is typed, and every click for a reason to go on with that.
             // All keys belong to the question, even if something took the focus away.
             function pressed(event) {
                 event.stopPropagation();
-                var all = Array.from(root.querySelectorAll('button:not(:disabled)'));
+                var all = Array.from(root.querySelectorAll('input, button:not(:disabled)'));
                 var at = all.indexOf(document.activeElement);
                 if (event.key === 'Escape') {
                     end('');
                 } else if (event.key === 'Tab') {
                     event.preventDefault();
                     if (at < 0) { safe.focus(); } else { all[(at + (event.shiftKey ? -1 : 1) + all.length) % all.length].focus(); }
+                } else if (options.field && document.activeElement === options.field) {
+                    return;  // Enter sends its form, see below
                 } else if (at < 0) {
                     event.preventDefault();
                     safe.focus();
@@ -116,7 +125,7 @@
             document.addEventListener('keydown', pressed, true);
             // The second press of a double click lands beside the keys and would take the focus out of the question
             root.addEventListener('mousedown', function (event) {
-                if (!event.target.closest('button')) { event.preventDefault(); }
+                if (!event.target.closest('button, input')) { event.preventDefault(); }
             });
             root.addEventListener('click', function (event) {
                 event.stopPropagation();
@@ -154,6 +163,7 @@
 
     /** Some key of the page or tile of the menu does nothing now. Both ask here, so that they always agree. */
     function isOff(what) {
+        if (window.PicoControl.watches()) { return true; }  // somebody else plays
         var last = (window.fenHash && window.fenHash.last) || {};
         switch (what) {
         case 'draw': return !trainerHasBoard() && !canOfferDraw();
@@ -188,7 +198,7 @@
             method: 'POST',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             body: body
-        }).catch(function () {});
+        }).then(function (answer) { window.PicoControl.refused(answer); }).catch(function () {});
     }
 
     function closeMenu() {
@@ -247,6 +257,7 @@
 
     /** Asks for a new game. chosen is the side that was chosen before the menu was opened from this question. */
     function newGame(chosen) {
+        if (window.PicoControl.watches() && !appHasBoard() && !trainerHasBoard() && !lichess().enabled) { return window.PicoControl.ask(); }
         if (appHasBoard()) { return goElsewhere('play.app_on', 'play.to_app', '/appboard'); }
         if (trainerHasBoard()) { return toTrainer(); }
         if (lichess().enabled) { return window.PicoLichess.search(); }
@@ -276,6 +287,7 @@
         }
         if (info().time_label) { time = row(body, t('tile.time'), function () { change('ovl-time'); }); }
         window.PicoScreenPlay.addRow(body, row);
+        window.PicoControl.addRows(body, row);
         button(body, 'gk-change gk-people', t('lv.against_people'), function () { window.location.href = '/lichess'; });
         function change(page) {
             window.picoOverlay.openAt(page, function () { newGame(side); }, side || 'white');
@@ -440,6 +452,7 @@
         byId('clockPauseResumeBtn').disabled = isOff('pause');
         // The other three work the menu of the clock as well, and that opens on Lichess, too
         var inMenu = Boolean(document.querySelector('.dgt-clock-menu-active'));
+        if (window.PicoControl.watches()) { inMenu = false; }
         byId('clockSwitchSidesBtn').disabled = !inMenu && isOff('sides');
         byId('clockHintBtn').disabled = byId('clockEvalBtn').disabled = !inMenu && isOff('help');
         if (open && open.still && !open.still()) { open.end(''); }

@@ -69,6 +69,8 @@ either way round (a Certabo Sentio and a Novag Citrine cannot tell that way).
 
 - **What the board does** is chosen in that sheet: write down only (factory
   setting), switch the clock and write down, or nothing. The choice is kept.
+- **While somebody plays against PicoChess** the board belongs to that game. The clock
+  says so and is pressed by hand ([who controls a game](accounts.md#wer-die-partie-steuert)).
 - **A piece in the air** or a move that cannot be: after 6 s a line on the page
   names the squares, until the board shows a legal move. The clock runs on.
 

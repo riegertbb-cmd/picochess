@@ -15,7 +15,7 @@ class Element {
         this.marks = new Set();
         this.classList = { toggle: (name, on) => { this.marks[on ? 'add' : 'delete'](name); } };
     }
-    closest(tag) { for (let at = this; at; at = at.parent) { if (at.tag === tag) { return at; } } return null; }
+    closest(tags) { for (let at = this; at; at = at.parent) { if (tags.split(', ').includes(at.tag)) { return at; } } return null; }
     appendChild(child) { child.parent = this; this.childNodes.push(child); return child; }
     remove() { this.parent.childNodes.splice(this.parent.childNodes.indexOf(this), 1); this.parent = null; }
     setAttribute(name, value) { this.attributes[name] = value; }
@@ -55,6 +55,7 @@ function open(info) {
     });
     page.window = {
         _picoSystemInfo: info, location: { href: '' }, chessground1: { state: { orientation: 'white' } },
+        PicoControl: { watches: () => Boolean(page.watches), ask() { page.asks = (page.asks || 0) + 1; return Promise.resolve(false); }, refused() {}, addRows() {} }, 
         PicoLichess: { refresh() {}, search() { page.searches = (page.searches || 0) + 1; } },
         PicoScreenPlay: {
             isMissing: () => Boolean(page.boardIsMissing),

@@ -79,7 +79,8 @@
      * goes back then, or again() makes the move once more, and it counts.
      */
     function settleMove(colour, again) {
-        if (window.webExploreMovesActive || !window.isLiveMoveEntryPosition() || window.PicoGame.isOver()) { return Promise.resolve(false); }
+        if (window.webExploreMovesActive || !window.isLiveMoveEntryPosition() || window.PicoGame.isOver() ||
+            window.PicoControl.watches()) { return Promise.resolve(false); }
         if (!isMissing()) {
             // In the other look the page says so itself
             if (status().there && !status().on && window.PicoGame.ownSide() && info().has_board && !byId('ivory')) {
@@ -152,7 +153,7 @@
     }
 
     function askIfNeeded() {
-        var now = ['lost', 'back'].indexOf(question()) >= 0 ? question() + Boolean(status().anew_failed) : '';
+        var now = window.PicoControl.watches() ? '' : ['lost', 'back'].indexOf(question()) >= 0 ? question() + Boolean(status().anew_failed) : '';
         if (!now) { asked = ''; return; }
         if (now === asked || window.PicoAsk.isOpen()) { return; }  // the player answers something else first
         asked = now;
@@ -164,6 +165,7 @@
 
     /** [text, word of the key, what it does] or null */
     function stripContent() {
+        if (window.PicoControl.watches()) { return null; }  // for who plays
         if (question() === 'waiting') { return [t('lv.waiting'), t('lv.other_way'), 'ask']; }
         if (question() !== 'moving') { return null; }
         var squares = status().squares || [];

@@ -112,6 +112,9 @@ def _note_player(main: Any, event: Any) -> None:
     """
     state, presence = main.state, main.shared.get("presence")
     player = getattr(event, "player", None)
+    control = main.shared.get("control")
+    if control is not None:  # who may control it, see gamecontrol.py
+        control.new_game(from_page=player is not None, was_over=_is_over(state))
     if player is not None:
         state.player = player
     elif getattr(state, "player", "") and _is_over(state):

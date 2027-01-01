@@ -120,7 +120,7 @@ class HooksTest(unittest.TestCase):
             "/static/css/lichess-view.css",
             "/static/js/lichess-view.js",
             "window.PicoLichess.setWords(menuCatalog)",
-            "var ends = window.PicoLichess.runs() &&",  # before the computer is switched off
+            "var ends = (window.PicoLichess.runs() ||",  # before the computer is switched off
             "(window.PicoLichess.runs() ? window.PicoAsk({",  # before another board is chosen
         ):
             self.assertTrue(text in PAGE, text)

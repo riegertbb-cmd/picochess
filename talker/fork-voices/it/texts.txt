@@ -18,6 +18,7 @@ lichess_noboard = Nessuna scacchiera è collegata.
 lichess_gameon = La partita su Lichess è ancora in corso.
 lichess_error = C'è un errore su Li-ces.
 lichess_is_off = Li-ces è disattivato.
+control_ask = Un'altra persona vorrebbe giocare.
 trainer_aufbauen = Prepara la posizione.
 trainer_steht = Ora tocca a te.
 trainer_weiter = Bene, continua.

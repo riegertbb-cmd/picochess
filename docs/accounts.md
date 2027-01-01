@@ -33,7 +33,8 @@ installiert hat, bekommt ihn nach dem Update mit diesem Befehl auf dem Schachcom
 
 | | Verwalter | Andere Benutzer | Ohne Anmeldung |
 | --- | --- | --- | --- |
-| Zuschauen, auf der Hauptseite spielen, Schachuhr drücken | ja | ja | ja, wie bisher |
+| Zuschauen, auf der Hauptseite spielen, Schachuhr drücken | ja | ja | ja |
+| In eine laufende Partie gegen die Engine eingreifen, siehe [unten](#wer-die-partie-steuert) | nur wer spielt | nur wer spielt | nur wer spielt |
 | Spieltasten der virtuellen Uhr (letzter Zug, Bewertung, Pause, Tipp, Seitenwechsel), solange ihr Menü zu ist | ja | ja | ja |
 | Schach-Apps starten und beenden | ja | ja | ja |
 | Auf Lichess spielen, siehe [lichess.md](lichess.md) | nur mit dem eigenen Konto | nur mit dem eigenen Konto | nein |
@@ -115,6 +116,65 @@ is only "Player", the one user who has the page open lends their name.*
   niemandem bestimmtes, und jede Partie zählt.
 - Die laufende Partie sieht jeder im Heimnetz, also auch den Namen. Hast du in `picochess.ini` eine Mail-Adresse
   eingetragen, geht er mit den Partien dorthin.
+
+## Wer die Partie steuert
+
+*In short: a game against the engine is controlled by the device it is played on, all others watch. On an electronic board the
+board, its clock and the display always count, and so does the device the game was begun on. Others can ask. The game of a guest
+is handed over to them; that of a user only goes to the same user, for anybody else it is saved and ended first. Who plays can
+agree, decline or switch the questions off. Without an answer it happens after one minute, on a board after five.*
+
+PicoChess kann auf vielen Geräten zugleich offen sein. In einer Partie gegen die Engine steuert nur, wer spielt: Züge, neue
+Partie, Zug zurück, Aufgeben, Pause, Engine, Modus und Bedenkzeit. Alle anderen sehen zu, und ein Streifen über den Tasten sagt,
+wer spielt. Ein Gerät ist ein Browser. Neu laden, ein kurzer Ausfall des WLANs oder ein zweites Fenster ändern nichts.
+
+- **Am Bildschirm** steuert das eine Gerät, auf dem gespielt wird.
+- **Am elektronischen Brett** zählen das Brett, seine Uhr und das Display immer. Dazu kommen das Gerät, auf dem die Partie
+  begonnen wurde, und jedes Gerät, das mit demselben Namen angemeldet ist. Steht dein Name in der Partie, weil du als Einziger
+  die Seite offen hast, gilt das auch für dein Gerät.
+
+### Von einem anderen Gerät aus
+
+| Wessen Partie läuft? | Was geht |
+| --- | --- |
+| deine eigene, du bist hier genauso angemeldet | **Hier weiterspielen**, sofort und ohne Frage |
+| deine eigene, und du stehst am Display | **Das ist meine Partie** und dein Passwort |
+| die eines Gastes, am Bildschirm | **Übernehmen**: fragt dort an |
+| die eines Gastes, am Brett | **Mitsteuern**: fragt dort an. Du bekommst die Tasten, gezogen wird weiter am Brett |
+| die eines anderen Benutzers | **Selbst spielen**: fragt dort an. Seine Partie wird gespeichert und beendet, und du beginnst eine eigene |
+
+Die Partie eines angemeldeten Benutzers bekommt niemand sonst, auch kein Verwalter.
+
+### Wenn jemand anfragt
+
+Auf dem Gerät, auf dem gespielt wird, und am Display steht im Streifen, wer spielen möchte und wie lange noch Zeit ist. An
+einem Brett sagen es auch die Uhr („Anfrage“) und die Stimme.
+
+- **Zustimmen**, **Ablehnen** oder **Nicht mehr fragen**. Nach einem Nein darf dasselbe Gerät erst in zwei Minuten wieder
+  fragen. „Nicht mehr fragen“ gilt für alle, bis die Partie endet oder zehn Minuten lang nichts geschieht.
+- **Einfach weiterspielen** lehnt ebenfalls ab: ein Zug, ein Tipp auf die Seite oder eine bewegte Figur auf dem Brett.
+- **Ohne Antwort** wird übergeben, am Bildschirm nach einer Minute, an einem Brett nach fünf.
+- Die Bedenkzeit läuft weiter. Endet die Partie vorher, ist die Anfrage erledigt.
+
+### Eine unterbrochene Partie weiterspielen
+
+Wurde deine Partie für jemand anderen beendet, ist sie mit den Restzeiten gespeichert. Auf der Partieseite steht dann **Deine
+unterbrochene Partie ist gespeichert** mit **Weiterspielen** und **Verwerfen**, am Display steht sie in der Frage zu „Neue Partie“
+und verlangt dein Passwort. Aufgehoben wird nur die letzte. Mit einem elektronischen Brett stellst du danach die Figuren auf.
+
+### Was sonst noch gilt
+
+- Meldest du dich als Gast mitten in der Partie an, ist sie ab dann deine. Meldest du dich ab, bleibt sie deine; zum
+  Weiterspielen meldest du dich wieder an.
+- Lichess, eine Schach-App und der Trainer beginnen während einer Partie nur, wenn du es willst oder jemand am Display. Zwei Spieler an
+  der Schachuhr drücken sie so lange von Hand, das Brett gehört der laufenden Partie.
+- Ausschalten und Neustart fragen vorher, wenn jemand spielt.
+- Nach einem Neustart gehört eine fortgesetzte Partie wieder demselben Spieler.
+- In der Analyse und beim Nachspielen steuern alle wie bisher, denn dort spielt niemand gegen die Engine.
+- Programme ohne Browser, etwa der [MCP-Server](../mcp-server/README.md), zählen als Gast.
+
+> **Stand der Prüfung:** Mit dem echten Programm, mehreren Browsern und einem nachgebauten DGT-Brett erprobt, nicht mit einem
+> echten Brett, einem echten Handy oder auf dem Raspberry Pi.
 
 ## Die Seite Benutzer
 

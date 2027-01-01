@@ -31,6 +31,7 @@ from boardview.texts import RESIGN_CLOCK_TEXTS, RESIGN_TEXT_ID
 from dgt.fork_texts import forms as fork_forms_in
 from lichess.texts import clock_text as lichess_clock_text
 from retro_roms import CLOCK_TEXT_ID as ROMS_TEXT_ID, CLOCK_TEXTS as ROMS_TEXTS
+from web.control_texts import ASK_TEXT_ID, CLOCK_TEXTS as ASK_TEXTS
 from web.game_texts import CLOCK_TEXTS as DRAW_TEXTS
 
 
@@ -9989,6 +9990,11 @@ class DgtTranslate(object):
             entxt, detxt = (
                 Dgt.DISPLAY_TEXT(web_text=form[0], large_text=form[1], medium_text=form[2], small_text=form[3])
                 for form in APPLIANCE_TEXTS[text_id]
+            )
+        if text_id == ASK_TEXT_ID:  # fork
+            entxt, detxt = (
+                Dgt.DISPLAY_TEXT(web_text=form[0], large_text=form[1], medium_text=form[2], small_text=form[3])
+                for form in ASK_TEXTS
             )
         if text_id == "draw_refused":  # fork
             entxt, detxt = (

@@ -104,6 +104,12 @@ class Presence:
         """Return whose name a game gets that nobody has started on a page. Empty for the one of picochess.ini."""
         return "" if self._others_play() else self._lend(self._stand_in())
 
+    def lent_by(self) -> str:
+        """Return the id of the user who has lent the game their name, see gamecontrol.py."""
+        accounts = self.main.shared.get("accounts")
+        visitor = accounts.who(self._lent) if self._lent and accounts is not None else None
+        return visitor.kennung if visitor is not None else ""
+
     def forget(self) -> None:
         """The game has got its name in another way."""
         self._lent = ""

@@ -124,6 +124,8 @@ class Accounts:
         self._now = now
         #: the Lichess accounts of the users (lichess/links.py), None where there are none
         self.links: Any = None
+        #: whose game against the engine it is (gamecontrol.py)
+        self.control: Any = None
         self._players: Optional[Spielerverzeichnis] = None
         self._devices = Brake(WRONG_BEFORE_WAIT, FIRST_WAIT, LONGEST_WAIT, now)
         self._names = Brake(WRONG_FOR_NAME, NAME_WAIT, NAME_WAIT, now)
@@ -447,6 +449,8 @@ class Accounts:
 
     async def _drop_link(self, kennung: str) -> None:
         """Somebody else sets the password of this user: that must not open their Lichess account as well."""
+        if self.control is not None:
+            self.control.let_go(kennung)
         if self.links is not None:
             try:
                 await self.links.drop(kennung)
@@ -519,6 +523,8 @@ class Accounts:
             await asyncio.to_thread(store.forget if for_good else store.sign_out_all, kennung)
         finally:
             await self._drop_link(kennung)
+            if self.control is not None:
+                await self.control.went(kennung, for_good)
 
 
 def install(main: Any) -> Accounts:
