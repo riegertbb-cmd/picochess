@@ -20,6 +20,17 @@ Die Änderungen dieses Forks stammen von Andreas Rieger (GitHub: `riegertbb-cmd`
 und Claude (KI von Anthropic). „riegertbb-cmd“ in den Dateiköpfen steht für
 Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 
+## 2027-01-02: Ton von selbst an, wo gespielt wird / sound on by itself where the game is played
+
+Whoever plays against the engine on the screen of a phone or a computer hears the announcements there without pressing the sound
+key first, and the chess computer is silent meanwhile. Who has used the key keeps what was chosen. Pages that only watch, games
+on an electronic board and games on Lichess are as before. Of two pages that one browser opens in the same moment, one speaks.
+See `docs/look.md`.
+
+Changed: `gamecontrol.py`, `web/picoweb/static/js/{page-sound,control}.js`, the user manuals in `manual/`, `docs/look.md`,
+`AGENTS.md`, `web/AGENTS.md`, tests. Modified files of the original program: `picochess.py`, `server.py`,
+`web/picoweb/templates/clock.html`.
+
 ## 2027-01-01: Wer spielt, stellt die Stimme ein / who plays sets the voice
 
 Whoever plays just now may choose the voice, its speed and the volume from their own device, without an administrator and without

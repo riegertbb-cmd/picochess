@@ -43,6 +43,7 @@ function open(status, host) {
         location: { hostname: host || 'picochess' }, chessground1: {},
         updateChessGround: () => { page.drawn++; }, goToDGTFen: () => { page.back++; },
         PicoGame: { say: (text) => page.said.push(text), refresh() {}, newGame: () => { page.begins = true; } },
+        PicoSound: { playedHere: (now) => { page.speaks = now; } },
         PicoLichess: { isOn: () => Boolean(page.lichess) },
         PicoAsk: (options) => { page.asked.push(options); return new Promise((then) => { page.answer = then; }); },
         jQuery: () => ({ ajaxError(then) { page.fails = then; } })

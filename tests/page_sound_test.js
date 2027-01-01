@@ -187,14 +187,111 @@ const tests = {
         const first = open({ saved });
         first.key();
         await settle();
+        saved['pico-sound-page'] = 'another';
         first.listeners.storage.forEach((then) => then({ key: 'pico-sound-page', newValue: 'another' }));
         saved['pico-sound'] = 'off';
         first.listeners.visibilitychange.forEach((then) => then());
         assert.strictEqual(first.sound.isOn(), false);
     },
 
+    async 'a page on which a game is played speaks by itself, and nothing counts as chosen'() {
+        const page = open({ allowed: true });
+        page.connect();
+        page.sound.playedHere(true);
+        await settle();
+        assert.deepStrictEqual([page.sound.isOn(), page.muted, page.sent.pop(), page.saved['pico-sound']],
+            [true, false, { sound: true, by_itself: true }, undefined]);
+        page.sound.playedHere(false);  // somebody else plays now, or it is Lichess
+        assert.deepStrictEqual([page.sound.isOn(), page.muted, page.sent.pop()], [false, true, { sound: false }]);
+        page.sound.playedHere(true);
+        page.sound.playedHere(false);  // before the browser has answered
+        await settle();
+        assert.strictEqual(page.sound.isOn(), false);
+    },
+
+    async 'the key shows off until the browser lets the page speak by itself'() {
+        const page = open();
+        page.connect();
+        page.sound.playedHere(true);
+        await settle();
+        assert.deepStrictEqual([page.sound.isOn(), page.muted, page.sent], [false, true, [{ sound: false }]]);
+        page.tap();
+        assert.deepStrictEqual([page.sound.isOn(), page.sent.pop()], [true, { sound: true, by_itself: true }]);
+    },
+
+    async 'a page that is switched off stays silent in every game'() {
+        const saved = {};
+        const page = open({ saved, allowed: true });
+        page.connect();
+        page.sound.playedHere(true);
+        await settle();
+        page.key();
+        assert.deepStrictEqual([page.sound.isOn(), page.sent.pop(), saved['pico-sound']], [false, { sound: false }, 'off']);
+        const again = open({ saved, allowed: true });
+        again.sound.playedHere(true);
+        await settle();
+        again.tap();
+        assert.strictEqual(again.sound.isOn(), false);
+        // on again in a game: as if the key had never been used
+        again.connect();
+        again.key();
+        assert.deepStrictEqual([again.sound.isOn(), again.sent.pop(), saved['pico-sound']],
+            [true, { sound: true, by_itself: true }, '']);
+    },
+
+    async 'a page that was switched on speaks without a game as well'() {
+        const page = open({ saved: { 'pico-sound': 'on' }, allowed: true });
+        await settle();
+        page.connect();
+        page.sound.playedHere(true);
+        page.sound.playedHere(false);
+        assert.deepStrictEqual([page.sound.isOn(), page.sent], [true, [{ sound: true }]]);
+    },
+
+    async 'without a speaker no page begins to speak by itself'() {
+        const page = open({ allowed: true });
+        page.sound.info({ recorded_voice: false });
+        page.sound.playedHere(true);
+        await settle();
+        assert.strictEqual(page.sound.isOn(), false);
+        page.sound.info({ recorded_voice: true });
+        await settle();
+        assert.strictEqual(page.sound.isOn(), true);
+        page.sound.info({ recorded_voice: false });
+        assert.strictEqual(page.sound.isOn(), false);
+    },
+
+    async 'of two pages that begin in the same moment one speaks'() {
+        const saved = {};
+        const pages = [open({ saved, allowed: true }), open({ saved, allowed: true })];
+        const hidden = open({ saved, allowed: true });
+        hidden.document.hidden = true;
+        pages.concat(hidden).forEach((page) => page.sound.playedHere(true));
+        await settle();
+        pages.forEach((page) => page.listeners.storage.forEach((then) => then({ key: 'pico-sound-page', newValue: 'the other' })));
+        assert.deepStrictEqual(pages.map((page) => page.sound.isOn()), [false, true]);
+        assert.strictEqual(hidden.sound.isOn(), false);
+        hidden.document.hidden = false;
+        hidden.listeners.visibilitychange.forEach((then) => then());
+        await settle();
+        assert.strictEqual(hidden.sound.isOn(), true);
+    },
+
+    async 'a browser that remembers nothing obeys the key all the same'() {
+        const page = open({ allowed: true });
+        page.window.localStorage.getItem = page.window.localStorage.setItem = () => { throw new Error(); };
+        page.sound.playedHere(true);
+        await settle();
+        page.key();
+        page.sound.playedHere(false);
+        page.sound.playedHere(true);
+        await settle();
+        assert.strictEqual(page.sound.isOn(), false);
+    },
+
     'the display of the chess computer has no sound of its own'() {
         const page = open({ host: '127.0.0.1', saved: { 'pico-sound': 'on' } });
+        page.sound.playedHere(true);
         page.tap();
         assert.deepStrictEqual([page.sound.isRemote(), page.sound.isOn(), page.elements.length], [false, false, 0]);
     },

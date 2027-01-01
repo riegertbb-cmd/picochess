@@ -395,7 +395,7 @@ async def main() -> None:
         EventHandler.write_sound({"event": "WebAudio", "audio": audio_data})  # fork: to pages with sound on
 
     def _speak_here_too() -> bool:
-        return not shared.get("web_audio_backend_remote", False)
+        return not shared.get("web_audio_backend_remote", False) and not EventHandler.page_speaks_by_itself()
 
     def _publish_recorded_voice():
         """Fork: a page speaks with a voice of its browser only when PicoChess has none."""

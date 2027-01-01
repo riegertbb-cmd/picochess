@@ -2253,6 +2253,7 @@ class EventHandler(WebSocketHandler):
     def initialize(self, shared=None):
         self.shared = shared
         self.sound = False  # fork: this page speaks, see static/js/page-sound.js
+        self.sound_by_itself = False  # fork: nobody has chosen that, the game is played on it
         self.just_opened = True  # fork: until presence.py has seen it
 
     def on_message(self, message):
@@ -2263,6 +2264,7 @@ class EventHandler(WebSocketHandler):
             return
         if isinstance(wish, dict) and isinstance(wish.get("sound"), bool):
             self.sound = wish["sound"]
+            self.sound_by_itself = self.sound and wish.get("by_itself") is True
 
     def data_received(self, chunk):
         pass
@@ -2274,6 +2276,11 @@ class EventHandler(WebSocketHandler):
     def has_sound_clients(cls) -> bool:
         """Fork: is there a page in the network that speaks?"""
         return any(client.sound for client in cls.clients)
+
+    @classmethod
+    def page_speaks_by_itself(cls) -> bool:
+        """Fork: then the chess computer is silent, or everything would be said twice without anybody asking for it."""
+        return any(client.sound_by_itself for client in cls.clients)
 
     @classmethod
     def write_sound(cls, msg):

@@ -100,6 +100,21 @@ class ClientsTest(unittest.TestCase):
         for client in (silent, odd, off_again):
             client.write_message.assert_not_called()
 
+    def test_a_page_that_speaks_by_itself_silences_the_chess_computer(self):
+        self.client('{"sound": true}')
+        page = self.client('{"sound": false, "by_itself": true}')
+        self.assertFalse(EventHandler.page_speaks_by_itself())
+        page.on_message('{"sound": true, "by_itself": true}')
+        self.assertTrue(EventHandler.page_speaks_by_itself())
+        page.on_message('{"sound": true}')
+        self.assertFalse(EventHandler.page_speaks_by_itself())
+
+    def test_the_hooks_for_it(self):
+        main = (ROOT / "picochess.py").read_text(encoding="utf-8")
+        self.assertIn("and not EventHandler.page_speaks_by_itself()", main)
+        control = (ROOT / "web/picoweb/static/js/control.js").read_text(encoding="utf-8")
+        self.assertIn("window.PicoSound.playedHere(Boolean(status.speaks));", control)
+
 
 class RoutingTest(unittest.IsolatedAsyncioTestCase):
     async def play(self, page_speaks, here_too):

@@ -233,13 +233,19 @@ routing when changing audio, server, or web-client code.
   the server over its websocket (`{"sound": true}`, again after every reconnect), and `EventHandler.write_sound()`
   sends the clips to those pages only. Pages on localhost never ask: at the chess computer its own speaker speaks,
   controlled by the normal voice, volume, and audio-backend settings.
+- Fork: without a choice of the key the page speaks by itself (`byItself()`) on the device on whose screen a game against the
+  engine is played; `Control.speaks()` in `gamecontrol.py` decides that, never for who watches, a board, the display, Lichess or
+  the trainer. Such a page says so (`{"sound": true, "by_itself": true}`), and the chess computer is silent while it does
+  (`page_speaks_by_itself()`), or everything would be said twice without anybody asking for it. What was chosen with the key
+  always counts more, and only the key may save it. Switched on again in such a game, the key forgets the choice.
 - Of several pages that one browser has open, only one speaks: the one turned on or looked at last.
 - `web-audio-backend-remote` (menu: "Only phone/PC speaks") only decides whether the chess computer is silent while a
   page speaks. It defaults to `False`, and it never turns the sound of a page on or off when it is merely repeated.
 - Audio routing scenarios in `PicoTalkerDisplay.sound_player()`:
   1) no page with its sound on: local native/SoX playback only.
   2) such a page and `web-audio-backend-remote` disabled: emit `WebAudio` and play the clip locally as well.
-  3) such a page and `web-audio-backend-remote` enabled: emit `WebAudio` and skip local playback for that clip.
+  3) such a page and `web-audio-backend-remote` enabled, or a page that speaks by itself: emit `WebAudio` and skip local
+     playback for that clip.
 - Emission is intentionally sequential (`await`), not fire-and-forget, to preserve clip order.
 - Encoding audio files for the web and native/SoX playback may use
   `asyncio.to_thread()`, but the shared async loop must not be blocked.

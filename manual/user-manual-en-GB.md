@@ -561,11 +561,14 @@ key "Sound" on the game page: while it is on, this device speaks with the voice
 chosen under Comp Voice and User Voice. If none is chosen there, the browser
 speaks with a voice of its own in the chosen language. The browser remembers the
 setting; after opening the page again it often speaks only after the first tap.
+As long as you have not used the key, the sound is on by itself when you play
+against the engine on the screen of this device.
 
 ### Only phone/PC speaks
 
-Off: the chess computer always speaks itself, and devices with their sound on
-speak as well. On: as long as at least one device with its sound on is
+Off: the chess computer speaks itself, and devices with their sound on speak as
+well. It is silent only while the sound of the device you play on has come on by
+itself. On: as long as at least one device with its sound on is
 connected, the speaker of the chess computer stays silent.
 
 ### Audio Backend

@@ -283,6 +283,7 @@ The full routing rules are in the top-level `AGENTS.md`, "PicoTalker Web Audio R
 
 - A page on another device speaks when its sound key is on (`static/js/page-sound.js`). It gets the recorded
   clips of the chosen speaker; only without a speaker does the browser speak with a voice of its own.
+  Without a choice it is on where a game against the engine is played on the screen of that device.
 - Pages on localhost never speak: the display leaves that to the loudspeaker of the computer, which is set with
   the voice and volume settings. Do not add a localhost mute for it.
 - Sound menu: `Sound on this device` is the same switch as the sound key. `Only phone/PC speaks`

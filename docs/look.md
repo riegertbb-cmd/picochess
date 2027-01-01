@@ -81,6 +81,13 @@ geöffnet und jemand zieht am Brett, zählt es auch ohne Frage.
 Solange das Brett verbunden ist, kann niemand am Bildschirm ziehen. Spielst du am Bildschirm, zählen nur die Züge deines
 Geräts. Andere Geräte sehen zu und können anfragen, siehe [Wer die Partie steuert](accounts.md#wer-die-partie-steuert).
 
+**Der Ton ist dabei von selbst an.** Spielst du am Bildschirm deines Handys oder PCs gegen die Engine, spricht dieses Gerät, und
+der Schachcomputer schweigt solange, damit nichts doppelt zu hören ist. Der Ton-Knopf schaltet es aus; dann spricht wieder der
+Schachcomputer, und dieser Browser merkt sich das auch für die nächsten Partien. Tippst du in einer eigenen Partie wieder auf den
+Knopf, gilt die Voreinstellung wie zuvor. Manche Browser erlauben den Ton erst nach dem ersten Tippen auf die Seite; bis dahin zeigt
+der Knopf „aus“. Wer nur zuschaut, hört nichts, solange er den Ton nicht selbst einschaltet. Am elektronischen Brett, am Display,
+auf Lichess und im Trainer bleibt alles wie bisher. Ist als Stimme „stumm“ gewählt, beginnt keine Seite von selbst zu sprechen.
+
 **Mit Weiß am Bildschirm läuft deine Uhr ab „Partie starten“**, auch wenn als Brett-Typ „Keines“ eingestellt ist.
 Öffnen oder Neuladen der Seite und ein Neustart von PicoChess starten sie nicht. Mit einem elektronischen Brett beginnt die
 Zeit wie bisher mit dem ersten Zug.
