@@ -139,13 +139,13 @@ class AppBoard:
             await asyncio.sleep(RETRY_AFTER[tries])
             tries += 1
             self._set_state("starting")
+            self._started = time.monotonic()  # before the try: one that fails is no service that has run for long
             try:
                 await self._link.open()
             except OSError as problem:
                 self._set_state("error", "helper gone", str(problem))
                 self._gone.set()
                 continue
-            self._started = time.monotonic()
             self._link.start(self.key, self.reader.pieces.board_fen(), self._shown_name, self._classic)
 
     async def stop(self) -> None:

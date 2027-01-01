@@ -28,6 +28,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from packaging.requirements import Requirement
+
 from appliance import system
 from appliance.common import Config
 
@@ -40,6 +42,19 @@ STAND_INS = {
     "systemctl": 'echo "systemctl $*" >> "$CALLS"',
     "sudo": 'echo "sudo $*" >> "$CALLS"\ncase "$*" in *"$FAKE_FAILURE"*) exit 1 ;; esac',
 }
+
+
+class TestRequirements(unittest.TestCase):
+    def test_every_supported_python_gets_one_version_of_each_package(self):
+        # pyee 16 needs Python 3.12, and Raspberry Pi OS Bookworm has 3.11
+        lines = (REPO_ROOT / "appboard/requirements.txt").read_text(encoding="utf-8").splitlines()
+        wanted = [Requirement(line) for line in lines if line and not line.startswith("#")]
+        for version, pyee in (("3.11", "==13.0.1"), ("3.12", "==16.1.2"), ("3.13", "==16.1.2")):
+            with self.subTest(version):
+                chosen = [(one.name, str(one.specifier)) for one in wanted
+                          if one.marker is None or one.marker.evaluate({"python_version": version})]
+                self.assertEqual(len({one.name for one in wanted}), len(chosen))
+                self.assertIn(("pyee", pyee), chosen)
 
 
 class TestInstaller(unittest.TestCase):

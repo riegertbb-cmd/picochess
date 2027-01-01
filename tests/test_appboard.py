@@ -371,6 +371,18 @@ class SessionTest(unittest.IsolatedAsyncioTestCase):
                 self.helper.hang_up()
             await until(lambda: len(self.helper.requests) == 4)
 
+    async def test_a_helper_that_ran_for_long_and_cannot_be_reached_any_more_is_given_up(self):
+        with patch("appboard.session.RETRY_AFTER", (0.001, 0.001)), patch("appboard.session.STEADY_TIME", 0.2):
+            await self.board.start("pegasus", START)
+            await until(lambda: self.helper.requests)
+            await asyncio.sleep(0.25)
+            with patch.object(self.board._link, "open", AsyncMock(side_effect=OSError("no socket"))) as opened:
+                with self.assertLogs("appboard.session", "WARNING"):
+                    self.helper.hang_up()
+                    await until(lambda: opened.await_count >= 2 and not self.board._gone.is_set())
+                await asyncio.sleep(0.05)
+                self.assertEqual((2, "error"), (opened.await_count, self.board.state))
+
     async def test_no_try_after_switching_off(self):
         with patch("appboard.session.RETRY_AFTER", (0.05,)):
             await self.board.start("pegasus", START)
