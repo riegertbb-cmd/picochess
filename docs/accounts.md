@@ -130,8 +130,9 @@ wer spielt. Ein Gerät ist ein Browser. Neu laden, ein kurzer Ausfall des WLANs 
 
 - **Am Bildschirm** steuert das eine Gerät, auf dem gespielt wird.
 - **Am elektronischen Brett** zählen das Brett, seine Uhr und das Display immer. Dazu kommen das Gerät, auf dem die Partie
-  begonnen wurde, und jedes Gerät, das mit demselben Namen angemeldet ist. Steht dein Name in der Partie, weil du als Einziger
-  die Seite offen hast, gilt das auch für dein Gerät.
+  begonnen wurde, und jedes Gerät, das mit demselben Namen angemeldet ist. Begann die Partie am Brett oder am
+  Display und steht dein Name darin, weil du als Einziger die Seite offen hast, gilt das auch für dein Gerät. Begann sie jemand
+  auf seinem eigenen Gerät, bleibt sie seine, auch wenn du die Seite öffnest.
 
 ### Von einem anderen Gerät aus
 
@@ -155,6 +156,8 @@ einem Brett sagen es auch die Uhr („Anfrage“) und die Stimme.
 - **Einfach weiterspielen** lehnt ebenfalls ab: ein Zug, ein Tipp auf die Seite oder eine bewegte Figur auf dem Brett.
 - **Ohne Antwort** wird übergeben, am Bildschirm nach einer Minute, an einem Brett nach fünf.
 - Die Bedenkzeit läuft weiter. Endet die Partie vorher, ist die Anfrage erledigt.
+- Wer anfragt, lässt die Seite offen. Ist sie länger als zehn Sekunden weg, weil sie geschlossen oder das Handy gesperrt wurde,
+  verfällt die Anfrage.
 
 ### Eine unterbrochene Partie weiterspielen
 
@@ -170,7 +173,11 @@ und verlangt dein Passwort. Aufgehoben wird nur die letzte. Mit einem elektronis
   der Schachuhr drücken sie so lange von Hand, das Brett gehört der laufenden Partie.
 - Ausschalten und Neustart fragen vorher, wenn jemand spielt.
 - Nach einem Neustart gehört eine fortgesetzte Partie wieder demselben Spieler.
-- In der Analyse und beim Nachspielen steuern alle wie bisher, denn dort spielt niemand gegen die Engine.
+- In der Analyse und beim Nachspielen steuern alle wie bisher, denn dort spielt niemand gegen die Engine. Eine Partie, die so
+  lange oder während einer Lektion ruht, gehört danach wieder dem, der sie spielt.
+- Nach dem Ende darf jeder eine neue Partie beginnen. Mit der alten weitermachen, etwa nach „Zug zurück“, kann nur, wer sie
+  gespielt hat.
+- Auch eine hochgeladene PGN-Datei ersetzt keine Partie, die jemand anderes spielt.
 - Programme ohne Browser, etwa der [MCP-Server](../mcp-server/README.md), zählen als Gast.
 
 > **Stand der Prüfung:** Mit dem echten Programm, mehreren Browsern und einem nachgebauten DGT-Brett erprobt, nicht mit einem

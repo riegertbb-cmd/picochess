@@ -197,6 +197,8 @@ const tests = {
         page.fails({}, { getResponseHeader: () => 'other' });
         await settled();
         assert.deepStrictEqual([page.said, page.back, page.control.watches()], [['refused_here'], 1, true]);
+        page.fails({}, { getResponseHeader: () => 'over' });
+        assert.strictEqual(page.said.pop(), 'refused_over');
         assert.strictEqual(page.control.refused({ headers: new Map() }), false);
         assert.strictEqual(page.control.refused(undefined), false);
     },

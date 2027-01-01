@@ -222,7 +222,7 @@
         var header = answer && (answer.getResponseHeader ? answer.getResponseHeader('X-PicoChess-Control')
             : answer.headers && answer.headers.get('X-PicoChess-Control'));
         if (!header) { return false; }
-        window.PicoGame.say(t('refused_here'));
+        window.PicoGame.say(t(header === 'over' ? 'refused_over' : 'refused_here'));
         load().then(function () { if (!window.webExploreMode) { window.goToDGTFen(); } });
         return true;
     }

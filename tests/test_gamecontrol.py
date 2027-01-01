@@ -34,10 +34,12 @@ from tornado.testing import AsyncHTTPTestCase
 from tornado.web import Application, RequestHandler
 
 import gamecontrol as module
+import upload_pgn
 from accounts.store import AccountError
 from dgt.api import Event, Message
 from dgt.util import EBoard, Mode, PlayMode
 from gamecontrol import COOKIE, DISPLAY, HEADER, Control, Who, who_asks
+from upload_pgn import UploadHandler
 from web import control_texts
 from web.menu_translate import get_menu_catalog
 
@@ -78,7 +80,12 @@ class Page:
 class Accounts:
     ready = True
 
+    def __init__(self):
+        self.signed_out = set()
+
     def who(self, token):
+        if token in self.signed_out:
+            return None
         return types.SimpleNamespace(kennung=token, admin=token == ADMIN) if token in NAMES else None
 
     async def overview(self, _visitor):
@@ -107,6 +114,7 @@ class Main:
         self.messages = []
         self.pieces = board.board_fen()
         self.saves = self.reads = True
+        self.menu = False
         self.state = types.SimpleNamespace(
             game=board,
             game_started=bool(moves),
@@ -116,7 +124,10 @@ class Main:
             player="",
             stop_clock=AsyncMock(),
             time_control=types.SimpleNamespace(get_parameters=lambda: {"internal_time": {}}),
-            dgtmenu=types.SimpleNamespace(get_dgt_fen=lambda: self.pieces),
+            dgtmenu=types.SimpleNamespace(get_dgt_fen=lambda: self.pieces, inside_main_menu=lambda: self.menu),
+            done_computer_fen=None,
+            game_generation=1,
+            loaded_pgn_game=None,
         )
 
     async def fire(self, event):
@@ -429,6 +440,167 @@ class ControlTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(Who(without.device), self.control.owner)
             self.assertTrue(self.control.allows(without, "move"))
 
+    async def test_a_game_that_rests_keeps_its_owner(self):
+        for rests in ("trainer", "ponder"):
+            for kind in (EBoard.NOEBOARD, EBoard.DGT):
+                with self.subTest(rests=rests, kind=kind), patch.object(module, "trainer_on", lambda main: self.lesson):
+                    self.lesson = False
+                    self.begin(kind)
+                    _, anna = self.page("p", A)
+                    _, guest = self.page("q")
+                    _, third = self.page("r")
+                    self.plays(anna)
+                    await self.control.look()
+                    self.lesson = rests == "trainer"
+                    self.main.state.interaction_mode = Mode.NORMAL if self.lesson else Mode.PONDER
+                    for action in (*module.BEGINS, "resign_game"):  # most are refused somewhere else, or are analysis
+                        self.assertTrue(self.control.allows(guest, action))
+                        self.assertFalse(self.control.watches(third) or self.control.watches(anna))  # no waiting
+                    await self.control.look()
+                    self.assertNotIn("parked", self.control.status(guest))
+                    self.lesson, self.main.state.interaction_mode = False, Mode.NORMAL
+                    await self.wait(40)
+                    self.assertEqual(anna, self.control.owner)
+                    self.assertEqual((False, True), (self.control.watches(anna), self.control.watches(guest)))
+
+    async def test_another_game_during_the_analysis(self):
+        for how in ("new", "loaded", "none"):
+            with self.subTest(how=how):
+                self.begin()
+                _, anna = self.page("p", A)
+                _, guest = self.page("q")
+                self.plays(anna)
+                await self.control.look()
+                self.main.state.interaction_mode = Mode.ANALYSIS
+                await self.control.look()
+                self.assertTrue(self.control.allows(guest, "load_game" if how == "loaded" else "new_game"))
+                if how == "new":
+                    self.main.state.game_generation += 1
+                elif how == "loaded":
+                    self.main.state.loaded_pgn_game = object()
+                await self.control.look()
+                self.main.state.interaction_mode = Mode.NORMAL
+                await self.control.look()
+                self.assertEqual(anna if how == "none" else guest, self.control.owner)
+
+    async def test_an_analysis_without_a_game_is_nobodys(self):
+        _, anna = self.page("p", A)
+        _, guest = self.page("q")
+        self.plays(anna)
+        self.main.state.game_declared = True
+        await self.control.look()
+        self.main.state.interaction_mode = Mode.ANALYSIS
+        await self.control.look()
+        self.main.state.interaction_mode, self.main.state.game_declared = Mode.NORMAL, False
+        self.assertFalse(self.control.watches(guest) or self.control.watches(anna))
+
+    async def test_only_who_played_goes_on_with_a_game_that_is_over(self):
+        for begins in ("", "new_game", "set_position"):
+            with self.subTest(begins=begins):
+                self.begin()
+                _, anna = self.page("p", A)
+                _, guest = self.page("q")
+                self.plays(anna)
+                self.main.state.game_declared = True
+                await self.control.look()
+                if begins:  # but it does not come, for example because the position is not possible
+                    self.assertTrue(self.control.allows(guest, begins))
+                for action in module.GOES_ON:
+                    self.assertFalse(self.control.allows(guest, action), action)
+                self.time += module.CLAIM_FOR
+                self.assertTrue(self.control.allows(anna, "take_back"))
+                self.main.state.game_declared = False
+                await self.control.look()
+                await self.settle()
+                self.assertEqual(anna, self.control.owner)
+                self.assertEqual("", self.main.state.player)  # untouched
+                self.assertTrue(self.control.watches(guest))
+
+    async def test_another_game_after_one_that_is_over(self):
+        _, anna = self.page("p", A)
+        _, guest = self.page("q")
+        self.plays(anna)
+        self.main.state.game_declared = True
+        self.assertTrue(self.control.allows(guest, "new_game"))
+        self.main.state.game, self.main.state.game_declared = chess.Board(), False
+        await self.control.look()
+        self.main.state.game.push_uci("e2e4")
+        await self.control.look()
+        self.main.state.game_declared = True
+        self.assertFalse(self.control.allows(anna, "take_back"))
+        self.assertTrue(self.control.allows(guest, "take_back"))
+
+    async def test_the_keys_at_the_board_last_until_the_next_game(self):
+        self.begin(EBoard.DGT)
+        _, mine = self.page("p")
+        _, other = self.page("q")
+        _, third = self.page("r")
+        self.plays(mine)
+        await self.control.ask(other)
+        await self.control.answer(mine, "yes")
+        self.main.state.game_declared = True
+        self.assertFalse(self.control.allows(third, "take_back"))
+        self.assertTrue(self.control.allows(other, "take_back"))
+        self.main.state.game_declared = False
+        self.assertEqual(mine, self.control.owner)
+        self.assertFalse(self.control.watches(other) or self.control.watches(mine))
+
+    async def test_the_name_of_who_begins_without_new_game(self):
+        for browser, user, name in (("q", B, "Ben"), ("q", "", "")):
+            self.begin(moves="")
+            self.main.state.player = "Anna"  # she was the last one
+            _, who = self.page(browser, user)
+            self.assertTrue(self.control.allows(who, "move"))
+            await self.control.look()
+            self.assertEqual("Anna", self.main.state.player)  # nothing has come of it yet
+            self.main.state.game.push_uci("e2e4")
+            await self.control.look()
+            self.assertEqual(name, self.main.state.player)
+            self.assertEqual(name, self.main.messages[-1].player)
+        self.begin(moves="")
+        self.main.state.player = "Anna"  # lent, because only her page is open
+        self.control.allows(self.display()[1], "move")
+        self.main.state.game.push_uci("e2e4")
+        await self.control.look()
+        self.assertEqual("Anna", self.main.state.player)
+
+    async def test_signing_in_after_the_game(self):
+        page, guest = self.page("p")
+        self.plays(guest)
+        self.main.state.game_declared = True
+        page.request = request("p", A)
+        self.control.who(page.request)
+        await self.control.look()
+        await self.settle()
+        self.assertEqual("", self.main.state.player)  # it is saved already, with the name it had
+        self.main.state.game_declared = False
+        await self.control.look()
+        self.assertEqual("Anna", self.main.state.player)
+
+    async def test_two_windows_of_one_browser(self):
+        first, guest = self.page("p")
+        self.plays(guest)
+        await self.control.look()
+        second, anna = self.page("p", A)  # signs in there
+        await self.control.look()
+        await self.settle()
+        self.assertEqual(anna, self.control.owner)
+        self.assertFalse(first.said[-1]["msg"]["watches"])
+        self.pages.remove(second)
+        await self.control.look()
+        self.assertEqual(anna, self.control._who(first))
+        self.main.shared["accounts"].signed_out.add(A)
+        await self.control.look()
+        self.assertEqual((Who(guest.device), {}), (self.control._who(first), self.control._logins))
+        self.assertTrue(first.said[-1]["msg"]["watches"])
+
+    async def test_a_command_tells_who_has_signed_in(self):
+        page, guest = self.page("p")
+        self.plays(guest)
+        await self.control.look()
+        self.assertEqual(Who(guest.device, A), self.control.who(request("p", A)))
+        self.assertEqual(Who(guest.device, A), self.control._who(page))
+
     async def test_other_ways_to_use_the_board_have_their_own_rules(self):
         _, mine = self.page("p")
         _, other = self.page("q")
@@ -477,6 +649,18 @@ class ControlTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(PlayMode.USER_BLACK, self.main.state.play_mode)
         self.assertEqual([], self.control.status(anna).get("parked", []))
         self.assertFalse(Path(f"games/interrupted_{A}.pgn").exists())
+
+    async def test_the_pages_know_while_the_game_is_saved(self):
+        page, anna = self.page("p", A)
+        _, guest = self.page("q")
+        self.plays(anna)
+        await self.control.ask(guest)
+        await self.control.look()
+        self.assertIn("asked", page.said[-1]["msg"])
+        saved = []
+        with patch.object(self.control, "_park", AsyncMock(side_effect=lambda _kennung: saved.append(page.said[-1]["msg"]))):
+            await self.control.answer(anna, "yes")
+        self.assertEqual([(False, True, False)], [(at["runs"], at["watches"], "asked" in at) for at in saved])
 
     async def test_it_was_the_turn_of_the_engine(self):
         _, anna = self.page("p", A)
@@ -583,6 +767,29 @@ class ControlTest(unittest.IsolatedAsyncioTestCase):
         self.plays(anna)
         self.assertEqual([False, False, False, True], [self.control.watches(who) for who in (anna, tablet, display, ben)])
         self.assertEqual("own", self.control.offer(ben))
+
+    async def test_who_only_opens_the_page_does_not_get_the_game_of_a_guest(self):
+        self.begin(EBoard.DGT)
+        _, guest = self.page("p")
+        _, ben = self.page("r", B)
+        self.plays(guest)
+        self.main.presence.lent = B
+        self.assertTrue(self.control.begun_elsewhere())
+        self.assertEqual((True, "take"), (self.control.watches(ben), self.control.offer(ben)))
+        _, display = self.display()
+        self.plays(display)  # nobody knows who that is, and the name may be right
+        self.assertFalse(self.control.begun_elsewhere())
+        self.assertFalse(self.control.watches(ben))
+
+    async def test_the_menu_of_the_clock_comes_back(self):
+        self.begin(EBoard.DGT)
+        _, mine = self.page("p")
+        _, other = self.page("q")
+        self.plays(mine)
+        for menu, pending, wanted in ((True, None, True), (True, "a move", False), (False, None, False)):
+            self.main.menu, self.main.state.done_computer_fen, self.main.messages = menu, pending, []
+            await self.control._say_at_board()
+            self.assertEqual(wanted, isinstance(self.main.messages[-1], Message.EXIT_MENU))
 
     async def test_a_game_that_was_begun_on_the_board(self):
         self.begin(EBoard.DGT)
@@ -776,7 +983,9 @@ class ServerTest(AsyncHTTPTestCase):
                     self.finish("done")
 
         routes = module.handlers(RequestHandler, shared, lambda request: "Origin" in request.headers)
-        return Application([(r"/", Channel), *routes])
+        guard = types.SimpleNamespace(admin=lambda handler: True)
+        upload = (r"/upload-pgn", UploadHandler, {"shared": shared})
+        return Application([(r"/", Channel), upload, *routes], guard=guard)
 
     def post(self, path, body, browser="", **headers):
         if browser:
@@ -790,6 +999,29 @@ class ServerTest(AsyncHTTPTestCase):
         answer = json.loads(refused.body)
         self.assertEqual((False, "gesteuert"), (answer["success"], answer["grund"]))
         self.assertTrue(answer["text"])
+
+    def test_a_game_that_is_over(self):
+        self.assertEqual(200, self.post("/", "action=move", "p").code)
+        self.main.state.game_declared = True
+        refused = self.post("/", "action=take_back", "q")
+        self.assertEqual((403, "over"), (refused.code, refused.headers[HEADER]))
+        self.assertNotIn("playing", json.loads(refused.body)["text"])
+
+    def test_an_upload_takes_the_place_of_the_game(self):
+        self.assertEqual(200, self.post("/", "action=move", "p").code)
+        part = '--x\r\nContent-Disposition: form-data; name="file"; filename="a.pgn"\r\n\r\n1. e4 *\r\n--x--\r\n'
+        kind = {"Content-Type": "multipart/form-data; boundary=x", "Accept": "text/html"}
+        with tempfile.TemporaryDirectory() as folder, patch.object(upload_pgn, "UPLOAD_BASE_DIR", folder):
+            (Path(folder) / "uploads").mkdir()
+            with patch.object(upload_pgn.Observable, "fire", AsyncMock()) as fired:
+                refused = self.post("/upload-pgn", part, "q", **kind)
+                self.assertEqual(403, refused.code)
+                self.assertIn("text/html", refused.headers["Content-Type"])
+                self.assertIn(b'<a href="/">', refused.body)
+                self.assertEqual([], list((Path(folder) / "uploads").iterdir()))
+                fired.assert_not_awaited()
+                self.assertEqual(200, self.post("/upload-pgn", part, "p", **kind).code)
+                fired.assert_awaited_once()
 
     def test_the_cookie(self):
         answer = self.fetch("/", headers={"Accept": "text/html"})
@@ -857,10 +1089,13 @@ class HooksTest(unittest.TestCase):
                 "if action in LICHESS_PLAYERS_ONLY and not may_control(self, self.shared, action):",
                 'if action == "on" and not may_start(self, self.shared):',
                 "remember_device(self)",
+                '(r"/upload-pgn", UploadHandler, {"shared": shared})',
                 "handlers.extend(control_handlers(ServerRequestHandler, shared, _request_from_another_site))",
             ),
             "lichess/web.py": ('if action == "on" and not may_start(self, shared):',),
             "trainer/web.py": ("if not trainer.on and not may_start(self, shared):",),
+            "upload_pgn.py": ('if not may_control(self, self.shared, "load_game"):',),
+            "presence.py": ("if self._begun_elsewhere():", "and not self._begun_elsewhere() else"),
             "gamekeys.py": ("control.new_game(from_page=",),
             "accounts/service.py": ("self.control.let_go(kennung)", "await self.control.went(kennung, for_good)"),
             "picotalker.py": ('"K20_control_"',),

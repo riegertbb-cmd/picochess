@@ -3607,7 +3607,7 @@ class WebServer:
         if UploadHandler is not None:
             handlers.extend(
                 [
-                    (r"/upload-pgn", UploadHandler),
+                    (r"/upload-pgn", UploadHandler, {"shared": shared}),
                     (r"/upload", UploadPageHandler),
                 ]
             )

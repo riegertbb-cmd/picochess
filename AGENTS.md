@@ -2393,6 +2393,14 @@ The main page has keys for a new game, a draw offer and resigning in both looks;
 - The game of a user goes to the same user only. For anybody else `_end_for()` saves it with its times and ends it; nobody gets
   it to play on. A new way to a game (loading, resuming) has to keep that.
 - `runs()` is the only place that says whether somebody has a game. Another way to use the board belongs into `_others_play()`.
+- While a game rests (`_rests()`: analysis, a lesson, a chess app) everybody may do what those allow, and nobody becomes its
+  owner by that, because most of it is refused later on. Only a game that has really taken its place (`_which_game()`) has another.
+- A game that is over: anybody may begin another one, only who played it may go on with it (`GOES_ON`, `_played`).
+- The name in the game follows who plays. `presence.py` lends none to a game that was begun on a certain device
+  (`begun_elsewhere()`), and a lent name gives no keys there. Who begins without "new game" gets it once the game runs (`_nameless`).
+- The cookies of a websocket are those of the moment in which it was opened. `_who()` therefore asks with what the browser has
+  signed in last (`_logins`, in memory only), or a second window would be shut out.
+- A request on the clock must not leave an open menu covered (`_say_at_board()`).
 - On a board the owner says whose game it is, and `_keys` holds the devices of guests who were allowed in. Its moves, its clock
   and the display are never refused. Who carries the game to the screen (`_mover`) plays alone there.
 - Whatever who plays does answers a request (`_still_there()`, `_look_at_pieces()`, a tap beside the question).

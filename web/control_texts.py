@@ -206,6 +206,14 @@ WORDS: dict[str, tuple[str, str, str, str, str, str]] = {
         "Otra persona juega contra PicoChess. Aquí solo miras.",
         "Qualcun altro gioca contro PicoChess. Qui guardi soltanto.",
     ),
+    "refused_over": (
+        "Somebody else has played this game. You can begin a new one.",
+        "Diese Partie hat jemand anderes gespielt. Du kannst eine neue beginnen.",
+        "Iemand anders heeft deze partij gespeeld. Je kunt een nieuwe beginnen.",
+        "Quelqu'un d'autre a joué cette partie. Vous pouvez en commencer une nouvelle.",
+        "Otra persona ha jugado esta partida. Puedes empezar una nueva.",
+        "Qualcun altro ha giocato questa partita. Puoi iniziarne una nuova.",
+    ),
     "menu": (
         "Somebody else is playing: engine, mode and time have to wait.",
         "Jemand anderes spielt gerade: Engine, Modus und Bedenkzeit müssen warten.",

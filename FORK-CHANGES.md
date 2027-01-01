@@ -36,7 +36,7 @@ Changed: `accounts/service.py`, `gamekeys.py`, `presence.py`, `lichess/web.py`, 
 `clockview/chessclock.html`, `dgt/fork_texts.py`, `web/menu_translate.py`, `web/picoweb/static/js/{account-strip,game-keys,screen-play}.js`,
 `web/picoweb/templates/appboard.html`, the `texts.txt` of these speakers, tests, `docs/{accounts,boards,chessclock,look}.md`,
 `AGENTS.md`. Modified files of the original program: `dgt/translate.py`, `picochess.py`, `picotalker.py`, `server.py`,
-`mcp-server/README.md`, `web/picoweb/static/js/app.js`, `web/picoweb/templates/clock.html`.
+`upload_pgn.py`, `mcp-server/README.md`, `web/picoweb/static/js/app.js`, `web/picoweb/templates/clock.html`.
 
 ## 2027-01-01: Weitere kleine Fehler beseitigt / more small faults removed
 

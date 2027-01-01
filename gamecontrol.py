@@ -43,8 +43,9 @@ import re
 import secrets
 import time
 from dataclasses import dataclass, field
+from html import escape
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Collection, Optional
 
 from accounts.service import Visitor
 from accounts.store import AccountError, make_folder, write_file
@@ -84,6 +85,8 @@ AWAY_FOR = 10.0
 CLAIM_FOR = 3.0
 #: So long nobody else may begin a game when one was ended for somebody.
 RESERVED_FOR = 60.0
+#: So long a game may take to be loaded.
+READ_WITHIN = 30.0
 #: So long a game may take to be saved, or to end.
 SAVED_WITHIN = 5.0
 NAMES_AGAIN = 20.0
@@ -95,6 +98,8 @@ BEGINS = frozenset(
 )  # fmt: skip
 #: These make a new game of a running one. It belongs to who sends them.
 ANEW = frozenset({"new_game", "load_game"})
+#: These go on with a game that is over, and begin none of their own. Only who played it may do that.
+GOES_ON = frozenset({"take_back", "pause_resume", "move", "promotion", "command"})
 
 VERSION = 1
 
@@ -112,6 +117,11 @@ class Who:
     kennung: str = ""
     #: A program without the cookie. It may sign in for some of its commands only, as the MCP server does.
     program: bool = field(default=False, compare=False)
+
+
+def _begun_on_a_device(owner: Optional[Who]) -> bool:
+    """Return whether a game is that of one certain device, and not of whoever sits at the board or display."""
+    return owner is not None and owner.device not in ("", DISPLAY)
 
 
 @dataclass
@@ -170,6 +180,13 @@ class Control:
         self._alive = float("-inf")  # when something was done in the game
         self._refused: dict[str, float] = {}  # devices that were told no, and until when they have to wait
         self._mover: Optional[Who] = None  # who wanted to go from the board to the screen
+        self._ran = False  # a game ran when somebody looked last
+        #: whose the game was that is over, while somebody begins another one
+        self._played: Optional[tuple[Optional[Who], frozenset[str]]] = None
+        #: who begins another game while this one rests, what the state was before, and until when it may come
+        self._anew: Optional[tuple[Who, tuple[Any, Any], float]] = None
+        self._nameless: Optional[Who] = None  # has begun a game without "new game", which would bring the name
+        self._logins: dict[str, str] = {}  # the cookie with which each browser has signed in last
         self._was_on_board = self.on_board()
         self._pieces = ""
         self._parked: dict[str, dict[str, str]] = {}  # interrupted games by user
@@ -200,10 +217,18 @@ class Control:
             or two_players_have_pieces(main)
         )
 
+    def _rests(self) -> bool:
+        """Return whether nobody plays against the engine now: analysis, a lesson, Lichess and so on."""
+        return self.main.state.interaction_mode not in AGAINST_ENGINE or self._others_play()
+
+    def _is_over(self) -> bool:
+        """Return whether the game on the board has ended. It could go on after a takeback."""
+        return bool(self.main.state.game.move_stack) and not self._rests() and not self.runs()
+
     def runs(self) -> bool:
         """Return whether somebody has a game against the engine."""
         state = self.main.state
-        if state.interaction_mode not in AGAINST_ENGINE or self._others_play():
+        if self._rests():
             return False
         if state.game_declared or ModeInfo.get_game_ending() != "*" or state.game.is_game_over():
             return False
@@ -217,9 +242,15 @@ class Control:
         presence = self.main.shared.get("presence")
         return presence.lent_by() if presence is not None else ""
 
+    def begun_elsewhere(self) -> bool:
+        """Return whether the game is that of one certain device, so that nobody else lends it a name (presence.py)."""
+        return _begun_on_a_device(self.owner)
+
     def may(self, who: Who) -> bool:
         """Return whether this device controls the running game."""
-        owner = self.owner
+        return self._controls(who, self.owner, self._keys)
+
+    def _controls(self, who: Who, owner: Optional[Who], keys: Collection[str]) -> bool:
         theirs = (
             owner is not None
             and owner.device == who.device
@@ -227,9 +258,10 @@ class Control:
         )
         if not self.on_board():
             return theirs or owner is None
-        if theirs or who.device == DISPLAY or who.device in self._keys:
+        if theirs or who.device == DISPLAY or who.device in keys:
             return True
-        return bool(who.kennung) and who.kennung in (owner.kennung if owner is not None else "", self._lent())
+        lent = "" if _begun_on_a_device(owner) else self._lent()
+        return bool(who.kennung) and who.kennung in (owner.kennung if owner is not None else "", lent)
 
     def _held_from(self, who: Who, now: float) -> bool:
         """Nothing runs yet, but somebody else has just begun a game, or may begin one now."""
@@ -242,6 +274,8 @@ class Control:
         """Return whether somebody else plays."""
         if self._ending:
             return True
+        if self._rests():
+            return False
         return not self.may(who) if self.runs() else self._held_from(who, self._now())
 
     # ------------------------------------------------------------------------- the gates
@@ -252,6 +286,15 @@ class Control:
         now = self._now()
         if self.watches(who):
             return False
+        if self._rests():  # the game that rests stays that of its owner, unless another one takes its place
+            if action in ANEW and not self._others_play():
+                self._anew = (who, self._which_game(), now + READ_WITHIN)
+            return True
+        if self._is_over():
+            if action in GOES_ON:
+                return self._go_on(who, now)
+            if action in BEGINS and self._played is None:
+                self._played = (self.owner, frozenset(self._keys))
         if self.runs() and action not in ANEW:
             if self.owner is None and not self.on_board():
                 self._set_owner(Who(who.device) if who.program else who)
@@ -259,12 +302,37 @@ class Control:
             if action == "screen_play":
                 self._mover = who
         elif action in BEGINS:
+            self._nameless = None if action in ANEW or not self._is_somebody_else(who) else who
             self._set_owner(who)
             self._claimed = now + CLAIM_FOR
             self._reserved = ("", 0.0)
             self._fresh = False
         self._still_there(now)
         return True
+
+    def _go_on(self, who: Who, now: float) -> bool:
+        """Somebody wants to go on with the game that is over, for example take back the last move."""
+        owner, keys = self._played or (self.owner, frozenset(self._keys))
+        if not self._controls(who, owner, keys):
+            return False
+        if self._played is not None:  # the other game has not come
+            self._set_owner(owner)
+            self._keys.update(keys)
+            self._played = None
+        self._nameless = None
+        self._still_there(now)
+        return True
+
+    def _is_somebody_else(self, who: Who) -> bool:
+        """Return whether the name that is there is that of another player."""
+        if who.device == DISPLAY and not who.kennung:
+            return self.owner is not None and (self.begun_elsewhere() or bool(self.owner.kennung))
+        return who != self.owner
+
+    def _which_game(self) -> tuple[Any, Any]:
+        """Return what is different after a new game, and after one was loaded."""
+        state = self.main.state
+        return getattr(state, "game_generation", 0), getattr(state, "loaded_pgn_game", None)
 
     def _still_there(self, now: float) -> None:
         """Who plays has done something, which answers a request as well."""
@@ -288,10 +356,18 @@ class Control:
         if not who.program and owner is not None and not owner.kennung and who.kennung and owner.device == who.device:
             self.owner = who
             self._save()
-            self._do(self._name_game(who))
+            if self._rests() or self._is_over():  # what is on the board now keeps its names
+                self._nameless = who
+            else:
+                self._do(self._name_game(who))
 
     def _see_where(self) -> None:
-        """Notice that the game has gone from the board to the screen: who wanted that plays alone there."""
+        """Notice what has changed without a command.
+
+        When the game has gone from the board to the screen, who wanted that plays alone there."""
+        self._see_rest()
+        if self._played is not None and not self._is_over():
+            self._played = None
         on_board = self.on_board()
         if self._was_on_board and not on_board and self._mover is not None:
             who, owner = self._mover, self.owner
@@ -299,6 +375,22 @@ class Control:
                 who = Who(DISPLAY, owner.kennung)  # it stays the game of its user
             self._set_owner(who)
         self._was_on_board = on_board
+
+    def _see_rest(self) -> None:
+        """A game that rests keeps its owner. What was none, or is another one afterwards, does not."""
+        runs = self.runs()
+        if not self._rests():
+            self._ran = runs
+        elif not self._ran and not self._others_play() and self._anew is None and self.owner is not None:
+            self._set_owner(None)  # no game of anybody was there when the analysis began
+        if self._anew is not None:
+            who, (generation, loaded), until = self._anew
+            now_generation, now_loaded = self._which_game()
+            if now_generation != generation or (now_loaded is not None and now_loaded is not loaded):
+                self._anew, self._ran = None, True
+                self._set_owner(who)
+            elif self._now() >= until:
+                self._anew = None
 
     def new_game(self, from_page: bool, was_over: bool) -> None:
         """A game begins. One that was not begun on a page belongs to whoever sits at the board, see gamekeys.py."""
@@ -354,10 +446,15 @@ class Control:
             await self._say_at_board()
         return ""
 
-    @staticmethod
-    async def _say_at_board() -> None:
-        """Let the clock and the voice tell who sits at the board."""
+    async def _say_at_board(self) -> None:
+        """Let the clock and the voice tell who sits at the board.
+
+        An open menu of the clock stays open below the text. Its entry has to come back, or the next button would act on
+        something that nobody sees."""
+        state = self.main.state
         await DisplayMsg.show(Message.SHOW_TEXT(text_string="K20_control_ask"))
+        if state.dgtmenu.inside_main_menu() and not state.done_computer_fen:
+            await DisplayMsg.show(Message.EXIT_MENU())
 
     def cancel(self, who: Who) -> str:
         if self.request is not None and self.request.who.device == who.device:
@@ -407,13 +504,13 @@ class Control:
         await self._name_game(who)
 
     async def _name_game(self, who: Who) -> None:
-        """Put the name of who plays now into the game."""
+        """Put the name of who plays now into the game, or take that of somebody else out of it."""
         state, presence = self.main.state, self.main.shared.get("presence")
         if presence is not None:
             presence.forget()
             presence.guest = not who.kennung and who.device != DISPLAY
         name = await self._name(who.kennung)
-        if name and name != state.player:
+        if name != state.player and (name or not who.kennung):
             state.player = name
             await DisplayMsg.show(Message.PLAYER_NAME(player=name))
 
@@ -421,6 +518,7 @@ class Control:
         """Save the game for its user and end it, so that ``who`` can begin another one."""
         owner, state = self.owner, self.main.state
         self._ending = True
+        self.tell()  # saving and ending take a moment
         try:
             if owner is not None and owner.kennung and state.game.move_stack:
                 await self._park(owner.kennung)
@@ -481,7 +579,7 @@ class Control:
         if state.interaction_mode not in AGAINST_ENGINE or self._others_play() or self.runs() or self.watches(who):
             return "not_now"
         self._set_owner(Who(who.device, kennung))
-        self._claimed = self._now() + 30.0  # loading takes a moment
+        self._claimed = self._now() + READ_WITHIN  # loading takes a moment
         done: asyncio.Future[Any] = asyncio.get_running_loop().create_future()
 
         def loaded(game_id: Any) -> None:
@@ -492,7 +590,7 @@ class Control:
             await Observable.fire(
                 Event.READ_GAME(pgn_filename=self._file_name(kennung), show_headers=False, on_complete=loaded)
             )
-            read = await asyncio.wait_for(done, timeout=30)
+            read = await asyncio.wait_for(done, timeout=READ_WITHIN)
         except asyncio.TimeoutError:
             read = None
         self._claimed = float("-inf")
@@ -548,7 +646,8 @@ class Control:
 
     def status(self, who: Who) -> dict[str, Any]:
         """Return what the pages of this device show."""
-        now, runs, watches, asked = self._now(), self.runs(), self.watches(who), self.request
+        now, watches, asked = self._now(), self.watches(who), self.request
+        runs = self.runs() and not self._ending  # then somebody is about to begin another one
         owner = self.owner
         status: dict[str, Any] = {"runs": runs, "watches": watches, "offer": self.offer(who), "board": self.on_board()}
         if watches:
@@ -563,7 +662,7 @@ class Control:
                 status["asking"] = {"left": left}
             elif not watches:
                 status["asked"] = {"left": left, "kind": asked.kind, "name": self._names.get(asked.who.kennung, "")}
-        if not runs and not watches:
+        if not runs and not watches and not self._rests():
             mine = self._parked if who.device == DISPLAY else {who.kennung: {}} if who.kennung in self._parked else {}
             status["parked"] = [{"kennung": kennung, "name": self._names.get(kennung, "")} for kennung in mine]
         return status
@@ -582,7 +681,21 @@ class Control:
         return list(EventHandler.clients)
 
     def _who(self, client: Any) -> Who:
-        return who_asks(client.request, self.main.shared.get("accounts"))
+        """Return who has a page open. What the page brought along when it was opened can be old by now: somebody has
+        signed in with the same browser in another window."""
+        if client not in self._told:
+            return self.who(client.request)
+        who = who_asks(client.request, self.main.shared.get("accounts"))
+        token = self._logins.get(who.device)
+        visitor = self.main.shared["accounts"].who(token) if token else None
+        return Who(who.device, visitor.kennung, who.program) if visitor is not None else who
+
+    def who(self, request: Any) -> Who:
+        """Return who sends a request, and remember with what this browser has signed in."""
+        who = who_asks(request, self.main.shared.get("accounts"))
+        if who.kennung and not who.program:
+            self._logins[who.device] = request.cookies.get(LOGIN_COOKIE).value
+        return who
 
     def tell(self) -> None:
         """Send every page how things stand for it, if that has changed."""
@@ -617,11 +730,17 @@ class Control:
         """One round."""
         now = self._now()
         self._see_where()
+        accounts = self.main.shared.get("accounts")
+        self._logins = {device: token for device, token in self._logins.items() if accounts.who(token) is not None}
         here = {self._who(client) for client in self._pages()}
         for who in here:
             self._adopt(who)
         self._look_at_pieces(now)
         await self._continued()
+        if self._nameless is not None and self.runs():
+            who, self._nameless = self._nameless, None
+            if who == self.owner and getattr(self.main.state, "loaded_pgn_game", None) is None:
+                await self._name_game(who)
         await self._learn_names(now, here)
         if not self.runs():
             self._quiet = False
@@ -778,15 +897,23 @@ def _write(client: Any, message: dict[str, Any]) -> None:
 def may_control(handler: Any, shared: Optional[dict[str, Any]], action: str) -> bool:
     """What the server asks before whatever concerns the game. Returns False after the request was answered."""
     control: Optional[Control] = (shared or {}).get("control")
-    if control is None or control.allows(who_asks(handler.request, (shared or {}).get("accounts")), action):
+    if control is None:
         return True
+    who = control.who(handler.request)
+    if control.allows(who, action):
+        return True
+    over = not control.watches(who)  # the game has ended, but is not theirs
     from accounts.web import language
     from web.control_texts import say
 
-    text = say("refused_here", language())
+    text = say("refused_over" if over else "refused_here", language())
     handler.set_status(403)
-    handler.set_header(HEADER, "other")
+    handler.set_header(HEADER, "over" if over else "other")
     handler.set_header("Cache-Control", "no-store")
+    if "text/html" in handler.request.headers.get("Accept", ""):  # a form without a script, as for a PGN file
+        handler.set_header("Content-Type", "text/html; charset=UTF-8")
+        handler.finish(f'<p style="font: 1.2em sans-serif; padding: 2em"><a href="/">{escape(text)}</a></p>')
+        return False
     handler.finish({"success": False, "error": "somebody else plays", "grund": "gesteuert", "text": text})
     return False
 
@@ -819,7 +946,7 @@ def handlers(base: Any, shared: Optional[dict[str, Any]], foreign: Callable[[Any
         def get(self) -> None:
             control = self.control()
             if control is not None:
-                self.answer(control.status(who_asks(self.request, (shared or {}).get("accounts"))))
+                self.answer(control.status(control.who(self.request)))
 
     class ActionHandler(Handler):
         async def post(self) -> None:
@@ -829,7 +956,7 @@ def handlers(base: Any, shared: Optional[dict[str, Any]], foreign: Callable[[Any
             if foreign(self.request):
                 self.answer({"success": False, "error": "request from another web site"}, 403)
                 return
-            who = who_asks(self.request, (shared or {}).get("accounts"))
+            who = control.who(self.request)
             wish = {name: self.get_argument(name, "") for name in ("do", "password", "kennung")}
             status = 200
             try:
