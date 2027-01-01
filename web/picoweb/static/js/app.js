@@ -3636,7 +3636,7 @@ function goToDGTFen() {
             removeHighlights();
             removeArrow();
         }
-        window.PicoScreenPlay.refresh();  // fork: without a board the pieces can be moved at once, and the page asks
+        if (window.PicoScreenPlay) { window.PicoScreenPlay.refresh(); }  // fork: without a board the pieces can be moved at once
     }).fail(function (jqXHR, textStatus) {
         dgtClockStatusEl.html(textStatus);
     });

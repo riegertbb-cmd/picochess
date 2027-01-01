@@ -48,6 +48,7 @@ Modified file of the original program: `dispatcher.py` (a lock of asyncio, and w
 Modified files of this fork: `screenplay.py` (nobody can have the board connected anew while Lichess, a chess app, the trainer
 or two players have it; without a board a page cannot move for the engine any more, after which the game stood still),
 `boardview/host.py` (no hints for a board that is not connected; they lay over the pieces of the page), `web/picoweb/static/js/app.js` (after "back to the game" the pieces can be moved at once), `tests/test_dispatcher_texts.py`, `tests/test_screenplay.py`, `AGENTS.md`.
+
 ## 2027-01-01: Fotos und Protokoll von DGT entfernt, Quelltext zu dgtpicom / photos and protocol of DGT removed, source of dgtpicom
 
 The two photos of the DGT 3000 and the PDF with the protocol of the DGT boards are removed: nobody has permission to pass
