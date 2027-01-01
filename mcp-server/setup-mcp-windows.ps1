@@ -18,7 +18,7 @@ PicoChess web address passed to the server as PICOCHESS_URL when registering.
 Defaults to the server's own default, http://localhost:8080.
 
 .PARAMETER PicoChessUser
-Pi login for remote settings changes. With -Register, prompts for the password.
+Administrator of PicoChess for remote settings changes. With -Register, prompts for the password.
 
 .PARAMETER RecreateVenv
 Delete mcp-server\.venv and create it again.
@@ -123,7 +123,7 @@ try {
                     $arguments += @("-e", "PICOCHESS_URL=$PicoChessUrl")
                 }
                 if ($PicoChessUser) {
-                    $password = Read-Host "Pi password for $PicoChessUser" -AsSecureString
+                    $password = Read-Host "PicoChess password for $PicoChessUser" -AsSecureString
                     $plainPassword = [System.Net.NetworkCredential]::new("", $password).Password
                     $arguments += @("-e", "PICOCHESS_USER=$PicoChessUser", "-e", "PICOCHESS_PASSWORD=$plainPassword")
                 }

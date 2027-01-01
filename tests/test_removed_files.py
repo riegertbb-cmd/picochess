@@ -32,6 +32,12 @@ class RemovedFilesTest(unittest.TestCase):
         for name in ("css/clock-photo.css", "js/clock-photo.js"):
             self.assertFalse((WEB / "static" / name).exists(), name)
 
+    def test_documents_without_a_licence_stay_removed(self):
+        """The short manual has one of our own (manual/), the other is the same text as the .md beside it."""
+        self.assertFalse((WEB / "static/manual/ShortManual.pdf").exists())
+        self.assertFalse((ROOT / "docs/picochess_move_cycle.pdf").exists())
+        self.assertTrue((ROOT / "docs/picochess_move_cycle.md").is_file())
+
     def test_no_page_asks_for_the_photos(self):
         for path in [ROOT / "server.py", *(WEB / "templates").glob("*.html"), *(WEB / "static").glob("[cj]s/*.[cj]s*")]:
             text = path.read_text(encoding="utf-8", errors="replace")

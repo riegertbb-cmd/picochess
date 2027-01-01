@@ -104,9 +104,15 @@
         game: t('Es läuft eine Partie (am Brett oder auf der Schachuhr), oder Lichess oder das App-Brett ist eingeschaltet. Bitte zuerst beenden, abbrechen (Neue Partie) oder ausschalten.', 'A game is running (on the board or on the chess clock), or Lichess or the app board is switched on. Please end it, abandon it (New game) or switch it off first.'),
         system: t('Die Paketverwaltung meldet einen Fehler.', 'The package manager reports an error.'),
         refused: t('PicoChess darf das Update nicht starten. Bitte install-appliance.sh noch einmal ausführen.', 'PicoChess is not allowed to start the update. Please run install-appliance.sh again.'),
+        halfway: t('Die vorige Version ist noch nicht vollständig zurück. Bitte den Computer neu starten.', 'The previous version is not completely back yet. Please restart the computer.'),
         internal: t('Unerwarteter Fehler.', 'Unexpected error.')
     };
     var SAFE = t(' Es läuft weiter die bisherige Version.', ' The previous version goes on running.');
+    // What runs now, after an update of PicoChess that did not work
+    var afterwards = function (result) {
+        if (result.kind !== 'pico' || result.code === 'halfway') { return ''; }
+        return !result.way_back ? SAFE : result.way_back === 'halfway' ? ' ' + PROBLEMS.halfway : '';
+    };
     var element = function (id) { return document.getElementById(id); };
     var show = function (id, visible) { element(id).classList.toggle('hidden', !visible); };
     var begun = 0;       // when a button was pressed, until the updater shows that it is at work
@@ -129,7 +135,7 @@
             : (result.kind === 'system' ? t('Das Update des Betriebssystems hat nicht geklappt', 'The update of the operating system did not work') : t('Das Update hat nicht geklappt', 'The update did not work'));
         element('result-text').textContent = new Date(result.time * 1000).toLocaleString(german ? 'de-DE' : window.picoWords.lang === 'en' ? 'en-GB' : window.picoWords.lang) + '. ' +
             (result.ok ? (result.backup ? t('Eigene Änderungen liegen in ', 'Your own changes are in ') + result.backup : '')
-                : (PROBLEMS[result.code] || PROBLEMS.internal) + (result.kind === 'pico' ? SAFE : ''));
+                : (PROBLEMS[result.code] || PROBLEMS.internal) + afterwards(result));
         element('result-detail').textContent = result.ok || result.code === 'game' ? '' : result.detail || '';
     }
 

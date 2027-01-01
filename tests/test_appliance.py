@@ -321,6 +321,184 @@ class UpdaterTest(ApplianceTestCase):
     def test_an_index_that_was_cut_off_does_not_keep_the_old_version_away(self):
         self.power_cut_while_git_writes({"index": "DIRC"})
 
+    def full_card(self, full: list):
+        """Let Git and the exchange of Python fail while ``full`` is not empty, as on a card without room."""
+        real = self.updater.run
+
+        def run(command, **options):
+            words = [str(word) for word in command]
+            if full and ("reset" in words or words[0] == "cp"):
+                raise update.UpdateError("git", "No space left on device")
+            return real(command, **options)
+
+        return patch.object(self.updater, "run", run)
+
+    def fail_on_a_full_card(self, full: list) -> str:
+        new = self.publish("new", settings__txt="new\n", added__txt="new\n")
+        self.write("picochess/settings.txt", "changed here\n")
+
+        def start() -> None:
+            full.append(1)
+            self.fail_to_start()
+
+        self.updater.wait_until_healthy.side_effect = start
+        result = self.run_update()
+        self.assertEqual(("start", "halfway"), (result["code"], result["way_back"]))
+        self.assertEqual(new, self.installed())  # half a way back
+        self.assertEqual("start", self.services[-1])
+        return new
+
+    @staticmethod
+    def fail_to_start():
+        raise update.UpdateError("start")
+
+    def test_a_way_back_without_room_is_tried_again_at_the_next_start(self):
+        full: list = []
+        with self.full_card(full):
+            self.fail_on_a_full_card(full)
+            self.services.clear()
+            with self.updater.alone():
+                self.updater.recover(running=True)  # after the updater, and with every search
+            self.assertEqual([], self.services)  # PicoChess is not stopped for it
+            full.clear()
+            self.assertTrue(self.updater.journal.exists())
+            with self.updater.alone():
+                self.updater.recover(running=False, again=True)
+        self.assertEqual(self.old, self.installed())
+        self.assertEqual("changed here\n", (self.repo / "settings.txt").read_text())
+        self.assertFalse((self.repo / "added.txt").exists())
+        self.assertFalse(self.updater.journal.exists())
+        self.assertEqual([], self.services)
+
+    def test_the_way_back_makes_room_first(self):
+        new = self.publish("new", requirements__txt="chess\nmore\n")
+        for folder in (".update-stage", "venv.new", "venv.old/bin"):
+            self.write(f"picochess/{folder}/file", "")
+        self.write(f"state/releases/{new}/file", "")
+        common.write_file(self.updater.journal, json.dumps({"old": self.old, "new": new, "backup": ""}))
+
+        def look(commit):
+            self.assertEqual(self.old, commit)
+            left = [path for path in (self.updater.stage, self.updater.new_venv, self.updater.old_venv) if path.exists()]
+            self.assertEqual([], left)
+            self.assertFalse((self.updater.releases / new).exists())
+            self.assertTrue((self.updater.venv / "bin/file").exists())  # the old one is back
+
+        with patch.object(self.updater, "reset_after_a_break", Mock(side_effect=look)) as reset:
+            self.assertTrue(self.updater.take_back(restart=False))
+        reset.assert_called_once()
+
+    def test_the_way_back_is_given_up_in_the_end(self):
+        full: list = []
+        with self.full_card(full), self.updater.alone():
+            pass
+        with self.full_card(full):
+            self.fail_on_a_full_card(full)
+            for _ in range(update.WAYS_BACK - 1):
+                self.assertTrue(self.updater.journal.exists())
+                self.assertEqual("halfway", common.read_status()["result"]["way_back"])
+                with self.updater.alone():
+                    self.updater.recover(running=False, again=True)
+        self.assertFalse(self.updater.journal.exists())
+        self.assertEqual("given up", common.read_status()["result"]["way_back"])
+
+    def test_a_failed_way_back_is_noted_without_any_room(self):
+        """Not even root can write a new file: PicoChess must not be stopped again with every search."""
+        full: list = []
+        real = common.write_file
+
+        def write_file(*arguments, **options):
+            if full:
+                raise OSError(28, "No space left on device")
+            real(*arguments, **options)
+
+        with self.full_card(full), patch.object(common, "write_file", write_file):
+            self.publish("new", settings__txt="new\n")
+            self.updater.wait_until_healthy.side_effect = lambda: (full.append(1), self.fail_to_start())
+            with self.updater.alone(), self.assertRaises(OSError):
+                self.updater.update_pico()  # main() reports it
+            self.assertEqual(1, json.loads(self.updater.journal.read_text())["failed"])
+            self.services.clear()
+            for _ in range(3):
+                with self.updater.alone():
+                    try:
+                        self.updater.recover(running=True)
+                    except OSError:  # the state cannot be written either
+                        pass
+            self.assertNotIn("stop", self.services)
+            full.clear()
+            with self.updater.alone():
+                self.updater.recover(running=False, again=True)
+        self.assertEqual(self.old, self.installed())
+        self.assertFalse(self.updater.journal.exists())
+
+    def test_a_journal_that_cannot_be_read_does_not_keep_updates_away(self):
+        new = self.publish("new")
+        self.updater.state_dir.mkdir(parents=True, exist_ok=True)
+        for content in ("", '{"old": "', "[]", "{}", '"text"', "\udcff"):
+            with self.subTest(content):
+                self.updater.journal.write_bytes(content.encode("utf-8", "surrogateescape"))
+                with self.updater.alone():
+                    self.updater.recover(running=True)
+                self.assertFalse(self.updater.journal.exists())
+        self.assertEqual("updated", self.run_update()["code"])
+        self.assertEqual(new, self.installed())
+
+    def test_a_version_installed_by_hand_is_not_replaced_later(self):
+        full: list = []
+        with self.full_card(full):
+            self.fail_on_a_full_card(full)
+        git(self.repo, "checkout", "-q", "-f", "master")
+        git(self.repo, "commit", "-q", "--allow-empty", "-m", "by hand")
+        by_hand = self.installed()
+        with self.updater.alone():
+            self.updater.recover(running=False, again=True)
+        self.assertEqual(by_hand, self.installed())
+        self.assertFalse(self.updater.journal.exists())
+
+    def test_no_update_on_top_of_half_a_version(self):
+        full: list = []
+        with self.full_card(full):
+            self.fail_on_a_full_card(full)
+            self.services.clear()
+            result = self.run_update()
+            self.assertEqual(("halfway", "halfway"), (result["code"], result["way_back"]))
+        self.assertEqual([], self.services)
+        self.assertTrue(self.updater.journal.exists())
+        # Started again with room, it begins with the way back, except during a game.
+        self.updater.wait_until_healthy.side_effect = None
+        for game, code in ((True, "game"), (False, "updated")):
+            with (
+                patch.object(update.Config, "load", return_value=self.updater.config),
+                patch.object(update, "Updater", return_value=self.updater),
+                patch.object(update, "game_running", return_value=game),
+            ):
+                self.assertEqual(0, update.main(["pico"]))
+            self.assertEqual(code, common.read_status()["result"]["code"])
+            self.assertEqual(game, self.updater.journal.exists())
+
+    def test_files_of_a_version_that_was_cut_off_do_not_stay(self):
+        """Git writes the files first and its index at the end."""
+        self.publish("new", added__txt="new\n", **{"own__txt": "from the fork\n"})
+        self.write("picochess/own.txt", "own file of the same name\n")
+        self.write("picochess/mine.txt", "own file\n")
+
+        class PowerCut(BaseException):
+            pass
+
+        def cut_off(*_):
+            self.write("picochess/added.txt", "half")
+            self.write("picochess/own.txt", "from the fork\n")
+            raise PowerCut
+
+        with patch.object(self.updater, "switch", cut_off), self.assertRaises(PowerCut), self.updater.alone():
+            self.updater.update_pico()
+        with self.updater.alone():
+            self.updater.recover(running=False, again=True)
+        self.assertFalse((self.repo / "added.txt").exists())
+        self.assertEqual("own file of the same name\n", (self.repo / "own.txt").read_text())
+        self.assertEqual("own file\n", (self.repo / "mine.txt").read_text())
+
     def test_an_updater_that_was_killed_is_cleaned_up_without_a_restart_of_the_computer(self):
         self.publish("new")
 
@@ -1102,7 +1280,7 @@ class WebTest(ApplianceTestCase, tornado.testing.AsyncHTTPTestCase):
         page = self.fetch("/update").body.decode()
         source = (ROOT / "appliance/update.py").read_text(encoding="utf-8")
         reasons = set(re.findall(r'UpdateError\("(\w+)"', source)) | set(re.findall(r'code="(\w+)"', source))
-        reasons |= {"interrupted", "refused", "game"}
+        reasons |= {"interrupted", "refused", "game", "halfway"}
         known = page[page.index("var PROBLEMS"):page.index("var SAFE")]
         for reason in reasons - {"git"}:
             self.assertRegex(known, rf"\b{reason}: t\(", reason)

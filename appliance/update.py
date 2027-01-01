@@ -54,6 +54,8 @@ UNITS = Path("/etc/systemd/system")
 # Not needed to find out whether a new version starts, and large
 UNTESTED_PATHS = (":!talker", ":!manual", ":!tests", ":!docs", ":!web/picoweb/static")
 FREE_SPACE = 1_000_000_000
+# So often the way back to the old version is tried, at every start of the computer, before it is given up.
+WAYS_BACK = 5
 START_WITHIN = 240.0  # seconds until a new version has to answer; a Pi with a retro engine is slow
 STEADY_FOR = 15.0  # and has to go on running for this time
 GIVE_UP_AFTER = 3  # times that systemd had to start it again
@@ -90,6 +92,7 @@ class Updater:
         self.mirror = self.state_dir / "mirror.git"
         self.releases = self.state_dir / "releases"
         self.journal = self.state_dir / "journal.json"
+        self.given_up = False  # the old version did not come back, and it is not tried any more
         self.stage = self.repo / ".update-stage"
         self.venv = self.repo / "venv"
         self.new_venv = self.repo / "venv.new"
@@ -163,6 +166,8 @@ class Updater:
     def finish(self, kind: str, code: str, ok: bool, detail: str = "", **more: Any) -> None:
         logger.info("%s: %s %s", kind, code, detail)
         result = {"kind": kind, "code": code, "ok": ok, "detail": detail, "time": int(time.time()), **more}
+        if kind == "pico" and not ok:  # the page says that the old version goes on running, unless it is not complete
+            result["way_back"] = "halfway" if self.journal.exists() else "given up" if self.given_up else ""
         self.tell(state="idle", step="", result=result)
 
     @contextmanager
@@ -413,6 +418,8 @@ class Updater:
         try:
             self.refuse_during_game()
             self.tell(state="preparing", kind="pico", step="fetch", result=None)
+            if self.journal.exists():  # the version from before the last update is not complete yet
+                raise UpdateError("space" if shutil.disk_usage(self.repo).free < FREE_SPACE else "halfway")
             old, new = self.check_pico()
             if old == new:
                 self.finish("pico", "current", True)
@@ -441,7 +448,7 @@ class Updater:
         self.tell(state="switching", step="switch")
         try:
             backup = self.save_local_changes(old, new)
-            journal = {"old": old, "new": new, "backup": backup}
+            journal = {"old": old, "new": new, "backup": backup, "failed": 0}
             common.write_file(self.journal, json.dumps(journal))
             os.sync()
             self.service("stop")
@@ -456,7 +463,7 @@ class Updater:
                 self.attempt(self.restart_kiosk)
         except Exception as exc:  # whatever it was, the old version has to come back
             logger.exception("the new version does not work, going back")
-            self.tell(step="back")
+            self.attempt(lambda: self.tell(step="back"))  # with a full card even this fails
             problem = exc if isinstance(exc, UpdateError) else UpdateError("internal", str(exc))
             self.take_back(restart=True)
             if problem.code != "space":
@@ -471,31 +478,96 @@ class Updater:
         self.tell(current=self.describe(new), available=None)
         self.finish("pico", "updated", True, old=old, new=new, backup=backup)
 
-    def take_back(self, restart: bool) -> bool:
-        """Bring back the version from before an update that did not work or was interrupted."""
+    def take_back(self, restart: bool, again: bool = True) -> bool:
+        """Bring back the version from before an update that did not work or was interrupted.
+
+        Returns whether there was something to do. When the old version does not come back, because the
+        card is full for example, the journal stays and the next start of the computer tries it again, a
+        few times. In between nobody does (``again``), PicoChess would only be stopped for it time after time.
+        """
         try:
             journal = json.loads(self.journal.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+            if not (isinstance(journal, dict) and journal.get("old") and journal.get("new")):
+                raise ValueError("no versions in it")
+        except OSError:
+            return False
+        except ValueError as exc:  # it leads nowhere, and no update would ever be installed while it is there
+            logger.error("the journal of the last update cannot be read: %s", exc)
+            self.journal.unlink()
+            return False
+        if journal.get("failed") and not (again and self.still_halfway(journal)):
             return False
         if restart:
             self.attempt(self.service, "stop")
-        self.attempt(self.reset_after_a_break, journal["old"])
-        if journal.get("backup"):
-            self.attempt(self.run, ["cp", "-a", f"{journal['backup']}/.", self.repo], code="space", as_user=True)
+        # What takes no room comes first, and makes some for the rest.
+        for leftover in (self.stage, self.new_venv):
+            if leftover.is_dir():
+                self.attempt(self.remove_as_user, leftover)
+        if journal["new"] != journal["old"]:
+            shutil.rmtree(self.releases / journal["new"], ignore_errors=True)
+        done = True
         if self.old_venv.is_dir():
             self.attempt(self.remove_as_user, self.venv)
-            self.attempt(self.run, ["mv", "-T", self.old_venv, self.venv], code="space", as_user=True)
+            done &= self.attempt(self.run, ["mv", "-T", self.old_venv, self.venv], code="space", as_user=True)
+        done &= self.attempt(self.reset_after_a_break, journal["old"])
+        if done:  # with the index of the old version these are files that nobody would ever remove
+            self.attempt(self.remove_what_was_new, journal["old"], journal["new"])
+        if journal.get("backup"):
+            done &= self.attempt(self.run, ["cp", "-a", f"{journal['backup']}/.", self.repo], code="space", as_user=True)
         release = self.releases / journal["old"]
         if release.is_dir():
-            self.attempt(self.apply_system_files, release)
-        if self.new_venv.is_dir():
-            self.attempt(self.remove_as_user, self.new_venv)
+            done &= self.attempt(self.apply_system_files, release)
         os.sync()
-        self.journal.unlink()
+        if done:
+            self.journal.unlink()
+        elif journal.get("failed", 0) + 1 >= WAYS_BACK:
+            logger.error("the old version does not come back, giving up")
+            self.given_up = True
+            self.journal.unlink()
+        else:
+            logger.error("the old version is not complete; the next start of the computer tries it again")
+            self.attempt(self.note_failure, journal)
         if restart:
             self.attempt(self.service, "start")
             self.attempt(self.restart_kiosk)
         return True
+
+    def note_failure(self, journal: dict[str, Any]) -> None:
+        """Count a way back that failed. On a full card only the digit that is there can be written over."""
+        before = journal.get("failed")
+        journal["failed"] = (before or 0) + 1
+        if before is None:  # from an updater that did not count
+            common.write_file(self.journal, json.dumps(journal))
+            return
+        mark = b'"failed": '
+        with open(self.journal, "r+b") as stream:
+            stream.seek(stream.read().index(mark) + len(mark))
+            stream.write(b"%d" % journal["failed"])  # one digit, WAYS_BACK is less than ten
+            stream.flush()
+            os.fsync(stream.fileno())
+
+    def still_halfway(self, journal: dict[str, Any]) -> bool:
+        """Return whether a way back that failed is still to be done: somebody may have installed a version by hand."""
+        try:
+            if self.installed() in (journal["old"], journal["new"]):
+                return True
+        except UpdateError:  # Git is damaged, which the way back repairs
+            return True
+        logger.info("another version is installed now, the interrupted update is forgotten")
+        self.journal.unlink()
+        return False
+
+    def remove_what_was_new(self, old: str, new: str) -> None:
+        """Remove the files that only the version brought that was taken back.
+
+        Git forgets them when it was cut off after it had written them and before it wrote its index.
+        Files of the same names that were there before are in the backup, which is copied back afterwards.
+        """
+        added = self.git("diff", "-z", "--name-only", "--no-renames", "--diff-filter=A", old, new).split("\0")
+        files = [name for name in added if name and os.path.lexists(self.repo / name)]
+        while files:
+            self.run(["rm", "-f", "--", *files[:500]], code="git", as_user=True)
+            del files[:500]
 
     def reset_after_a_break(self, commit: str) -> None:
         """Put the files of a version back, also when Git itself was cut off in the middle of its work.
@@ -513,12 +585,14 @@ class Updater:
         self.git("reset", "-q", "--hard", commit)
 
     @staticmethod
-    def attempt(step: Any, *arguments: Any, **options: Any) -> None:
-        """Do one step of the way back; the next ones are worth trying even when it fails."""
+    def attempt(step: Any, *arguments: Any, **options: Any) -> bool:
+        """Do one step of the way back; the next ones are worth trying even when it fails. Returns whether it worked."""
         try:
             step(*arguments, **options)
         except (UpdateError, OSError) as exc:
             logger.error("on the way back: %s", exc)
+            return False
+        return True
 
     # -- operating system ---------------------------------------------------------------------
 
@@ -612,8 +686,10 @@ class Updater:
         if everywhere:
             self.attempt(self.run, ["find", self.repo / ".git", *find], code="git", as_user=True)
 
-    def recover(self, running: bool) -> None:
+    def recover(self, running: bool, again: bool = False) -> None:
         """Clean up what an interrupted update left behind.
+
+        ``again``: also try a way back once more that has failed before.
 
         At the start of the computer systemd starts PicoChess afterwards. With ``running`` an
         updater has ended in the middle of its work, and PicoChess has to be started from here.
@@ -625,11 +701,12 @@ class Updater:
             self.attempt(self.run, ["dpkg", "--configure", "-a"], code="system", timeout=1800)
             self.after_system_update(marker)
             self.finish("system", "interrupted", False)
-        if self.take_back(restart=running):
+        if self.take_back(restart=running, again=again):
             self.finish("pico", "interrupted", False)
         elif self.status.get("state") in common.BUSY:
             self.tell(state="idle", step="")
-        for leftover in (self.stage, self.new_venv, *([self.old_venv] if self.venv.is_dir() else [])):
+        halfway = self.journal.exists()  # the old Python may still be needed
+        for leftover in (self.stage, self.new_venv, *([self.old_venv] if self.venv.is_dir() and not halfway else [])):
             if leftover.is_dir():
                 self.attempt(self.remove_as_user, leftover)
         if not running:
@@ -695,7 +772,9 @@ def main(arguments: Optional[Sequence[str]] = None) -> int:
         return 0
     with updater.alone():
         try:
-            updater.recover(running=action != "recover")
+            # A new installation has to begin with a complete version, but nobody is interrupted for it.
+            again = action == "recover" or (action == "pico" and not game_running(updater.config.repo))
+            updater.recover(running=action != "recover", again=again)
             if action != "recover":
                 updater.use_proxy()
             if action in ("check", "autocheck"):

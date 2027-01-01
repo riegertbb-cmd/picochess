@@ -7,10 +7,12 @@ Run with the virtual environment in this folder:
     mcp-server/.venv/Scripts/python.exe mcp-server/picochess_mcp.py  (Windows)
     mcp-server/.venv/bin/python mcp-server/picochess_mcp.py          (Linux, macOS)
 
-Set PICOCHESS_URL to reach PicoChess somewhere other than http://localhost:8080.
+Set PICOCHESS_URL to reach PicoChess somewhere other than http://localhost:8080, and
+PICOCHESS_USER with PICOCHESS_PASSWORD to change settings there.
 """
 
 import asyncio
+import atexit
 import base64
 import csv
 import io
@@ -19,6 +21,7 @@ import logging
 import os
 import re
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -80,6 +83,82 @@ _AUTHENTICATED_OPENER = urllib.request.build_opener(_NoRedirectHandler())
 _REMOTE_AUTH_ACTIONS = frozenset({"new_engine", "new_time", "set_mode", "picotutor"})
 
 
+class _Login:
+    """Fork: sign in to PicoChess like a browser does; see docs/accounts.md.
+
+    The cookie is kept for as long as this server runs and goes only to the actions that need an
+    administrator. The original program has no users of its own. There, and for a user of the operating
+    system (web-system-login), the name and password go along with the request instead.
+    """
+
+    COOKIE = re.compile(r"\bpicochess_login=([^;\s]+)")
+
+    def __init__(self) -> None:
+        self._cookie = ""
+        self._lock = threading.Lock()  # tools run side by side
+
+    def header(self, refused: str = "") -> tuple[str, str]:
+        """Return the header that signs a request in. "refused" is a cookie that PicoChess does not take any more."""
+        with self._lock:
+            if refused and refused == self._cookie:
+                self._cookie = ""
+            if not self._cookie:
+                self._cookie = self._sign_in()
+            if self._cookie:
+                return "Cookie", self._cookie
+        pair = f"{PICOCHESS_USER}:{PICOCHESS_PASSWORD}".encode("utf-8")
+        return "Authorization", f"Basic {base64.b64encode(pair).decode('ascii')}"
+
+    def sign_out(self) -> None:
+        """Do not leave this server behind among the devices of the user."""
+        with self._lock:
+            cookie, self._cookie = self._cookie, ""
+        if cookie:
+            try:
+                self._post({"action": "out"}, cookie).close()
+            except OSError:
+                pass
+
+    def _sign_in(self) -> str:
+        try:
+            with self._post({"action": "in", "name": PICOCHESS_USER, "password": PICOCHESS_PASSWORD}) as response:
+                found = self.COOKIE.search(" ".join(response.headers.get_all("Set-Cookie") or ()))
+                return found.group() if found else ""
+        except urllib.error.HTTPError as exc:
+            if exc.code in (401, 404, 405):  # no such user, or a PicoChess without users
+                exc.close()
+                return ""
+            raise
+
+    @staticmethod
+    def _post(wish: dict[str, str], cookie: str = ""):
+        headers = {"Content-Type": "application/json"}
+        if cookie:
+            headers["Cookie"] = cookie
+        data = json.dumps(wish).encode("utf-8")
+        request = urllib.request.Request(f"{PICOCHESS_URL}/login/action", data=data, headers=headers, method="POST")
+        return _AUTHENTICATED_OPENER.open(request, timeout=REQUEST_TIMEOUT_SECONDS)
+
+
+_login = _Login()
+atexit.register(_login.sign_out)
+
+
+def _open_signed_in(request: urllib.request.Request, timeout: float):
+    """Send a request that needs an administrator, once more if PicoChess has forgotten this server meanwhile."""
+    name, value = _login.header()
+    request.add_header(name, value)
+    try:
+        return _AUTHENTICATED_OPENER.open(request, timeout=timeout)
+    except urllib.error.HTTPError as exc:
+        if exc.code != 401 or name != "Cookie":
+            raise
+        exc.close()
+    request.remove_header(name)
+    request.add_header(*_login.header(refused=value))
+    return _AUTHENTICATED_OPENER.open(request, timeout=timeout)
+
+
 def _request_json(
     path: str, params: dict[str, str], post: bool = False, timeout: float = REQUEST_TIMEOUT_SECONDS
 ) -> dict:
@@ -95,11 +174,8 @@ def _request_json(
     authenticated = bool(
         PICOCHESS_USER and post and path == "/channel" and params.get("action") in _REMOTE_AUTH_ACTIONS
     )
-    if authenticated:
-        login = base64.b64encode(f"{PICOCHESS_USER}:{PICOCHESS_PASSWORD}".encode("utf-8")).decode("ascii")
-        request.add_header("Authorization", f"Basic {login}")
     try:
-        opener = _AUTHENTICATED_OPENER.open if authenticated else urllib.request.urlopen
+        opener = _open_signed_in if authenticated else urllib.request.urlopen
         with opener(request, timeout=timeout) as response:
             body = response.read().decode("utf-8")
     # ToolError reaches the model with its message; other exceptions are reported as crashes.
@@ -107,17 +183,20 @@ def _request_json(
         # PicoChess explains rejections in a JSON "error" field, e.g. why a FEN is invalid.
         reason = ""
         try:
-            reason = json.loads(exc.read().decode("utf-8")).get("error", "")
+            answer = json.loads(exc.read().decode("utf-8"))
+            reason = answer.get("text") or answer.get("error", "")
         except (ValueError, AttributeError, OSError):
             pass
         detail = f": {reason}" if reason else f" (HTTP {exc.code})"
         if exc.code == 401:
             detail = (
-                ": it needs the Pi's login for this from another computer. Set PICOCHESS_USER and"
-                " PICOCHESS_PASSWORD, or change the setting on the Pi"
+                ": from another computer this needs an administrator of PicoChess. Set PICOCHESS_USER and"
+                " PICOCHESS_PASSWORD, or change the setting at the chess computer"
                 if not PICOCHESS_USER
                 else f": the login for user {PICOCHESS_USER} was refused"
             )
+        elif exc.code == 403 and authenticated and reason:
+            detail = f": {reason.rstrip('.')} (signed in as {PICOCHESS_USER})"
         raise ToolError(f"PicoChess rejected the request to {path}{detail}.") from exc
     except OSError as exc:
         raise ToolError(

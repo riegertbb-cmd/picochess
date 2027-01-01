@@ -53,13 +53,20 @@ SETTLE_NS = 5_000_000
 #: More edges in a second than any lever makes: a signal from elsewhere at the
 #: pins. Reading it would cost the time of PicoChess, so the lever is given up.
 FLOOD = 1000
+#: When no position has held for so long, or more positions have come in one
+#: second than any player makes, the signal is called restless: a loose contact,
+#: a magnet too far away or a disturbance. Presses count as before.
+UNREST_NS = 1_000_000_000
+MANY_POSITIONS = 24
+#: So long a restless signal has to be quiet before its position is shown again.
+CALM_NS = 2_000_000_000
 #: So many times at once the waiting edges are read; then the loop gets its turn.
 READS = 4
 #: So many edges wait in the kernel while PicoChess is busy.
 BUFFER = 256
 
 #: States besides ``LEFT`` and ``RIGHT``, which name the end that is down.
-OFF, MIDDLE, FAULT = "off", "middle", "fault"
+OFF, MIDDLE, FAULT, SHAKY = "off", "middle", "fault", "shaky"
 NO_PINS, NO_LIBRARY, DENIED, BUSY = "no_pins", "no_library", "denied", "busy"
 NOISE, FAILED = "noise", "failed"
 
@@ -91,6 +98,8 @@ class Contacts:
         self.levels = levels
         #: Since when the levels have stood without having been counted yet.
         self.since_ns: Optional[int] = None
+        #: Since when no position has held, while ``since_ns`` is set.
+        self.restless_ns = 0
         #: The end that was touched first since the last position that held, and
         #: when. A contact that bounces is dated to its beginning.
         self._touched: Optional[Tuple[str, int]] = None
@@ -103,6 +112,8 @@ class Contacts:
         if levels == self.levels:
             return None
         press = self.settle(moment_ns)
+        if self.since_ns is None:
+            self.restless_ns = moment_ns
         self.levels, self.since_ns = levels, moment_ns
         end = position_of(levels)
         if end in (LEFT, RIGHT) and (self._touched is None or self._touched[0] != end):
@@ -223,6 +234,9 @@ class LeverPins:
         self._warned = False
         self._second_ns = 0
         self._edges = 0
+        self._positions = 0  # how many came in this second
+        self._position = OFF  # the last one that held
+        self._calm_ns = 0  # until then the signal counts as restless
 
     def start(self) -> None:
         """Take the pins. Never raises: ``state`` says what is wrong."""
@@ -231,7 +245,8 @@ class LeverPins:
         try:
             self._pins = self._open()
             self._contacts = Contacts(self._pins.levels())
-            self._warned, self._edges = False, 0
+            self._warned, self._edges, self._positions, self._calm_ns = False, 0, 0, 0
+            self._position = position_of(self._contacts.levels)
             asyncio.get_running_loop().add_reader(self._pins.fileno(), self._read)
         except LeverError as error:
             logger.warning("the lever of the clock cannot be read: %s", error)
@@ -286,21 +301,45 @@ class LeverPins:
                 self._report(self._contacts.settle(self._now_ns()))
             if self._pins is None:  # switched off meanwhile
                 return
-            since = self._contacts.since_ns
+            now, since = self._now_ns(), self._contacts.since_ns
             if since is None:
-                self._set_state(position_of(self._contacts.levels))
+                self._show(position_of(self._contacts.levels), now)
+                again = self._calm_ns if self._calm_ns > now else None
             else:
-                wait = max(0, since + SETTLE_NS - self._now_ns()) / 1_000_000_000
+                if now - self._contacts.restless_ns >= UNREST_NS:
+                    self._restless(now)
+                again = since + SETTLE_NS
+            if again is not None:
+                wait = max(0, again - now) / 1_000_000_000
                 self._alarm = asyncio.get_running_loop().call_later(wait, self._read)
         except Exception:
             # Left in place, a broken file would call here without end.
             logger.exception("the lever of the clock can no longer be read")
             self._give_up(FAILED)
 
-    def _take(self, edges: List[Tuple[int, int, int]], lost: bool) -> None:
-        now = self._now_ns()
+    def _show(self, position: str, now: int) -> None:
+        """A position holds: tell it, unless the signal has been restless until just now."""
+        if position != self._position:
+            self._position = position
+            self._new_second(now)
+            self._positions += 1
+            if self._positions > MANY_POSITIONS:
+                self._restless(now)
+        if now >= self._calm_ns:
+            self._set_state(position)
+
+    def _restless(self, now: int) -> None:
+        if self.state != SHAKY:
+            logger.warning("the lever of the clock: the signal at GPIO %d or %d does not come to rest", *PINS)
+        self._calm_ns = now + CALM_NS
+        self._set_state(SHAKY)
+
+    def _new_second(self, now: int) -> None:
         if now - self._second_ns >= 1_000_000_000:
-            self._second_ns, self._edges = now, 0
+            self._second_ns, self._edges, self._positions = now, 0, 0
+
+    def _take(self, edges: List[Tuple[int, int, int]], lost: bool) -> None:
+        self._new_second(self._now_ns())
         self._edges += len(edges)
         if self._edges > FLOOD:
             logger.error("the lever of the clock: a fast signal at GPIO %d or %d, the pins are left alone", *PINS)
