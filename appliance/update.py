@@ -92,6 +92,7 @@ class Updater:
         self.mirror = self.state_dir / "mirror.git"
         self.releases = self.state_dir / "releases"
         self.journal = self.state_dir / "journal.json"
+        self.given_up = False  # the old version did not come back, and it is not tried any more
         self.stage = self.repo / ".update-stage"
         self.venv = self.repo / "venv"
         self.new_venv = self.repo / "venv.new"
@@ -165,6 +166,8 @@ class Updater:
     def finish(self, kind: str, code: str, ok: bool, detail: str = "", **more: Any) -> None:
         logger.info("%s: %s %s", kind, code, detail)
         result = {"kind": kind, "code": code, "ok": ok, "detail": detail, "time": int(time.time()), **more}
+        if kind == "pico" and not ok:  # the page says that the old version goes on running, unless it is not complete
+            result["way_back"] = "halfway" if self.journal.exists() else "given up" if self.given_up else ""
         self.tell(state="idle", step="", result=result)
 
     @contextmanager
@@ -416,7 +419,7 @@ class Updater:
             self.refuse_during_game()
             self.tell(state="preparing", kind="pico", step="fetch", result=None)
             if self.journal.exists():  # the version from before the last update is not complete yet
-                raise UpdateError("space" if shutil.disk_usage(self.repo).free < FREE_SPACE else "git")
+                raise UpdateError("space" if shutil.disk_usage(self.repo).free < FREE_SPACE else "halfway")
             old, new = self.check_pico()
             if old == new:
                 self.finish("pico", "current", True)
@@ -445,7 +448,7 @@ class Updater:
         self.tell(state="switching", step="switch")
         try:
             backup = self.save_local_changes(old, new)
-            journal = {"old": old, "new": new, "backup": backup}
+            journal = {"old": old, "new": new, "backup": backup, "failed": 0}
             common.write_file(self.journal, json.dumps(journal))
             os.sync()
             self.service("stop")
@@ -484,7 +487,13 @@ class Updater:
         """
         try:
             journal = json.loads(self.journal.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
+            if not (isinstance(journal, dict) and journal.get("old") and journal.get("new")):
+                raise ValueError("no versions in it")
+        except OSError:
+            return False
+        except ValueError as exc:  # it leads nowhere, and no update would ever be installed while it is there
+            logger.error("the journal of the last update cannot be read: %s", exc)
+            self.journal.unlink()
             return False
         if journal.get("failed") and not (again and self.still_halfway(journal)):
             return False
@@ -513,15 +522,29 @@ class Updater:
             self.journal.unlink()
         elif journal.get("failed", 0) + 1 >= WAYS_BACK:
             logger.error("the old version does not come back, giving up")
+            self.given_up = True
             self.journal.unlink()
         else:
             logger.error("the old version is not complete; the next start of the computer tries it again")
-            journal["failed"] = journal.get("failed", 0) + 1
-            self.attempt(common.write_file, self.journal, json.dumps(journal))
+            self.attempt(self.note_failure, journal)
         if restart:
             self.attempt(self.service, "start")
             self.attempt(self.restart_kiosk)
         return True
+
+    def note_failure(self, journal: dict[str, Any]) -> None:
+        """Count a way back that failed. On a full card only the digit that is there can be written over."""
+        before = journal.get("failed")
+        journal["failed"] = (before or 0) + 1
+        if before is None:  # from an updater that did not count
+            common.write_file(self.journal, json.dumps(journal))
+            return
+        mark = b'"failed": '
+        with open(self.journal, "r+b") as stream:
+            stream.seek(stream.read().index(mark) + len(mark))
+            stream.write(b"%d" % journal["failed"])  # one digit, WAYS_BACK is less than ten
+            stream.flush()
+            os.fsync(stream.fileno())
 
     def still_halfway(self, journal: dict[str, Any]) -> bool:
         """Return whether a way back that failed is still to be done: somebody may have installed a version by hand."""

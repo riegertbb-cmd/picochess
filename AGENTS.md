@@ -1695,7 +1695,9 @@ that a computer without the appliance behaves as upstream does.
   that cannot be read, before it resets.
 - The way back first makes room, because a full card is what it fails for. The journal goes only when all of it has
   worked; otherwise the next start of the computer and the next update try again (`WAYS_BACK` times), and no update is
-  installed meanwhile. Files that only the new version had are named by `git diff` and removed, before the backup is copied.
+  installed meanwhile. That it failed is counted by writing over one digit of the journal, which needs no room; without the
+  count every search would stop PicoChess for it. `way_back` in the result keeps the page from saying that the old version
+  runs while it is not complete. Files that only the new version had are named by `git diff` and removed, before the backup is copied.
 - When PicoChess is on the display while an update begins, the new version has to get
   there too: the kiosk is started again, and its page has to touch the file
   `common.page_seen_file()` (`wait_for_display()`). A player without SSH could not get

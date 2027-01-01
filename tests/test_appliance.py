@@ -342,7 +342,8 @@ class UpdaterTest(ApplianceTestCase):
             self.fail_to_start()
 
         self.updater.wait_until_healthy.side_effect = start
-        self.assertEqual("start", self.run_update()["code"])
+        result = self.run_update()
+        self.assertEqual(("start", "halfway"), (result["code"], result["way_back"]))
         self.assertEqual(new, self.installed())  # half a way back
         self.assertEqual("start", self.services[-1])
         return new
@@ -395,9 +396,53 @@ class UpdaterTest(ApplianceTestCase):
             self.fail_on_a_full_card(full)
             for _ in range(update.WAYS_BACK - 1):
                 self.assertTrue(self.updater.journal.exists())
+                self.assertEqual("halfway", common.read_status()["result"]["way_back"])
                 with self.updater.alone():
                     self.updater.recover(running=False, again=True)
         self.assertFalse(self.updater.journal.exists())
+        self.assertEqual("given up", common.read_status()["result"]["way_back"])
+
+    def test_a_failed_way_back_is_noted_without_any_room(self):
+        """Not even root can write a new file: PicoChess must not be stopped again with every search."""
+        full: list = []
+        real = common.write_file
+
+        def write_file(*arguments, **options):
+            if full:
+                raise OSError(28, "No space left on device")
+            real(*arguments, **options)
+
+        with self.full_card(full), patch.object(common, "write_file", write_file):
+            self.publish("new", settings__txt="new\n")
+            self.updater.wait_until_healthy.side_effect = lambda: (full.append(1), self.fail_to_start())
+            with self.updater.alone(), self.assertRaises(OSError):
+                self.updater.update_pico()  # main() reports it
+            self.assertEqual(1, json.loads(self.updater.journal.read_text())["failed"])
+            self.services.clear()
+            for _ in range(3):
+                with self.updater.alone():
+                    try:
+                        self.updater.recover(running=True)
+                    except OSError:  # the state cannot be written either
+                        pass
+            self.assertNotIn("stop", self.services)
+            full.clear()
+            with self.updater.alone():
+                self.updater.recover(running=False, again=True)
+        self.assertEqual(self.old, self.installed())
+        self.assertFalse(self.updater.journal.exists())
+
+    def test_a_journal_that_cannot_be_read_does_not_keep_updates_away(self):
+        new = self.publish("new")
+        self.updater.state_dir.mkdir(parents=True, exist_ok=True)
+        for content in ("", '{"old": "', "[]", "{}", '"text"', "\udcff"):
+            with self.subTest(content):
+                self.updater.journal.write_bytes(content.encode("utf-8", "surrogateescape"))
+                with self.updater.alone():
+                    self.updater.recover(running=True)
+                self.assertFalse(self.updater.journal.exists())
+        self.assertEqual("updated", self.run_update()["code"])
+        self.assertEqual(new, self.installed())
 
     def test_a_version_installed_by_hand_is_not_replaced_later(self):
         full: list = []
@@ -416,7 +461,8 @@ class UpdaterTest(ApplianceTestCase):
         with self.full_card(full):
             self.fail_on_a_full_card(full)
             self.services.clear()
-            self.assertEqual("git", self.run_update()["code"])
+            result = self.run_update()
+            self.assertEqual(("halfway", "halfway"), (result["code"], result["way_back"]))
         self.assertEqual([], self.services)
         self.assertTrue(self.updater.journal.exists())
         # Started again with room, it begins with the way back, except during a game.
@@ -1234,7 +1280,7 @@ class WebTest(ApplianceTestCase, tornado.testing.AsyncHTTPTestCase):
         page = self.fetch("/update").body.decode()
         source = (ROOT / "appliance/update.py").read_text(encoding="utf-8")
         reasons = set(re.findall(r'UpdateError\("(\w+)"', source)) | set(re.findall(r'code="(\w+)"', source))
-        reasons |= {"interrupted", "refused", "game"}
+        reasons |= {"interrupted", "refused", "game", "halfway"}
         known = page[page.index("var PROBLEMS"):page.index("var SAFE")]
         for reason in reasons - {"git"}:
             self.assertRegex(known, rf"\b{reason}: t\(", reason)
