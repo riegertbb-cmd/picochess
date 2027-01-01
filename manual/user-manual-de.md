@@ -658,9 +658,14 @@ Wählt den Sprecher für die Stimme des Benutzers. Stumm deaktiviert diese Stimm
 Hier stehen die Vorlieben für gesprochene Züge. Jede Wahl gilt sofort und bleibt
 gespeichert.
 
-- **Eigene Züge ansagen**: ab Werk aus. PicoChess sagt dann nur die Züge des
-  Gegners an, nach deinen eigenen nur Schach, Matt oder Remis. Hinweise sind
-  davon nicht betroffen. Beim Nachspielen einer Partie wird jeder Zug angesagt.
+- **Angesagte Züge**: keine Züge, nur die des Gegners (ab Werk) oder beide
+  Seiten. Schach, Matt, Patt, Remis und Remisangebot, das Ende der Partie,
+  abgelaufene Zeit und ungültige Züge werden in jedem Fall angesagt. Bei „Keine
+  Züge“ macht PicoChess auch keine Bemerkungen. Hinweise sind davon nicht
+  betroffen. Werden beide Seiten an einem Brett gezogen, ist kein Zug der eines
+  Gegners: Alle Züge hörst du dann nur mit „Beide Seiten“. Beim Nachspielen wird
+  jeder Zug angesagt, außer bei „Keine Züge“. Zwei Spieler an der Schachuhr des
+  Displays werden nicht durch Ansagen gestört.
 - **„Bauer“ mitsagen**: ab Werk „Bauer, E vier“, sonst nur „E vier“.
 - **Schlagen ansagen**: ausführlich („Dame schlägt den Turm auf F drei“) oder
   knapp („Dame schlägt Turm, F drei“). Können zwei Bauern schlagen, wird die
@@ -676,7 +681,10 @@ Aufnahmen hat: alle bei „thorsten“ (Deutsch), alle bis auf die letzte bei
 „clara“ und „kristin“ (Englisch). Nach dem Antippen hörst du ein Beispiel. Ist kein Sprecher gewählt und spricht der Browser, erscheinen
 alle bis auf die letzte.
 
-Ist die Spielerstimme stumm, wird nach eigenen Zügen nichts gesagt.
+Ist die Spielerstimme stumm, wird nach eigenen Zügen nichts gesagt. Spricht
+niemand eine nötige Ansage, etwa weil die Stimme stumm ist oder die Lautstärke auf
+null steht, erscheint sie kurz in großer Schrift auf der Seite. Ein Handy oder PC
+zeigt sie, wenn dort der Ton aus ist.
 
 ### Sprechtempo
 

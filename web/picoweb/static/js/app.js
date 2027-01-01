@@ -3709,6 +3709,7 @@ function getAllInfo() {
         }
         refreshWebGameHeader();  // fork: the words may have come after the header
         window.PicoSound.setWords(data.menu_catalog, data.language);
+        window.PicoGameNotice.setWords(data.menu_catalog);
     }).fail(function () { });
     $.get('/info', { action: 'get_system_info' }, function (data) {
         window.system_info = data;
@@ -4185,6 +4186,9 @@ $(function () {
                         break;
                     case 'BoardView':  // fork: which pieces stand wrong, see board-hints.js
                         window.PicoBoardHints.show(data.msg);
+                        break;
+                    case 'Needed':  // fork: shown when nobody hears it, see game-notice.js
+                        window.PicoGameNotice.needed(data);
                         break;
                     case 'DrawRefused':  // fork: the engine wants to play on, see game-keys.js
                         window.PicoGame.drawRefused();

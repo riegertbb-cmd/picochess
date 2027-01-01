@@ -5,8 +5,8 @@
 allow-onboard-without-auth = Permitir configurar el Wi-Fi sin identificarse desde direcciones privadas, hasta que PicoChess tenga un administrador (docs/accounts.md).
 alt-move = En los modos Normal y «Ponderación activa» se puede ejecutar directamente otra jugada para PicoChess. Desactivado por defecto.
 announce-captures = Anuncio de las capturas: natural («dama captura la torre en F tres», por defecto) o brief («dama captura torre, F tres»). Vale para de:thorsten, en:clara, en:kristin y la voz del navegador.
+announce-moves = Qué jugadas se anuncian: none (ninguna), opponent (solo las del rival, por defecto) o both (ambas). El jaque, el mate, las tablas, el tiempo agotado y las jugadas ilegales se anuncian siempre. Sustituye a announce-own-moves.
 announce-origin = Decir también la casilla de salida en cada jugada («caballo de G uno a F tres»). Si no, solo cuando dos piezas iguales pueden ir allí. Desactivado por defecto.
-announce-own-moves = Anunciar también tus propias jugadas. Las jugadas del rival se anuncian siempre, igual que el jaque, el mate y las tablas tras una jugada tuya. Desactivado por defecto.
 announce-pawn = Decir la palabra «peón» en las jugadas de peón («peón, E cuatro», por defecto) o solo la casilla. Vale para de:thorsten, en:clara, en:kristin y la voz del navegador.
 audio-backend = Reproducción de la voz: native (por defecto) o sox. sox para sistemas solo con ALSA o si prefieres SoX.
 beep-config = Pitidos del DGTPi o sonidos grabados: none (ninguno), some (algunos), all (todos) o sample (tonos por el altavoz, véase beep-sound).

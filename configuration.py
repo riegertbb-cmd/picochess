@@ -308,10 +308,17 @@ class Configuration:
             help="say where a piece comes from with every move: knight from g 1 to f 3 (fork)",
         )
         self.parser.add_argument(
+            "--announce-moves",
+            type=str.lower,
+            choices=["none", "opponent", "both"],
+            default="",
+            help="which moves are said: none, those of the opponent (default) or both; check, mate and draw always (fork)",
+        )
+        self.parser.add_argument(
             "--announce-own-moves",
             type=str_to_bool,
             default=False,
-            help="say the moves that the player makes, too; check and mate are said in any case (fork)",
+            help="replaced by --announce-moves, counts only without it: True means both (fork)",
         )
         self.parser.add_argument("-u", "--enable-update", action="store_true", help="enable picochess updates")
         self.parser.add_argument(

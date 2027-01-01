@@ -26,8 +26,8 @@
     var me = String(Math.random());
     var quiet = false;            // another page of this browser speaks in its place
     var recorded = true;          // PicoChess has a speaker with clips
-    // Sound > Announcements: whether the moves of the player are said, too, and how a move is worded
-    var choices = { own_moves: false, pawn: true, captures: 'natural', origin: false, castling_name: 'short' };
+    // Sound > Announcements: which moves are said (none, opponent, both), and how a move is worded
+    var choices = { moves: 'opponent', pawn: true, captures: 'natural', origin: false, castling_name: 'short' };
     var mode = '';
     var language = 'en';
     var words = {};
@@ -249,9 +249,10 @@
         return board.in_check() ? word('check') : '';
     }
 
-    /** The move of the player: only "Schach" or "Schachmatt" when own moves are not announced. A replay has no own moves. */
-    function ownMoveText(move, board) {
-        return choices.own_moves || mode === 'pgnreplay' ? moveText(move, board) : stateText(board);
+    /** Only "Schach" or "Schachmatt" for a move that is not announced. A replay has no own moves. */
+    function wantedText(move, board, own) {
+        var said = own && mode !== 'pgnreplay' ? choices.moves === 'both' : choices.moves !== 'none';
+        return said ? moveText(move, board) : stateText(board);
     }
 
     /* ── what the page uses ───────────────────────── */
@@ -264,10 +265,14 @@
         moveText: moveText,
         /** `own`: the player has made the move */
         sayMove: function (move, board, own) {
-            if (on && !recorded) { speak(own ? ownMoveText(move, board) : moveText(move, board)); }
+            if (on && !recorded) { speak(wantedText(move, board, own)); }
         },
         /** The end of a game: 'white_wins', 'black_wins', 'draw' or 'over'. */
         sayEnd: function (end) { speak(word(end)); },
+        /** Something else that has to be known, see game-notice.js. */
+        say: speak,
+        /** The browser speaks on this page, because PicoChess has no speaker. */
+        speaksItself: function () { return on && !recorded && mayUseBrowser(); },
         clip: function (audio) {
             if (!on || !audio || !audio.base64) { return; }
             queue.push({ audio: audio, came: Date.now() });

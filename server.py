@@ -64,7 +64,7 @@ from utilities import (
 from audio_volume import set_system_volume
 from lichess.web import handlers as lichess_handlers, may_play as may_play_on_lichess  # fork: see docs/lichess.md
 from accounts.web import Guard, LoginTransform, handlers as account_handlers  # fork: see docs/accounts.md
-from announcements import CHOICES as ANNOUNCEMENTS  # fork: the menu Sound > Announcements
+from announcements import CHOICES as ANNOUNCEMENTS, OLD_OWN_MOVES, moves_from_own  # fork: the menu Sound > Announcements
 from appliance import common as appliance
 import licenses
 import pairing_ipc
@@ -3419,6 +3419,9 @@ class SettingsSaveHandler(ServerRequestHandler):
                     value = str(entry["value"]).strip().lower() if entry["enabled"] else values[0]
                     words = {"yes": "true", "1": "true", "on": "true", "no": "false", "0": "false", "off": "false"}
                     choices.set(name, words.get(value, value))
+            new, old = (entries_by_key.get(key) for key in (ANNOUNCEMENTS["moves"][0], OLD_OWN_MOVES))
+            if choices and old and old["enabled"] and not (new and new["enabled"]):
+                choices.set("moves", moves_from_own(old["value"]))  # a file from before "announce-moves"
 
             hands = self.shared.get("clock_hands")  # fork
             for key, name, unset in (("web-clock", "face", "digits"), ("web-clock-sounds", "sounds", "gong")):

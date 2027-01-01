@@ -49,6 +49,22 @@ Modified files of this fork: `screenplay.py` (nobody can have the board connecte
 or two players have it; without a board a page cannot move for the engine any more, after which the game stood still),
 `boardview/host.py` (no hints for a board that is not connected; they lay over the pieces of the page), `web/picoweb/static/js/app.js` (after "back to the game" the pieces can be moved at once), `tests/test_dispatcher_texts.py`, `tests/test_screenplay.py`, `AGENTS.md`.
 
+## 2027-01-01: Angesagte Züge wählbar, Abwechslung in der Stimme / which moves are announced, and several recordings
+
+The menu Sound > Announcements chooses whether no moves, only those of the opponent (as delivered) or both sides are
+announced (`announce-moves`). It replaces `announce-own-moves`, which still counts in older files. Check, mate, stalemate,
+draw, a draw offer, the end of the time, results and illegal moves on the board are announced in any case; a page where
+nobody hears them shows them in large letters. A speaker may have several recordings of the same words (`check.2.ogg`);
+PicoChess takes one at random, never the same twice in a row.
+
+New files (GPL-3.0-or-later): `takes.py`, `web/picoweb/static/js/game-notice.js`, `tests/test_takes.py`,
+`tests/game_notice_test.js`.
+
+Modified files of the original program: `picotalker.py`, `mainloop.py`, `configuration.py`, `picochess.py`, `server.py`,
+`dgt/api.py`, `picochess.ini.example-*`, `web/picoweb/static/js/app.js`, `web/picoweb/templates/clock.html`,
+`manual/user-manual-*.md`. Also changed: `announcements.py`, `web/sound_texts.py`, `web/settings_help/*.txt`,
+`web/picoweb/static/js/page-sound.js`, `web/picoweb/static/css/game-keys.css`, `docs/{voices,lichess}.md`, `AGENTS.md`, tests.
+
 ## 2027-01-01: Kleine Fehler beseitigt / small faults removed
 
 - The letters and numbers on the board have a rim in the colour of their square and stay readable on the pieces.
