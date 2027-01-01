@@ -90,6 +90,7 @@ class Table(unittest.TestCase):
             shared={},
             appboard=None,
             board_type=EBoard.DGT,
+            dgtboard=SimpleNamespace(connected=True),
             picotutor_mode=lambda: False,
             online_mode=lambda: self.online,
             emulation_mode=lambda: False,

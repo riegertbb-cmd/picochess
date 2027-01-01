@@ -34,6 +34,7 @@ from dgt.translate import DgtTranslate
 from lichess.texts import clock_is_corrected, lichess_is_on
 from lichess.texts import take_position as lichess_take_position
 from lichess.texts import waiting_text_id as lichess_waiting_text_id
+from screenplay import screen_is_on, screen_take_message  # fork: see docs/look.md
 from trainer.gate import trainer_take_message  # fork: see docs/trainer.md
 from twoplayers.host import two_players_take_message
 import pairing_ipc
@@ -1416,6 +1417,8 @@ class DgtDisplay(AppBoardClockMixin, DisplayMsg):
             return  # fork: a position for a lesson of the chess trainer
         if lichess_take_position(message, self):
             return  # fork: Lichess is played on the screen, see lichess/screen.py
+        if screen_take_message(message, self):
+            return  # fork: so is a game against the engine, see screenplay.py
         if lichess_is_on() and isinstance(
             message, (Message.CLOCK_STOP, Message.COMPUTER_MOVE, Message.GAME_ENDS, Message.START_NEW_GAME)
         ):
@@ -1723,6 +1726,7 @@ class DgtDisplay(AppBoardClockMixin, DisplayMsg):
                     or self.dgtmenu.inside_main_menu()
                     or self.dgtmenu.is_no_eboard_spinner_suppressed()
                     or lichess_is_on()  # fork: the times go on, and the pages ask what to do
+                    or screen_is_on()
                 ):
                     await DispatchDgt.fire(message.text)
 

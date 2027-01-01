@@ -589,7 +589,7 @@
         if (!connected) { return { text: t('no_server') }; }
         if (document.querySelector('.dgt-clock-menu-active')) { return { text: message, large: true }; }
         if (window.PicoLichess.line()) { return { text: window.PicoLichess.line() }; }
-        if (!window.PicoLichess.isOn() && byId('picoFooterDgt').classList.contains('footer-disconnected')) { return { text: t('no_board') }; }
+        if (!window.PicoLichess.isOn() && !window.PicoScreenPlay.isOn() && byId('picoFooterDgt').classList.contains('footer-disconnected')) { return { text: t('no_board') }; }
         if (window.webExploreMovesActive) { return { text: t('trying'), back: true }; }
         if (window.PicoGame.drawIsOffered()) { return { text: t('draw_offered'), move: pending ? shortForm(pending) : '' }; }
         if (window.PicoBoardHints.words) { return { text: window.PicoBoardHints.words }; }  // pieces stand wrong

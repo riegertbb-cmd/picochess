@@ -37,6 +37,51 @@ Modified files of this fork: `clockview/`, `appliance/update.py`, `licenses/`, `
 Modified files of the original program: `mcp-server/picochess_mcp.py`, `mcp-server/test_picochess_mcp.py`,
 `mcp-server/README.md`, `mcp-server/setup-mcp-windows.ps1`.
 
+## 2027-01-01: Gegen die Engine ohne Brett spielen / playing against the engine without the board
+
+When the electronic board that is set is not connected, the main page asks before a move and before a new game whether to
+play on the screen; until now such a move got no answer. A board that fails in a game leads to a question, and so does
+one that comes back. The setting of the board stays. In a game begun with White on the screen the own clock runs at once. New
+setting `player-below` (Display > At the bottom). Corrected: with the board turned round the clock with hands showed the
+times of the other side, and its flag stayed down when the clock was set anew.
+
+New files (GPL-3.0-or-later): `screenplay.py`, `web/screen_texts.py`, `web/picoweb/static/js/screen-play.js`,
+`tests/test_screenplay.py`, `tests/screen_play_test.js`.
+
+Changed: `clockhands.py`, `gamekeys.py`, `appboard/host.py`, `boardview/host.py`, `lichess/{host,screen}.py`, `trainer/host.py`,
+`twoplayers/host.py`, `web/menu_translate.py`, `web/settings_help/`, `web/picoweb/static/js/{game-keys,ivory}.js`,
+`web/picoweb/static/css/lichess-view.css`, tests, `docs/{boards,look}.md`, `AGENTS.md`. Modified files of the original program:
+`configuration.py`, `mainloop.py`, `picochess.py`, `server.py`, `dgt/display.py`, `web/picoweb/static/js/app.js`,
+`web/picoweb/templates/clock.html`, the five `picochess.ini.example-*`.
+
+## 2027-01-01: The program could stop when the board came back
+
+Found in the review of playing without the board; the fault came with version 4.4.2 of the original. When a board was
+connected while another text was still shown on its clock, the text "PicoChess" waited for the tags of Git with a lock that
+held up the whole program. It did not answer any more until it was restarted.
+
+Modified file of the original program: `dispatcher.py` (a lock of asyncio, and what has waited comes before what is new).
+
+Modified files of this fork: `screenplay.py` (nobody can have the board connected anew while Lichess, a chess app, the trainer
+or two players have it; without a board a page cannot move for the engine any more, after which the game stood still),
+`boardview/host.py` (no hints for a board that is not connected; they lay over the pieces of the page), `web/picoweb/static/js/app.js` (after "back to the game" the pieces can be moved at once), `tests/test_dispatcher_texts.py`, `tests/test_screenplay.py`, `AGENTS.md`.
+
+## 2027-01-01: Angesagte Züge wählbar, Abwechslung in der Stimme / which moves are announced, and several recordings
+
+The menu Sound > Announcements chooses whether no moves, only those of the opponent (as delivered) or both sides are
+announced (`announce-moves`). It replaces `announce-own-moves`, which still counts in older files. Check, mate, stalemate,
+draw, a draw offer, the end of the time, results and illegal moves on the board are announced in any case; a page where
+nobody hears them shows them in large letters. A speaker may have several recordings of the same words (`check.2.ogg`);
+PicoChess takes one at random, never the same twice in a row.
+
+New files (GPL-3.0-or-later): `takes.py`, `web/picoweb/static/js/game-notice.js`, `tests/test_takes.py`,
+`tests/game_notice_test.js`.
+
+Modified files of the original program: `picotalker.py`, `mainloop.py`, `configuration.py`, `picochess.py`, `server.py`,
+`dgt/api.py`, `picochess.ini.example-*`, `web/picoweb/static/js/app.js`, `web/picoweb/templates/clock.html`,
+`manual/user-manual-*.md`. Also changed: `announcements.py`, `web/sound_texts.py`, `web/settings_help/*.txt`,
+`web/picoweb/static/js/page-sound.js`, `web/picoweb/static/css/game-keys.css`, `docs/{voices,lichess}.md`, `AGENTS.md`, tests.
+
 ## 2027-01-01: Kleine Fehler beseitigt / small faults removed
 
 - The letters and numbers on the board have a rim in the colour of their square and stay readable on the pieces.
@@ -82,6 +127,20 @@ because version 2 changes its interface.
 
 Changed: `licenses/components.json`, `THIRD-PARTY.md`. Modified files of the original program: `requirements.txt`,
 `.github/workflows/issue-agent.yml`, `tests/test_windows_requirements.py`.
+
+## 2027-01-01: Bausteine der Webseite aktualisiert / Libraries of the web page updated
+
+Stockfish.js, the engine in the browser, is at version 19 (was 18): a quarter of the size. jQuery is at 3.8.0 (was 3.6.1),
+DataTables at 1.13.11 (was 1.12.1), its extension Select at 1.7.1 (was 1.4.0). All files are now identical to those of the npm
+packages. The combined file of DataTables is gone, because the page loaded its parts a second time anyway. These
+are the newest versions of their series. The newest of all, jQuery 4.1.0 and DataTables 3.1.8, are major steps that drop or
+rename functions and CSS classes that the page relies on; they are left for a change of their own. The licences have not changed.
+
+Added: `tests/test_web_libraries.py`; `jquery-3.8.0.min.js`, `jquery.dataTables.min.js`, `stockfish-19-lite-single.js` and `.wasm` in
+`web/picoweb/static/js`. Removed there: `jquery-3.6.1.min.js`, `datatables.min.js`, `stockfish.js`, `stockfish.wasm`, and
+`datatables.min.css` in `static/css`. Changed: `dataTables.bootstrap5.min.js`, `dataTables.select.min.js`,
+`dataTables.bootstrap5.min.css`, `select.dataTables.css`, `licenses/components.json`, `THIRD-PARTY.md`, `web/words/ui.json`.
+Modified files of the original program: `app.js`, `clock.html`, `help.html`.
 
 ## 2026-12-31: Lichess auf der Brettseite und am Bildschirm / Lichess on the main page and on the screen
 
@@ -270,6 +329,7 @@ Review before the merge: two signs of the kings for the same position declare on
 Modified files of the original program: `dispatcher.py`, `dgt/translate.py`, `picochess.py`, `mainloop.py`,
 `docs/usage.rst`. Also changed: `docs/boards.md`, `boardview/follow.py`, `boardview/host.py`, `boardview/texts.py`, `dgt/fork_texts.py`,
 `tests/test_fork_clock_texts.py`, `docs/board-hints.md`, `AGENTS.md`.
+
 ## 2026-12-29: The name of the user in the game
 
 Who starts a new game on a page after signing in stands in it with that name, on the page and in the saved PGN. In all other

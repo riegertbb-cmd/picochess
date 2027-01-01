@@ -217,7 +217,7 @@ const tests = {
         const page = open();
         page.sound.setWords(words.de, 'de');
         page.key();
-        page.sound.info({ recorded_voice: false, announcements: { own_moves: false } });
+        page.sound.info({ recorded_voice: false, announcements: { moves: 'opponent' } });
         const move = { piece: 'p', from: 'e2', to: 'e4', flags: 'b', san: 'e4' };
         const say = (own, board) => {
             page.spoken.length = 0;
@@ -230,7 +230,7 @@ const tests = {
         assert.strictEqual(say(true), 'Bauer E 4');
         page.sound.info({ interaction_mode: 'normal' });
         assert.strictEqual(say(true), '');
-        page.sound.info({ announcements: { own_moves: true } });
+        page.sound.info({ announcements: { moves: 'both' } });
         assert.strictEqual(say(true), 'Bauer E 4');
     },
 

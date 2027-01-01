@@ -148,6 +148,7 @@ class TestNewGameWhileTheEngineMoves(unittest.IsolatedAsyncioTestCase):
             setattr(controller, name, lambda: False)
         for name in ("_prepare_engine_move", "_update_variant_shared"):
             setattr(controller, name, MagicMock())
+        controller._prepare_engine_move.side_effect = lambda *_: state.configure_mock(done_computer_fen="announced")
         controller._current_opening_message = MagicMock(return_value=None)
 
         async def sleep(_):

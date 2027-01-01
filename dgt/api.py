@@ -205,6 +205,7 @@ class MessageApi:
     ENGINE_RETRO_INFO = "MSG_ENGINE_RETRO_INFO"
     MOVE_RETRY = "MSG_MOVE_RETRY"
     MOVE_WRONG = "MSG_MOVE_WRONG"
+    ILLEGAL_MOVE = "MSG_ILLEGAL_MOVE"  # fork: a move on the board that is not allowed, for the voice and the pages
     RESTORE_GAME = "MSG_RESTORE_GAME"
     ENGINE_NAME = "MSG_ENGINE_NAME"
     SHOW_TEXT = "MSG_SHOW_TEXT"
@@ -355,6 +356,7 @@ class Message:
     ENGINE_SETUP = ClassFactory(MessageApi.ENGINE_SETUP, ["preserve_pending_move"])
     MOVE_RETRY = ClassFactory(MessageApi.MOVE_RETRY, [])
     MOVE_WRONG = ClassFactory(MessageApi.MOVE_WRONG, [])
+    ILLEGAL_MOVE = ClassFactory(MessageApi.ILLEGAL_MOVE, [])
     RESTORE_GAME = ClassFactory(MessageApi.RESTORE_GAME, [])
     ENGINE_NAME = ClassFactory(MessageApi.ENGINE_NAME, ["engine_name"])
     SHOW_TEXT = ClassFactory(MessageApi.SHOW_TEXT, ["text_string"])

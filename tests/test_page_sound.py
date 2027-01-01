@@ -49,6 +49,13 @@ class PageTest(unittest.TestCase):
         )
         self.assertEqual((0, ""), (done.returncode, done.stderr))
 
+    @unittest.skipUnless(shutil.which("node"), "needs node")
+    def test_what_has_to_be_known_is_shown_where_nobody_hears_it(self):
+        script = ROOT / "web/picoweb/static/js/game-notice.js"
+        command = ["node", str(ROOT / "tests/game_notice_test.js"), str(script), json.dumps({"de": get_menu_catalog("de")})]
+        done = subprocess.run(command, capture_output=True, text=True, timeout=60, check=False)
+        self.assertEqual((0, ""), (done.returncode, done.stderr))
+
     def test_every_language_has_every_word(self):
         self.assertEqual(set(SUPPORTED_LANGUAGES), set(SOUND_TEXTS))
         for language, texts in SOUND_TEXTS.items():

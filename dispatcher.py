@@ -17,7 +17,6 @@
 
 import asyncio
 import logging
-from threading import Lock
 from typing import Dict, Set
 from utilities import AsyncRepeatingTimer  # Ensure AsyncRepeatingTimer is imported from the correct module
 from utilities import DisplayDgt, DispatchDgt, dispatch_queue
@@ -43,7 +42,9 @@ class Dispatcher(DispatchDgt):
         self.tasks: Dict[str, list] = {}  # delayed task array
 
         self.display_hash: Dict[str, int] = {}  # Hash value of clock's display
-        self.process_lock: Dict[str, Lock] = {}
+        # fork: no lock of threading. A command waits while it is handled (the tags of Git are read in a thread), and
+        # the next one for the same clock would hold up the whole program for ever.
+        self.process_lock: Dict[str, asyncio.Lock] = {}
         self.main_loop = main_loop
 
     def register(self, device: str):
@@ -52,7 +53,7 @@ class Dispatcher(DispatchDgt):
         self.devices.add(device)
         self.maxtimer_running[device] = False
         self.clock_connected[device] = False
-        self.process_lock[device] = Lock()
+        self.process_lock[device] = asyncio.Lock()
         self.tasks[device] = []
         self.display_hash[device] = 0
 
@@ -88,6 +89,10 @@ class Dispatcher(DispatchDgt):
         return "web" == dev
 
     async def _stopped_maxtimer(self, dev: str):
+        async with self.process_lock[dev]:  # what has waited comes before what arrives meanwhile
+            await self._process_waiting(dev)
+
+    async def _process_waiting(self, dev: str):
         self.maxtimer_running[dev] = False
         self.dgtmenu.disable_picochess_displayed(dev)
         self.display_hash[dev] = 0  # fork: the time of the text is over, so the same one may come again ("set pieces")
@@ -107,8 +112,7 @@ class Dispatcher(DispatchDgt):
                 message = self.tasks[dev].pop(0)
             except IndexError:
                 break
-            with self.process_lock[dev]:
-                await self._process_message(message, dev)
+            await self._process_message(message, dev)
             if self.maxtimer_running[dev]:  # run over the task list until a maxtime command was processed
                 remaining = len(self.tasks[dev])
                 if remaining:
@@ -202,40 +206,43 @@ class Dispatcher(DispatchDgt):
     async def process_dispatch_message(self, message):
         """Process the dispatch message"""
         for dev in message.devs & self.devices:
-            if self.maxtimer_running[dev]:
-                if hasattr(message, "wait"):
-                    # Prioritize "no e-Board" spinner: do not queue behind existing max timer.
-                    if (
-                        message.wait
-                        and repr(message) == DgtApi.DISPLAY_TEXT
-                        and getattr(message, "maxtime", None) == 0.1
-                    ):
-                        logger.debug("(%s) prioritizing no e-Board display over maxtimer", dev)
-                        self.stop_maxtimer(dev)
-                        self.tasks[dev] = []
-                        self.maxtimer_running[dev] = False
-                    if message.wait and self.maxtimer_running[dev]:
-                        self._prune_analysis_tasks(dev, message)
-                        self.tasks[dev].append(message)
-                        logger.debug("(%s) tasks delayed: %s", dev, self.tasks[dev])
-                        continue
-                    else:
-                        logger.debug("ignore former maxtime - dev: %s", dev)
-                        self.stop_maxtimer(dev)
-                        if self.tasks[dev]:
-                            logger.debug("delete following (%s) tasks: %s", dev, self.tasks[dev])
-                            while self.tasks[dev]:  # but do the last CLOCK_START()
-                                command = self.tasks[dev].pop()
-                                if repr(command) == DgtApi.CLOCK_START:  # clock might be in set mode
-                                    logger.debug("processing (last) delayed clock start command")
-                                    with self.process_lock[dev]:
-                                        await self._process_message(command, dev)
-                                    break
-                            self.tasks[dev] = []
-                else:
-                    logger.debug("command doesnt change the clock display => (%s) max timer ignored", dev)
-            else:
-                logger.debug("(%s) max timer not running => processing command: %s", dev, message)
+            async with self.process_lock[dev]:
+                await self._process_for(message, dev)
 
-            with self.process_lock[dev]:
-                await self._process_message(message, dev)
+    async def _process_for(self, message, dev: str):
+        """Process the message for one clock, now or when the text that is shown is over."""
+        if self.maxtimer_running[dev]:
+            if hasattr(message, "wait"):
+                # Prioritize "no e-Board" spinner: do not queue behind existing max timer.
+                if (
+                    message.wait
+                    and repr(message) == DgtApi.DISPLAY_TEXT
+                    and getattr(message, "maxtime", None) == 0.1
+                ):
+                    logger.debug("(%s) prioritizing no e-Board display over maxtimer", dev)
+                    self.stop_maxtimer(dev)
+                    self.tasks[dev] = []
+                    self.maxtimer_running[dev] = False
+                if message.wait and self.maxtimer_running[dev]:
+                    self._prune_analysis_tasks(dev, message)
+                    self.tasks[dev].append(message)
+                    logger.debug("(%s) tasks delayed: %s", dev, self.tasks[dev])
+                    return
+                else:
+                    logger.debug("ignore former maxtime - dev: %s", dev)
+                    self.stop_maxtimer(dev)
+                    if self.tasks[dev]:
+                        logger.debug("delete following (%s) tasks: %s", dev, self.tasks[dev])
+                        while self.tasks[dev]:  # but do the last CLOCK_START()
+                            command = self.tasks[dev].pop()
+                            if repr(command) == DgtApi.CLOCK_START:  # clock might be in set mode
+                                logger.debug("processing (last) delayed clock start command")
+                                await self._process_message(command, dev)
+                                break
+                        self.tasks[dev] = []
+            else:
+                logger.debug("command doesnt change the clock display => (%s) max timer ignored", dev)
+        else:
+            logger.debug("(%s) max timer not running => processing command: %s", dev, message)
+
+        await self._process_message(message, dev)

@@ -95,14 +95,14 @@
    "section": "web",
    "id": "stockfish-js",
    "name": "Stockfish.js (WASM, lite single)",
-   "version": "18",
-   "author": "Chess.com LLC, Antonio MP and the Stockfish developers; nets: Linmiao Xu",
+   "version": "19.0.2",
+   "author": "Nathan Rugg, Chess.com LLC and the Stockfish developers; net: Chris Bao (sscg13)",
    "license": "GPL-3.0",
    "source": "https://github.com/nmrugg/stockfish.js",
    "status": "clear",
    "note": {
-    "de": "stockfish.wasm ist bytegleich mit dem npm-Paket stockfish 18.0.x. stockfish.js weicht davon ab. Die Lizenz des Netzes nn-9067e33176e ist nicht genannt.",
-    "en": "stockfish.wasm is identical to the one in the npm package stockfish 18.0.x. stockfish.js differs from it. No licence is stated for the net nn-9067e33176e."
+    "de": "Beide Dateien sind bytegleich mit dem npm-Paket stockfish 19.0.2. Die Lizenz des Netzes nn-61e7af4bb97d ist dort nicht eigens genannt.",
+    "en": "Both files are identical to those in the npm package stockfish 19.0.2. It does not state a licence of its own for the net nn-61e7af4bb97d."
    },
    "texts": [
     "GPL-3.0"
@@ -112,7 +112,7 @@
    "section": "web",
    "id": "jquery",
    "name": "jQuery",
-   "version": "3.6.1",
+   "version": "3.8.0",
    "author": "OpenJS Foundation and contributors",
    "license": "MIT",
    "source": "https://github.com/jquery/jquery",
@@ -142,7 +142,7 @@
    "section": "web",
    "id": "datatables",
    "name": "DataTables with Bootstrap 5 and Select",
-   "version": "1.12.1",
+   "version": "1.13.11, Select 1.7.1",
    "author": "SpryMedia Ltd.",
    "license": "MIT",
    "source": "https://datatables.net",

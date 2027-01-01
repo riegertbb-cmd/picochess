@@ -221,11 +221,11 @@
     }
 
     /** Returns the element with the value. change() opens a page of the menu that leads back to the question. */
-    function row(parent, label, change) {
+    function row(parent, label, change, word) {
         var line = make('div', 'gk-row', parent);
         make('span', 'gk-label', line, label);
         var value = make('strong', '', line);
-        button(line, 'gk-change', t('play.change'), function () {
+        button(line, 'gk-change', word || t('play.change'), function () {
             open.end('');
             change();
         });
@@ -250,6 +250,11 @@
         if (appHasBoard()) { return goElsewhere('play.app_on', 'play.to_app', '/appboard'); }
         if (trainerHasBoard()) { return toTrainer(); }
         if (lichess().enabled) { return window.PicoLichess.search(); }
+        if (!window.PicoScreenPlay.isMissing()) { return askForGame(chosen); }
+        return window.PicoScreenPlay.beforeNewGame().then(function (ready) { return ready ? askForGame(chosen) : undefined; });
+    }
+
+    function askForGame(chosen) {
         var side = '';
         var engine = null;
         var time = null;
@@ -270,6 +275,7 @@
             if (info().engine_name) { engine = row(body, t('play.opponent'), function () { change('ovl-engine'); }); }
         }
         if (info().time_label) { time = row(body, t('tile.time'), function () { change('ovl-time'); }); }
+        window.PicoScreenPlay.addRow(body, row);
         button(body, 'gk-change gk-people', t('lv.against_people'), function () { window.location.href = '/lichess'; });
         function change(page) {
             window.picoOverlay.openAt(page, function () { newGame(side); }, side || 'white');
@@ -292,7 +298,7 @@
             if (!value) { return; }
             if (side === 'random') { side = Math.random() < 0.5 ? 'white' : 'black'; }
             closeMenu();
-            if (side) { turnBoard(side); }  // at once, also if it was turned by hand
+            if (side) { turnBoard(sideBelow(side)); }  // at once, also if it was turned by hand
             return send('/channel', 'action=new_game' + (side ? '&side=' + side : ''));
         });
     }
@@ -368,6 +374,9 @@
         if (window.chessground1 && window.chessground1.state.orientation !== side) { byId('flipOrientationBtn').click(); }
     }
 
+    /** The side that belongs below: the player's own, or always White if the player wants that (setting player-below). */
+    function sideBelow(side) { return info().player_below === false ? 'white' : side; }
+
     /** The player's side in a game against an engine or on Lichess, or '' when there is none. */
     function ownSide() {
         if (WITH_ENGINE.indexOf(mode()) < 0 || !info().play_mode) { return ''; }
@@ -386,14 +395,15 @@
     function followSide(waited) {
         countPlies();
         clearTimeout(turnTimer);
-        if (!window.chessground1 || !ownSide() || ownSide() === below) { return; }
+        var side = ownSide() && sideBelow(ownSide());
+        if (!window.chessground1 || !side || side === below) { return; }
         var wait = Math.max(waited ? 0 : TURN_MS, takenBack + TURN_AFTER_TAKEBACK_MS - performance.now());
         if (below && wait > 0) {
             // the moves may tell only a moment later that something was taken back
             turnTimer = setTimeout(function () { followSide(true); }, wait);
             return;
         }
-        below = ownSide();
+        below = side;
         turnBoard(below);
     }
 

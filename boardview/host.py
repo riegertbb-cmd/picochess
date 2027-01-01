@@ -36,6 +36,8 @@ from boardview.follow import Follower, Known, in_hand, is_finished, known_from_a
 from boardview.picture import WAYS, picture, way_of_hints
 from boardview.texts import TEXTS
 from dgt.util import EBoard, Mode, PicoCoach
+from lichess.screen import lichess_board_problem
+from screenplay import board_is_awaited, set_board
 from server import EventHandler
 from trainer.gate import trainer_on, trainer_picture
 from twoplayers.host import two_players_have_pieces
@@ -190,13 +192,17 @@ class BoardHelp:
     def _game_picture(self, way: str) -> dict[str, Any] | None:
         """What has to be put right on the board in a game of PicoChess."""
         state = self.main.state
+        awaited = board_is_awaited(self.main)  # from the screen back to the board: see screenplay.py
         if self.shared.get("board_view_rests"):
             self._seen = None  # how the pieces stood is still wanted afterwards
             return None
+        if set_board(self.main) != EBoard.NOEBOARD and lichess_board_problem(self.main):
+            self._seen = None
+            return None  # the board is not connected, and the hints would lie over the pieces of the page
         if (
             state.dgtmenu is None
-            or self.main.board_type is EBoard.NOEBOARD
-            or self.main.board_type in WITHOUT_PIECES
+            or (self.main.board_type is EBoard.NOEBOARD and not awaited)
+            or set_board(self.main) in WITHOUT_PIECES
             or state.flag_startup  # the last game may still be restored
             or two_players_have_pieces(self.main)
             or (state.interaction_mode == Mode.PONDER and not state.position_checkpoint_restore_pending)
@@ -207,7 +213,7 @@ class BoardHelp:
         if not standing or standing == chess.BaseBoard.empty().board_fen():
             self._forget()
             return None  # not reported yet, or put away
-        asked = bool(state.set_position_ack_pending or state.position_checkpoint_restore_pending)
+        asked = bool(awaited or state.set_position_ack_pending or state.position_checkpoint_restore_pending)
         target_fen = state.set_position_ack_target_fen
         language, over = self._language(), bool(state.game_declared)
         coach = bool(state.coach_triggered) and self._coach_is_asked()

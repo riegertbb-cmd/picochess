@@ -10,7 +10,6 @@
     <link rel="stylesheet" href="/static/css/chessground/chessground.css" />
     <link rel="stylesheet" href="/static/css/chessground/theme.css?v=2" />
     <link rel="stylesheet" href="/static/css/chessground/theme_{{ board }}.css" />
-    <link rel="stylesheet" type="text/css" href="/static/css/datatables.min.css" />
     <link rel="stylesheet" href="/static/css/font-awesome.min.css" />
     {% try %}
     {% if theme=='dark' %}
@@ -22,8 +21,8 @@
     {% except %}
     <link rel="stylesheet" href="/static/css/mdb.dark.min.css" />
     {% end %}
-    <link rel="stylesheet" href="/static/css/select.dataTables.css" />
-    <link rel="stylesheet" href="/static/css/dataTables.bootstrap5.min.css" />
+    <link rel="stylesheet" href="/static/css/select.dataTables.css?v=1.7.1" />
+    <link rel="stylesheet" href="/static/css/dataTables.bootstrap5.min.css?v=1.13.11" />
     <link rel="stylesheet" href="/static/css/base.css?v=21" />
     <link rel="stylesheet" href="/static/css/responsive/mobile.css" />
     <link rel="stylesheet" href="/static/css/responsive/desktop.css" />
@@ -525,7 +524,7 @@
     </style>
 
 
-    <script type="text/javascript" src="/static/js/jquery-3.6.1.min.js"></script>
+    <script type="text/javascript" src="/static/js/jquery-3.8.0.min.js"></script>
     <script>
         // Parche global para prevenir errores de Bootstrap
         (function () {
@@ -552,15 +551,15 @@
             };
         })();
     </script>
-    <script type="text/javascript" src="/static/js/datatables.min.js"></script>
-    <script type="text/javascript" src="/static/js/dataTables.select.min.js"></script>
-    <script type="text/javascript" src="/static/js/dataTables.bootstrap5.min.js"></script>
+    <script type="text/javascript" src="/static/js/jquery.dataTables.min.js?v=1.13.11"></script>
+    <script type="text/javascript" src="/static/js/dataTables.select.min.js?v=1.7.1"></script>
+    <script type="text/javascript" src="/static/js/dataTables.bootstrap5.min.js?v=1.13.11"></script>
     <script type="text/javascript" src="/static/js/bootstrap-5.5.2.min.js"></script>
     <script type="text/javascript" src="/static/js/chess960.min.js"></script>
     <script type="text/javascript" src="/static/js/chessground.min.js"></script>
     <link rel="stylesheet" href="/static/css/boardview.css?v=1" />
-    <link rel="stylesheet" href="/static/css/game-keys.css?v=4" />
-    <link rel="stylesheet" href="/static/css/lichess-view.css?v=2" />
+    <link rel="stylesheet" href="/static/css/game-keys.css?v=5" />
+    <link rel="stylesheet" href="/static/css/lichess-view.css?v=3" />
     <link rel="stylesheet" href="/static/css/account-strip.css?v=1" />
     {% if look == 'ivory' %}
     <script>
@@ -808,7 +807,7 @@
                                                 <!-- SF18 analysis (static header, JS updates content + extra PVs) -->
                                                 <div class="pv-two-row" id="sf18Row">
                                                     <div class="pv-header">
-                                                        <span class="engine-name-badge" title="Web client Stockfish 18">Web</span>
+                                                        <span class="engine-name-badge" title="Web client Stockfish 19">Web</span>
                                                         <div id="sf18Meta"></div>
                                                     </div>
                                                     <div id="sf18Pv1Body" class="pv-container"></div>
@@ -899,16 +898,18 @@
         </script>
         {% if look == 'ivory' %}
         <script type="text/javascript" src="/static/js/clock-dial.js?v=1"></script>
-        <script type="text/javascript" src="/static/js/ivory.js?v=9"></script>
+        <script type="text/javascript" src="/static/js/ivory.js?v=10"></script>
         {% end %}
         <script type="text/javascript" src="/static/js/boardview.js?v=1"></script>
         <script type="text/javascript" src="/static/js/board-hints.js?v=2"></script>
         <script type="text/javascript" src="/static/js/lichess-view.js?v=2"></script>
-        <script type="text/javascript" src="/static/js/game-keys.js?v=5"></script>
+        <script type="text/javascript" src="/static/js/screen-play.js?v=1"></script>
+        <script type="text/javascript" src="/static/js/game-keys.js?v=6"></script>
         <script type="text/javascript" src="/static/js/stay-awake.js?v=1"></script>
         <script type="text/javascript" src="/static/js/account-strip.js?v=4"></script>
-        <script type="text/javascript" src="/static/js/page-sound.js?v=4"></script>
-        <script type="text/javascript" src="/static/js/app.js?v=39-442"></script>
+        <script type="text/javascript" src="/static/js/page-sound.js?v=5"></script>
+        <script type="text/javascript" src="/static/js/game-notice.js?v=1"></script>
+        <script type="text/javascript" src="/static/js/app.js?v=42-442"></script>
         <script>
             document.addEventListener('DOMContentLoaded', function () {
                 // Script del input de movimientos
@@ -1212,7 +1213,9 @@
                 menuCatalog = settings.menu_catalog || {};
                 window.PicoGame.setWords(menuCatalog);
                 window.PicoLichess.setWords(menuCatalog);  // fork
+                window.PicoScreenPlay.setWords(menuCatalog);
                 window.PicoSound.setWords(menuCatalog, settings.language);
+                window.PicoGameNotice.setWords(menuCatalog);
                 window.PicoAccount.setWords(menuCatalog);
                 translateStaticMenu();
             }
@@ -2300,6 +2303,18 @@
                             }).catch(function(){});
                     }
                 },
+                below: {  // fork: see sideBelow() in static/js/game-keys.js
+                    label: 'At the bottom',
+                    items: [
+                        ['Your own pieces', 'True'],
+                        ['Always White',    'False']
+                    ],
+                    getCurrent: function() { return (window._picoSystemInfo || {}).player_below === false ? 'False' : 'True'; },
+                    apply: function(val) {
+                        fetch('/settings/save', {method:'POST', headers:{'Content-Type':'application/json'},
+                            body: JSON.stringify({entries:[{key:'player-below',value:val,enabled:true}]})}).catch(function(){});
+                    }
+                },
                 hands: {  // fork: see clockhands.py and static/js/ivory.js
                     label: 'Clock with hands',
                     note: 'display.hands_note',
@@ -2449,6 +2464,7 @@
                     { icon:'🕕', label:'Clock with hands', key:'hands' },  // fork
                     { icon:'🔔', label:'Sounds of the clock with hands', key:'handsounds' },
                     { icon:'🧩', label:'Setup help', key:'hints' },
+                    { icon:'🔃', label:'At the bottom', key:'below' },
                     { icon:'↳', label:'PGN Lines', key:'pgn-lines' },
                     { icon:'☀️', label:'Screen stays on during a game', key:'awake' }  // fork: stay-awake.js
                 ].filter(function(cat) {
@@ -3611,7 +3627,8 @@
                     { label:'🛠 Audio Backend',  value:'audio-backend' }
                 ] },
                 'announce-group': { path: 'Sound > Announcements', items: [
-                    { label:'💬 Announce own moves', choice:'own_moves' },
+                    { label:'💬 Announced moves', choice:'moves',
+                      subs: { none:'No moves', opponent:"Only the opponent's", both:'Both sides' } },
                     { label:'♟ Say the pawn', choice:'pawn' },
                     { label:'⚔ Announce captures', choice:'captures', subs: { natural:'In full', brief:'Brief' } },
                     { label:'📍 Say the start square', choice:'origin' },
@@ -3643,7 +3660,7 @@
                 _sysGroupShown = group;
                 var source = group ? _sysGroups[group].items.filter(function(it) {
                     // only some speakers have the clips for both ways to say it
-                    if (it.choice && it.choice !== 'own_moves') {
+                    if (it.choice && it.choice !== 'moves') {
                         return (getAnnouncements().offered || []).indexOf(it.choice) >= 0;
                     }
                     return !it.remote || window.PicoSound.isRemote();
@@ -3669,11 +3686,10 @@
                     return it;
                 });
                 renderSubTileGrid(gridEl, items, 0, undefined, function(item) {
-                    if (item.choice) {  // two ways: a tap takes the other one
+                    if (item.choice) {  // a tap takes the next way
                         var now = getAnnouncements()[item.choice];
-                        setAnnouncement(item.choice, item.subs ? Object.keys(item.subs).filter(function(way) {
-                            return way !== now;
-                        })[0] : !now);
+                        var ways = Object.keys(item.subs || {});
+                        setAnnouncement(item.choice, item.subs ? ways[(ways.indexOf(now) + 1) % ways.length] : !now);
                         return;
                     }
                     if (item.value === 'phone-speaker') {

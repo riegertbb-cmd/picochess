@@ -50,6 +50,7 @@ from dgt import fork_texts
 from dgt.api import Dgt, Event, Message
 from dgt.util import BeepLevel, EBoard, Mode, flip_board_fen
 from lichess.host import lichess_online
+from screenplay import leave_screen
 from trainer import brett, gate, lektion as lektionen, texte
 from trainer.ablauf import AUFSTELLEN, ZIEHEN, ZURUECK, Abgelehnt
 from trainer.lernstand import ALTERSSTUFEN, Bild
@@ -875,6 +876,7 @@ class TrainerHost:
         jetzt = time.monotonic()
         menue_offen = False
         if not war_an:
+            leave_screen(self.main, only_for_board=True)
             menue = self.main.state.dgtmenu
             self.mit_brett = self._hat_figuren()
             self.verbunden = self._ist_verbunden()

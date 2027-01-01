@@ -1374,6 +1374,9 @@ var onSnapEnd = async function (source, target) {
         return;
     }
 
+    // fork: without its board nobody would answer this move, so the page asks; see screen-play.js
+    if (await window.PicoScreenPlay.settleMove(movingColor, function () { onSnapEnd(source, target); })) { return; }
+
     var move = await getMove(tmpGame, source, target);
     if (!move) {
         updateChessGround();
@@ -1407,6 +1410,7 @@ var onSnapEnd = async function (source, target) {
         promotion: move.promotion ? move.promotion : ''
     }, function (data) { });
     window.PicoLichess.checkMove();  // fork
+    window.PicoScreenPlay.checkMove();
     updateStatus();
 };
 
@@ -2698,7 +2702,7 @@ function analyze(position_update) {
     }
     if (!window.StockfishModule) {
         if (!window.stockfish) {
-            window.stockfish = new Worker('/static/js/stockfish.js');
+            window.stockfish = new Worker('/static/js/stockfish-19-lite-single.js');
             window.stockfish.onmessage = function (event) {
                 if (event && event.data) {
                     handleMessage(event);
@@ -3632,6 +3636,7 @@ function goToDGTFen() {
             removeHighlights();
             removeArrow();
         }
+        if (window.PicoScreenPlay) { window.PicoScreenPlay.refresh(); }  // fork: without a board the pieces can be moved at once
     }).fail(function (jqXHR, textStatus) {
         dgtClockStatusEl.html(textStatus);
     });
@@ -3704,6 +3709,7 @@ function getAllInfo() {
         }
         refreshWebGameHeader();  // fork: the words may have come after the header
         window.PicoSound.setWords(data.menu_catalog, data.language);
+        window.PicoGameNotice.setWords(data.menu_catalog);
     }).fail(function () { });
     $.get('/info', { action: 'get_system_info' }, function (data) {
         window.system_info = data;
@@ -4180,6 +4186,9 @@ $(function () {
                         break;
                     case 'BoardView':  // fork: which pieces stand wrong, see board-hints.js
                         window.PicoBoardHints.show(data.msg);
+                        break;
+                    case 'Needed':  // fork: shown when nobody hears it, see game-notice.js
+                        window.PicoGameNotice.needed(data);
                         break;
                     case 'DrawRefused':  // fork: the engine wants to play on, see game-keys.js
                         window.PicoGame.drawRefused();

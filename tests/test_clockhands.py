@@ -259,6 +259,31 @@ class WebClockTest(unittest.IsolatedAsyncioTestCase):
         web.set_clock(3725, 9, {"web"})
         self.assertEqual({"white": "1:02.05", "black": "0:00.09"}, web.shared["system_info"]["clock_times"])
 
+    async def test_with_the_board_turned_round_the_left_time_is_that_of_black(self):
+        """DgtDisplay sends the times as they stand on a clock whose left side is Black's then."""
+        hands = ClockHands({"system_info": {}})
+        hands.fallen = ["white", "black"]
+        web = server.WebVr.__new__(server.WebVr)
+        web.shared = {"dgtmenu": Mock(**{"get_flip_board.return_value": True}), "clock_hands": hands, "system_info": {}}
+        web.side_running, web.clock_show_time, web.virtual_timer = ClockSide.NONE, True, Mock()
+        self.addCleanup(server.ModeInfo.set_clock_side, server.ModeInfo.get_clock_side())
+        for place in ("left", "right"):
+            server.ModeInfo.set_clock_side(place)
+            with patch("server.EventHandler.write_to_clients") as send:
+                web.set_clock(3, 60, {"web"})
+            self.assertEqual({"white": "0:01.00", "black": "0:00.03"}, web.shared["system_info"]["clock_times"])
+            text = send.call_args.args[0]["msg"]
+            self.assertRegex(text, r'ctime-white">0:01\.00<')
+            self.assertRegex(text, r'ctime-black">0:00\.03<')
+            self.assertEqual(place == "left", text.index("ctime-black") < text.index("ctime-white"))
+        self.assertEqual(["black"], hands.fallen)  # White has a minute again, Black has not
+        web.side_running, web.clock_show_time = ClockSide.LEFT, False
+        web._last_runclock_time, web._runclock_elapsed_carry = server.time.time(), 1.0
+        web.l_time = 50
+        with patch.object(hands, "tick") as tick, patch.object(server.DisplayMsg, "show", AsyncMock()):
+            await web._runclock()
+        tick.assert_called_once_with(False, 49)
+
     async def test_a_running_clock_ticks(self):
         clock = Mock()
         web = server.WebVr.__new__(server.WebVr)

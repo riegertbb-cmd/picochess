@@ -528,7 +528,7 @@ class HooksTest(unittest.TestCase):
             ("dgt/display.py", "if lichess_take_position(message, self):"),
             ("dgt/display.py", "or lichess_is_on()  # fork"),
             ("dgt/board.py", "def connect_anew(self):"),
-            ("server.py", 'not _lichess_status(self.shared).get("screen")'),
+            ("server.py", 'self.shared["system_info"]["has_board"] = board_counts(self.shared)'),
         ):
             self.assertIn(hook, (ROOT / name).read_text(encoding="utf-8"), name)
 

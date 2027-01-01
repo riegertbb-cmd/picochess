@@ -31,6 +31,7 @@ import chess
 
 from dgt.api import Dgt, Event, Message
 from dgt.util import EBoard, Mode
+from screenplay import leave_screen, set_board
 from twoplayers.feed import Feed, feed
 from twoplayers.table import Host, Stage, Table
 from uci.engine import FairPlayLock
@@ -112,12 +113,12 @@ class TwoPlayersHost(Host):
     @property
     def _reports_moves(self) -> bool:
         """This board tells moves, not positions."""
-        return self.main.board_type == EBoard.CITRINE
+        return set_board(self.main) == EBoard.CITRINE
 
     # ------------------------------------------------- what the table asks for
 
     def why_not(self) -> str:
-        if self.main.board_type == EBoard.NOEBOARD:
+        if set_board(self.main) == EBoard.NOEBOARD:
             return "no_board"
         if FairPlayLock.active() and not self.holds():
             return "online"  # Lichess, or a chess app that uses the board
@@ -140,6 +141,7 @@ class TwoPlayersHost(Host):
 
     def hold(self) -> None:
         FairPlayLock.set_active(True)
+        leave_screen(self.main)
         self._do(self._follow())
 
     def release(self) -> None:

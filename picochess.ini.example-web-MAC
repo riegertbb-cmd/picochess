@@ -237,9 +237,9 @@ enable-setpieces-voice = True
 ## announce-origin: say with every move where the piece comes from, "knight from g 1 to f 3". Without it only when
 ## two pieces of a kind can go there. Default is False.
 #announce-origin = True
-## Fork: say the moves that you make yourself, too. The moves of the opponent are always said,
-## and so are check, mate and draw after a move of your own.
-announce-own-moves = False
+## Fork: which moves are said: none, opponent (only those of the opponent, default) or both. Check, mate, draw, the end
+## of the time and moves that are not allowed are said in any case. Replaces announce-own-moves.
+announce-moves = opponent
 
 ## PicoChess writes PGN files at end of game. This file is created in the 'games' folder
 # pgn-file = games.pgn
@@ -467,6 +467,10 @@ web-board-theme = natural_wood
 ## Show on the web page which pieces stand wrong on the electronic board, and where they belong:
 ## 'blink', 'steady' (without blinking) or 'off'. Default is 'blink'.
 #board-hints = blink
+
+## The pieces of the player stand below on the web page, also with Black. With False White stands below.
+## Turning the board by hand works either way. Default is True.
+#player-below = True
 
 ## How many players the chess trainer keeps, 1 to 1024 (docs/trainer.md)
 #trainer-max-players = 256

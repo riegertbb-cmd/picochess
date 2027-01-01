@@ -5,8 +5,8 @@
 allow-onboard-without-auth = Wifi instellen zonder aanmelden vanaf privéadressen toestaan, tot PicoChess een beheerder heeft (docs/accounts.md).
 alt-move = In de modi Normaal en „Ponderen aan” mag een andere zet voor PicoChess direct worden uitgevoerd. Standaard uit.
 announce-captures = Uitspraak bij slaan: natural ("dame slaat de toren op F drie", standaard) of brief ("dame slaat toren, F drie"). Geldt voor de:thorsten, en:clara, en:kristin en de stem van de browser.
+announce-moves = Welke zetten worden uitgesproken: none (geen), opponent (alleen die van de tegenstander, standaard) of both (beide). Schaak, mat, remise, verstreken tijd en ongeldige zetten worden altijd uitgesproken. Vervangt announce-own-moves.
 announce-origin = Bij elke zet ook het beginveld noemen ("paard van G een naar F drie"). Anders alleen als twee gelijke stukken daarheen kunnen. Standaard uit.
-announce-own-moves = Ook je eigen zetten uitspreken. De zetten van de tegenstander worden altijd uitgesproken, net als schaak, mat en remise na een eigen zet. Standaard uit.
 announce-pawn = Pionzetten met het woord "pion" uitspreken ("pion, E vier", standaard) of alleen met het veld. Geldt voor de:thorsten, en:clara, en:kristin en de stem van de browser.
 audio-backend = Weergave van de stem: native (standaard) of sox. sox voor systemen met alleen ALSA of als je de SoX-speler verkiest.
 beep-config = Pieptonen van de DGTPi of geluidsbestanden: none (geen), some (enkele), all (alle) of sample (tonen uit de luidspreker, zie beep-sound).
@@ -57,6 +57,7 @@ pgn-elo = Je Elo-rating voor het PGN-bestand en voor automatisch aangepaste ster
 pgn-file = PGN-bestand waarin partijen aan het einde worden geschreven (map games).
 pgn-user = Je naam in het PGN-bestand.
 pieces = Stukkenset van de webpagina: cburnett, chessnut, fantasy of merida (standaard).
+player-below = Op de webpagina staan de stukken van de speler onderaan, ook met zwart (standaard True). Bij False staat wit onderaan. Met de hand draaien kan altijd.
 ponder-interval = Hoe lang elke gegevensregel bij wisselende weergave op de klok blijft staan (bv. in de modus Analyse), 1-8 seconden (standaard 3).
 premove = Vooruit gedane zetten herkennen. Standaard aan.
 rating-deviation = Spreiding van je rating voor automatische Elo-aanpassing (begin 350).

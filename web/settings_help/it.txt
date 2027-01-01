@@ -5,8 +5,8 @@
 allow-onboard-without-auth = Consentire la configurazione del Wi-Fi senza accesso da indirizzi privati, finché PicoChess non ha un amministratore (docs/accounts.md).
 alt-move = Nelle modalità Normale e «Ponder attivo» si può eseguire direttamente un'altra mossa per PicoChess. Disattivato di norma.
 announce-captures = Annuncio delle catture: natural («donna cattura la torre in F tre», predefinito) o brief («donna cattura torre, F tre»). Vale per de:thorsten, en:clara, en:kristin e per la voce del browser.
+announce-moves = Quali mosse vengono annunciate: none (nessuna), opponent (solo quelle dell'avversario, predefinito) o both (entrambe). Scacco, matto, patta, tempo scaduto e mosse non valide vengono sempre annunciati. Sostituisce announce-own-moves.
 announce-origin = Dire a ogni mossa anche la casa di partenza («cavallo da G uno in F tre»). Altrimenti solo se due pezzi uguali possono andarci. Disattivato di norma.
-announce-own-moves = Annunciare anche le tue mosse. Le mosse dell'avversario vengono sempre annunciate, come scacco, matto e patta dopo una tua mossa. Disattivato di norma.
 announce-pawn = Dire la parola «pedone» nelle mosse di pedone («pedone, E quattro», predefinito) o solo la casa. Vale per de:thorsten, en:clara, en:kristin e per la voce del browser.
 audio-backend = Riproduzione della voce: native (predefinito) o sox. sox per sistemi solo ALSA o se preferisci SoX.
 beep-config = Segnali acustici del DGTPi o suoni registrati: none (nessuno), some (alcuni), all (tutti) o sample (suoni dall'altoparlante, vedi beep-sound).
@@ -57,6 +57,7 @@ pgn-elo = Il tuo Elo per il PGN e per il livello regolato automaticamente.
 pgn-file = File PGN in cui le partite vengono scritte alla fine (cartella games).
 pgn-user = Il tuo nome nel file PGN.
 pieces = Pezzi della pagina web: cburnett, chessnut, fantasy o merida (predefinito).
+player-below = Sulla pagina web i pezzi del giocatore stanno in basso, anche con il nero (predefinito True). Con False stanno in basso i bianchi. Si può sempre girare a mano.
 ponder-interval = Quanto resta ogni informazione quando il display dell'orologio le alterna (p. es. in modalità Analisi), da 1 a 8 secondi (predefinito 3).
 premove = Riconoscere le mosse anticipate. Attivo di norma.
 rating-deviation = Scarto del tuo punteggio per la regolazione automatica dell'Elo (350 all'inizio).

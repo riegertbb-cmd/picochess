@@ -246,9 +246,19 @@ routing when changing audio, server, or web-client code.
 - The browser speaks with a voice of its own only when PicoChess has no speaker (`recorded_voice` in the system
   info), in the language of the page and with the words of `web/sound_texts.py`. Two voices at once must not happen.
 - Preferences for what is said and how are in `announcements.py` (menu Sound > Announcements). A new one belongs there: it
-  counts at once, is kept in `picochess.ini` and reaches the pages as `announcements` in the system info. Moves of the
-  player are said through `say_own_move()` only: as delivered nothing but check, mate and draw (`say_state()`).
-  `page-sound.js` follows the same rule for the voice of the browser.
+  counts at once, is kept in `picochess.ini` and reaches the pages as `announcements` in the system info. Moves are
+  said through `say_move()` only, which asks `move_is_spoken()` (`announce-moves`: none, opponent, both).
+  `page-sound.js` follows the same rule for the voice of the browser. `announce-own-moves` is the line of older files and
+  counts only without the new one.
+- What everybody has to know (check, mate, stalemate, draw, time, illegal move, result, draw offer; `NEEDED`) goes through
+  `say_needed()`, whatever was chosen. It also tells the pages (`Needed`), and `game-notice.js` shows it where nobody hears
+  it: on the display when PicoChess is silent, elsewhere when the page is. A new announcement of that kind belongs there.
+- `Message.ILLEGAL_MOVE` comes when exactly one piece has rested where no legal move brings it, once for a placement
+  (`IllegalMoves`), also while PicoChess already names wrong squares. It must not come for a legal move that is not complete
+  yet, for a move on its way back, or for the last wrong piece of several.
+- Several recordings of the same words: `check.2.ogg` beside `check.ogg`, see `takes.py`. `pick()` is the last step before the
+  queue; everything before it knows the plain names only. Whoever counts or lists clips leaves the others out
+  (`is_further_take()`).
 - In the browser a clip may never tell that it has ended (the computer was asleep). Every clip has a time limit, and
   what has waited too long is not said any more. A browser lets a page speak only after a tap; until then the key
   shows "off". `tests/page_sound_test.js` plays these cases.
@@ -2252,7 +2262,8 @@ and so does the trainer.
   position of the app; keep that check.
 - `NOEBOARD`, the Citrine and the OSA boards get no hints (`WITHOUT_PIECES`): nobody
   knows where their pieces stand. Neither do two players, nor `Mode.PONDER`, except on
-  the way back to the checkpoint.
+  the way back to the checkpoint. A board that is not connected gets none either: they would lie over the pieces of the page
+  and catch the move that should lead to the question whether to play on the screen.
 - `board-hints.js` puts the view into the page. A tap hides hints until the pieces were
   right once; the lamps of an app stay. The setting `board-hints` (`WAYS`) travels with
   the picture, so that it takes effect at once on every page.
@@ -2302,6 +2313,10 @@ state like `BoardHelp` and only fires `Event.DRAWRESIGN`; the sign of the origin
   (`resign-king.ogg`, `on-f-3.ogg`) stay silent.
 - `dispatcher.py`: when the time of a text is over, `display_hash` is cleared. Otherwise the same text is
   swallowed the next time ("set pieces"), or stays on the clock (`tests/test_dispatcher_texts.py`).
+- `dispatcher.py`: the lock of a clock is an `asyncio.Lock`, unlike in the original (v4.4.2). A command waits while it is
+  handled: the text "PicoChess" reads the tags of Git in a thread. With a `threading.Lock` the next command for the same
+  clock stopped the whole program for ever, for example when a board came back while another text was shown. Never hold a
+  lock of `threading` over an `await`.
 
 ## Starting And Ending A Game On The Page (Fork Feature)
 
@@ -2336,6 +2351,32 @@ The main page has keys for a new game, a draw offer and resigning in both looks;
   announcing it. `move_generation` in the `BEST_MOVE` handler keeps it out of a new game that
   began meanwhile.
 - `OFFER_DRAW` is refused by default while an app or two players have the board. Keep it so.
+
+## Playing On The Screen Without The Board (Fork Feature)
+
+`screenplay.py` lets the player go on on the page when the electronic board that is set is not there; guide:
+[`docs/look.md`](docs/look.md). `web/picoweb/static/js/screen-play.js` asks, words are in `web/screen_texts.py`, and in
+`lichess/view_texts.py` where Lichess asks the same. It is the counterpart of `lichess/screen.py` for games against the engine.
+
+- Exactly one counts, the board or the screen, and the screen only after the player has asked for it. `board_type` is
+  `NOEBOARD` then and `_screen_board_kind` keeps the board that is set. Who needs to know which board it is asks
+  `set_board()`; whether the pages take moves tells `board_counts()`, the only place that decides `has_board`.
+- While the board is there nobody gets to the screen (`why_not()`), and the server refuses moves of a page.
+- A move of a page must never stay without an answer: `missing` in the status makes the page ask before the move. Whatever
+  closes the question without a choice puts the piece back. A new way to make moves on a page has to call `settleMove()` first
+  and `checkMove()` afterwards.
+- Without a board nobody moves for the engine (`_moves_for_the_engine()`): `user_move()` of the original takes such a move and
+  tells no page, and the game stands still.
+- Nothing changes by itself, with one exception: no page is open and somebody moves a piece on the board. A restart goes back
+  to the board; nothing is saved.
+- While the screen counts, positions of the board are noted only (`screen_take_message()`), and an announced move of the
+  engine is made without hands. Whoever takes the board for something else calls `leave_screen()` first.
+- `start_whites_clock()` (`gamekeys.py`) starts the clock only for a game that was begun with White on a page and without a
+  board. Opening a page, a restart and `NEW_GAME` of a board start none. `note_new_game()` lets such a game be replaced
+  although nothing was moved.
+- `player-below` is about the pages only and goes through `sideBelow()` in `game-keys.js`. It never turns the board of the clock
+  round (`get_flip_board()`); with that one turned, the left time of a clock is that of Black (`WebVr.black_left`).
+- `HooksTest` in `tests/test_screenplay.py` checks the hooks. When one fails after a merge from upstream, put it back.
 
 ## Third-Party Components (Fork Feature)
 
@@ -2398,6 +2439,8 @@ rights as `unclear`; do not guess a licence.
   - resigning with the kings on the board (fork feature)
 - `movespeech.py`, `announcements.py`
   - how moves are worded, and the choices for it (fork feature)
+- `screenplay.py`, `web/picoweb/static/js/screen-play.js`
+  - playing against the engine on the screen while the board is not there (fork feature)
 - `gamekeys.py`, `web/picoweb/static/js/game-keys.js`
   - new game with a colour, draw offer, resigning on the main page (fork feature)
 

@@ -656,10 +656,14 @@ Choisit la voix du joueur. Muet désactive cette voix.
 Les préférences pour les coups annoncés. Chaque choix prend effet aussitôt et
 reste enregistré.
 
-- **Annoncer ses propres coups** : désactivé d'origine. PicoChess n'annonce alors
-  que les coups de l'adversaire et, après les vôtres, seulement l'échec, le mat
-  ou la nulle. Les indications ne sont pas concernées. Quand une partie est
-  rejouée, chaque coup est annoncé.
+- **Coups annoncés** : aucun coup, seulement ceux de l'adversaire (d'origine) ou
+  les deux camps. L'échec, le mat, le pat, la nulle et son offre, la fin de la
+  partie, le temps écoulé et les coups illégaux sont toujours annoncés. Avec
+  « aucun coup », PicoChess ne fait pas non plus de remarques. Les indications ne
+  sont pas concernées. Quand les deux camps jouent sur un seul échiquier, aucun
+  coup n'est celui d'un adversaire : ils ne sont tous annoncés qu'avec « les deux
+  camps ». Quand une partie est rejouée, chaque coup est annoncé, sauf avec
+  « aucun coup ». Deux joueurs à la pendule de l'écran ne sont pas dérangés.
 - **Dire « pion »** : d'origine « pion, E quatre », sinon seulement « E quatre
   ».
 - **Annoncer les prises** : en entier (« dame prend la tour en F trois ») ou en
@@ -678,7 +682,10 @@ enregistrements : toutes avec « thorsten » (allemand), toutes sauf la dernièr
 vous entendez un exemple. Si aucune voix n'est choisie et que le navigateur
 parle, toutes apparaissent sauf la dernière.
 
-Si la voix du joueur est muette, rien n'est dit après vos propres coups.
+Si la voix du joueur est muette, rien n'est dit après vos propres coups. Quand
+personne ne dit une annonce nécessaire, par exemple parce que la voix est muette ou
+le volume à zéro, elle apparaît un instant en grandes lettres sur la page. Un
+téléphone ou un PC l'affiche quand son propre son est coupé.
 
 ### Vitesse de la voix
 

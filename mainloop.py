@@ -141,8 +141,10 @@ from lichess.host import LichessHostMixin, lichess_online
 from appliance import common as appliance
 from appliance.web import start_update as start_appliance_update
 from clockhands import flag_falls, gong_first  # fork: the clock with hands on the main page
-from gamekeys import give_black, handle_draw_offer, note_new_game, note_opinion  # fork: see docs/look.md
+from announcements import IllegalMoves  # fork
+from gamekeys import give_black, handle_draw_offer, note_new_game, note_opinion, start_whites_clock  # fork: see docs/look.md
 from boardview.host import no_hints, without_hints  # fork: shows which pieces stand wrong
+from screenplay import screen_take_event  # fork: see docs/look.md
 from twoplayers.host import two_players_hold, two_players_take_event  # fork: see docs/chessclock.md
 from trainer.gate import trainer_on, trainer_take_event  # fork: see docs/trainer.md
 
@@ -163,6 +165,7 @@ from picotutor import PicoTutor
 
 
 logger = logging.getLogger("picochess")
+ILLEGAL_MOVES = IllegalMoves()  # fork: what the players were told of already
 
 
 FLOAT_MIN_BACKGROUND_TIME = 1.0  # how often to send PV,SCORE,DEPTH
@@ -2270,6 +2273,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
             handled_fen = False
         elif fen == self.state.get_board_fen():
             logger.debug("Already in this fen: %s", fen)
+            ILLEGAL_MOVES.fits()  # fork
             self.state.flag_startup = False
             setpieces_switch_pending = bool(
                 self.state.position_mode and self.state.setpieces_switch_anchor_fen
@@ -4565,6 +4569,9 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                     self.state.setpieces_switch_armed = False
                     await self.switch_artwork_window()
 
+                if fen_res and not self.state.game_declared and not self.state.set_position_ack_pending:
+                    if ILLEGAL_MOVES.is_new(self.state.get_move_check_board(), external_fen):
+                        await DisplayMsg.show(Message.ILLEGAL_MOVE())  # fork
                 if (not self.state.position_mode) and fen_res:
                     lifted_piece_char = fen_res[4] if len(fen_res) > 4 else ""
                     is_king_lift = lifted_piece_char in ("K", "k")
@@ -5550,6 +5557,8 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
             return  # fork: two players use the board beside the chess clock
         if await trainer_take_event(self, event):
             return  # fork: a lesson of the chess trainer runs, and the game here rests
+        if screen_take_event(self, event):
+            return  # fork: the moves are made on the screen, see screenplay.py
         if (
             self.state.position_checkpoint_restore_pending
             and isinstance(event, Event.SET_INTERACTION_MODE)
@@ -6616,6 +6625,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
             elif remote_new_game_error is not None:
                 await DisplayMsg.show(Message.SHOW_TEXT(text_string="remote error"))
             await give_black(self, wanted_generation)  # fork
+            await start_whites_clock(self, event, wanted_generation)  # fork
 
         elif isinstance(event, Event.PAUSE_RESUME):
             if self.pgn_mode():
@@ -7473,8 +7483,9 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                             )
 
                             await asyncio.sleep(0.5)
-                            if move_generation != self.state.game_generation:  # fork
-                                logger.info("engine move [%s] dropped: a new game has started", event.move)
+                            if move_generation != self.state.game_generation or not self.state.done_computer_fen:
+                                # fork: a new game has started, or screenplay.py has made the move
+                                logger.info("engine move [%s] dropped: it is not waited for any more", event.move)
                                 return
                             # Push the move and sync variant boards (e.g. 3check counter)
                             # BEFORE firing COMPUTER_MOVE_DONE so that the server-side
@@ -8417,7 +8428,8 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
         if self.board_type != dgt.util.EBoard.NOEBOARD:
             board_connected = getattr(self.dgtboard, "is_connected", None)
             if callable(board_connected):
-                while not board_connected():
+                # fork: without the board the screen can be played on, see screenplay.py
+                while self.board_type != dgt.util.EBoard.NOEBOARD and not board_connected():
                     await asyncio.sleep(0.2)
 
         await self._start_or_stop_analysis_as_needed()  # start analysis if needed

@@ -110,6 +110,9 @@ Forks sind damit nicht geprüft.
 
 ## Wenn PicoChess ein Brett nicht findet
 
+Spielen kannst du trotzdem: Die Webseite fragt dann, ob du [am Bildschirm](look.md#ohne-brett-am-bildschirm-spielen)
+spielen willst.
+
 - Ist es eingeschaltet, geladen und nicht noch mit dem Handy verbunden? Ein Brett mit Bluetooth spricht immer nur
   mit einem Gerät.
 - Bluetooth kann im Betriebssystem gesperrt sein. Auf dem Gerät mit Display hebt PicoChess das für die Bretter mit
