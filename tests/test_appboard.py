@@ -344,6 +344,56 @@ class SessionTest(unittest.IsolatedAsyncioTestCase):
         self.helper.hang_up()
         await until(lambda: ("state", "error", "helper gone") in self.listener.news)
 
+    async def test_a_helper_that_died_is_started_again(self):
+        with patch("appboard.session.RETRY_AFTER", (0.01, 0.01)):
+            await self.board.start("pegasus", START, "My board", False)
+            await until(lambda: len(self.helper.requests) == 1)
+            self.board.set_placement(AFTER_E4)
+            await until(lambda: len(self.helper.requests) == 2)
+            self.helper.hang_up()
+            await until(lambda: len(self.helper.requests) == 3)
+            again = {"do": "start", "board": "pegasus", "placement": AFTER_E4, "name": "My board", "classic": False}
+            self.assertEqual(self.helper.requests[-1], again)
+            self.helper.state("waiting")
+            await until(lambda: self.board.state == "waiting")
+            self.helper.hang_up()
+            await until(lambda: len(self.helper.requests) == 4)
+            with self.assertLogs("appboard.session", "WARNING"):  # the tries are used up
+                self.helper.hang_up()
+                await until(lambda: self.board.state == "error" and not self.board._gone.is_set())
+                await asyncio.sleep(0.05)
+            self.assertEqual((len(self.helper.requests), self.board.reason), (4, "helper gone"))
+
+    async def test_a_helper_that_ran_for_long_gets_all_tries_again(self):
+        with patch("appboard.session.RETRY_AFTER", (0.01,)), patch("appboard.session.STEADY_TIME", -1):
+            await self.board.start("pegasus", START)
+            for number in range(1, 4):
+                await until(lambda: len(self.helper.requests) == number)
+                self.helper.hang_up()
+            await until(lambda: len(self.helper.requests) == 4)
+
+    async def test_a_helper_that_ran_for_long_and_cannot_be_reached_any_more_is_given_up(self):
+        with patch("appboard.session.RETRY_AFTER", (0.001, 0.001)), patch("appboard.session.STEADY_TIME", 0.2):
+            await self.board.start("pegasus", START)
+            await until(lambda: self.helper.requests)
+            await asyncio.sleep(0.25)
+            with patch.object(self.board._link, "open", AsyncMock(side_effect=OSError("no socket"))) as opened:
+                with self.assertLogs("appboard.session", "WARNING"):
+                    self.helper.hang_up()
+                    await until(lambda: opened.await_count >= 2 and not self.board._gone.is_set())
+                await asyncio.sleep(0.05)
+                self.assertEqual((2, "error"), (opened.await_count, self.board.state))
+
+    async def test_no_try_after_switching_off(self):
+        with patch("appboard.session.RETRY_AFTER", (0.05,)):
+            await self.board.start("pegasus", START)
+            await until(lambda: self.helper.requests)
+            self.helper.hang_up()
+            await until(lambda: self.board.state == "error")
+            await self.board.stop()
+            await asyncio.sleep(0.1)
+        self.assertEqual((self.board.state, len(self.helper.requests)), ("off", 1))
+
     async def test_nonsense_from_the_helper_does_no_harm(self):
         await self.board.start("pegasus", START)
         await until(lambda: self.helper.requests)

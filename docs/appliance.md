@@ -104,7 +104,7 @@ Lizenz und Quelle, steht in der Weboberfläche unter „Lizenzen und Quellen“ 
 Paket enthalten. Wer Programme und
 ROMs rechtmäßig besitzt, rüstet sie selbst nach, siehe [install-engines.md](../install-engines.md).
 Updates lassen sie unverändert. Der Menüpunkt der Uhr zum Aktualisieren der Schachprogramme
-(`System`, `Power`) tut auf diesem Gerät deshalb nichts und zeigt `not here`: Im
+(`System`, `Power`) tut auf diesem Gerät deshalb nichts und zeigt `hier nicht`: Im
 Originalprogramm räumt er den Ordner der Schachprogramme samt eigener Einträge beiseite und
 lädt beim nächsten Start das große Paket. Wer das große Paket möchte, nimmt den Weg oben, der
 Vorhandenes erhält.

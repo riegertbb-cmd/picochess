@@ -244,7 +244,7 @@ Status: on record = belegt, likely = wahrscheinlich, unclear = ungeklärt, restr
 | platformdirs | 4.16.0 | The platformdirs developers | MIT | https://pypi.org/project/platformdirs/ | on record |
 | prompt_toolkit | 3.0.53 | Jonathan Slenders | BSD-3-Clause | https://pypi.org/project/prompt-toolkit/ | on record |
 | pycparser | 3.13 | Eli Bendersky | BSD-3-Clause | https://pypi.org/project/pycparser/ | on record |
-| pyee | 16.1.2 | Josh Holbrook | MIT | https://pypi.org/project/pyee/ | on record |
+| pyee | 16.1.2, 13.0.1 | Josh Holbrook | MIT | https://pypi.org/project/pyee/ | on record |
 | pygame | 2.6.1 | pygame community | LGPL | https://pypi.org/project/pygame/ | on record |
 | pygame-ce | 2.5.9 | pygame-ce community | LGPL | https://pypi.org/project/pygame-ce/ | on record |
 | pyserial | 3.5 | Chris Liechti | BSD | https://pypi.org/project/pyserial/ | on record |

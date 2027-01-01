@@ -136,6 +136,7 @@ from web_history import history_scope
 from dispatcher import Dispatcher
 from relay import EngineMatchClient, RelayError
 from appboard.host import AppBoardHostMixin, appboard_on
+import playername  # fork: whose result it is
 from lichess.host import LichessHostMixin, lichess_online
 from appliance import common as appliance
 from appliance.web import start_update as start_appliance_update
@@ -3570,7 +3571,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
         return info
 
     async def update_elo(self, result):
-        if self.engine.is_adaptive:
+        if self.engine.is_adaptive and playername.rating_counts(self.state, self.shared):  # fork: not for others
             self.state.rating = await self.engine.update_rating(
                 self.state.rating,
                 determine_result(result, self.state.play_mode, self.state.game.turn == chess.WHITE),
@@ -5604,6 +5605,11 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
                     await DisplayMsg.show(Message.DGT_FEN(fen=fen, raw=False))
 
         elif isinstance(event, Event.LEVEL):
+            level_engine = getattr(event, "engine_file", None)
+            if level_engine and not EngineProvider.engine_matches(level_engine, self.state.engine_file):
+                # fork: chosen with a queen while that engine was loading, and it did not start
+                logger.info("level %s is not one of the running engine", event.level_name)
+                return
             if event.options:
                 startup_ok = await self.engine.startup(event.options, self.state.rating)
                 if not startup_ok:
@@ -6261,6 +6267,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
             # search must see that its game has been replaced.
             self.state.game_generation += 1
             wanted_generation = self.state.game_generation
+            self._invalidate_user_move_tasks()  # fork: a move that still waits for the engine belongs to the old game
             replaces_black = note_new_game(self, event)  # fork
             self.state.local_timeout_reported = False
             self._clear_set_position_ack()
@@ -8295,7 +8302,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
         elif isinstance(event, Event.UPDATE_PICO):
             if not event.tag and appliance.installed():  # fork: the update page tells how it goes
                 refused = await start_appliance_update(self.shared)
-                text = Message.SHOW_TEXT(text_string="in game" if refused == "game" else "error")
+                text = Message.SHOW_TEXT(text_string="K20_update_in_game" if refused == "game" else "K20_update_error")
                 await DisplayMsg.show(text if refused else Message.UPDATE_PICO())
                 await DisplayMsg.show(Message.EXIT_MENU())
                 return
@@ -8310,7 +8317,7 @@ class MainLoop(LichessHostMixin, AppBoardHostMixin):
 
         elif isinstance(event, Event.UPDATE_ENGINES):
             if appliance.installed():  # fork: that way moves the engines away and fetches the package with ROMs
-                await DisplayMsg.show(Message.SHOW_TEXT(text_string="not here"))
+                await DisplayMsg.show(Message.SHOW_TEXT(text_string="K20_not_here"))
                 await DisplayMsg.show(Message.EXIT_MENU())
                 return
             await DisplayMsg.show(Message.UPDATE_PICO())

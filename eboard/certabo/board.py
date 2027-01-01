@@ -24,6 +24,7 @@ from dgt.api import Message, Dgt
 from dgt.util import ClockIcons
 
 from eboard.certabo.certabo_agent import CertaboAgent
+from twoplayers.host import two_players_position
 
 
 logger = logging.getLogger(__name__)
@@ -40,7 +41,8 @@ class CertaboDisplay(DisplayMsg):
         while True:
             message = await self.msg_queue.get()
             if isinstance(message, (Message.START_NEW_GAME, Message.TAKE_BACK)):
-                self.certabo_board.expect_position(message.game)
+                # after a restart the pieces may be those of two players beside the chess clock
+                self.certabo_board.expect_position(two_players_position() or message.game)
             self.msg_queue.task_done()
 
 

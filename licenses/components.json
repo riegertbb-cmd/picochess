@@ -2301,7 +2301,7 @@
    "section": "python",
    "id": "py-pyee",
    "name": "pyee",
-   "version": "16.1.2",
+   "version": "16.1.2, 13.0.1",
    "author": "Josh Holbrook",
    "license": "MIT",
    "source": "https://pypi.org/project/pyee/",
