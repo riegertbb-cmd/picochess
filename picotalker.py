@@ -1602,7 +1602,7 @@ class PicoTalkerDisplay(DisplayMsg):
                 await self.talk(["set_pieces_sound.ogg"], self.BEEPER)
                 if not self.sample_beeper or self.sample_beeper_level == 0:
                     await self.talk(["set_pieces_sound.ogg"])
-            elif str(message.text_string).startswith("K20_lichess_"):
+            elif str(message.text_string).startswith(("K20_lichess_", "K20_control_")):
                 spoken = await self.talk_if_recorded(message.text_string[4:] + ".ogg")
                 self._tell_needed(["draw_offer"] if message.text_string == "K20_lichess_drawoffer" else [], spoken)
 

@@ -560,6 +560,7 @@
     <link rel="stylesheet" href="/static/css/boardview.css?v=1" />
     <link rel="stylesheet" href="/static/css/game-keys.css?v=5" />
     <link rel="stylesheet" href="/static/css/lichess-view.css?v=3" />
+    <link rel="stylesheet" href="/static/css/control.css?v=1" />
     <link rel="stylesheet" href="/static/css/account-strip.css?v=1" />
     {% if look == 'ivory' %}
     <script>
@@ -903,13 +904,14 @@
         <script type="text/javascript" src="/static/js/boardview.js?v=1"></script>
         <script type="text/javascript" src="/static/js/board-hints.js?v=2"></script>
         <script type="text/javascript" src="/static/js/lichess-view.js?v=2"></script>
-        <script type="text/javascript" src="/static/js/screen-play.js?v=1"></script>
-        <script type="text/javascript" src="/static/js/game-keys.js?v=6"></script>
+        <script type="text/javascript" src="/static/js/control.js?v=2"></script>
+        <script type="text/javascript" src="/static/js/screen-play.js?v=2"></script>
+        <script type="text/javascript" src="/static/js/game-keys.js?v=7"></script>
         <script type="text/javascript" src="/static/js/stay-awake.js?v=1"></script>
-        <script type="text/javascript" src="/static/js/account-strip.js?v=4"></script>
+        <script type="text/javascript" src="/static/js/account-strip.js?v=5"></script>
         <script type="text/javascript" src="/static/js/page-sound.js?v=5"></script>
         <script type="text/javascript" src="/static/js/game-notice.js?v=1"></script>
-        <script type="text/javascript" src="/static/js/app.js?v=42-442"></script>
+        <script type="text/javascript" src="/static/js/app.js?v=43-442"></script>
         <script>
             document.addEventListener('DOMContentLoaded', function () {
                 // Script del input de movimientos
@@ -920,11 +922,12 @@
                     const submitKeyboardMove = async function(move) {
                         move = (move || '').toString().trim();
                         if (!move) return;
-                        await fetch('/channel', {
+                        const answer = await fetch('/channel', {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
                             body: 'action=command&command=' + encodeURIComponent(move)
                         });
+                        window.PicoControl.refused(answer);  // fork: somebody else plays
                     };
                     const focusMoveInput = () => {
                         try {
@@ -986,7 +989,8 @@
                             var _ovl = document.getElementById('pico-menu-overlay');
                             if (_ovl && _ovl.contains(e.target)) return; // overlay is open and was clicked
                             if (e.target !== moveInput && moveInput) {
-                                setTimeout(focusMoveInput, 10);
+                                // fork: nor from a question with something to type in, see game-keys.js
+                                setTimeout(function () { if (!document.querySelector('.gk-types')) { focusMoveInput(); } }, 10);
                             }
                         });
                     }
@@ -1214,6 +1218,7 @@
                 window.PicoGame.setWords(menuCatalog);
                 window.PicoLichess.setWords(menuCatalog);  // fork
                 window.PicoScreenPlay.setWords(menuCatalog);
+                window.PicoControl.setWords(menuCatalog);
                 window.PicoSound.setWords(menuCatalog, settings.language);
                 window.PicoGameNotice.setWords(menuCatalog);
                 window.PicoAccount.setWords(menuCatalog);
@@ -4158,10 +4163,10 @@
                         return;
                     }
                     var question = {sys_shutdown: 'system.shutdown_confirm', sys_reboot: 'system.reboot_confirm'}[action];
-                    var ends = window.PicoLichess.runs() && /^sys_(shutdown|reboot|exit|update)/.test(action);  // fork
+                    var ends = (window.PicoLichess.runs() || window.PicoControl.watches()) && /^sys_(shutdown|reboot|exit|update)/.test(action);  // fork
                     var sure = !question && !ends ? Promise.resolve(true) : window.PicoAsk({  // fork: a dialog of the page
                         title: question ? menuKey(question) : item.label + '?',
-                        text: ends ? menuKey('lv.ends') : '',
+                        text: ends && window.PicoLichess.runs() ? menuKey('lv.ends') : window.PicoControl.watches() ? menuKey('control.ends') : '',
                         choices: [{word: menuKey('play.cancel')}, {word: item.label, value: 'yes', kind: 'danger'}]
                     });
                     sure.then(function(yes) {

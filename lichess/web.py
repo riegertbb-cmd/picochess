@@ -47,6 +47,7 @@ from accounts.web import Guard
 from appliance import common as appliance
 from appliance.network import own_address
 from dgt.api import Event
+from gamecontrol import may_start
 from lichess import page_texts
 from lichess.links import LinkError, Links
 from lichess.session import SEEK_PRESETS
@@ -308,6 +309,8 @@ def handlers(base: Any, shared: Optional[dict], guard: Guard, foreign: Callable[
                 return
             if action in ("on", "seek", "challenge_yes") and not screen and board_problem(shared):
                 self.refuse(board_problem(shared))  # the main loop would refuse it too, but later
+                return
+            if action == "on" and not may_start(self, shared):  # it would end the game of somebody else
                 return
             rated = self.get_argument("rated", "false").lower() in ("1", "true", "yes", "on")
             await Observable.fire(

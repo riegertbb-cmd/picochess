@@ -625,6 +625,7 @@ function shouldAutoExploreWebClientAction() {
 function canSubmitWebBoardMove(movingColor) {
     var psi = window._picoSystemInfo || {};
     if (window.PicoLichess.blocksMove(movingColor)) { return false; }  // fork: see lichess-view.js
+    if (window.PicoControl.watches()) { return false; }  // fork: somebody else plays, see control.js
     if (!isLiveMoveEntryPosition() || !Object.prototype.hasOwnProperty.call(psi, 'has_board')) {
         return false;
     }
@@ -4189,6 +4190,12 @@ $(function () {
                         break;
                     case 'Needed':  // fork: shown when nobody hears it, see game-notice.js
                         window.PicoGameNotice.needed(data);
+                        break;
+                    case 'Control':  // fork: who may control the game, see control.js
+                        window.PicoControl.news(data.msg);
+                        break;
+                    case 'ControlNews':
+                        window.PicoControl.say(data.msg);
                         break;
                     case 'DrawRefused':  // fork: the engine wants to play on, see game-keys.js
                         window.PicoGame.drawRefused();

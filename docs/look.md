@@ -78,8 +78,8 @@ Später geht das in der Frage zu „Neue Partie“, in der Zeile „Deine Züge�
 nicht in eine laufende Partie einsteigen. Nach einem Neustart von PicoChess zählt immer das Brett. Ist keine Seite
 geöffnet und jemand zieht am Brett, zählt es auch ohne Frage.
 
-Solange das Brett verbunden ist, kann kein anderes Gerät am Bildschirm ziehen. Spielst du am Bildschirm, nimmt PicoChess
-wie ohne elektronisches Brett die Züge jeder geöffneten Seite an.
+Solange das Brett verbunden ist, kann niemand am Bildschirm ziehen. Spielst du am Bildschirm, zählen nur die Züge deines
+Geräts. Andere Geräte sehen zu und können anfragen, siehe [Wer die Partie steuert](accounts.md#wer-die-partie-steuert).
 
 **Mit Weiß am Bildschirm läuft deine Uhr ab „Partie starten“**, auch wenn als Brett-Typ „Keines“ eingestellt ist.
 Öffnen oder Neuladen der Seite und ein Neustart von PicoChess starten sie nicht. Mit einem elektronischen Brett beginnt die

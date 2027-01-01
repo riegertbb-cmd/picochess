@@ -86,6 +86,8 @@ class Presence:
         state = self.main.state
         if self._others_play() or self._keeps_its_names():
             return
+        if self._begun_elsewhere():
+            opened = ""  # gamecontrol.py gives that game its name
         player, moved = state.player, bool(state.game.move_stack)
         if opened and (not moved or opened == self._only_one()):
             self.guest = False  # signed in only now, perhaps on the same device
@@ -103,6 +105,12 @@ class Presence:
     def name_for_new_game(self) -> str:
         """Return whose name a game gets that nobody has started on a page. Empty for the one of picochess.ini."""
         return "" if self._others_play() else self._lend(self._stand_in())
+
+    def lent_by(self) -> str:
+        """Return the id of the user who has lent the game their name, see gamecontrol.py."""
+        accounts = self.main.shared.get("accounts")
+        visitor = accounts.who(self._lent) if self._lent and accounts is not None else None
+        return visitor.kennung if visitor is not None else ""
 
     def forget(self) -> None:
         """The game has got its name in another way."""
@@ -137,7 +145,12 @@ class Presence:
     def _stand_in(self) -> str:
         """Return the id of the user whose name may stand in for the missing one."""
         own = str(self.main.shared.get("system_info", {}).get("own_name") or "").strip().casefold()
-        return self._only_one() if own in ("", "player") and not self.guest else ""
+        return self._only_one() if own in ("", "player") and not self.guest and not self._begun_elsewhere() else ""
+
+    def _begun_elsewhere(self) -> bool:
+        """Return whether the game is played on a certain device: then it is not that of who only opens the page."""
+        control = self.main.shared.get("control")
+        return control is not None and control.begun_elsewhere()
 
     def _lend(self, kennung: str) -> str:
         name = self._names.get(kennung, "")

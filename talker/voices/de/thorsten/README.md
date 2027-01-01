@@ -3,7 +3,8 @@
 A fifth German speaker for PicoChess, added in the fork
 [riegertbb-cmd/picochess](https://github.com/riegertbb-cmd/picochess). It has
 every announcement of the other German speakers, the Lichess notices of this
-fork (`lichess_*.ogg`), the short answers of its chess trainer
+fork (`lichess_*.ogg`), the one that somebody else would like to play
+(`control_ask.ogg`), the short answers of its chess trainer
 (`trainer_*.ogg`) and whole moves in one clip.
 
 The clips are computer speech. Nobody was recorded for this folder.

@@ -124,6 +124,9 @@ class TwoPlayersHost(Host):
             return "online"  # Lichess, or a chess app that uses the board
         if self.main.state.interaction_mode in OTHER_MODES:
             return "online"
+        control = self.main.shared.get("control")
+        if control is not None and control.runs():
+            return "taken"  # somebody has a game against the engine, see gamecontrol.py
         return ""
 
     def placement(self) -> Optional[str]:

@@ -17,6 +17,7 @@ from string import Formatter
 from boardview.texts import MENU_TEXTS as BOARD_VIEW_TEXTS
 from lichess.view_texts import LICHESS_TEXTS
 from web.account_texts import ACCOUNT_TEXTS
+from web.control_texts import CONTROL_TEXTS
 from web.game_texts import GAME_TEXTS
 from web.screen_texts import SCREEN_TEXTS
 from web.ivory_texts import IVORY_TEXTS
@@ -1108,6 +1109,7 @@ for _language, _texts in (
     *BOARD_VIEW_TEXTS.items(),
     *GAME_TEXTS.items(),
     *SCREEN_TEXTS.items(),
+    *CONTROL_TEXTS.items(),
     *LICHESS_TEXTS.items(),
     *SOUND_TEXTS.items(),
     *ACCOUNT_TEXTS.items(),

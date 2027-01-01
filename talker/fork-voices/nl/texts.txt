@@ -18,6 +18,7 @@ lichess_noboard = Er is geen bord verbonden.
 lichess_gameon = De partij op Lichess is nog bezig.
 lichess_error = Lie-tsjes meldt een fout.
 lichess_is_off = Lie-tsjes is uitgeschakeld.
+control_ask = Iemand anders wil graag spelen.
 trainer_aufbauen = Bouw de stelling op.
 trainer_steht = Jij bent nu aan de beurt.
 trainer_weiter = Goed, ga door.

@@ -480,6 +480,13 @@ TEXTS: Dict[str, Tuple[Forms, Forms, Forms, Forms]] = {
         ("Tablas rechazadas", "sin tablas", "noTablas", "no tab"),
         ("Patta rifiutata", "niente pat.", "no patta", "nopatt"),
     ),
+    # somebody else asks for the board, see gamecontrol.py
+    "control_ask": (
+        ("Iemand wil spelen", "aanvraag", "aanvraag", "vraag?"),
+        ("Quelqu'un voudrait jouer", "demande", "demande", "demand"),
+        ("Alguien quiere jugar", "peticion", "peticion", "pide"),
+        ("Qualcuno vorrebbe giocare", "richiesta", "richiest", "chiede"),
+    ),
     # where the own king resigns
     "resign_square": (
         ("Opgeven: koning op {}", "opgeven K{}", "opgeef{}", "opg {}"),

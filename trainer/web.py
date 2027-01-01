@@ -56,6 +56,7 @@ from typing import Any, Callable, Optional
 from appliance import common as appliance
 from accounts import texts as account_texts
 from accounts.store import AccountError
+from gamecontrol import may_start
 from trainer import texte
 from trainer.ablauf import Abgelehnt
 from trainer.lernstand import ALTERSSTUFEN, StandFehler
@@ -186,6 +187,8 @@ def handlers(
             if daten is None:
                 return
             nur = only(self)
+            if not trainer.on and not may_start(self, shared):  # the game of somebody else would have to rest
+                return
             try:
                 await trainer.aktion(daten, nur)
             except Abgelehnt as absage:

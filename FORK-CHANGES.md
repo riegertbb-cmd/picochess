@@ -20,6 +20,24 @@ Die Änderungen dieses Forks stammen von Andreas Rieger (GitHub: `riegertbb-cmd`
 und Claude (KI von Anthropic). „riegertbb-cmd“ in den Dateiköpfen steht für
 Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 
+## 2027-01-01: Nur wer spielt, steuert / only who plays controls the game
+
+A game against the engine is controlled by the device it is played on; all others watch. On an electronic board the board, its
+clock and the display always count, and so do the device the game was begun on and every device of the same user. Others can ask,
+and who plays can agree, decline or switch the questions off. Without an answer the game of a guest is handed over after one
+minute (five on a board). The game of a user is saved with its times and ended instead, and only that user can go on with it
+later. The server refuses everything else. Until now every page in the network could move, take back or end any game.
+
+New files (GPL-3.0-or-later): `gamecontrol.py`, `web/control_texts.py`, `web/picoweb/static/js/control.js`,
+`web/picoweb/static/css/control.css`, `tests/test_gamecontrol.py`, `tests/control_test.js`, `control_ask.ogg` of `thorsten`,
+`clara`, `kristin` and in `talker/fork-voices/`.
+
+Changed: `accounts/service.py`, `gamekeys.py`, `presence.py`, `lichess/web.py`, `trainer/web.py`, `twoplayers/host.py`,
+`clockview/chessclock.html`, `dgt/fork_texts.py`, `web/menu_translate.py`, `web/picoweb/static/js/{account-strip,game-keys,screen-play}.js`,
+`web/picoweb/templates/appboard.html`, the `texts.txt` of these speakers, tests, `docs/{accounts,boards,chessclock,look}.md`,
+`AGENTS.md`. Modified files of the original program: `dgt/translate.py`, `picochess.py`, `picotalker.py`, `server.py`,
+`upload_pgn.py`, `mcp-server/README.md`, `web/picoweb/static/js/app.js`, `web/picoweb/templates/clock.html`.
+
 ## 2027-01-01: Menü zeigt eine neue Wahl sofort richtig / the menu keeps showing what was just chosen
 
 After a choice in the menu Tutor (seen with Comment and Coach) the tile could fall back to the value of before, for half a

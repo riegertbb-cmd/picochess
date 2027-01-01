@@ -3,7 +3,7 @@
 The free English speaker of the fork
 [riegertbb-cmd/picochess](https://github.com/riegertbb-cmd/picochess). It has
 every announcement of PicoChess, the notices of this fork (`lichess_*.ogg`,
-`trainer_*.ogg`) and 1355 joined clips that say a move as a sentence
+`trainer_*.ogg`, `control_ask.ogg`) and 1355 joined clips that say a move as a sentence
 (`knight-f-3.ogg`, `queen-takes-the-rook.ogg` + `on-f-3.ogg`,
 `knight-from-g-1.ogg` + `to-f-3.ogg`), like the German speaker
 [`thorsten`](../../de/thorsten/README.md), where the technique is described.

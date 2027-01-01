@@ -7,6 +7,7 @@ from tornado import escape
 
 from utilities import Observable
 from dgt.api import Event
+from gamecontrol import may_control
 
 UPLOAD_BASE_DIR = "/opt/picochess/games"
 UPLOAD_DIR = "uploads"
@@ -15,6 +16,9 @@ if "unittest" not in sys.modules:  # do not create directories while running tes
 
 
 class UploadHandler(tornado.web.RequestHandler):
+    def initialize(self, shared=None):
+        self.shared = shared
+
     def prepare(self):
         # fork: an administrator of PicoChess, no longer a user of the operating system, see docs/accounts.md
         self.settings["guard"].admin(self)
@@ -44,6 +48,10 @@ class UploadHandler(tornado.web.RequestHandler):
             return
 
         file_rel_path = os.path.join(UPLOAD_DIR, original_name)
+
+        # fork: the game would take the place of the one that somebody else plays, see docs/accounts.md
+        if not may_control(self, self.shared, "load_game"):
+            return
 
         try:
             with open(upload_file, "wb") as f:

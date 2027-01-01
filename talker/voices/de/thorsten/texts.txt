@@ -211,6 +211,7 @@ lichess_noboard = Es ist kein Brett verbunden
 lichess_gameon = Die Partie auf Lichess läuft noch
 lichess_error = Lietschess meldet einen Fehler
 lichess_is_off = Lietschess ist ausgeschaltet
+control_ask = Jemand anderes möchte spielen.
 
 # --- chess trainer of this fork (short answers during a lesson, see GESPROCHEN in trainer/texte.py)
 trainer_aufbauen = Bau die Stellung auf.

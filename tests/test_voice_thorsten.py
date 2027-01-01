@@ -327,9 +327,10 @@ class SpokenLichessNoticeTest(unittest.TestCase):
         asyncio.run(PicoTalkerDisplay.process_picotalker_messages(talker, Message.SHOW_TEXT(text_string=text)))
 
     def test_a_notice_is_spoken_by_a_speaker_that_has_the_clip(self):
-        talker = self._talker(str(VOICE))
-        self._show(talker, "K20_lichess_challenge")
-        talker.talk.assert_awaited_once_with(["lichess_challenge.ogg"])
+        for text, clip in (("K20_lichess_challenge", "lichess_challenge.ogg"), ("K20_control_ask", "control_ask.ogg")):
+            talker = self._talker(str(VOICE))
+            self._show(talker, text)
+            talker.talk.assert_awaited_once_with([clip])
 
     def test_other_speakers_stay_silent(self):
         talker = self._talker(str(REPO / "talker" / "voices" / "de" / "christina"))

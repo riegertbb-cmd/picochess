@@ -213,6 +213,19 @@ class PresenceTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual("", self.new_game(player="", guest=True))
         self.assertEqual("Ada", self.new_game(), "the game of the guest is over")
 
+    async def test_a_game_that_is_played_on_another_device(self):
+        elsewhere = True
+        self.shared["control"] = SimpleNamespace(begun_elsewhere=lambda: elsewhere, new_game=lambda **_: None)
+        self.open("a1")
+        self.assertEqual("", await self.look())
+        self.move()
+        self.open("b1")
+        self.pages.pop(0)  # Ben is the only one who looks on
+        self.assertEqual("", await self.look())
+        self.assertEqual("", self.presence.name_for_new_game())
+        elsewhere = False
+        self.assertEqual("Ben", await self.look())
+
     async def test_a_guest_signs_in_before_the_first_move(self):
         self.new_game(player="", guest=True)
         self.open("a1")

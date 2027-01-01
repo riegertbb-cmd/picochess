@@ -1511,6 +1511,7 @@ class HostTest(unittest.IsolatedAsyncioTestCase):
         )
         main = types.SimpleNamespace(
             board_type=board_type,
+            shared={},
             state=state,
             _invalidate_engine_search_results=lambda: self.called.append("invalidate"),
             stop_search_and_clock=note("stop"),
@@ -1606,6 +1607,14 @@ class HostTest(unittest.IsolatedAsyncioTestCase):
             self.main.state.interaction_mode = mode
             self.assertEqual(host.why_not(), "online")
         self.assertEqual(self._install(EBoard.NOEBOARD).why_not(), "no_board")
+
+    async def test_the_board_stays_with_who_plays_against_the_engine(self):
+        host = self._install()
+        control = types.SimpleNamespace(runs=lambda: True)
+        self.main.shared["control"] = control
+        self.assertEqual(host.why_not(), "taken")
+        control.runs = lambda: False
+        self.assertEqual(host.why_not(), "")
 
     async def test_positions(self):
         self._install()

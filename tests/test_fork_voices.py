@@ -15,13 +15,13 @@ LANGUAGES = ("en", "es", "fr", "it", "nl")
 
 def table(folder: Path) -> set:
     lines = (folder / "texts.txt").read_text(encoding="utf-8").splitlines()
-    return {line.split("=")[0].strip() for line in lines if line.startswith(("lichess_", "trainer_"))}
+    return {line.split("=")[0].strip() for line in lines if line.startswith(("lichess_", "trainer_", "control_"))}
 
 
 class ForkVoicesTest(unittest.TestCase):
     def test_every_language_has_everything_that_is_spoken(self):
         wanted = table(REPO / "talker" / "voices" / "de" / "thorsten")
-        self.assertEqual(26, len(wanted))
+        self.assertEqual(27, len(wanted))
         for language in LANGUAGES:
             folder = REPO / FORK_VOICES / language
             with self.subTest(language):

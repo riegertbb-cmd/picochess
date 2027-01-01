@@ -49,7 +49,8 @@
     function guest() {
         if ((info().appboard || {}).enabled) { return 'account.app_on'; }
         if ((info().trainer || {}).enabled) { return 'account.trainer_on'; }
-        return (info().lichess || {}).enabled ? 'account.lichess_on' : '';
+        if ((info().lichess || {}).enabled) { return 'account.lichess_on'; }
+        return window.PicoControl.watches() ? 'control.menu' : '';
     }
 
     /* -- signing in and out ------------------------------------------------- */
@@ -111,7 +112,7 @@
         line.className = refused ? 'pa-refused' : '';
         line.hidden = false;
         if (refused) {
-            var words = t({ user: 'account.refused_user', admin: 'account.refused_admin', other: 'account.refused' }[refused]);
+            var words = t({ user: 'account.refused_user', admin: 'account.refused_admin', other: window.PicoControl.watches() ? 'control.menu' : 'account.refused' }[refused]);
             make('span', 'pa-text', line, words + (choices.length && refused !== 'other' ? ' ' + t('account.later') : ''));
             if (refused !== 'other') { key(line, 'account.sign_in', signIn, true); }
             key(line, refused === 'other' ? 'account.ok' : 'play.cancel', forget);

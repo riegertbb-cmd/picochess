@@ -18,6 +18,7 @@ lichess_noboard = Aucun échiquier n'est connecté.
 lichess_gameon = La partie sur Lichess est encore en cours.
 lichess_error = Li-tchèss signale une erreur.
 lichess_is_off = Li-tchèss est désactivé.
+control_ask = Quelqu'un d'autre voudrait jouer.
 trainer_aufbauen = Mets la position en place.
 trainer_steht = C'est à toi de jouer.
 trainer_weiter = Bien, continue.

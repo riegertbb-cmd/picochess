@@ -197,6 +197,7 @@ lichess_noboard = No electronic board is connected.
 lichess_gameon = The game on Lichess is still running.
 lichess_error = Lee chess reports an error.
 lichess_is_off = Lee chess is switched off.
+control_ask = Somebody else would like to play.
 trainer_aufbauen = Set up the position.
 trainer_steht = It is your turn.
 trainer_weiter = Good, go on.

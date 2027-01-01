@@ -48,6 +48,10 @@ den nächsten Start. Wie es bei Certabo, Sentio und Citrine ist, steht unten.
 zum Handy. Zusammen mit einem Brett, das PicoChess über Bluetooth liest, geht es deshalb nicht; PicoChess sagt das
 beim Einschalten. Bretter mit Kabel gehen.
 
+**Andere Geräte:** Wer auf der Webseite die Tasten für eine Partie am Brett benutzen darf, steht unter
+[Wer die Partie steuert](accounts.md#wer-die-partie-steuert). Möchte jemand anderes spielen, sagen es Uhr und Stimme; die nächste
+bewegte Figur lehnt ab.
+
 ## Was bei den einzelnen Brettern anders ist
 
 **Certabo.** PicoChess lernt bei jedem Start in der Grundstellung, welche Figur welchen Chip hat. Zusätzliche

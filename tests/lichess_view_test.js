@@ -56,7 +56,7 @@ async function open(lichess, state) {
         _picoSystemInfo: { interaction_mode: 'normal', has_board: true, lichess }, location: { href: '' }, currentPosition: { fen: 'one' },
         chessground1: { state: { orientation: 'white' }, set() {}, getFen: () => '', setShapes() {}, setAutoShapes() {} },
         updateChessGround() { page.moved++; }, setWebExploreMode(on) { page.tries = on; }, dispatchEvent() {},
-        localizeSanPieceLetters: (san) => san, analysisClockLanguage: () => 'en', PicoBoardHints: { refresh() {} }, picoOverlay: { close() {} }
+        localizeSanPieceLetters: (san) => san, analysisClockLanguage: () => 'en', PicoBoardHints: { refresh() {} }, PicoControl: { watches: () => false }, picoOverlay: { close() {} }
     };
     const timers = [];
     const fetch = (address, options) => {

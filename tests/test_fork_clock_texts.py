@@ -36,7 +36,7 @@ def ids() -> set:
         | set(APPBOARD)
         | {f"trainer_{name}" for name in UHRTEXTE}
         | set(APPLIANCE)
-        | {retro_roms.CLOCK_TEXT_ID, RESIGN_TEXT_ID, "draw_refused"}
+        | {retro_roms.CLOCK_TEXT_ID, RESIGN_TEXT_ID, "draw_refused", "control_ask"}
     )
 
 
