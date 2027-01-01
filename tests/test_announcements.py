@@ -157,7 +157,6 @@ class IllegalMoveTest(unittest.TestCase):
             with self.subTest(fen=fen, changes=changes):
                 self.assertEqual(expected, self.after(fen, *changes))
 
-
     def test_a_move_that_is_taken_back(self):
         taking = "4k3/8/8/3r4/8/8/8/3QK3 w - - 0 1"
         castling = "4k3/p7/8/8/8/8/8/R3K2R w KQ - 0 1"
