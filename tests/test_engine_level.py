@@ -167,6 +167,23 @@ class QueenOnTheBoardTest(SelectionHarness):
         await self.play(await self.queen(QUEEN_LEVEL, SAVED, LEVELS))
         self.assertEqual("Level@1", self.ini["engine-level"])
 
+    async def test_a_level_for_an_engine_that_then_fails_is_dropped(self):
+        # the queen comes while the new engine is loading; its level waits in the main loop until that is over
+        level = await self.queen(QUEEN_LEVEL, CHOSEN, LEVELS)
+        await self.play(await self.queen(QUEEN_ENGINE, CHOSEN, LEVELS), False, True)
+        self.controller.engine.startup = AsyncMock(return_value=True)
+        before = (self.controller.state.engine_level, self.controller.state.new_engine_level)
+        await self.play(level)
+        self.controller.engine.startup.assert_not_awaited()
+        self.assertEqual(before, (self.controller.state.engine_level, self.controller.state.new_engine_level))
+        self.assertEqual({"engine": SAVED, "engine-level": "Level@9"}, self.ini)
+
+    async def test_a_level_for_an_engine_that_has_started_meanwhile_counts(self):
+        level = await self.queen(QUEEN_LEVEL, CHOSEN, {"Level@5": {"Level": "5"}})
+        await self.play(await self.queen(QUEEN_ENGINE, CHOSEN, LEVELS), True)
+        await self.play(level)
+        self.assertEqual({"engine": CHOSEN, "engine-level": "Level@5"}, self.ini)
+
     async def test_a_level_of_an_old_online_engine_is_not_saved(self):
         del self.controller.online_mode, self.controller.legacy_online_engine
         self.controller.engine.get_name = Mock(return_value="OnlineFICS")

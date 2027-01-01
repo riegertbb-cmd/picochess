@@ -764,6 +764,10 @@ class CertaboDisplayTest(unittest.IsolatedAsyncioTestCase):
         await display.msg_queue.put(Message.TAKE_BACK(game=second))
         await display.msg_queue.join()
         agent.return_value.expect_position.assert_called_with(second)
+        with patch("eboard.certabo.board.two_players_position", return_value=first):  # beside the chess clock
+            await display.msg_queue.put(Message.START_NEW_GAME(game=second, newgame=False))
+            await display.msg_queue.join()
+        agent.return_value.expect_position.assert_called_with(first)
 
 
 class CitrineTest(unittest.IsolatedAsyncioTestCase):

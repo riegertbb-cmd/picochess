@@ -851,8 +851,9 @@ writes them: both after a successful engine change, the level alone for
 level before an engine change. While another engine stands in for the saved one
 (`MainLoop._engine_stands_in`), or a remote, old online or PGN engine runs, no
 level is saved on its own. Lichess does not count here: it leaves the engine as
-it is. Known gap: a queen that chooses a level while another engine is still
-loading writes that engine's level, and it stays if the change then fails.
+it is. A queen can choose a level while another engine is still loading. The event
+waits until that is over and names its engine (`engine_file`); when that one failed,
+the level is dropped.
 
 ## New Game After A Result (Fork)
 
@@ -1444,6 +1445,8 @@ Processes and packages:
   boards with BlueZ over D-Bus: BlueZ 5.82 with kernel 6.18 or newer (Raspberry
   Pi OS Trixie) cannot advertise that way. While the mode is on, everything else
   on the computer that uses Bluetooth pauses.
+- When the helper dies, `AppBoard._revive()` starts it again, a few times in a row with growing pauses; only then the
+  error stays. What Bumble needs is pinned in `appboard/requirements.txt` as well.
 - The helper serves one client at a time; the next one waits a few seconds for
   its turn. It is started by its systemd socket and ends when nobody needs it.
   The units in `etc/` take every other right away from it.
@@ -1701,7 +1704,7 @@ that a computer without the appliance behaves as upstream does.
   (`Event.UPDATE_ENGINES`: clock menu, `sys_update_engines` of `/channel`) moves the engine
   folder with the user's own entries to a backup and fetches the large package, which
   contains ROMs, at the next start. On an appliance `update_pico_engines()` does nothing,
-  the clock shows `not here`, and the computer is not restarted. Nothing on an appliance
+  the clock shows `not here` (`appliance/texts.py`), and the computer is not restarted. Nothing on an appliance
   fetches the large package by itself. The guide tells how the owner gets it if he decides
   to: with `update-engines.py large`, which keeps what is there.
 - The operating system is updated with `apt-get --with-new-pkgs upgrade`, never
@@ -1869,7 +1872,8 @@ saying so until it was. The tests are in `tests/test_other_eboards.py`.
 - The Sentio knows occupied squares only and follows the game move by move. A position that
   PicoChess sets up by itself (restart, takeback) is told to it by `CertaboDisplay` with
   `expect_position()`; every new way to change the position has to end in `Message.START_NEW_GAME`
-  or `Message.TAKE_BACK`, or the board does not follow.
+  or `Message.TAKE_BACK`, or the board does not follow. While the pieces are those of two players beside the chess
+  clock, it is told their position instead (`two_players_position()`).
 - The Sentio may assume a move only when it is the one that was announced. A guessed move of the
   player would go to Lichess, which takes nothing back. An assumed move that turns out to be a
   piece in the hand is no takeback (`_has_gone_back()`).
@@ -2261,6 +2265,7 @@ because setting the pieces up is a new game of its own.
   the name of a user would get into `picochess.ini`.
 - The rating belongs to `own_name`. PicoChess says it again before every game and after a change of the engine
   (`update_elo_display()`), so what comes with `SYSTEM_INFO` goes through `playername.note_news()`.
+- There is one rating, and only games of `own_name` change it (`rating_counts()`). Without a name there, every game counts.
 - Names do not go into the log: `pgn.py` logs moves without headers.
 - `presence.py` lends a name to a game that nobody has started on a page. It reads the state twice a second and tells it with
   `Message.PLAYER_NAME`. Whoever opens the page gets the game before its first move; a page that has only connected

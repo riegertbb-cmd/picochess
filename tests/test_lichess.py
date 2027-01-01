@@ -3870,6 +3870,7 @@ class LichessHooksTest(unittest.IsolatedAsyncioTestCase):
             position_checkpoint_restore_pending=False,
             game=board,
             game_generation=0,
+            user_move_revision=0,
             interaction_mode=Mode.NORMAL,
             play_mode=PlayMode.USER_WHITE,
             game_declared=True,

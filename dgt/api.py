@@ -386,8 +386,8 @@ class Event:
 
     # User events
     FEN = ClassFactory(EventApi.FEN, ["fen", "retry", "source_fen", "artwork_lift_return"])
-    # fork: "save" asks for picochess.ini to keep the level (chosen with a queen on the board)
-    LEVEL = ClassFactory(EventApi.LEVEL, ["options", "level_text", "level_name", "save"])
+    # fork: "save" asks for picochess.ini to keep the level (chosen with a queen on the board), "engine_file" is whose it is
+    LEVEL = ClassFactory(EventApi.LEVEL, ["options", "level_text", "level_name", "save", "engine_file"])
     NEW_GAME = ClassFactory(EventApi.NEW_GAME, ["pos960", "side", "player", "guest"])  # fork: the colour the player wants, and who that is
     OFFER_DRAW = ClassFactory(EventApi.OFFER_DRAW, [])
     DRAWRESIGN = ClassFactory(EventApi.DRAWRESIGN, ["result"])

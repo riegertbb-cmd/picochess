@@ -444,6 +444,8 @@ work on the other one.
   cannot load the sheets and hold the few colours themselves.
 - Raise the number behind `?v=` of a sheet with every change, that of
   `ivory-base.css` in all three sheets.
+- The letters and numbers on the board lie over the pieces. A rim in the colour of their square keeps them
+  readable there; a board with other colours needs its line in `ivory.css` (`tests/test_web_pieces.py`).
 - `analog.html` has its rules inside the page, hence `#app #wood` in
   `ivory-clock.css`.
 - On the clock, look at both faces: idle, running, paused, the last seconds, time

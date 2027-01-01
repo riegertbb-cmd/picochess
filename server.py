@@ -4419,6 +4419,10 @@ class WebDisplay(DisplayMsg):
             )
             if "rdisplay" in message.info:
                 EventHandler.write_to_clients({"event": "SystemInfo", "msg": {"rdisplay": message.info["rdisplay"]}})
+            if "language" in message.info:  # fork: chosen in the menu of the clock
+                EventHandler.write_to_clients({"event": "SystemInfo", "msg": {"language": message.info["language"]}})
+                if len(message.info) == 1:
+                    return  # the names below may be those of the players of an observed game, not to be kept
             # store old/original values of everything from start
             if "engine_name" in message.info:
                 WebDisplay.engine_name = message.info["engine_name"]

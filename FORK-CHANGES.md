@@ -20,6 +20,26 @@ Die Änderungen dieses Forks stammen von Andreas Rieger (GitHub: `riegertbb-cmd`
 und Claude (KI von Anthropic). „riegertbb-cmd“ in den Dateiköpfen steht für
 Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 
+## 2027-01-01: Kleine Fehler beseitigt / small faults removed
+
+- The letters and numbers on the board have a rim in the colour of their square and stay readable on the pieces.
+- A new game that is started just after a move takes that move away, too.
+- Only games of the player whom the rating belongs to change it.
+- A level that was chosen with a queen for an engine that then did not start is not saved for another engine.
+- A language that is chosen on the clock reaches the open pages at once.
+- "not here", "in game" and "error" for an update on the appliance come in all six languages on the clock.
+- A game of two players on a Certabo Sentio goes on at the board after a restart.
+- The Bluetooth service for chess apps is started again when it has died; all its packages have fixed versions.
+
+New file with a GPL-3.0-or-later header: `appliance/texts.py`.
+
+Modified files of this fork: `playername.py`, `appboard/session.py`, `appboard/requirements.txt`, `twoplayers/host.py`,
+`dgt/fork_texts.py`, `web/picoweb/static/css/ivory.css`, `docs/accounts.md`, `docs/appboard.md`, `docs/appliance.md`,
+`docs/chessclock.md`, `AGENTS.md`, `web/AGENTS.md` and tests.
+
+Modified files of the original program: `mainloop.py`, `server.py`, `dgt/api.py`, `dgt/display.py`, `dgt/menu.py`,
+`dgt/translate.py`, `eboard/certabo/board.py`, `web/picoweb/templates/clock.html`.
+
 ## 2027-01-01: Fotos und Protokoll von DGT entfernt, Quelltext zu dgtpicom / photos and protocol of DGT removed, source of dgtpicom
 
 The two photos of the DGT 3000 and the PDF with the protocol of the DGT boards are removed: nobody has permission to pass

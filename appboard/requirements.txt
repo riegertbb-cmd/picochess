@@ -2,3 +2,23 @@
 # into an environment of its own). PicoChess itself does not need Bumble.
 bumble==0.0.236
 chess==1.11.2
+# What Bumble needs, in the versions it was tried with: a new one of them must not
+# reach a device unseen. Raise them together with Bumble (pip freeze in a new venv).
+# Raspberry Pi OS Bookworm has Python 3.11, and every line has to work there as well.
+cffi==2.1.1
+click==8.5.1
+cryptography==51.0.1
+importlib_resources==7.1.0
+libusb-package==1.0.26.4
+libusb1==3.4.0
+platformdirs==4.16.0
+prompt_toolkit==3.0.53
+pycparser==3.13
+pyee==16.1.2; python_version >= "3.12"
+pyee==13.0.1; python_version < "3.12"
+pyserial==3.5
+pyserial-asyncio==0.6
+pyusb==1.3.1
+typing_extensions==4.16.0
+wcwidth==0.9.7
+websockets==17.4

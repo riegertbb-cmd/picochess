@@ -108,12 +108,20 @@ body > .scroll-portrait { display: none; }
     font-weight: 600;
     line-height: 1;
 }
-.iv-coordinates span { position: absolute; }
+.iv-coordinates span { position: absolute; -webkit-text-stroke: .3em transparent; paint-order: stroke fill; stroke-linejoin: round; }
 .iv-rank { left: .22em; padding-top: .22em; }
 .iv-file { bottom: .2em; width: 12.5%; padding-right: .25em; text-align: right; }
 /* the corner bottom left is always dark, whichever side is below */
-.iv-rank:nth-child(4n + 1), .iv-file:nth-child(4n) { color: #463f33; }
-.iv-rank:nth-child(4n + 3), .iv-file:nth-child(4n + 2) { color: #fff; }
+.iv-rank:nth-child(4n + 1), .iv-file:nth-child(4n) { color: #2d271d; -webkit-text-stroke-color: var(--iv-light-square); }
+.iv-rank:nth-child(4n + 3), .iv-file:nth-child(4n + 2) { color: #fff; -webkit-text-stroke-color: var(--iv-dark-square); }
+/* A rim in the colour of the square keeps them readable on the outline of a piece. Colours of build/make_boards.py. */
+.iv-coordinates { --iv-light-square: #efe8d7; --iv-dark-square: #a0957f; }
+.iv-board:has(#xboardsection.blue) .iv-coordinates { --iv-light-square: #dee3e6; --iv-dark-square: #8ca2ad; }
+.iv-board:has(#xboardsection.green) .iv-coordinates { --iv-light-square: #eeeed2; --iv-dark-square: #769656; }
+.iv-board:has(#xboardsection.soft) .iv-coordinates { --iv-light-square: #f0d9b5; --iv-dark-square: #b58863; }
+.iv-board:has(#xboardsection.newspaper) .iv-coordinates { --iv-light-square: #f3f1e7; --iv-dark-square: #8d8b83; }
+.iv-board:has(#xboardsection.metal) .iv-coordinates { --iv-light-square: #d9dcdf; --iv-dark-square: #7f868d; }
+.iv-board:has(#xboardsection.wood, #xboardsection.natural-wood) .iv-coordinates { --iv-light-square: #f0cfa2; --iv-dark-square: #a86a3a; }
 #ivory #checkCounters {
     height: 40px;
     margin: 0;
