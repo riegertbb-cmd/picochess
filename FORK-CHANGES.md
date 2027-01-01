@@ -35,6 +35,15 @@ Modified files of the original program: `picotalker.py`, `mainloop.py`, `configu
 `dgt/api.py`, `picochess.ini.example-*`, `web/picoweb/static/js/app.js`, `web/picoweb/templates/clock.html`,
 `manual/user-manual-*.md`. Also changed: `announcements.py`, `web/sound_texts.py`, `web/settings_help/*.txt`,
 `web/picoweb/static/js/page-sound.js`, `web/picoweb/static/css/game-keys.css`, `docs/{voices,lichess}.md`, `AGENTS.md`, tests.
+## 2027-01-01: Python-Bibliotheken aktualisiert / Python libraries updated
+
+Five of the libraries had known security problems: Tornado (the web server of PicoChess; among others, requests that hold up
+the whole program), Flask, requests, AsyncSSH (remote engines) and geopy. They and six others are at their newest version
+that works with Python 3.11, which Raspberry Pi OS Bookworm has. The licences have not changed. chess stays at 1.11.2,
+because version 2 changes its interface.
+
+Changed: `licenses/components.json`, `THIRD-PARTY.md`. Modified files of the original program: `requirements.txt`,
+`.github/workflows/issue-agent.yml`, `tests/test_windows_requirements.py`.
 
 ## 2026-12-31: Lichess auf der Brettseite und am Bildschirm / Lichess on the main page and on the screen
 
