@@ -176,9 +176,9 @@ console.log(JSON.stringify({rows: rows, opened: opened}));
 
     def test_engine_category_opens_current_engine_list_without_manufacturers(self):
         result = self.run_node(
-            ("openEngineCat",),
+            ("openEngineCat", "ask"),
             r"""
-var window = {};
+var window = {}, sending = null, choices = 0;
 var navigationRevision = 0, _engFavoriteRevision = 0, _engAllData, _engCatDefs = [];
 var opened = [];
 var responses = {

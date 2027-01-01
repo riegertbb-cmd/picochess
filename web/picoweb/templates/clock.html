@@ -1272,14 +1272,19 @@
             }
             // fork: what was sent last, until it is clear whether PicoChess has taken it, see close()
             var sending = null;
+            var choices = 0;     // fork: how often something was sent, see ask()
+            var tutorNews = 0;   // fork: how often the settings of the tutor have changed, see refreshTutorSettings()
+            var tutorChosen = null;  // fork: a choice for the tutor that PicoChess has not confirmed yet
             // Answers with true when PicoChess refused it. Then the menu stays, says so and shows again what is set.
             // Otherwise with the response, or with false when none came.
             function post(body) {
+                choices += 1;
                 var mine = fetch('/channel', { method: 'POST',
                     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
                     body: body }).then(function(answer) {
                         if (answer.ok) return answer;
                         window.PicoAccount.refuse(body, answer.headers.get('X-PicoChess-Login'));
+                        tutorChosen = null;
                         reloadSettings();
                         return true;
                     }).catch(function() { return false; });
@@ -1289,8 +1294,21 @@
                 });
                 return mine;
             }
+            // fork: reads from PicoChess what is set. A choice that is still on its way is waited for, and after one that
+            // was made meanwhile it asks again. An answer from before the choice would put the old value back on its tile.
+            function ask(what, starts) {
+                var mine;
+                return Promise.race([sending, new Promise(function(late) { setTimeout(late, 1500); })])
+                    .then(function() {
+                        mine = choices;
+                        if (starts) starts();
+                        return fetch('/info?action=' + what);
+                    })
+                    .then(function(r) { return r.json(); })
+                    .then(function(found) { return mine === choices ? found : ask(what, starts); });
+            }
             function reloadSettings() {
-                var info = fetch('/info?action=get_system_info').then(function(r) { return r.json(); });
+                var info = ask('get_system_info');
                 return Promise.all([info, refreshTutorSettings()]).then(function(found) {
                     window._picoSystemInfo = Object.assign(window._picoSystemInfo || {}, found[0]);
                     if (currentView) currentView();
@@ -1560,8 +1578,7 @@
                 if (mg) mg.style.display = '';
                 if (sp) sp.style.display = 'none';
                 updateTimeSubpanel();
-                fetch('/info?action=get_current_settings')
-                    .then(function(r) { return r.json(); })
+                ask('get_current_settings')
                     .then(function(d) {
                         window._picoCurrentSettings = d;
                         applyMenuText(d);
@@ -1570,15 +1587,16 @@
                     .catch(function() {});
             }
             function refreshTutorSettings() {
-                return fetch('/info?action=get_current_settings')
-                    .then(function(r) { return r.json(); })
+                var news;
+                return ask('get_current_settings', function() { news = tutorNews; })
                     .then(function(d) {
                         window._picoCurrentSettings = d;
                         applyMenuText(d);
-                        if (window.setTutorSettings) window.setTutorSettings(d);
+                        // fork: what was chosen just now, or told over the websocket meanwhile, is newer than this answer
+                        if (window.setTutorSettings && !tutorChosen && news === tutorNews) window.setTutorSettings(d, true);
                     })
                     .catch(function() {
-                        if (window.setTutorSettings) window.setTutorSettings(window._picoTutorSettings || {});
+                        if (window.setTutorSettings) window.setTutorSettings(window._picoTutorSettings || {}, true);
                     });
             }
             function applyCachedTutorSettings() {
@@ -1586,7 +1604,8 @@
                 window.setTutorSettings(
                     window._picoTutorSettings ||
                     (window.picoWebConfig && window.picoWebConfig.tutorSettings) ||
-                    { tutor_watcher: Boolean(window.picoWebConfig && window.picoWebConfig.tutorWatchActive) }
+                    { tutor_watcher: Boolean(window.picoWebConfig && window.picoWebConfig.tutorWatchActive) },
+                    true
                 );
             }
             function renderTutorTiles() {
@@ -1814,8 +1833,7 @@
                 document.getElementById('ovl-sys-cat-grid').style.display = '';
                 renderSysCatGrid();
                 // Pre-fetch current settings so tick marks are ready when a category is opened
-                fetch('/info?action=get_current_settings')
-                    .then(function(r) { return r.json(); })
+                ask('get_current_settings')
                     .then(function(d) {
                         window._picoCurrentSettings = d;
                         applyMenuText(d);
@@ -2818,7 +2836,7 @@
                 levelEl.style.display = 'none';
                 document.getElementById('ovl-level-list').innerHTML = '';
                 Promise.all([
-                    fetch('/info?action=get_current_settings').then(function(r) { return r.json(); }),
+                    ask('get_current_settings'),
                     fetch('/info?action=get_engines').then(function(r) { return r.json(); })
                 ])
                     .then(function(results) {
@@ -2861,7 +2879,7 @@
                 document.getElementById('ovl-engine-cat-grid').style.display = '';
                 renderEngineCatTiles();
                 Promise.all([
-                    fetch('/info?action=get_current_settings').then(function(r) { return r.json(); }),
+                    ask('get_current_settings'),
                     fetch('/info?action=get_engines').then(function(r) { return r.json(); })
                 ])
                     .then(function(results) {
@@ -4382,8 +4400,15 @@
             }
 
             function setTutorSettingsOptimistic(settings) {
+                // fork: PicoChess can need half a second until it confirms. If it never does, it has refused.
+                var mine = tutorChosen = {};
+                setTimeout(function() {
+                    if (tutorChosen !== mine) return;
+                    tutorChosen = null;
+                    refreshTutorSettings();
+                }, 3000);
                 if (window.setTutorSettings) {
-                    window.setTutorSettings(settings);
+                    window.setTutorSettings(settings, true);
                 } else {
                     applyTutorSettings(settings);
                 }
@@ -4783,7 +4808,11 @@
             // Keep tutor watch state in sync with overlay
             window.setTutorWatchState = window.setTutorWatchState || function() {};
             var _origSetTutorWatch = window.setTutorWatchState;
-            window.setTutorSettings = function(settings) {
+            window.setTutorSettings = function(settings, known) {  // fork: known says that this is no news
+                if (!known) {
+                    tutorNews += 1;
+                    tutorChosen = null;
+                }
                 settings = applyTutorSettings(settings);
                 _origSetTutorWatch(settings.tutor_active);
             };
