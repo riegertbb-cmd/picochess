@@ -35,6 +35,7 @@ Modified files of the original program: `picotalker.py`, `mainloop.py`, `configu
 `dgt/api.py`, `picochess.ini.example-*`, `web/picoweb/static/js/app.js`, `web/picoweb/templates/clock.html`,
 `manual/user-manual-*.md`. Also changed: `announcements.py`, `web/sound_texts.py`, `web/settings_help/*.txt`,
 `web/picoweb/static/js/page-sound.js`, `web/picoweb/static/css/game-keys.css`, `docs/{voices,lichess}.md`, `AGENTS.md`, tests.
+
 ## 2027-01-01: Python-Bibliotheken aktualisiert / Python libraries updated
 
 Five of the libraries had known security problems: Tornado (the web server of PicoChess; among others, requests that hold up
