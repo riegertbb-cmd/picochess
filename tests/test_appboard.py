@@ -1186,6 +1186,7 @@ class VoiceTest(unittest.TestCase):
         talker.talk_if_recorded = lambda clip: talker.talk([clip])
         talker.say_last_move = lambda game: [game.peek().uci()]
         talker.say_state = lambda game: []
+        talker._lacks_one = lambda needed, dev: False
         talker.announcements = Announcements({"system_info": {}})
         for name in "say_move", "say_needed", "_tell_needed":
             setattr(talker, name, getattr(PicoTalkerDisplay, name).__get__(talker))

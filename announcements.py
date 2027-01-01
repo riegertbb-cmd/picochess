@@ -68,22 +68,71 @@ def from_settings(args: Any) -> dict[str, Any]:
     return chosen
 
 
+def _changes(board: chess.Board, placement: str) -> dict[chess.Square, Optional[chess.Piece]]:
+    """The squares that differ from the position, with what stands there now."""
+    before, after = board.piece_map(), chess.BaseBoard(placement).piece_map()
+    return {square: after.get(square) for square in chess.SQUARES if before.get(square) != after.get(square)}
+
+
+def _leads_to(changes: dict[chess.Square, Optional[chess.Piece]], position: chess.Board) -> bool:
+    """Is every piece that was put down where it stands in that position? Others may still be missing."""
+    return all(piece is None or piece == position.piece_at(square) for square, piece in changes.items())
+
+
 def is_illegal_move(board: chess.Board, placement: str) -> bool:
     """Do the pieces stand as after a move that is not allowed in this position?
 
     Exactly one piece stands elsewhere, and maybe one of the other side is gone from there. A legal move that is not
-    complete yet (castling, a pawn that has to be exchanged, taking in passing) is none.
+    complete yet (castling, a pawn that has to be exchanged, taking in passing) is none, and neither is one of the last
+    two moves that is being taken back.
     """
-    before, after = board.piece_map(), chess.BaseBoard(placement).piece_map()
-    changed = [square for square in chess.SQUARES if before.get(square) != after.get(square)]
-    if len(changed) != 2 or board.is_game_over():
+    changes = _changes(board, placement)
+    if len(changes) != 2 or board.is_game_over():
         return False
-    for start, end in (changed, changed[::-1]):
-        piece = before.get(start)
-        taken = before.get(end)
-        if piece and start not in after and after.get(end) == piece and (taken is None or taken.color != piece.color):
-            return not any((move.from_square, move.to_square) == (start, end) for move in board.legal_moves)
-    return False
+    for start, end in (tuple(changes), tuple(changes)[::-1]):
+        piece, taken = board.piece_at(start), board.piece_at(end)
+        if piece and changes[start] is None and changes[end] == piece and (taken is None or taken.color != piece.color):
+            break
+    else:
+        return False
+    for move in list(board.legal_moves):
+        if (move.from_square, move.to_square) == (start, end):
+            return False
+        if board.is_castling(move):  # in Chess960 such a move names the square of the rook
+            castled = board.copy(stack=False)
+            castled.push(move)
+            if _leads_to(changes, castled):
+                return False
+    earlier = board.copy(stack=2)
+    while earlier.move_stack:
+        earlier.pop()
+        if _leads_to(changes, earlier):
+            return False
+    return True
+
+
+class IllegalMoves:
+    """Tells of an illegal move once, however often the board is looked at while the pieces stand wrong."""
+
+    def __init__(self) -> None:
+        self.game = ""  # the position of the game that the rest is about
+        self.told = ""  # the placement that was told of last
+        self.setting_up = False  # more than a move was wrong: what is left over in the end is no move
+
+    def fits(self) -> None:
+        """The pieces stand as in the game again."""
+        self.__init__()  # type: ignore[misc]
+
+    def is_new(self, board: chess.Board, placement: str) -> bool:
+        """The pieces have rested in this placement, which does not fit. Is it an illegal move to tell of?"""
+        if self.game != board.fen():
+            self.fits()
+            self.game = board.fen()
+        self.setting_up = self.setting_up or len(_changes(board, placement)) > 2
+        if placement == self.told or self.setting_up or not is_illegal_move(board, placement):
+            return False
+        self.told = placement
+        return True
 
 
 class Announcements:

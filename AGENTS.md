@@ -253,8 +253,9 @@ routing when changing audio, server, or web-client code.
 - What everybody has to know (check, mate, stalemate, draw, time, illegal move, result, draw offer; `NEEDED`) goes through
   `say_needed()`, whatever was chosen. It also tells the pages (`Needed`), and `game-notice.js` shows it where nobody hears
   it: on the display when PicoChess is silent, elsewhere when the page is. A new announcement of that kind belongs there.
-- `Message.ILLEGAL_MOVE` comes with "set pieces", when exactly one piece stands where no legal move brings it. It must not
-  come for a legal move that is not complete yet.
+- `Message.ILLEGAL_MOVE` comes when exactly one piece has rested where no legal move brings it, once for a placement
+  (`IllegalMoves`), also while PicoChess already names wrong squares. It must not come for a legal move that is not complete
+  yet, for a move on its way back, or for the last wrong piece of several.
 - Several recordings of the same words: `check.2.ogg` beside `check.ogg`, see `takes.py`. `pick()` is the last step before the
   queue; everything before it knows the plain names only. Whoever counts or lists clips leaves the others out
   (`is_further_take()`).

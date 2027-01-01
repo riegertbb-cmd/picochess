@@ -25,7 +25,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import chess
 import tornado.testing
@@ -34,10 +34,10 @@ import tornado.web
 import mainloop
 import server
 import tests.test_retro_view as retro_tests
-from announcements import CHOICES, Announcements, from_settings, is_illegal_move
+from announcements import CHOICES, Announcements, IllegalMoves, from_settings, is_illegal_move
 from dgt.api import Event, Message
 from configuration import Configuration
-from dgt.util import Beep, GameResult, PlayMode, Voice
+from dgt.util import Beep, GameResult, PicoCoach, PlayMode, Voice
 from movespeech import Style
 from picotalker import PicoTalker, PicoTalkerDisplay
 
@@ -122,6 +122,10 @@ class IllegalMoveTest(unittest.TestCase):
     def after(self, fen, *changes):
         """The placement after pieces were put by hand: "e2e5" moves one, "xe5" takes one away."""
         board = chess.Board(fen)
+        return is_illegal_move(board, self.placement(board, *changes))
+
+    @staticmethod
+    def placement(board, *changes):
         pieces = chess.BaseBoard(board.board_fen())
         for change in changes:
             if change.startswith("x"):
@@ -129,7 +133,7 @@ class IllegalMoveTest(unittest.TestCase):
             else:
                 piece = pieces.remove_piece_at(chess.parse_square(change[:2]))
                 pieces.set_piece_at(chess.parse_square(change[2:]), piece)
-        return is_illegal_move(board, pieces.board_fen())
+        return pieces.board_fen()
 
     def test_moves(self):
         castles = "r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1"
@@ -154,14 +158,69 @@ class IllegalMoveTest(unittest.TestCase):
                 self.assertEqual(expected, self.after(fen, *changes))
 
 
+    def test_a_move_that_is_taken_back(self):
+        taking = "4k3/8/8/3r4/8/8/8/3QK3 w - - 0 1"
+        castling = "4k3/p7/8/8/8/8/8/R3K2R w KQ - 0 1"
+        for expected, fen, moves, *changes in (
+            (False, taking, "d1d5", "d5d1"),  # the rook is still missing
+            (False, "4k3/8/8/3pP3/8/8/8/4K3 w - d6 0 1", "e5d6", "d6e5"),
+            (False, castling, "e1g1", "g1e1"),  # the rook comes after the king
+            (False, castling, "e1g1", "f1h1"),
+            (False, chess.STARTING_FEN, "e2e4 e7e5", "e4e2"),  # both moves, the player's first
+            (False, chess.STARTING_FEN, "e2e4 e7e5", "e5e7"),
+            (True, chess.STARTING_FEN, "e2e4 e7e5", "e4e3"),
+            (True, chess.STARTING_FEN, "e2e4 e7e5 g1f3 g8f6", "e4e2"),  # older than that
+        ):
+            with self.subTest(fen=fen, moves=moves, changes=changes):
+                board = chess.Board(fen)
+                for move in moves.split():
+                    board.push_uci(move)
+                before = board.copy()
+                self.assertEqual(expected, is_illegal_move(board, self.placement(board, *changes)))
+                self.assertEqual(before.move_stack, board.move_stack)
+
+    def test_castling_in_chess960(self):
+        board = chess.Board("5k2/8/8/8/8/8/8/1K4R1 w G - 0 1", chess960=True)  # c-side is not possible
+        self.assertFalse(is_illegal_move(board, "5k2/8/8/8/8/8/8/1K3R2"))  # the rook first: a move of its own
+        board = chess.Board("5k2/8/8/8/8/8/8/3K3R w H - 0 1", chess960=True)
+        self.assertFalse(is_illegal_move(board, "5k2/8/8/8/8/8/8/6KR"))  # the king first
+        self.assertTrue(is_illegal_move(board, "5k2/8/8/8/8/8/8/5K1R"))
+
+    def test_it_is_told_once(self):
+        board, moves = chess.Board(), IllegalMoves()
+        wrong, other = self.placement(board, "a1a5"), self.placement(board, "a1a6")
+        self.assertFalse(moves.is_new(board, self.placement(board, "xa1")))
+        self.assertEqual([True, False, False], [moves.is_new(board, wrong) for _ in range(3)])
+        self.assertTrue(moves.is_new(board, other))
+        moves.fits()
+        self.assertTrue(moves.is_new(board, other))
+        board.push_uci("e2e4")
+        self.assertTrue(moves.is_new(board, self.placement(board, "a1a6")))
+
+    def test_the_last_of_several_wrong_pieces(self):
+        board, moves = chess.Board(), IllegalMoves()
+        self.assertFalse(moves.is_new(board, self.placement(board, "a1a5", "h1h5")))
+        self.assertFalse(moves.is_new(board, self.placement(board, "a1a5")))  # the other one was put back
+        moves.fits()
+        self.assertTrue(moves.is_new(board, self.placement(board, "a1a5")))
+
+
 class IllegalMoveOnTheBoardTest(unittest.IsolatedAsyncioTestCase):
     """The pieces of an electronic board have rested for some seconds, and they do not fit."""
+
+    def setUp(self):
+        mainloop.ILLEGAL_MOVES.fits()
 
     async def _told(self, *squares: chess.Square, **state) -> list:
         """What PicoChess says when a piece was carried from the first to the second square, or only lifted."""
         controller = retro_tests.TestProcessFenGesture.make(Mock())
-        controller.state.__dict__.update(fen_timer_running=True, flag_flexible_ponder=False, **state)
-        controller.state.dgtmenu.get_picocoach = Mock(return_value=None)
+        coach = state.pop("coach", None)
+        controller.state.__dict__.update(
+            fen_timer_running=True, flag_flexible_ponder=False, hand_coach_task=None, last_hand_coach_move=None, **state
+        )
+        controller.state.dgtmenu.get_picocoach = Mock(return_value=coach)
+        controller.call_hand_coach = AsyncMock()
+        controller.state.stop_clock = AsyncMock()
         controller.cancel_brain_hint_timer = Mock()
         pieces = chess.BaseBoard(retro_tests.GAME)
         piece = pieces.remove_piece_at(squares[0])
@@ -179,6 +238,19 @@ class IllegalMoveOnTheBoardTest(unittest.IsolatedAsyncioTestCase):
     async def test_a_piece_in_the_hand_is_no_move(self):
         told = await self._told(chess.A2)
         self.assertIn(type(Message.WRONG_FEN()), told)
+        self.assertNotIn(type(Message.ILLEGAL_MOVE()), told)
+
+    async def test_a_piece_that_was_held_for_long(self):
+        """PicoChess names the wrong squares then, once a second."""
+        expected = [type(Message.ILLEGAL_MOVE()), type(Message.POSITION_FAIL(fen_result=""))]
+        self.assertEqual(expected, await self._told(chess.A1, chess.A5, position_mode=True))
+        self.assertEqual(expected[1:], await self._told(chess.A1, chess.A5, position_mode=True))
+
+    async def test_with_the_coach_that_looks_at_the_hand(self):
+        self.assertIn(type(Message.ILLEGAL_MOVE()), await self._told(chess.A1, chess.A5, coach=PicoCoach.COACH_HAND))
+
+    async def test_not_while_a_position_is_set_up(self):
+        told = await self._told(chess.A1, chess.A5, position_mode=True, set_position_ack_pending=True)
         self.assertNotIn(type(Message.ILLEGAL_MOVE()), told)
 
     async def test_nothing_is_illegal_after_the_end(self):
@@ -206,6 +278,23 @@ class TalkerTest(unittest.IsolatedAsyncioTestCase):
             consumer.cancel()
             await talker.exit_or_reboot_cleanups()
         return ["+".join(Path(file).stem for file in call.args) for call in player.call_args_list]
+
+    async def test_a_speaker_who_lacks_the_word(self):
+        """en:oldman has "white wins", but not "checkmate": the free speaker says that, in the same order."""
+        choices = Announcements(shared_state(), moves="both")
+        told = []
+        choices.on_needed = told.append
+        talker = self.talker(choices, "en:oldman", "en:oldman")
+        talker.play_mode = PlayMode.USER_WHITE
+        mate = chess.Board("4k3/Q7/4K3/8/8/8/8/8 w - - 0 1")
+        mate.push_uci("a7e7")
+        ends = Message.GAME_ENDS(tc_init={}, result=GameResult.MATE, play_mode=PlayMode.USER_WHITE, game=mate, mode=None)
+        self.assertEqual(["checkmate", "whitewins"], (await self.said(talker, ends))[:2])
+        talker = self.talker(choices, "en:oldman", "en:oldman")
+        own = Message.USER_MOVE_DONE(move=mate.peek(), fen="", turn=chess.WHITE, game=mate)
+        self.assertEqual(["checkmate", "whitewins"], (await self.said(talker, own))[-2:])
+        self.assertEqual([["mate", "white_wins"]] * 2, [news["what"] for news in told])
+        self.assertTrue(all(news["spoken"] for news in told))
 
     def message(self, kind, moves):
         game = chess.Board()

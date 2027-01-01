@@ -829,12 +829,25 @@ class PicoTalkerDisplay(DisplayMsg):
     async def say_move(self, game: chess.Board, dev: str, own: bool = False):
         """Fork: say the last move of the game, or only check, mate or draw after it."""
         move, state = self.say_last_move(game), self.say_state(game)
-        await self.say_needed(state, dev, move if self.announcements.move_is_spoken(own) else state)
+        await self.say_needed(state, dev, move if self.announcements.move_is_spoken(own) else None)
 
     async def say_needed(self, needed: list, dev: str = SYSTEM, sentence: Optional[list] = None):
         """Fork: say what everybody has to know, maybe within a longer sentence. The pages show it when it is not heard."""
-        spoken = await self.talk(needed if sentence is None else sentence, dev)
+        sentence = needed if sentence is None else sentence
+        if self._lacks_one(needed, dev):  # one by one, for then the free speaker says what is missing
+            await self.talk([part for part in sentence if part not in needed], dev)
+            spoken = all([await self.talk([part], dev) for part in needed])
+        else:
+            spoken = await self.talk(sentence, dev)
         self._tell_needed([NEEDED[part] for part in needed if part in NEEDED], spoken)
+
+    def _lacks_one(self, needed: list, dev: str) -> bool:
+        talker = self.user_picotalker if dev == self.USER else self.computer_picotalker
+        if dev == self.SYSTEM:
+            talker = talker or self.user_picotalker
+        if not talker or not talker.voice_path or Path(talker.voice_path).name == self.BEEPER:
+            return False
+        return not all(Path(talker.voice_path, part).is_file() for part in needed)
 
     def _tell_needed(self, what: list[str], spoken: bool):
         if what:
