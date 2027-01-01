@@ -32,10 +32,10 @@ Status: on record = belegt, likely = wahrscheinlich, unclear = ungeklärt, restr
 
 | Component / Bestandteil | Version / Version | Author / Urheber | Licence / Lizenz | Source / Quelle | Status / Stand |
 |---|---|---|---|---|---|
-| Stockfish.js (WASM, lite single) | 18 | Chess.com LLC, Antonio MP and the Stockfish developers; nets: Linmiao Xu | GPL-3.0 | https://github.com/nmrugg/stockfish.js | on record |
-| jQuery | 3.6.1 | OpenJS Foundation and contributors | MIT | https://github.com/jquery/jquery | on record |
+| Stockfish.js (WASM, lite single) | 19.0.2 | Nathan Rugg, Chess.com LLC and the Stockfish developers; net: Chris Bao (sscg13) | GPL-3.0 | https://github.com/nmrugg/stockfish.js | on record |
+| jQuery | 3.8.0 | OpenJS Foundation and contributors | MIT | https://github.com/jquery/jquery | on record |
 | Bootstrap | 5.2.2 | The Bootstrap Authors | MIT | https://github.com/twbs/bootstrap | on record |
-| DataTables with Bootstrap 5 and Select | 1.12.1 | SpryMedia Ltd. | MIT | https://datatables.net | likely |
+| DataTables with Bootstrap 5 and Select | 1.13.11, Select 1.7.1 | SpryMedia Ltd. | MIT | https://datatables.net | likely |
 | MDB UI Kit (free) | 6.0.0 | MDBootstrap | MIT | https://github.com/mdbootstrap/mdb-ui-kit | likely |
 | chessground | 7.1.3 | lichess.org (Thibault Duplessis and contributors) | GPL-3.0-or-later | https://github.com/lichess-org/chessground | likely |
 | chess960.min.js | – | unknown | unknown | – | unclear |
@@ -52,7 +52,7 @@ Status: on record = belegt, likely = wahrscheinlich, unclear = ungeklärt, restr
 | Photos of the DGT 3000 | – | unknown | unknown | web/picoweb/static/img | unclear |
 | favicon.ico | – | Andreas Rieger and Claude (AI by Anthropic) | GPL-3.0-or-later | build/make_boards.py | on record |
 
-- **Stockfish.js (WASM, lite single):** stockfish.wasm is identical to the one in the npm package stockfish 18.0.x. stockfish.js differs from it. No licence is stated for the net nn-9067e33176e. / stockfish.wasm ist bytegleich mit dem npm-Paket stockfish 18.0.x. stockfish.js weicht davon ab. Die Lizenz des Netzes nn-9067e33176e ist nicht genannt.
+- **Stockfish.js (WASM, lite single):** Both files are identical to those in the npm package stockfish 19.0.2. It does not state a licence of its own for the net nn-61e7af4bb97d. / Beide Dateien sind bytegleich mit dem npm-Paket stockfish 19.0.2. Die Lizenz des Netzes nn-61e7af4bb97d ist dort nicht eigens genannt.
 - **Bootstrap:** The file name says 5.5.2, the content is 5.2.2. / Der Dateiname nennt 5.5.2, der Inhalt ist 5.2.2.
 - **MDB UI Kit (free):** mdb.min.js is identical to the one in the npm package mdb-ui-kit 6.0.0. / mdb.min.js ist bytegleich mit dem npm-Paket mdb-ui-kit 6.0.0.
 - **chess960.min.js:** Probably derived from chess.js (BSD licence), without a notice. Not proven. / Vermutlich aus chess.js abgeleitet (BSD-Lizenz), ohne Vermerk. Nicht belegt.

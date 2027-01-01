@@ -20,6 +20,19 @@ Die Änderungen dieses Forks stammen von Andreas Rieger (GitHub: `riegertbb-cmd`
 und Claude (KI von Anthropic). „riegertbb-cmd“ in den Dateiköpfen steht für
 Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 
+## 2027-01-01: Bausteine der Webseite aktualisiert / Libraries of the web page updated
+
+Stockfish.js, the engine in the browser, is at version 19 (was 18): a quarter of the size. jQuery is at 3.8.0 (was 3.6.1),
+DataTables at 1.13.11 (was 1.12.1), its extension Select at 1.7.1 (was 1.4.0). All files are now identical to those of the npm
+packages. The combined file of DataTables is gone, because the page loaded its parts a second time anyway. DataTables 2 is
+not used: it changes names that the page relies on. The licences have not changed.
+
+Added: `tests/test_web_libraries.py`; `jquery-3.8.0.min.js`, `jquery.dataTables.min.js`, `stockfish-19-lite-single.js` and `.wasm` in
+`web/picoweb/static/js`. Removed there: `jquery-3.6.1.min.js`, `datatables.min.js`, `stockfish.js`, `stockfish.wasm`, and
+`datatables.min.css` in `static/css`. Changed: `dataTables.bootstrap5.min.js`, `dataTables.select.min.js`,
+`dataTables.bootstrap5.min.css`, `select.dataTables.css`, `licenses/components.json`, `THIRD-PARTY.md`, `web/words/ui.json`.
+Modified files of the original program: `app.js`, `clock.html`, `help.html`.
+
 ## 2027-01-01: Python-Bibliotheken aktualisiert / Python libraries updated
 
 Five of the libraries had known security problems: Tornado (the web server of PicoChess; among others, requests that hold up
