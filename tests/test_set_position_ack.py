@@ -15,7 +15,7 @@ class TestSetPositionAck(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         names = {"_clear_set_position_ack", "_begin_set_position_ack",
                  "_finish_set_position_ack", "_begin_mame_start_board_check", "_check_mame_start_board",
-                 "_placement_board_connected", "process_fen", "process_main_events"}
+                 "_placement_board_connected", "_invalidate_user_move_tasks", "process_fen", "process_main_events"}
         self.show = AsyncMock()
         self.sleep = AsyncMock()
         show_patch = patch.object(mainloop.DisplayMsg, "show", self.show)
@@ -40,7 +40,7 @@ class TestSetPositionAck(unittest.IsolatedAsyncioTestCase):
             set_position_ack_mame_start=False, set_position_ack_ready=True, stop_fen_timer=Mock(), position_mode=False,
             position_checkpoint_restore_pending=False, variant="chess", game_started=False,
             last_legal_fens=[], legal_fens=mainloop.compute_legal_fens(self.board),
-            done_computer_fen=None, interaction_mode=Mode.NORMAL, game_generation=0,
+            done_computer_fen=None, interaction_mode=Mode.NORMAL, game_generation=0, user_move_revision=0,
         )
         self.controller.state = self.state
         self.controller.kings_lift_completed = Mock(return_value=False)
@@ -142,7 +142,7 @@ class TestSetPositionAck(unittest.IsolatedAsyncioTestCase):
         controller = object.__new__(mainloop.MainLoop)
         controller.shared = {}
         controller.state = Mock(
-            game=chess.Board(), game_generation=0, engine_search_revision=0,
+            game=chess.Board(), game_generation=0, engine_search_revision=0, user_move_revision=0,
             interaction_mode=Mode.NORMAL, play_mode=PlayMode.USER_WHITE,
             best_move_posted=False, done_computer_fen=None, game_declared=False,
             variant="chess", stop_clock=AsyncMock(),

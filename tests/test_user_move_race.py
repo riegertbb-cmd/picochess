@@ -131,6 +131,33 @@ class TestUserMoveRace(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([self.move], self.board.move_stack)
         self.assertFalse(hasattr(self.state, "error_fen"))
 
+    async def test_a_new_game_takes_a_move_away_that_still_waits_for_the_engine(self):
+        stop_started, release_stop = asyncio.Event(), asyncio.Event()
+
+        async def delayed_stop(*, ponder_hit=False):
+            stop_started.set()
+            await release_stop.wait()
+            return mainloop.SearchStopOutcome()
+
+        class Enough(Exception):
+            """The rest of the new game is tested elsewhere."""
+
+        self.controller.stop_search_and_clock_with_outcome = delayed_stop
+        move = asyncio.create_task(self.controller.user_move(self.move, sliding=False))
+        await stop_started.wait()
+        self.controller.shared = {}
+        self.controller.engine = Mock(is_mame_engine=Mock(return_value=False))
+        self.controller._clear_set_position_ack = self.controller._clear_position_checkpoint = Mock()
+        self.controller.get_rid_of_engine_move = AsyncMock(side_effect=Enough)
+        self.state.play_mode = mainloop.PlayMode.USER_WHITE
+        self.state.position_checkpoint_restore_pending = False
+        with self.assertRaises(Enough):
+            await self.controller.process_main_events(mainloop.Event.NEW_GAME(pos960=518))
+        release_stop.set()
+        self.assertTrue(await move)  # taken care of: no error for the pieces
+        self.push_move.assert_not_called()
+        self.assertEqual([], self.board.move_stack)
+
     async def test_task_superseded_during_analysis_never_stops_or_mutates_cache(self):
         self.state.interaction_mode = Mode.PONDER
         self.controller.eng_plays.return_value = False

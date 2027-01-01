@@ -26,6 +26,7 @@ import logging
 from dgt.util import Beep, BeepLevel
 from dgt.api import Dgt
 from appboard.texts import clock_text as appboard_clock_text
+from appliance.texts import CLOCK_TEXTS as APPLIANCE_TEXTS
 from boardview.texts import RESIGN_CLOCK_TEXTS, RESIGN_TEXT_ID
 from dgt.fork_texts import forms as fork_forms_in
 from lichess.texts import clock_text as lichess_clock_text
@@ -9983,6 +9984,11 @@ class DgtTranslate(object):
             entxt, detxt = (
                 Dgt.DISPLAY_TEXT(web_text=form[0], large_text=form[1], medium_text=form[2], small_text=form[3])
                 for form in ROMS_TEXTS
+            )
+        if text_id in APPLIANCE_TEXTS:  # fork
+            entxt, detxt = (
+                Dgt.DISPLAY_TEXT(web_text=form[0], large_text=form[1], medium_text=form[2], small_text=form[3])
+                for form in APPLIANCE_TEXTS[text_id]
             )
         if text_id == "draw_refused":  # fork
             entxt, detxt = (

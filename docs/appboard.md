@@ -338,7 +338,8 @@ sudo ./install-appboard.sh remove
   nimmt dem Bluetooth-Dienst des Systems den Adapter ab, solange das App-Brett
   an ist, und gibt ihn danach zurück. Dafür braucht er genau ein Sonderrecht
   (`CAP_NET_ADMIN`); systemd nimmt ihm alles andere. PicoChess selbst bekommt
-  keine neuen Rechte.
+  keine neuen Rechte. Stürzt er ab, startet PicoChess ihn nach einer, drei, zehn
+  und dreißig Sekunden neu; erst dann bleibt die Fehlermeldung stehen.
 - Der Umweg über den eigenen Prozess hat einen Grund: Mit BlueZ 5.82 und neueren
   Kernen, wie auf Raspberry Pi OS Trixie, lassen sich Bretter dieser Art über
   den Bluetooth-Dienst des Systems nicht zuverlässig sichtbar machen. Den

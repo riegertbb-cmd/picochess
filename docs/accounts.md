@@ -110,7 +110,9 @@ is only "Player", the one user who has the page open lends their name.*
 - **Spielt jemand anderes am Brett**, während nur du die Seite offen hast, steht also dein Name in dieser Partie. Schließ dann die
   Seite, bevor die Partie beginnt, oder trag unter **Partie > Spielerinfo** einen Namen ein. Der bleibt dann stehen, wenn niemand vor dem ersten Zug die Seite öffnet.
 - Meldest du dich vor dem ersten Zug ab, geht dein Name wieder, es sei denn, du hast die Partie selbst gestartet.
-- Die Wertungszahl gehört zu diesem eingestellten Namen. Bei anderen steht ein Strich.
+- Die Wertungszahl gehört zu diesem eingestellten Namen. Bei anderen steht ein Strich, und ihre Ergebnisse gegen eine
+  Engine, die sich der Spielstärke anpasst, ändern die Zahl nicht. Steht in `pgn-user` nur „Player“, gehört sie
+  niemandem bestimmtes, und jede Partie zählt.
 - Die laufende Partie sieht jeder im Heimnetz, also auch den Namen. Hast du in `picochess.ini` eine Mail-Adresse
   eingetragen, geht er mit den Partien dorthin.
 

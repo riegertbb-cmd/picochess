@@ -19,6 +19,7 @@ import unittest
 
 import retro_roms
 from appboard.texts import CLOCK_TEXTS as APPBOARD
+from appliance.texts import CLOCK_TEXTS as APPLIANCE
 from boardview.texts import RESIGN_TEXT_ID
 from dgt import fork_texts
 from dgt.translate import DgtTranslate
@@ -34,6 +35,7 @@ def ids() -> set:
         set(LICHESS)
         | set(APPBOARD)
         | {f"trainer_{name}" for name in UHRTEXTE}
+        | set(APPLIANCE)
         | {retro_roms.CLOCK_TEXT_ID, RESIGN_TEXT_ID, "draw_refused"}
     )
 

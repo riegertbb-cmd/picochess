@@ -144,10 +144,9 @@ pieces are set up. A pause that nobody comes back from ends it after 30 min.
 Limits: what a board needs before it reports anything (Bluetooth, its own
 scanning) is not known and not given back; with the boards marked (*) a move
 just before the time is up is lost unless the player also presses. A Certabo
-that knows its pieces learns them anew after every start, from the starting
-position. A Sentio or Citrine takes the pieces to be set up when it is switched
-on, so after a restart in the middle of a game the clock goes on by hand (a
-Citrine may stop it once more: "Continue"). A new game asked for on the main
+keeps the chips of its pieces over a restart. A Citrine takes the pieces to be
+set up when it is switched on, so after a restart in the middle of a game the
+clock goes on by hand, and it may stop once more ("Continue"). A new game asked for on the main
 page looks on a Citrine like pieces set up: "Continue" goes on. Only games from
 the usual starting position are written down.
 

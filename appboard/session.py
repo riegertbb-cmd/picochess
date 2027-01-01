@@ -51,6 +51,8 @@ logger = logging.getLogger(__name__)
 LOOK_INTERVAL = 0.1  # seconds; how often lamps that stay on are looked at again
 LOG_SIZE = 200
 HAND_PAUSE = 0.15  # seconds between two steps of a move that a virtual hand makes
+RETRY_AFTER = (1.0, 3.0, 10.0, 30.0)  # seconds; when the Bluetooth service has died, it is started again after these
+STEADY_TIME = 120.0  # seconds; a service that has run for this long gets all tries again
 ANSWER_TIME = 2.0  # seconds that an app has to answer with its lamps when it is asked for its pieces
 ANSWER_SETTLED = 0.15  # the answer counts once the lamps have stayed the same for this long
 ANSWER_LOOK = 0.05  # so often it is looked at
@@ -94,6 +96,10 @@ class AppBoard:
         self._hand = asyncio.Lock()
         self._lights = Lights()  # the last lamps that the app has set
         self._lights_since = 0.0
+        self._classic = True
+        self._shown_name = ""  # as it was asked for
+        self._gone = asyncio.Event()  # the Bluetooth service has ended
+        self._started = 0.0
         self.asking = False  # they answer pieces that nobody has set up
 
     # ------------------------------------------------------------ on and off
@@ -102,7 +108,9 @@ class AppBoard:
         """Show a board with these pieces. Whether that works is told by ``state``."""
         self.key = key
         self.name = name or BOARDS[key].default_name
-        self._tasks = [asyncio.create_task(self._tell()), asyncio.create_task(self._watch())]
+        self._classic, self._shown_name = classic, name
+        self._gone.clear()
+        self._tasks = [asyncio.create_task(work()) for work in (self._tell, self._watch, self._revive)]
         self.reader.set_pieces(placement, time.monotonic())
         self._set_state("starting")
         try:
@@ -114,7 +122,31 @@ class AppBoard:
         if self.state == "off":  # stopped in the meantime
             await self._link.close()
             return
+        self._started = time.monotonic()
         self._link.start(key, placement, name, classic)
+
+    async def _revive(self) -> None:
+        """Start the Bluetooth service again when it has died. After a few tries in a row the error stays."""
+        tries = 0
+        while True:
+            await self._gone.wait()
+            self._gone.clear()
+            if time.monotonic() - self._started > STEADY_TIME:
+                tries = 0
+            if tries == len(RETRY_AFTER):
+                logger.warning("the Bluetooth service of the app board keeps dying")
+                continue
+            await asyncio.sleep(RETRY_AFTER[tries])
+            tries += 1
+            self._set_state("starting")
+            self._started = time.monotonic()  # before the try: one that fails is no service that has run for long
+            try:
+                await self._link.open()
+            except OSError as problem:
+                self._set_state("error", "helper gone", str(problem))
+                self._gone.set()
+                continue
+            self._link.start(self.key, self.reader.pieces.board_fen(), self._shown_name, self._classic)
 
     async def stop(self) -> None:
         """Take the board away and give the Bluetooth adapter back."""
@@ -245,6 +277,8 @@ class AppBoard:
         kind = event.get("event")
         if kind == "state":
             self._set_state(event["state"], event.get("reason", ""), event.get("detail", ""))
+            if event.get("reason") == "helper gone":
+                self._gone.set()
         elif kind == "command":
             self._note("app: " + event["text"])
             if not self.spoken and not event["text"].startswith("listens to"):

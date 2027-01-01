@@ -128,7 +128,7 @@ class TestNewGameHistoryLifecycle(unittest.IsolatedAsyncioTestCase):
             "preserved_mame_history": {"pgn": "1. e4 *"},
             "web_history_scope": old_scope,
         }
-        controller.state = SimpleNamespace(position_checkpoint_restore_pending=False, game_generation=0)
+        controller.state = SimpleNamespace(position_checkpoint_restore_pending=False, game_generation=0, user_move_revision=0)
         controller.state.local_timeout_reported = True
         controller.engine = SimpleNamespace(is_mame_engine=lambda: False)
         controller._clear_set_position_ack = Mock()
