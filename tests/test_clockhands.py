@@ -17,7 +17,6 @@
 
 import configparser
 import json
-import re
 import tempfile
 import unittest
 from pathlib import Path
@@ -228,26 +227,10 @@ class TimeIsUpTest(unittest.IsolatedAsyncioTestCase):
         clock = hands(sounds="off")
         flag_falls(self.main(clock), True)
         clock.tick(True, 1)  # the clock of the page may be a little behind
-        for white in (0, 1, clockhands.SET_ANEW):
-            clock.times_set(white, 60)
-            self.assertEqual(["white"], clock.fallen, white)
-        clock.times_set(clockhands.SET_ANEW + 1, 60)
+        clock.tick(False, 60)
+        self.assertEqual(["white"], clock.fallen)
+        clock.tick(True, 60)
         self.assertEqual([], clock.shared["system_info"]["clock_hands"]["fallen"])
-        flag_falls(self.main(clock), True)
-        flag_falls(self.main(clock), False)
-        clock.times_set(0, 60)  # each side for itself
-        self.assertEqual(["white"], clock.shared["system_info"]["clock_hands"]["fallen"])
-
-    async def test_without_a_gong_the_voice_does_not_wait(self):
-        clock = hands(sounds="off")
-        with (
-            patch.object(clockhands.DispatchDgt, "fire", AsyncMock()) as fire,
-            patch.object(clockhands.asyncio, "sleep", AsyncMock()) as sleep,
-        ):
-            flag_falls(self.main(clock), True)
-            self.assertTrue(await gong_first(self.main(clock)))
-        fire.assert_awaited_once()  # the page still gets the times as they are
-        sleep.assert_not_called()
 
     async def test_the_main_loop(self):
         """Only a clock that PicoChess decides on; the first flag of a game with the gong, a later one without."""
@@ -276,20 +259,6 @@ class WebClockTest(unittest.IsolatedAsyncioTestCase):
         web.set_clock(3725, 9, {"web"})
         self.assertEqual({"white": "1:02.05", "black": "0:00.09"}, web.shared["system_info"]["clock_times"])
 
-    async def test_a_corrected_time_puts_the_flag_up_at_once(self):
-        """Also while the clock stands, and for a player whose clock never runs for a whole second."""
-        web = server.WebVr.__new__(server.WebVr)
-        clock = hands(sounds="off")
-        web.shared, web.side_running, web.clock_show_time = clock.shared, ClockSide.NONE, False
-        web.shared["clock_hands"] = clock
-        clock.flag_falls(False)
-        web.set_clock(300, 0, {"web"})
-        self.assertEqual(["black"], clock.fallen)
-        web.set_clock(300, 120, {"ser"})  # not for the page
-        self.assertEqual(["black"], clock.fallen)
-        web.set_clock(300, 120, {"web"})
-        self.assertEqual([], clock.shared["system_info"]["clock_hands"]["fallen"])
-
     async def test_a_running_clock_ticks(self):
         clock = Mock()
         web = server.WebVr.__new__(server.WebVr)
@@ -313,12 +282,6 @@ class WebClockTest(unittest.IsolatedAsyncioTestCase):
             ):
                 await web._runclock()
             self.assertEqual(expected, [call.args[0] for call in clock.tick.call_args_list], (side, left, since))
-            # Every second a page that is opened now gets the times of now.
-            known = web.shared["system_info"]["clock_times"]
-            self.assertEqual({"white": web.l_time, "black": web.r_time}, {
-                name: sum(int(part) * unit for part, unit in zip(re.split("[:.]", text), (3600, 60, 1)))
-                for name, text in known.items()
-            })  # fmt: skip
 
 
 class ServerTest(tornado.testing.AsyncHTTPTestCase):

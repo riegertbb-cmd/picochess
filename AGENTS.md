@@ -1854,8 +1854,7 @@ it yet.
   `stop_clock()`, which takes most of a second. Until then the page holds the hand one second before 6.
 - `gong_first()` then gives the voice the rest of the time that the gong needs, and tells whether the same game still
   goes on. These two are the hooks in `mainloop.py`; with digits they change nothing that is seen or heard.
-- A flag goes up again when a time is set anew (`SET_ANEW`, also in `ivory.js`), also while the clock stands: both the
-  setting of the web clock and its tick call `times_set()`.
+- A flag goes up again with the first second of a time that was set anew (`SET_ANEW`, also in `ivory.js`).
 - `clock_times` in the system info is for pages that are opened while the clock shows a text.
 - The end of a time stays a warning as in the original program: it ends no game.
 - Hands are for `blitz` only (one time for the whole game). Anything else would turn them back.
@@ -2347,8 +2346,9 @@ rights as `unclear`; do not guess a licence.
   real copyright notice; never the empty template.
 - `etc/dgtpicom-source/` is the source of the two programs in `etc/aarch64/`. They belong together: whoever takes other
   programs, also in a merge from upstream, needs the source of exactly those (`SOURCE.md` there tells how to compare).
-- The photos of the DGT 3000 and the protocol PDF of DGT were removed on purpose; a merge from upstream must not bring
-  them back. `tests/test_removed_files.py` checks both rules.
+- The photos of the DGT 3000, the protocol PDF of DGT, `ShortManual.pdf` and `docs/picochess_move_cycle.pdf` (the same
+  text as the `.md`) were removed on purpose; a merge from upstream must not bring them back.
+  `tests/test_removed_files.py` checks both rules.
 - `licenses/engine_notes.py` claims the details only for the surveyed file: `sha256` in
   `components.json` holds the checksums of the files of release v4.4.1, for aarch64 and x86_64. Whoever
   takes other engine files or nets into the list updates their checksums, or the notes call them

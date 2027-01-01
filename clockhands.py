@@ -121,16 +121,12 @@ class ClockHands:
             self.fallen.append(side)
         self.publish()
 
-    def times_set(self, white: int, black: int) -> None:
-        """The times of the clock are set or go on. A side that has time again gets its flag up."""
-        left = {"white": white, "black": black}
-        up = [side for side in self.fallen if left[side] > SET_ANEW]
-        if up:
-            self.fallen = [side for side in self.fallen if side not in up]
-            self.publish()
-
     def tick(self, white: bool, left: int) -> None:
         """A second of a running clock is over: tick, out of the speaker on the side where the page shows it."""
+        side = "white" if white else "black"
+        if side in self.fallen and left > SET_ANEW:
+            self.fallen.remove(side)
+            self.publish()
         if self.sounds not in ("tick", "both") or not self.shown():
             return
         self.publish()  # the page of the chess clock may have changed the delay

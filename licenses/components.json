@@ -374,16 +374,6 @@
   },
   {
    "section": "data",
-   "id": "short-manual",
-   "name": "ShortManual.pdf",
-   "version": "",
-   "author": "",
-   "license": "",
-   "source": "web/picoweb/static/manual",
-   "status": "unclear"
-  },
-  {
-   "section": "data",
    "id": "pgn-games",
    "name": "24 PGN files of the PGN engine",
    "version": "",
@@ -543,7 +533,7 @@
   {
    "section": "data",
    "id": "docs-files",
-   "name": "docs: picochess_move_cycle.pdf, picotutor_constants.xlsx",
+   "name": "docs: picotutor_constants.xlsx",
    "version": "",
    "author": "",
    "license": "",

@@ -22,18 +22,19 @@ Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 
 ## 2027-01-01: Weitere kleine Fehler beseitigt / more small faults removed
 
-- Clock with hands on the main page: a fallen flag goes up as soon as the time is set anew, also while the clock stands.
 - Chess clock: the tick keeps up with very fast moves. The page says why the lever does not start a game while the hands
   are being set, and the settings say when the signal of the lever does not come to rest.
 - Appliance: the way back to the old version makes room first, is tried again when it did not succeed, and leaves no
   files of the version that was taken back.
 - The MCP server signs in as a user of PicoChess to change settings from another computer.
 - The list of third-party components covers the engines for x86_64 and the fonts of the kiosk.
+- Two PDF files without a known licence are gone: `web/picoweb/static/manual/ShortManual.pdf`, which no page led to any
+  more, and `docs/picochess_move_cycle.pdf`, which has the same text as the `.md` beside it.
 
-Modified files of this fork: `clockhands.py`, `clockview/`, `appliance/update.py`, `licenses/`, `THIRD-PARTY.md`,
+Modified files of this fork: `clockview/`, `appliance/update.py`, `licenses/`, `THIRD-PARTY.md`,
 `web/words/ui.json`, `docs/chessclock.md`, `docs/appliance.md`, `AGENTS.md` and tests.
 
-Modified files of the original program: `server.py`, `mcp-server/picochess_mcp.py`, `mcp-server/test_picochess_mcp.py`,
+Modified files of the original program: `mcp-server/picochess_mcp.py`, `mcp-server/test_picochess_mcp.py`,
 `mcp-server/README.md`, `mcp-server/setup-mcp-windows.ps1`.
 
 ## 2027-01-01: Kleine Fehler beseitigt / small faults removed

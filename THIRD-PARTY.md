@@ -65,7 +65,6 @@ Status: on record = belegt, likely = wahrscheinlich, unclear = ungeklärt, restr
 | Component / Bestandteil | Version / Version | Author / Urheber | Licence / Lizenz | Source / Quelle | Status / Stand |
 |---|---|---|---|---|---|
 | Lessons of the chess trainer | – | Andreas Rieger and Claude (AI by Anthropic); some positions after Jean Dufresne, Kleines Lehrbuch des Schachspiels, 5th edition, Leipzig 1887 | CC-BY-SA-4.0 | lektionen/ | on record |
-| ShortManual.pdf | – | unknown | unknown | web/picoweb/static/manual | unclear |
 | 24 PGN files of the PGN engine | – | various | unknown | engines/pgn_engine/pgn_games | unclear |
 | chess-eco_pos.txt | – | Mario Lang; Free Software Foundation (2008) | GPL-2.0-or-later | repository | on record |
 | opening_name_fen.txt, online_game.txt | – | unknown | unknown | repository | unclear |
@@ -78,7 +77,7 @@ Status: on record = belegt, likely = wahrscheinlich, unclear = ungeklärt, restr
 | books.ini (list of the books) | – | PicoChess contributors | unknown | Release v4.2.0, https://github.com/JohanSjoblom/picochess/releases | unclear |
 | Scripts of the games database (get_games.tcl, start.sh, README.md) | – | PicoChess contributors | unknown | Release v4.2.0, https://github.com/JohanSjoblom/picochess/releases | unclear |
 | Syzygy tablebases (optional download by hand) | – | Ronald de Man; Ballicora | unknown | https://archive.org/compress/Syzygy345 | unclear |
-| docs: picochess_move_cycle.pdf, picotutor_constants.xlsx | – | unknown | unknown | docs/ | unclear |
+| docs: picotutor_constants.xlsx | – | unknown | unknown | docs/ | unclear |
 | Python packages of mcp-server (mcp, websockets), installed by hand | – | unknown | unknown | mcp-server/requirements.txt | unclear |
 
 - **Lessons of the chess trainer:** Teaching content of this fork. From the public domain book by Dufresne (died 1893) only positions and rules were taken, no texts and no pictures; every task names its source. The program for them (trainer/) is under the GPL. / Lehrinhalte dieses Forks. Aus dem gemeinfreien Buch von Dufresne (gestorben 1893) sind nur Stellungen und Regeln übernommen, keine Texte und keine Bilder; bei jeder Aufgabe steht ihre Quelle. Das Programm dazu (trainer/) steht unter der GPL.
@@ -89,7 +88,7 @@ Status: on record = belegt, likely = wahrscheinlich, unclear = ungeklärt, restr
 - **books.ini (list of the books):** No licence of its own is stated. / Keine eigene Lizenz genannt.
 - **Scripts of the games database (get_games.tcl, start.sh, README.md):** Author and licence are not stated. / Urheber und Lizenz sind nicht genannt.
 - **Syzygy tablebases (optional download by hand):** Not part of the installation. tablebases/download-syzygy345.sh downloads them. / Nicht Teil der Installation. tablebases/download-syzygy345.sh lädt sie.
-- **docs: picochess_move_cycle.pdf, picotutor_constants.xlsx:** No author stated. / Verfasser nicht genannt.
+- **docs: picotutor_constants.xlsx:** No author stated. / Verfasser nicht genannt.
 - **Python packages of mcp-server (mcp, websockets), installed by hand:** Only for the MCP server used for testing. Licences not surveyed. / Nur für den MCP-Server zum Testen. Lizenzen nicht erhoben.
 
 ## Voices / Stimmen
