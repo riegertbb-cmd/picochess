@@ -415,6 +415,20 @@ class ControlTest(unittest.IsolatedAsyncioTestCase):
         self.plays(one)
         self.assertTrue(self.control.watches(two))
 
+    async def test_a_program_that_signs_in_for_some_commands_only(self):
+        address = "192.168.1.5"  # the MCP server: its moves come without its name, a change of the time with it
+        for begun in (True, False):
+            _, without = self.page(address=address)
+            _, with_name = self.page(user=A, address=address)
+            self.control.owner = None
+            self.plays(without)
+            if not begun:
+                self.control.owner = None  # nobody knows who began this game
+            self.assertTrue(self.control.allows(with_name, "new_time"))
+            await self.settle()
+            self.assertEqual(Who(without.device), self.control.owner)
+            self.assertTrue(self.control.allows(without, "move"))
+
     async def test_other_ways_to_use_the_board_have_their_own_rules(self):
         _, mine = self.page("p")
         _, other = self.page("q")

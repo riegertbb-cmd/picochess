@@ -42,7 +42,7 @@ import math
 import re
 import secrets
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Optional
 
@@ -110,6 +110,8 @@ class Who:
 
     device: str
     kennung: str = ""
+    #: A program without the cookie. It may sign in for some of its commands only, as the MCP server does.
+    program: bool = field(default=False, compare=False)
 
 
 @dataclass
@@ -132,7 +134,8 @@ def who_asks(request: Any, accounts: Any) -> Who:
     name = f"browser {cookie.value}" if known else f"address {request.remote_ip}"
     login = request.cookies.get(LOGIN_COOKIE)
     visitor = accounts.who(login.value) if login is not None and accounts is not None else None
-    return Who(hashlib.sha256(name.encode("utf-8", "replace")).hexdigest()[:32], visitor.kennung if visitor is not None else "")
+    device = hashlib.sha256(name.encode("utf-8", "replace")).hexdigest()[:32]
+    return Who(device, visitor.kennung if visitor is not None else "", program=not known)
 
 
 def remember_device(handler: Any) -> None:
@@ -251,7 +254,7 @@ class Control:
             return False
         if self.runs() and action not in ANEW:
             if self.owner is None and not self.on_board():
-                self._set_owner(who)
+                self._set_owner(Who(who.device) if who.program else who)
             self._adopt(who)
             if action == "screen_play":
                 self._mover = who
@@ -278,9 +281,11 @@ class Control:
         self._mover = None
 
     def _adopt(self, who: Who) -> None:
-        """A guest has signed in on the device they play on: from now on it is the game of that user."""
+        """A guest has signed in on the device they play on: from now on it is the game of that user.
+
+        Not that of a program: its next move may come without the name, and would be refused."""
         owner = self.owner
-        if owner is not None and not owner.kennung and who.kennung and owner.device == who.device:
+        if not who.program and owner is not None and not owner.kennung and who.kennung and owner.device == who.device:
             self.owner = who
             self._save()
             self._do(self._name_game(who))
