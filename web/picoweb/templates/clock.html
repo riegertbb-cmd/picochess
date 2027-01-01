@@ -10,7 +10,6 @@
     <link rel="stylesheet" href="/static/css/chessground/chessground.css" />
     <link rel="stylesheet" href="/static/css/chessground/theme.css?v=2" />
     <link rel="stylesheet" href="/static/css/chessground/theme_{{ board }}.css" />
-    <link rel="stylesheet" type="text/css" href="/static/css/datatables.min.css" />
     <link rel="stylesheet" href="/static/css/font-awesome.min.css" />
     {% try %}
     {% if theme=='dark' %}
@@ -22,8 +21,8 @@
     {% except %}
     <link rel="stylesheet" href="/static/css/mdb.dark.min.css" />
     {% end %}
-    <link rel="stylesheet" href="/static/css/select.dataTables.css" />
-    <link rel="stylesheet" href="/static/css/dataTables.bootstrap5.min.css" />
+    <link rel="stylesheet" href="/static/css/select.dataTables.css?v=1.7.1" />
+    <link rel="stylesheet" href="/static/css/dataTables.bootstrap5.min.css?v=1.13.11" />
     <link rel="stylesheet" href="/static/css/base.css?v=21" />
     <link rel="stylesheet" href="/static/css/responsive/mobile.css" />
     <link rel="stylesheet" href="/static/css/responsive/desktop.css" />
@@ -525,7 +524,7 @@
     </style>
 
 
-    <script type="text/javascript" src="/static/js/jquery-3.6.1.min.js"></script>
+    <script type="text/javascript" src="/static/js/jquery-3.8.0.min.js"></script>
     <script>
         // Parche global para prevenir errores de Bootstrap
         (function () {
@@ -552,9 +551,9 @@
             };
         })();
     </script>
-    <script type="text/javascript" src="/static/js/datatables.min.js"></script>
-    <script type="text/javascript" src="/static/js/dataTables.select.min.js"></script>
-    <script type="text/javascript" src="/static/js/dataTables.bootstrap5.min.js"></script>
+    <script type="text/javascript" src="/static/js/jquery.dataTables.min.js?v=1.13.11"></script>
+    <script type="text/javascript" src="/static/js/dataTables.select.min.js?v=1.7.1"></script>
+    <script type="text/javascript" src="/static/js/dataTables.bootstrap5.min.js?v=1.13.11"></script>
     <script type="text/javascript" src="/static/js/bootstrap-5.5.2.min.js"></script>
     <script type="text/javascript" src="/static/js/chess960.min.js"></script>
     <script type="text/javascript" src="/static/js/chessground.min.js"></script>
@@ -808,7 +807,7 @@
                                                 <!-- SF18 analysis (static header, JS updates content + extra PVs) -->
                                                 <div class="pv-two-row" id="sf18Row">
                                                     <div class="pv-header">
-                                                        <span class="engine-name-badge" title="Web client Stockfish 18">Web</span>
+                                                        <span class="engine-name-badge" title="Web client Stockfish 19">Web</span>
                                                         <div id="sf18Meta"></div>
                                                     </div>
                                                     <div id="sf18Pv1Body" class="pv-container"></div>
@@ -909,7 +908,7 @@
         <script type="text/javascript" src="/static/js/account-strip.js?v=4"></script>
         <script type="text/javascript" src="/static/js/page-sound.js?v=5"></script>
         <script type="text/javascript" src="/static/js/game-notice.js?v=1"></script>
-        <script type="text/javascript" src="/static/js/app.js?v=40-442"></script>
+        <script type="text/javascript" src="/static/js/app.js?v=41-442"></script>
         <script>
             document.addEventListener('DOMContentLoaded', function () {
                 // Script del input de movimientos

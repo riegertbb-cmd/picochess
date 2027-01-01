@@ -2698,7 +2698,7 @@ function analyze(position_update) {
     }
     if (!window.StockfishModule) {
         if (!window.stockfish) {
-            window.stockfish = new Worker('/static/js/stockfish.js');
+            window.stockfish = new Worker('/static/js/stockfish-19-lite-single.js');
             window.stockfish.onmessage = function (event) {
                 if (event && event.data) {
                     handleMessage(event);

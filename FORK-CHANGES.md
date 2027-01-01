@@ -82,6 +82,20 @@ because version 2 changes its interface.
 Changed: `licenses/components.json`, `THIRD-PARTY.md`. Modified files of the original program: `requirements.txt`,
 `.github/workflows/issue-agent.yml`, `tests/test_windows_requirements.py`.
 
+## 2027-01-01: Bausteine der Webseite aktualisiert / Libraries of the web page updated
+
+Stockfish.js, the engine in the browser, is at version 19 (was 18): a quarter of the size. jQuery is at 3.8.0 (was 3.6.1),
+DataTables at 1.13.11 (was 1.12.1), its extension Select at 1.7.1 (was 1.4.0). All files are now identical to those of the npm
+packages. The combined file of DataTables is gone, because the page loaded its parts a second time anyway. These
+are the newest versions of their series. The newest of all, jQuery 4.1.0 and DataTables 3.1.8, are major steps that drop or
+rename functions and CSS classes that the page relies on; they are left for a change of their own. The licences have not changed.
+
+Added: `tests/test_web_libraries.py`; `jquery-3.8.0.min.js`, `jquery.dataTables.min.js`, `stockfish-19-lite-single.js` and `.wasm` in
+`web/picoweb/static/js`. Removed there: `jquery-3.6.1.min.js`, `datatables.min.js`, `stockfish.js`, `stockfish.wasm`, and
+`datatables.min.css` in `static/css`. Changed: `dataTables.bootstrap5.min.js`, `dataTables.select.min.js`,
+`dataTables.bootstrap5.min.css`, `select.dataTables.css`, `licenses/components.json`, `THIRD-PARTY.md`, `web/words/ui.json`.
+Modified files of the original program: `app.js`, `clock.html`, `help.html`.
+
 ## 2026-12-31: Lichess auf der Brettseite und am Bildschirm / Lichess on the main page and on the screen
 
 While Lichess is on, the main page shows Lichess only: account, opponent, search and a red key "Lichess off", in both
