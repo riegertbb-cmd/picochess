@@ -3685,6 +3685,7 @@ class WebVr(DgtIface):
         if hands and elapsed and self.side_running != ClockSide.NONE:
             white = self.side_running == ClockSide.LEFT
             time_left = self.l_time if white else self.r_time
+            hands.times_set(self.l_time, self.r_time)
             if time_left:
                 hands.tick(white, time_left)
 
@@ -3838,6 +3839,8 @@ class WebVr(DgtIface):
         self.l_time = time_left
         self.r_time = time_right
         self._note_times()  # fork
+        if self.shared.get("clock_hands"):
+            self.shared["clock_hands"].times_set(time_left, time_right)
         # CLOCK_SET and CLOCK_START are separate dispatch commands.  During
         # engine/menu setup the latter may be delayed or superseded by a timed
         # text message, leaving the browser on stale unequal values.  A stopped

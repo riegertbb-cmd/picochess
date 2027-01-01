@@ -76,7 +76,8 @@ and registers the server with Claude Code as `picochess`. Leave out `-Register` 
 the environment; the script then prints the registration command. Other options:
 
 - `-PicoChessUrl http://host:port` registers the server for a PicoChess at another address.
-- `-PicoChessUser pi` prompts for the Pi password and registers it for remote settings changes.
+- `-PicoChessUser <name>` prompts for the password of that administrator of PicoChess and registers it
+  for remote settings changes.
 - `-RecreateVenv` deletes `mcp-server\.venv` and creates it again.
 
 ## Setup on Linux and macOS
@@ -96,14 +97,18 @@ runs in this PicoChess folder. Add `-s user` to make it available everywhere. Ch
 `claude mcp get picochess`, and remove it with `claude mcp remove picochess -s local`.
 
 To reach PicoChess at another address, register it with `-e PICOCHESS_URL=http://host:port`.
-PicoChess requires the Pi's login for remote changes to the engine, time control, mode and
-PicoTutor settings. Add `-e PICOCHESS_USER=pi -e PICOCHESS_PASSWORD=<password>` to the
-`claude mcp add` command. On Windows, `setup-mcp-windows.ps1 -Register -PicoChessUrl
-http://host:port -PicoChessUser pi` prompts for the password instead. If `picochess` is already
+From another computer, PicoChess lets only an administrator change the engine, time control, mode and
+PicoTutor settings. These are the users of PicoChess ([`docs/accounts.md`](../docs/accounts.md)), not
+those of the Raspberry Pi. Best add a user for this purpose on the page `/users`, for example `mcp`, and make it an
+administrator; it can be removed again without touching anybody else. Add
+`-e PICOCHESS_USER=mcp -e PICOCHESS_PASSWORD=<password>` to the `claude mcp add` command. On Windows, `setup-mcp-windows.ps1 -Register -PicoChessUrl
+http://host:port -PicoChessUser mcp` prompts for the password instead. If `picochess` is already
 registered, run `claude mcp remove picochess -s local` from this folder before registering again.
-Claude stores the password in plain text in its configuration. Basic auth also sends it over the
-network without encryption when `PICOCHESS_URL` starts with `http://`; use HTTPS or an SSH tunnel
-when the network is not trusted. On the Pi itself, no login is needed.
+Claude stores the password in plain text in its configuration. It also crosses the network
+without encryption when `PICOCHESS_URL` starts with `http://`; use HTTPS or an SSH tunnel
+when the network is not trusted. On the chess computer itself, no login is needed. The server signs in
+when a setting is changed for the first time and signs out when it ends. With a PicoChess without users of
+its own (the original program), or with `web-system-login = True`, use the login of the Raspberry Pi instead.
 
 ## Codex in VS Code or the CLI
 
@@ -118,8 +123,8 @@ codex mcp add picochess -- "$PWD/mcp-server/.venv/bin/python" "$PWD/mcp-server/p
 ```
 
 For a PicoChess on another host, add `--env PICOCHESS_URL=http://host:port` before `--`.
-Add `--env PICOCHESS_USER=pi --env PICOCHESS_PASSWORD=<password>` when remote settings changes
-need the Pi login. Codex stores these values in its configuration, and a command containing the
+Add `--env PICOCHESS_USER=mcp --env PICOCHESS_PASSWORD=<password>`, an administrator of PicoChess as above, for
+remote settings changes. Codex stores these values in its configuration, and a command containing the
 password may remain in shell history. The HTTP warning above also applies. Use `codex mcp list`
 to check registration. Codex CLI and the VS Code extension share this configuration. Start a new
 Codex session after registering or changing the server code. Ask "What engine is selected?" to
@@ -150,7 +155,7 @@ commands above. Then add the server to Claude Desktop's configuration:
 
    If the file already has an `mcpServers` section, add only the `picochess` entry to it. To reach
    PicoChess at another address, add `"env": {"PICOCHESS_URL": "http://host:port",
-   "PICOCHESS_USER": "pi", "PICOCHESS_PASSWORD": "<password>"}` to the entry for remote settings changes.
+   "PICOCHESS_USER": "mcp", "PICOCHESS_PASSWORD": "<password>"}` to the entry for remote settings changes.
    On macOS, use `.../mcp-server/.venv/bin/python` as the command.
 3. Quit Claude Desktop completely, from the system tray on Windows or the menu bar on macOS, and
    start it again. The PicoChess tools then appear in the tools menu of a new chat.

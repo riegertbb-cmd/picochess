@@ -69,7 +69,8 @@
      "dd15f26b0e961bb0a62497aa082c555abb663aeb012368796aeacf941c2f14c7"
     ],
     "extra/pgn_engine.py": [
-     "339cbfa1c4b8a63cb5c97ee4eec6dddef1aeb22fa126202d414a79e38a78a251"
+     "339cbfa1c4b8a63cb5c97ee4eec6dddef1aeb22fa126202d414a79e38a78a251",
+     "b9eb4b7b05d2908b0d1113762f19877a8a7b42e31ba458e2315dba35a12f1b4f"
     ]
    }
   },
@@ -231,8 +232,8 @@
    "source": "https://www.gnu.org/software/freefont/",
    "status": "clear",
    "note": {
-    "de": "Ob die Schriftausnahme gilt, wurde nicht geprüft.",
-    "en": "Whether the font exception applies was not checked."
+    "de": "Die Datei nennt die Schriftausnahme: Ein Dokument, das die Schrift enthält, fällt dadurch nicht unter die GPL.",
+    "en": "The file states the font exception: a document that embeds the font does not fall under the GPL by that."
    },
    "texts": [
     "GPL-3.0"
@@ -951,8 +952,8 @@
    "source": "https://github.com/official-stockfish/Stockfish",
    "status": "clear",
    "note": {
-    "de": "Aus dem Release v4.4.1 von JohanSjoblom/picochess. Ob die Datei unverändert gebaut wurde, ist nicht geprüft. Quelltext: Marke sf_16.",
-    "en": "From release v4.4.1 of JohanSjoblom/picochess. Whether the binary was built unmodified is not checked. Source: tag sf_16."
+    "de": "Aus dem Release v4.4.1 von JohanSjoblom/picochess. Ob die Datei unverändert gebaut wurde, ist nicht geprüft. Quelltext: Marke sf_16. Auf x86_64 nur im Paket large; das Paket small hat dort unter diesem Namen Stockfish 19.",
+    "en": "From release v4.4.1 of JohanSjoblom/picochess. Whether the binary was built unmodified is not checked. Source: tag sf_16. On x86_64 in the package large only; the package small has Stockfish 19 under this name there."
    },
    "texts": [
     "GPL-3.0"
@@ -962,14 +963,15 @@
    ],
    "sha256": {
     "a-stockf": [
-     "c1d7d9142b299913dfe393bfac2f4d0ed83c56ceef1a6589b7d01265569134eb"
+     "c1d7d9142b299913dfe393bfac2f4d0ed83c56ceef1a6589b7d01265569134eb",
+     "01a2b09849818633dd112e503b0d8fff66f48dbadf5d796584765e6baa62ede0"
     ]
    }
   },
   {
    "section": "engines",
    "id": "stockfish19",
-   "name": "Stockfish (NNUE/StockfishNN)",
+   "name": "Stockfish (NNUE/StockfishNN; x86_64 small: a-stockf)",
    "version": "19",
    "author": "The Stockfish developers",
    "license": "GPL-3.0-or-later",
@@ -983,11 +985,16 @@
     "GPL-3.0"
    ],
    "engine_files": [
-    "NNUE/StockfishNN"
+    "NNUE/StockfishNN",
+    "a-stockf"
    ],
    "sha256": {
     "NNUE/StockfishNN": [
-     "21fc11c77f6b5fe28b46ee0015aea721e423a91fce68c00aed037e74baa5f802"
+     "21fc11c77f6b5fe28b46ee0015aea721e423a91fce68c00aed037e74baa5f802",
+     "0f83d24cc46d2c66c60f16001af5444873bc112b7d028594513426894c12da19"
+    ],
+    "a-stockf": [
+     "0f83d24cc46d2c66c60f16001af5444873bc112b7d028594513426894c12da19"
     ]
    }
   },
@@ -1029,11 +1036,16 @@
     "GPL-3.0"
    ],
    "engine_files": [
-    "lc0v0321"
+    "lc0v0321",
+    "b-lc0"
    ],
    "sha256": {
     "lc0v0321": [
-     "25e693dae1c5dde69ac2e64b0c1e03533ac8cf8f449b15bd83a70ba7a941cdc5"
+     "25e693dae1c5dde69ac2e64b0c1e03533ac8cf8f449b15bd83a70ba7a941cdc5",
+     "4dd1420d0b96e3c6b69cf9c5240489d54deaa0c9bdf5bc468ac36d6ee9ef3c82"
+    ],
+    "b-lc0": [
+     "4dd1420d0b96e3c6b69cf9c5240489d54deaa0c9bdf5bc468ac36d6ee9ef3c82"
     ]
    }
   },
@@ -1287,7 +1299,8 @@
    ],
    "sha256": {
     "b-texel": [
-     "37d6a44073bb768778227110850eefb799fc604c5e0ae07b3e37e8ec5b3920ee"
+     "37d6a44073bb768778227110850eefb799fc604c5e0ae07b3e37e8ec5b3920ee",
+     "4df9983d8e688e3e7074071ed48bcca52f18e96aa5767e7fcdbbf3e407cbf197"
     ]
    }
   },
@@ -1308,7 +1321,8 @@
    ],
    "sha256": {
     "c-patricia": [
-     "d6fc127d56d1a1659e178373be7d9d61eb8f8f09327da2d05ca7d13910aa041f"
+     "d6fc127d56d1a1659e178373be7d9d61eb8f8f09327da2d05ca7d13910aa041f",
+     "7f2d141e8e64bf6250b41fe3b418083d265c184cc34d986da4c139d30955eaaf"
     ]
    }
   },
@@ -1329,7 +1343,8 @@
    ],
    "sha256": {
     "ct800": [
-     "b26188b0c2b29f72bc321e7ea64fd4d65c1528728b1306f2785c1d6dab8d9c30"
+     "b26188b0c2b29f72bc321e7ea64fd4d65c1528728b1306f2785c1d6dab8d9c30",
+     "f249f1c05328993eefcca4459e80663fbd89ee96a5b4eb10de8bc31d499105a9"
     ]
    }
   },
@@ -1350,7 +1365,8 @@
    ],
    "sha256": {
     "dragontooth": [
-     "6cadca0c9b34b57021c84464f904cf2822c3addfc74b4ff18c325282459601f2"
+     "6cadca0c9b34b57021c84464f904cf2822c3addfc74b4ff18c325282459601f2",
+     "8cc5467532e7ce6d5bb1c3e3458d75c4cec1f4e69729760e248bd8bb055ec84d"
     ]
    }
   },
@@ -1372,7 +1388,8 @@
    ],
    "sha256": {
     "d-rodent4": [
-     "3d5bc44545830c84f2ef83115c513134aebc8e215be0aa7900cbb445b15cf058"
+     "3d5bc44545830c84f2ef83115c513134aebc8e215be0aa7900cbb445b15cf058",
+     "dd066298110819972100dc27df0cd839e8a3db649ed365891d52dbdb57adb695"
     ]
    }
   },
@@ -1380,7 +1397,7 @@
    "section": "large",
    "id": "fairy",
    "name": "Fairy-Stockfish",
-   "version": "14",
+   "version": "14 (aarch64), 220226 (x86_64)",
    "author": "Fabian Fichter",
    "license": "GPL-3.0",
    "source": "https://github.com/fairy-stockfish/Fairy-Stockfish",
@@ -1393,7 +1410,8 @@
    ],
    "sha256": {
     "fairy": [
-     "d282268b8cb438cd4ae05efdf4295138cb2f6d3505120f2f00a463e636d15b33"
+     "d282268b8cb438cd4ae05efdf4295138cb2f6d3505120f2f00a463e636d15b33",
+     "426bf5857cc61bbe408b63a7c9f728c8acf746fac1c496fdc0d62ed535e7c478"
     ]
    }
   },
@@ -1414,7 +1432,8 @@
    ],
    "sha256": {
     "f-wyld": [
-     "8c7a54b2125cffff9fc6db4fd5cb5f24530d1ce58e5c09df44f4d5d25a34a854"
+     "8c7a54b2125cffff9fc6db4fd5cb5f24530d1ce58e5c09df44f4d5d25a34a854",
+     "9db5757f49f063aa2453c4e63f3ee9b4c8609bc01d9606371f9b5ab351d1044e"
     ]
    }
   },
@@ -1435,7 +1454,8 @@
    ],
    "sha256": {
     "h-sayuri": [
-     "66939a72a85a75a8cd72879e4890a43a911285e9be63009d71f44410216ea231"
+     "66939a72a85a75a8cd72879e4890a43a911285e9be63009d71f44410216ea231",
+     "9b23bf69eef9f8d66df16311691011557a14d95bcf3188d653b295acdaa2a503"
     ]
    }
   },
@@ -1456,7 +1476,8 @@
    ],
    "sha256": {
     "i-floyd": [
-     "98819ddd2abfffb11e8fd763073b17b98422bda0a6b1a3c14622c160c5e4ea3a"
+     "98819ddd2abfffb11e8fd763073b17b98422bda0a6b1a3c14622c160c5e4ea3a",
+     "9b4cf54d5a7a29b4a60475aa17f236976cd3ffca0cbca5a82bf8e80a84c08955"
     ]
    }
   },
@@ -1478,10 +1499,12 @@
    ],
    "sha256": {
     "igel": [
-     "e7c4968e227594ed20ea3dfd0308a9c5a6fa68488cfb6b5936d5331fef84be61"
+     "e7c4968e227594ed20ea3dfd0308a9c5a6fa68488cfb6b5936d5331fef84be61",
+     "98dd535197711cc132bccb87a0f29138a9358f6578ba7d3f564a61e09bbf61f6"
     ],
     "NNUE/IgelNN": [
-     "66bcdfa8c4c4bdc739eebe76b94567e5abb0b78f353b30043b75bda09d105a5d"
+     "66bcdfa8c4c4bdc739eebe76b94567e5abb0b78f353b30043b75bda09d105a5d",
+     "a471bc958b007a063b18132126c309839aafbb7bb8d3e9cf8beae8d4b7c1d0da"
     ]
    }
   },
@@ -1502,7 +1525,8 @@
    ],
    "sha256": {
     "l-laser": [
-     "503db46ead05a0e34c018600868e28bd899402a698246cb2514fe4788cb1f77d"
+     "503db46ead05a0e34c018600868e28bd899402a698246cb2514fe4788cb1f77d",
+     "f3d0ada9d838115b451f728d7bbf528996e91dfda4dfe9887e3cd411d53229e9"
     ]
    }
   },
@@ -1523,7 +1547,8 @@
    ],
    "sha256": {
     "McBrain": [
-     "3666f56cb3a1a2d685847fb7e561e3f143f0b10a4fc3a8241dde4483b3c9698b"
+     "3666f56cb3a1a2d685847fb7e561e3f143f0b10a4fc3a8241dde4483b3c9698b",
+     "c7b6075401d6c525f649919da2675fea3f674b92d24719abda3e3189496c8fc3"
     ]
    }
   },
@@ -1544,7 +1569,8 @@
    ],
    "sha256": {
     "r-roboci": [
-     "200c5263d6ec3f59dbadec0797a716188ea33503795f0e869803817594594a1c"
+     "200c5263d6ec3f59dbadec0797a716188ea33503795f0e869803817594594a1c",
+     "96b11c59ef4c350b2f1f8ce6e2280dda6002a2ff821cbfb07bbbe6d72bb3b31c"
     ]
    }
   },
@@ -1565,7 +1591,8 @@
    ],
    "sha256": {
     "shashchess": [
-     "50045d55fb30e295ba29fdf5dd33cc4915b0049c1dca2dedb4f980d47f7457ca"
+     "50045d55fb30e295ba29fdf5dd33cc4915b0049c1dca2dedb4f980d47f7457ca",
+     "1124ab9818c8cf654d6ff88e34ca340b2dfb8910d795af6ea320af8e1f97bc82"
     ]
    }
   },
@@ -1586,7 +1613,8 @@
    ],
    "sha256": {
     "stash": [
-     "2fe055842d3902dab90118db648528f1bfcfdc58413081895a2ba3959baafc4a"
+     "2fe055842d3902dab90118db648528f1bfcfdc58413081895a2ba3959baafc4a",
+     "7c893676c5be17128cb30f2e926ffb7ab3eb8f43d50e4513ff0df1be51726ca1"
     ]
    }
   },
@@ -1607,7 +1635,8 @@
    ],
    "sha256": {
     "v-vajole": [
-     "728c4e1b608ac273854ee94a27670901eb672bfc87c00ac67f26a433078dacd7"
+     "728c4e1b608ac273854ee94a27670901eb672bfc87c00ac67f26a433078dacd7",
+     "1b9a5ba4ebca778b11dd9f9f0faa2e3c2b19fcbf69182a65c3d1b7307d50b78f"
     ]
    }
   },
@@ -1628,7 +1657,8 @@
    ],
    "sha256": {
     "NNUE/CrystalNN": [
-     "3a4e65d443065f5e71c57494668963f66c4d905ebcbb8528e7457a35ca051fe4"
+     "3a4e65d443065f5e71c57494668963f66c4d905ebcbb8528e7457a35ca051fe4",
+     "980b6fb19438f9b10f82951b8d035fa87c920b0cc297f84a3166746ae6cb7d9b"
     ]
    }
   },
@@ -1650,7 +1680,8 @@
    ],
    "sha256": {
     "NNUE/ArasanNN": [
-     "91b73a101b08bf3e77c821e98b863cf08f1fd3826bebc58e6d46bc9cc3cba472"
+     "91b73a101b08bf3e77c821e98b863cf08f1fd3826bebc58e6d46bc9cc3cba472",
+     "59a579352c34eed27be934a200919701d51c9d95a61a515424aaa1f55c21f105"
     ],
     "NNUE/arasanv8-20261005.nnue": [
      "1f98bc6c1ac615646d66d409e138225c56765ad0c1065f1ce20a22a56c631927"
@@ -1674,7 +1705,8 @@
    ],
    "sha256": {
     "NNUE/WaspNN": [
-     "02a1a9a917aaa72d4eeff23119356c98b703ac45ac4302d776a1f050f9cc607b"
+     "02a1a9a917aaa72d4eeff23119356c98b703ac45ac4302d776a1f050f9cc607b",
+     "9cf9c7200294bff9d6e7fdbbb9e7ad49d35bb7695f54cf2f4946c4ff43ec2bca"
     ]
    }
   },
@@ -1700,19 +1732,24 @@
    ],
    "sha256": {
     "NNUE/BlackDiamondNN": [
-     "064ba32e7dfd2e4371d18c91a10964f45442da12caff414b6763f970be82f586"
+     "064ba32e7dfd2e4371d18c91a10964f45442da12caff414b6763f970be82f586",
+     "7fa341738a534b9d265576b073655b636e807f8bc95e1e905aa7768ca756011e"
     ],
     "NNUE/BluefishNN": [
-     "58ccc406bb281b9abf44a44ab3ba486300fcab6680a3affd092ab72af54de08f"
+     "58ccc406bb281b9abf44a44ab3ba486300fcab6680a3affd092ab72af54de08f",
+     "dcb1c9f6ad639ebf1e864d5de9e9a46a94a23d04c928527a2b79b1b03c24c003"
     ],
     "NNUE/HarmonNN": [
-     "dc86c21764ce721fbb6fa091e8d7cdec9ab787b4bba743aaad1d9cb9b34b9143"
+     "dc86c21764ce721fbb6fa091e8d7cdec9ab787b4bba743aaad1d9cb9b34b9143",
+     "7cb781b5b5cd412e5d08a03ae2c9d41812610811123ea169384c49f42295b734"
     ],
     "NNUE/HoneyNN": [
-     "63230aa3bdf0ddcc349955eef3cf9464b308177f9ae29499ce1f5fcb1c0b1eab"
+     "63230aa3bdf0ddcc349955eef3cf9464b308177f9ae29499ce1f5fcb1c0b1eab",
+     "ae7f95d6fb96637fc6cc7ac79c2b60ea77affc2ba64cdd15a4c290ba4e78794a"
     ],
     "NNUE/Oki-MaguroNN": [
-     "e314387eedc8b3cf54ae70e9089c9b3d6e299c0c41046f1990a6182e73b65d11"
+     "e314387eedc8b3cf54ae70e9089c9b3d6e299c0c41046f1990a6182e73b65d11",
+     "3412a1b53e40d3a6d08b78b527d30fc98c12cf8c2baf71ea4d923aa51fe07bfe"
     ]
    }
   },
@@ -1730,7 +1767,8 @@
    ],
    "sha256": {
     "e-zurich": [
-     "cdedcccc5dd2724061aafc655105d8287dc6dea6426e636bdbd50c26cac19387"
+     "cdedcccc5dd2724061aafc655105d8287dc6dea6426e636bdbd50c26cac19387",
+     "d75326a66c25400ca2978ee4f0a78bdfcdcdbdb351cae0db3d9da496deca27dc"
     ]
    }
   },
@@ -1748,7 +1786,8 @@
    ],
    "sha256": {
     "g-galjoe": [
-     "b0be2a87541c69491f31b29d6ce62bccdf30f25f3c7f4a7ecf31c1627ee1e935"
+     "b0be2a87541c69491f31b29d6ce62bccdf30f25f3c7f4a7ecf31c1627ee1e935",
+     "04eff60f007ca7244c3dd76e7a62475368ee0b6ffeb7dc5fba0ccf168d99ec79"
     ]
    }
   },
@@ -1766,7 +1805,8 @@
    ],
    "sha256": {
     "rodent3": [
-     "12d3d82a8ee7bcbddd527bebc8c7121272f7b59a017d39abb6ebc50821b0622a"
+     "12d3d82a8ee7bcbddd527bebc8c7121272f7b59a017d39abb6ebc50821b0622a",
+     "59a4efd053486a9e193a77661b6a06a21448049d600d8d6ca1b67db231adb41e"
     ]
    }
   },
@@ -1784,7 +1824,8 @@
    ],
    "sha256": {
     "saruman": [
-     "618bec533365463b3d90e3c635006bbd51c93961bea25ed9bedf846fe66fa0a8"
+     "618bec533365463b3d90e3c635006bbd51c93961bea25ed9bedf846fe66fa0a8",
+     "b136d473d9e09725ef50d8e4b8de766895f312f38fe1d168e1bafa136175c56c"
     ]
    }
   },
@@ -1802,7 +1843,8 @@
    ],
    "sha256": {
     "NNUE/RubiChessNN": [
-     "96f9b2d5acd023f9cfcde85731794620c57151bad91088042e3382598e1ffef0"
+     "96f9b2d5acd023f9cfcde85731794620c57151bad91088042e3382598e1ffef0",
+     "cd18c873baf270a80c4dfc4d2e1e4ce312c52e2d3a36a29a1badf09a05970a6a"
     ]
    }
   },
@@ -1820,7 +1862,8 @@
    ],
    "sha256": {
     "extra/centaur_stfdd": [
-     "169b25903363c5fa053984b1dc563146d125fcbb13444c5c1b548686a3fb6c55"
+     "169b25903363c5fa053984b1dc563146d125fcbb13444c5c1b548686a3fb6c55",
+     "fab45d9178b2e9bfb8f1de4fab43f97a54cfba1ce19202dc938699a618a3ea2f"
     ]
    }
   },
@@ -2134,7 +2177,11 @@
    "status": "clear",
    "texts": [
     "LGPL-2.1"
-   ]
+   ],
+   "note": {
+    "de": "Enthält libgpiod 2.3.2 (LGPL-2.1-or-later) und eine Kopfdatei des Linux-Kernels (GPL-2.0 mit Ausnahme für Programme, die den Kernel aufrufen).",
+    "en": "Contains libgpiod 2.3.2 (LGPL-2.1-or-later) and a header of the Linux kernel (GPL-2.0 with the exception for programs that call the kernel)."
+   }
   },
   {
    "section": "python",
@@ -2516,22 +2563,46 @@
    "source": "https://www.debian.org, https://archive.raspberrypi.com",
    "status": "likely",
    "note": {
-    "de": "git, sox, unzip, wget, tcl/tk, telnet, i2c-tools, avahi, vorbis-tools, Python, PortAudio, libsndfile, SDL, PipeWire, labwc, Chromium, Schriften und weitere. Nicht für jedes Paket wurde die Lizenz erhoben; auch die Firmware des Raspberry Pi nicht.",
-    "en": "git, sox, unzip, wget, tcl/tk, telnet, i2c-tools, avahi, vorbis-tools, Python, PortAudio, libsndfile, SDL, PipeWire, labwc, Chromium, fonts and others. Not every package's licence was looked up, nor that of the Raspberry Pi firmware."
+    "de": "git, sox, unzip, wget, tcl/tk, telnet, i2c-tools, avahi, vorbis-tools, Python, PortAudio, libsndfile, SDL, PipeWire, labwc, Chromium und weitere. Nicht für jedes Paket wurde die Lizenz erhoben; auch die Firmware des Raspberry Pi nicht.",
+    "en": "git, sox, unzip, wget, tcl/tk, telnet, i2c-tools, avahi, vorbis-tools, Python, PortAudio, libsndfile, SDL, PipeWire, labwc, Chromium and others. Not every package's licence was looked up, nor that of the Raspberry Pi firmware."
    }
   },
   {
    "section": "system",
+   "id": "font-dejavu",
+   "name": "DejaVu Sans (fonts-dejavu-core, kiosk only)",
+   "version": "2.37",
+   "author": "Stepan Roh and others; Bitstream, Inc.",
+   "license": "Bitstream Vera licence, changes public domain; on the device: /usr/share/doc/fonts-dejavu-core/copyright",
+   "source": "https://dejavu-fonts.github.io",
+   "status": "clear"
+  },
+  {
+   "section": "system",
+   "id": "font-noto-emoji",
+   "name": "Noto Color Emoji (fonts-noto-color-emoji, kiosk only)",
+   "version": "",
+   "author": "Google Inc.",
+   "license": "OFL-1.1 (font), Apache-2.0 (tools)",
+   "source": "https://github.com/googlefonts/noto-emoji",
+   "status": "clear",
+   "texts": [
+    "OFL-1.1",
+    "Apache-2.0"
+   ]
+  },
+  {
+   "section": "system",
    "id": "other-platforms",
-   "name": "Engine packs and libraries for x86_64, Windows and macOS",
+   "name": "Libraries for x86_64, engine packs for Windows and macOS",
    "version": "",
    "author": "various",
    "license": "",
    "source": "see the install scripts",
    "status": "unclear",
    "note": {
-    "de": "Nicht erhoben. macOS lädt Stockfish 19 vom Hersteller mit Lizenz und Quellhinweis.",
-    "en": "Not surveyed. macOS fetches Stockfish 19 from its makers with licence and source note."
+    "de": "Nicht erhoben. Die Engines für x86_64 stehen bei den Engines; MAME hat dort die gleiche Version, die Script-Engines sind dieselbe Datei; die Persönlichkeiten und Bücher von Rodent III weichen teilweise ab. macOS lädt Stockfish 19 vom Hersteller mit Lizenz und Quellhinweis.",
+    "en": "Not surveyed. The engines for x86_64 are listed with the engines; MAME has the same version there, the script engines are the same file; some personalities and books of Rodent III differ. macOS fetches Stockfish 19 from its makers with licence and source note."
    }
   }
  ]

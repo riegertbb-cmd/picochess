@@ -219,6 +219,56 @@ class LeverPinsTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.pins.closed)
         self.assertEqual(self.presses, [])
 
+    def _wired(self, levels=LEFT):
+        """The lever with a clock that the test turns."""
+        self.now = 10**9
+        pins = self.pins = FakePins(levels)
+        self.addCleanup(pins.close)
+        self.lever._open, self.lever._now_ns = (lambda: pins), (lambda: self.now)
+        self.lever.start()
+        self.states.clear()
+
+    def _wave(self, *steps, times=1):
+        for _ in range(times):
+            for levels, ms in steps:
+                self.pins.set(levels, self.now)
+                self.lever._read()
+                end = self.now + int(ms * MS)
+                while self.now < end:
+                    self.now = min(end, self.now + 2 * MS)
+                    self.lever._read()
+
+    async def test_a_signal_that_never_holds_is_reported(self):
+        self._wired()
+        with self.assertLogs(lever.logger, "WARNING") as log:
+            self._wave((RIGHT, 3), (LEFT, 3), times=150)
+            self.assertEqual(self.states, [])  # 0.9 s could still be a contact that bounces
+            self._wave((RIGHT, 3), (LEFT, 3), times=500)
+        self.assertEqual((self.states, self.presses, len(log.output)), (["shaky"], [], 1))
+        self._wave((LEFT, 1990))
+        self.assertEqual(self.lever.state, "shaky")
+        self._wave((LEFT, 20))
+        self.assertEqual(self.states, ["shaky", "left"])
+        self._wave((UP, 30), (RIGHT, 50))
+        self.assertEqual([end for end, _ in self.presses], ["right"])  # and it works again
+        self.lever.stop()
+
+    async def test_hum_of_the_mains_is_reported_and_does_not_flood_the_pages(self):
+        self._wired(UP)
+        with self.assertLogs(lever.logger, "WARNING"):
+            self._wave((LEFT, 10), (UP, 10), times=250)
+        self.assertLessEqual(len(self.states), lever.MANY_POSITIONS + 1)
+        self.assertEqual((self.states[-1], self.states.count("shaky")), ("shaky", 1))
+        self.assertLessEqual(len(self.presses), 1)
+        self.lever.stop()
+
+    async def test_the_quickest_players_are_no_disturbance(self):
+        self._wired()
+        self._wave((UP, 30), (RIGHT, 70), (UP, 30), (LEFT, 70), times=25)  # ten presses in a second
+        self.assertNotIn("shaky", self.states)
+        self.assertEqual(len(self.presses), 50)
+        self.lever.stop()
+
     async def test_many_reads_are_finished_in_the_next_round(self):
         self.lever.start()
         self.pins.set(RIGHT)
@@ -507,6 +557,42 @@ class ControllerTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(controller.view()["sides"]["left"]["to_move"])
         await controller.close()
 
+    async def test_the_pages_say_why_the_lever_does_nothing(self):
+        controller = self._controller()
+        other = []
+        controller.subscribe(other.append)
+        page = self.seen.append
+        controller.rocker("left", self.now)
+        self.assertFalse(other[-1]["lever_waits"])
+        controller.command({"cmd": "again"})
+        controller.hands_being_set(page, True)
+        self.assertFalse(other[-1]["lever_waits"])  # nobody has pressed it
+        controller.rocker("left", self.now)
+        self.assertTrue(other[-1]["lever_waits"])
+        controller.hands_being_set(page, True)  # a second later
+        self.assertTrue(other[-1]["lever_waits"])
+        controller.hands_being_set(page, False)
+        self.assertFalse(other[-1]["lever_waits"])
+        controller.hands_being_set(page, True)
+        self.assertFalse(other[-1]["lever_waits"])
+        controller.rocker("left", self.now)
+        controller.command({"cmd": "start"})  # on another page
+        self.assertFalse(other[-1]["lever_waits"])
+        await controller.close()
+
+    async def test_the_notice_goes_when_the_page_falls_silent(self):
+        controller = ClockController(ClockService(ChessClock(simple(Method.TIME, 60))))
+        states = []
+        controller.subscribe(states.append)
+        with mock.patch("clockview.controller.SETTING_NS", 50 * MS):
+            controller.hands_being_set(states.append, True)
+        controller.run()
+        controller.rocker("left", time.monotonic_ns())
+        self.assertTrue(states[-1]["lever_waits"])
+        await asyncio.sleep(0.3)
+        self.assertFalse(states[-1]["lever_waits"])
+        await controller.close()
+
     async def test_a_page_that_is_gone_or_silent_does_not_hold_the_lever(self):
         for gone in (True, False):
             controller = self._controller()
@@ -660,7 +746,7 @@ class PageTest(unittest.TestCase):
     def test_every_state_has_its_words(self):
         page = (ROOT / "clockview/chessclock.html").read_text(encoding="utf-8")
         for state in ("left", "right", lever.MIDDLE, lever.FAULT, lever.NO_PINS, lever.NO_LIBRARY, lever.DENIED,
-                      lever.BUSY, lever.NOISE, lever.FAILED, "on", "off"):  # fmt: skip
+                      lever.BUSY, lever.NOISE, lever.SHAKY, lever.FAILED, "on", "off"):  # fmt: skip
             self.assertEqual(page.count(f" l_{state}: '"), 2, state)
 
 

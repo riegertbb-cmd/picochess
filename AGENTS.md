@@ -1692,8 +1692,10 @@ that a computer without the appliance behaves as upstream does.
   cleaned up by `ExecStopPost` (`tidy`) of its unit, and by the next one before it begins.
   A power cut can hit Git itself while it writes: `reset_after_a_break()` removes the locks
   that such a Git leaves (`index.lock`, `HEAD.lock`, the lock of the branch) and an index
-  that cannot be read, before it resets. Without that the reset fails and the journal is
-  deleted all the same, so that nothing tries again.
+  that cannot be read, before it resets.
+- The way back first makes room, because a full card is what it fails for. The journal goes only when all of it has
+  worked; otherwise the next start of the computer and the next update try again (`WAYS_BACK` times), and no update is
+  installed meanwhile. Files that only the new version had are named by `git diff` and removed, before the backup is copied.
 - When PicoChess is on the display while an update begins, the new version has to get
   there too: the kiosk is started again, and its page has to touch the file
   `common.page_seen_file()` (`wait_for_display()`). A player without SSH could not get
@@ -1796,6 +1798,8 @@ it yet.
   `rocker()`, everything else in a command of the same class. A new input goes
   there too, not to `ChessClock`. `rocker()` differs because a real lever stays
   down: the clock of the end that is up has to be the next one to run.
+- A press of the lever that does nothing because the hands are being set is said on the pages (`lever_waits`). A signal
+  that does not come to rest (`SHAKY`) is only reported; presses count as before.
 - `clockview/lever.py` reads GPIO 5 and 6 with `gpiod` inside the event loop. No
   thread, no polling. Keep the moment of the kernel's edge as the moment of the
   press, and call `LeverPins.catch_up()` before anything a press may have come
@@ -1850,7 +1854,8 @@ it yet.
   `stop_clock()`, which takes most of a second. Until then the page holds the hand one second before 6.
 - `gong_first()` then gives the voice the rest of the time that the gong needs, and tells whether the same game still
   goes on. These two are the hooks in `mainloop.py`; with digits they change nothing that is seen or heard.
-- A flag goes up again with the first second of a time that was set anew (`SET_ANEW`, also in `ivory.js`).
+- A flag goes up again when a time is set anew (`SET_ANEW`, also in `ivory.js`), also while the clock stands: both the
+  setting of the web clock and its tick call `times_set()`.
 - `clock_times` in the system info is for pages that are opened while the clock shows a text.
 - The end of a time stays a warning as in the original program: it ends no game.
 - Hands are for `blitz` only (one time for the whole game). Anything else would turn them back.
@@ -2345,9 +2350,10 @@ rights as `unclear`; do not guess a licence.
 - The photos of the DGT 3000 and the protocol PDF of DGT were removed on purpose; a merge from upstream must not bring
   them back. `tests/test_removed_files.py` checks both rules.
 - `licenses/engine_notes.py` claims the details only for the surveyed file: `sha256` in
-  `components.json` holds the checksums of the files of release v4.4.1 (aarch64). Whoever takes
-  other engine files or nets into the list updates their checksums, or the notes call them
-  not surveyed.
+  `components.json` holds the checksums of the files of release v4.4.1, for aarch64 and x86_64. Whoever
+  takes other engine files or nets into the list updates their checksums, or the notes call them
+  not surveyed. Two packages can ship different engines under one name (`a-stockf`); then only the
+  checksum tells which entry counts.
 
 ## Reference Branches
 

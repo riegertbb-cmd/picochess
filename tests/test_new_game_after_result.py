@@ -25,8 +25,10 @@ class TestNewGameAfterResultWithoutMoves(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.addCleanup(ModeInfo.set_game_ending, ModeInfo.get_game_ending())
 
-    async def _new_game(self, ending: str, declared: bool):
+    async def _new_game(self, ending: str, declared: bool, lichess: bool = False):
         controller = object.__new__(mainloop.MainLoop)
+        controller.lichess = MagicMock(enabled=True) if lichess else None
+        setattr(controller, "lichess_gate_event", AsyncMock(return_value=False))  # an event that Lichess lets pass
         controller.shared = {}
         state = MagicMock()
         state.game = chess.Board()
@@ -106,6 +108,18 @@ class TestNewGameAfterResultWithoutMoves(unittest.IsolatedAsyncioTestCase):
         starts = [msg for msg in shown if repr(msg) == MessageApi.START_NEW_GAME]
         self.assertEqual([bool(msg.newgame) for msg in starts], [False])
         controller.engine.newgame.assert_not_awaited()
+
+    async def test_on_lichess_a_declared_game_alone_begins_no_new_one(self):
+        """Lichess declares a game itself while it corrects the position, and that is no end."""
+        for lichess, begun in ((True, False), (False, True)):
+            controller, shown = await self._new_game("*", declared=True, lichess=lichess)
+            starts = [msg for msg in shown if repr(msg) == MessageApi.START_NEW_GAME]
+            self.assertEqual([bool(msg.newgame) for msg in starts], [begun], lichess)
+            self.assertNotIn(MessageApi.GAME_ENDS, [repr(msg) for msg in shown])
+        # A result that stands is the end there as well.
+        controller, shown = await self._new_game("1-0", declared=True, lichess=True)
+        starts = [msg for msg in shown if repr(msg) == MessageApi.START_NEW_GAME]
+        self.assertEqual([bool(msg.newgame) for msg in starts], [True])
 
 
 class TestNewGameWhileTheEngineMoves(unittest.IsolatedAsyncioTestCase):

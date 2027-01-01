@@ -280,6 +280,10 @@ sheet then shows live which end is down, or why the lever cannot be read. It is
 off from the factory, because on a computer without a lever the pins may serve something
 else. On another device only an administrator may switch it.
 
+"The signal does not come to rest" means a loose contact, a magnet that is too far
+away or a disturbance. Check the wiring and the distance of the magnets. Presses count
+all the same.
+
 The lever works the clock with figures and the one with hands alike. Its end
 stays down, so the clock of the end that is up runs next:
 
@@ -290,8 +294,8 @@ stays down, so the clock of the end that is up runs next:
   changes nothing.
 - **In a pause** the lever chooses who is on the move, which the page shows at
   once. No move is counted.
-- **While the hands are being set** before the start it starts no game. Tap
-  "Done", then press.
+- **While the hands are being set** before the start it starts no game, and the
+  page says so. Tap "Done", then press.
 - Before the start and in a pause it works only while a page shows the clock, so
   that a lever moved in passing does not start a clock that nobody sees.
 - Where the lever stands when PicoChess starts is not a press. When it does not
