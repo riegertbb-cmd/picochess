@@ -228,6 +228,8 @@ class ScreenPlay:
         elif action in ("ask", "wait", "anew"):
             if there or self.on:
                 return ""
+            if self._others_play():  # who has the board asks for it, and "anew" would close its port
+                return NOT_NOW
             self._question = WAITING if self._game_runs() or action == "anew" else ""
             if action == "ask":
                 self._question = LOST
@@ -480,11 +482,29 @@ class ScreenPlay:
 
     def takes_event(self, event: Any) -> bool:
         """The gate of the main loop. True: an OSA board, which sends commands and no positions, does not count."""
+        if self._moves_for_the_engine(event):
+            logger.info("the engine is to move, so the move %s of a page does not count", event.move)
+            return True
         if not self.on or self.main._screen_board_kind != EBoard.OSA:
             return False
         if isinstance(event, (Event.KEYBOARD_MOVE, Event.KEYBOARD_FEN)):
             return True
         return isinstance(event, Event.NEW_GAME) and getattr(event, "player", None) is None
+
+    def _moves_for_the_engine(self, event: Any) -> bool:
+        """
+        Without a board a page could move a piece of the engine while that one thinks. The main loop took such a move
+        and told nobody: the page showed another position than the game, and nobody could go on.
+        """
+        main = self.main
+        return (
+            isinstance(event, Event.REMOTE_MOVE)
+            and event.move.from_square != event.move.to_square
+            and main.board_type == EBoard.NOEBOARD
+            and main.state.interaction_mode in AGAINST_ENGINE
+            and not main.online_mode()
+            and (main.state.is_not_user_turn() or bool(main.shared["system_info"].get("black_comes")))  # gamekeys.py
+        )
 
 
 _host: ScreenPlay | None = None

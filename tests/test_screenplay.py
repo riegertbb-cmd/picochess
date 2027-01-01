@@ -200,6 +200,10 @@ class WithoutBoardTest(ScreenTest):
             await self.wait(20)
             self.assertEqual((self.status["missing"], self.status["question"]), (False, ""), what)
             self.assertEqual(await self.play.command("on"), module.NOT_NOW, what)
+            for action in ("ask", "wait", "anew"):
+                self.assertEqual(await self.play.command(action), module.NOT_NOW, what)
+            self.assertEqual(self.status["question"], "", what)
+            self.main.dgtboard.connect_anew.assert_not_called()
         self.make()
         with patch("screenplay.trainer_on", lambda _main: True):
             self.assertEqual(await self.play.command("on"), module.NOT_NOW)
@@ -428,6 +432,29 @@ class WhatTheBoardSaysTest(ScreenTest):
         self.assertFalse(module.screen_take_event(self.main, Event.NEW_GAME(pos960=518, player="")))  # of a page
         self.assertFalse(module.screen_take_event(self.main, Event.REMOTE_MOVE(move=move.move, fen="")))
 
+    async def test_nobody_moves_for_the_engine(self):
+        def moved(uci):
+            move = chess.Move(chess.parse_square(uci[:2]), chess.parse_square(uci[2:]))
+            return module.screen_take_event(self.main, Event.REMOTE_MOVE(move=move, fen=""))
+
+        for kind in (EBoard.DGT, EBoard.NOEBOARD):
+            self.make(kind=kind, moves="e2e4")
+            if kind == EBoard.DGT:
+                self.assertFalse(moved("a7a6"), "the board counts, and the main loop refuses it")
+                await self.play.command("on")
+            self.assertTrue(moved("a7a6"), kind)
+            self.assertFalse(moved("a7a7"), "a tap on a square is no move")
+            self.main.state.interaction_mode = Mode.ANALYSIS
+            self.assertFalse(moved("a7a6"), "both sides are moved by hand there")
+            self.main.state.interaction_mode = Mode.NORMAL
+            self.main.online_mode = lambda: True
+            self.assertFalse(moved("a7a6"), "Lichess decides for itself")
+            self.main.online_mode = lambda: False
+            self.main.state.game.push_uci("a7a6")
+            self.assertFalse(moved("d2d4"), "the turn of the player")
+            self.main.shared["system_info"]["black_comes"] = True
+            self.assertTrue(moved("d2d4"), "the player gets Black in a moment")
+
     async def test_an_error_does_not_end_picochess(self):
         play = self.make()
         rounds = []
@@ -510,6 +537,7 @@ class HooksTest(unittest.TestCase):
             ("appboard/host.py", "leave_screen(self, only_for_board=True)"),
             ("web/picoweb/static/js/app.js", "await window.PicoScreenPlay.settleMove("),
             ("web/picoweb/static/js/app.js", "window.PicoScreenPlay.checkMove();"),
+            ("web/picoweb/static/js/app.js", "window.PicoScreenPlay.refresh();"),
             ("web/picoweb/templates/clock.html", "/static/js/screen-play.js?v="),
             ("web/picoweb/templates/clock.html", "window.PicoScreenPlay.setWords(menuCatalog);"),
             ("web/picoweb/templates/clock.html", "key:'player-below'"),

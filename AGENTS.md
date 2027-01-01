@@ -2242,7 +2242,8 @@ and so does the trainer.
   position of the app; keep that check.
 - `NOEBOARD`, the Citrine and the OSA boards get no hints (`WITHOUT_PIECES`): nobody
   knows where their pieces stand. Neither do two players, nor `Mode.PONDER`, except on
-  the way back to the checkpoint.
+  the way back to the checkpoint. A board that is not connected gets none either: they would lie over the pieces of the page
+  and catch the move that should lead to the question whether to play on the screen.
 - `board-hints.js` puts the view into the page. A tap hides hints until the pieces were
   right once; the lamps of an app stay. The setting `board-hints` (`WAYS`) travels with
   the picture, so that it takes effect at once on every page.
@@ -2291,6 +2292,10 @@ state like `BoardHelp` and only fires `Event.DRAWRESIGN`; the sign of the origin
   (`resign-king.ogg`, `on-f-3.ogg`) stay silent.
 - `dispatcher.py`: when the time of a text is over, `display_hash` is cleared. Otherwise the same text is
   swallowed the next time ("set pieces"), or stays on the clock (`tests/test_dispatcher_texts.py`).
+- `dispatcher.py`: the lock of a clock is an `asyncio.Lock`, unlike in the original (v4.4.2). A command waits while it is
+  handled: the text "PicoChess" reads the tags of Git in a thread. With a `threading.Lock` the next command for the same
+  clock stopped the whole program for ever, for example when a board came back while another text was shown. Never hold a
+  lock of `threading` over an `await`.
 
 ## Starting And Ending A Game On The Page (Fork Feature)
 
@@ -2339,6 +2344,8 @@ The main page has keys for a new game, a draw offer and resigning in both looks;
 - A move of a page must never stay without an answer: `missing` in the status makes the page ask before the move. Whatever
   closes the question without a choice puts the piece back. A new way to make moves on a page has to call `settleMove()` first
   and `checkMove()` afterwards.
+- Without a board nobody moves for the engine (`_moves_for_the_engine()`): `user_move()` of the original takes such a move and
+  tells no page, and the game stands still.
 - Nothing changes by itself, with one exception: no page is open and somebody moves a piece on the board. A restart goes back
   to the board; nothing is saved.
 - While the screen counts, positions of the board are noted only (`screen_take_message()`), and an announced move of the

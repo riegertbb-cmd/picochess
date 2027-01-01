@@ -433,6 +433,7 @@ class HostTest(unittest.TestCase):
             shared={},
             appboard=None,
             board_type=EBoard.DGT,
+            dgtboard=SimpleNamespace(connected=True),
             picotutor_mode=lambda: self.tutor,
             online_mode=lambda: self.online,
             emulation_mode=lambda: False,
@@ -563,6 +564,14 @@ class HostTest(unittest.TestCase):
         self.standing = ""
         self.assertIsNone(self.look())
         self.assertIsNone(self.look(chess.BaseBoard.empty()))
+
+    def test_a_board_that_is_not_connected(self):
+        """Nobody knows how its pieces stand, and the hints would lie over those that the player wants to move."""
+        self.assertIsNotNone(self.look(self.wrong()))
+        self.main.dgtboard.connected = False
+        self.assertIsNone(self.look())
+        self.main.dgtboard.connected = True
+        self.assertIsNotNone(self.look())
 
     def test_two_players_have_the_board(self):
         table = SimpleNamespace(stage=Stage.OFF)

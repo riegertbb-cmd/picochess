@@ -36,6 +36,7 @@ from boardview.follow import Follower, Known, in_hand, is_finished, known_from_a
 from boardview.picture import WAYS, picture, way_of_hints
 from boardview.texts import TEXTS
 from dgt.util import EBoard, Mode, PicoCoach
+from lichess.screen import lichess_board_problem
 from screenplay import board_is_awaited, set_board
 from server import EventHandler
 from trainer.gate import trainer_on, trainer_picture
@@ -195,6 +196,9 @@ class BoardHelp:
         if self.shared.get("board_view_rests"):
             self._seen = None  # how the pieces stood is still wanted afterwards
             return None
+        if set_board(self.main) != EBoard.NOEBOARD and lichess_board_problem(self.main):
+            self._seen = None
+            return None  # the board is not connected, and the hints would lie over the pieces of the page
         if (
             state.dgtmenu is None
             or (self.main.board_type is EBoard.NOEBOARD and not awaited)

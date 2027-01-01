@@ -37,6 +37,18 @@ Changed: `clockhands.py`, `gamekeys.py`, `appboard/host.py`, `boardview/host.py`
 `configuration.py`, `mainloop.py`, `picochess.py`, `server.py`, `dgt/display.py`, `web/picoweb/static/js/app.js`,
 `web/picoweb/templates/clock.html`, the five `picochess.ini.example-*`.
 
+## 2027-01-01: The program could stop when the board came back
+
+Found in the review of playing without the board; the fault came with version 4.4.2 of the original. When a board was
+connected while another text was still shown on its clock, the text "PicoChess" waited for the tags of Git with a lock that
+held up the whole program. It did not answer any more until it was restarted.
+
+Modified file of the original program: `dispatcher.py` (a lock of asyncio, and what has waited comes before what is new).
+
+Modified files of this fork: `screenplay.py` (nobody can have the board connected anew while Lichess, a chess app, the trainer
+or two players have it; without a board a page cannot move for the engine any more, after which the game stood still),
+`boardview/host.py` (no hints for a board that is not connected; they lay over the pieces of the page), `web/picoweb/static/js/app.js` (after "back to the game" the pieces can be moved at once), `tests/test_dispatcher_texts.py`, `tests/test_screenplay.py`, `AGENTS.md`.
+
 ## 2027-01-01: Python-Bibliotheken aktualisiert / Python libraries updated
 
 Five of the libraries had known security problems: Tornado (the web server of PicoChess; among others, requests that hold up
