@@ -22,9 +22,9 @@ class TestWindowsRequirements(unittest.TestCase):
                         (req.marker is None or req.marker.evaluate(env))
                     ]
                     pygame = ("pygame", "==2.6.1")
-                    numpy = ("numpy", "==2.3.5")
+                    numpy = ("numpy", "==2.4.6")
                     if system == "Windows" and minor >= 14:
-                        pygame = ("pygame-ce", "==2.5.8")
+                        pygame = ("pygame-ce", "==2.5.9")
                     if system == "Windows" and minor >= 15:
                         numpy = ("numpy", "==2.5.5")
                     self.assertCountEqual(selected, [pygame, numpy])
