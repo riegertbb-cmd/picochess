@@ -111,6 +111,15 @@ class BoardsTest(unittest.TestCase):
             ElementTree.fromstring(text.encode())
         # a1 is dark: the bottom left square of the picture
         self.assertIn((0, 700), make_boards.squares(dark=True))
+        # the letters on the board have a rim in the colour of the square, on every board
+        style = read("web/picoweb/static/css/ivory.css")
+        for name, picture in drawn.items():
+            rule = r"\n\.iv-coordinates" if name == "ivory" else rf"#xboardsection\.{name}[,)][^{{]*"
+            colours = re.search(rule + r" *\{ --iv-light-square: (#\w+); --iv-dark-square: (#\w+);", style)
+            self.assertIsNotNone(colours, name)
+            if name != "metal":  # its squares shine, the rim has the colour in the middle
+                for colour in colours.groups():
+                    self.assertIn(colour, picture, name)
 
     def test_an_unknown_board_shows_natural_wood(self):
         for saved in ("darkwood", "natural-wood", ""):

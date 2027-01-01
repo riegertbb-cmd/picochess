@@ -669,7 +669,11 @@ class DgtDisplay(AppBoardClockMixin, DisplayMsg):
                 text.wait = await self._exit_menu()
                 logger.debug("map: New level %s", msg)
                 # fork: the main loop saves it, only it knows if picochess.ini names this engine
-                await Observable.fire(Event.LEVEL(options=level_dict[msg], level_text=text, level_name=msg, save=True))
+                await Observable.fire(
+                    Event.LEVEL(
+                        options=level_dict[msg], level_text=text, level_name=msg, save=True, engine_file=eng["file"]
+                    )
+                )
             else:
                 logger.debug("engine doesnt support levels")
         elif fen in book_map:

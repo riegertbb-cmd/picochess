@@ -16,7 +16,7 @@
 """The clock texts of this fork in Dutch, French, Spanish and Italian.
 
 English and German stand with the features (``lichess/texts.py``, ``appboard/texts.py``,
-``trainer/texte.py``, ``retro_roms.py``, ``web/game_texts.py``). Each text has four lengths:
+``trainer/texte.py``, ``retro_roms.py``, ``web/game_texts.py``, ``appliance/texts.py``). Each text has four lengths:
 for the web clock (38), for 11 characters, for the 8 of a DGT 3000 behind the board and for 6.
 The short ones are ASCII, which is all the clocks can show. ``{}`` takes the argument of the text.
 Standard library only.
@@ -455,6 +455,24 @@ TEXTS: Dict[str, Tuple[Forms, Forms, Forms, Forms]] = {
         ("Fichiers ROM manquants", "sans ROMs", "sans ROM", "noroms"),
         ("Faltan las ROM de este ordenador", "faltan ROMs", "sin ROMs", "sinrom"),
         ("Mancano le ROM di questo computer", "senza ROMs", "no ROMs", "noroms"),
+    ),
+    "not_here": (
+        ("Niet op dit apparaat", "niet hier", "nt hier", "nthier"),
+        ("Pas sur cet appareil", "pas ici", "pas ici", "pasici"),
+        ("No en este aparato", "aqui no", "aqui no", "aquino"),
+        ("Non su questo dispositivo", "qui no", "qui no", "qui no"),
+    ),
+    "update_in_game": (
+        ("Beëindig eerst de partij", "in partij", "partij", "partij"),
+        ("Terminez d'abord la partie", "en partie", "partie", "partie"),
+        ("Termina antes la partida", "en partida", "partida", "partid"),
+        ("Finisci prima la partita", "in partita", "partita", "partit"),
+    ),
+    "update_error": (
+        ("Update niet mogelijk", "fout", "fout", "fout"),
+        ("Mise à jour impossible", "erreur", "erreur", "erreur"),
+        ("No se puede actualizar", "error", "error", "error"),
+        ("Aggiornamento non possibile", "errore", "errore", "errore"),
     ),
     "draw_refused": (
         ("Remise geweigerd", "geen remise", "geenRem.", "geenre"),
