@@ -3,7 +3,8 @@
 *English summary: the web pages have two looks. "Ivory and Black" is the default: two big clocks, the last move in
 words, large keys with labels, a menu like a chess board, and on a PC a layout of its own with the menu at the side.
 The original look is still there: menu Display > Look, or `web-look = classic` in `picochess.ini`. Both have keys for
-a new game (with the choice of the colour), a draw offer and resigning, and ask before a game ends. "Ivory and Black"
+a new game (with the choice of the colour), a draw offer and resigning, and ask before a game ends. Without the
+electronic board that is set, the page asks whether to play on the screen instead. "Ivory and Black"
 needs a browser from 2024 or later; an older one gets the classic page.*
 
 Die Hauptseite von PicoChess gibt es in zwei Aussehen. „Elfenbein und Schwarz“ ist voreingestellt: zwei große Uhren,
@@ -47,13 +48,45 @@ verschwindet die Frage. Steht das Ergebnis fest, sind Remis, Aufgeben und die Uh
 oder du einen Zug zurücknimmst.
 
 **Deine Figuren stehen unten:** In Partien gegen eine Engine und auf Lichess drehen alle geöffneten Seiten das Brett,
-sobald deine Farbe wechselt, und beim Öffnen gleich richtig. Von Hand gedreht bleibt es, bis sie das nächste Mal
-wechselt.
+sobald deine Farbe wechselt, und beim Öffnen gleich richtig, auch wenn du Schwarz hast. Von Hand gedreht bleibt es, bis
+sie das nächste Mal wechselt. Wer lieber immer Weiß unten sieht, stellt unter **Anzeige > Unten stehen** „Immer Weiß“ ein
+(`player-below = False`). Das gilt für alle Geräte und nur für die Ansicht auf der Seite, nicht für das elektronische
+Brett.
 
 **In einer Lichess-Partie** gehen Remis und Aufgeben an Lichess (vor dem zweiten Zug heißt es „Partie abbrechen“).
 Bietet dein Gegner Remis an, steht das im blauen Streifen, die Taste „Remis“ ist blau und fragt, ob du annimmst. Die Brettseite zeigt dann nur Lichess,
 mit „Gegner suchen“ und der roten Taste „Lichess aus“ ([Anleitung](lichess.md#die-brettseite-solange-lichess-an-ist)). Solange eine Schach-App das Brett benutzt, gehört die
 Partie der [App](appboard.md).
+
+## Ohne Brett am Bildschirm spielen
+
+Ist ein elektronisches Brett eingestellt, zählen seine Züge; auf der Seite lässt sich dann nur etwas ausprobieren. Ist
+das Brett nicht verbunden, fragt die Seite, sobald du einen Zug machst oder „Neue Partie“ wählst:
+
+- **Am Bildschirm spielen:** Ab jetzt zählen die Züge der Seite, und der Zug, den du gerade gemacht hast, gilt gleich.
+  Der eingestellte Brett-Typ bleibt, ein Neustart ist nicht nötig.
+- **Verbindung neu aufbauen** (nur DGT-Brett): sucht das Brett noch einmal.
+- **Nur ausprobieren:** Die Engine antwortet nicht. Beim nächsten Zug aus der laufenden Stellung fragt die Seite wieder.
+- **Zurück:** Die Figur geht zurück, ebenso wenn du neben die Frage tippst.
+
+Fällt das Brett mitten in einer Partie aus, fragt die Seite nach einigen Sekunden von selbst: warten, neu verbinden, am
+Bildschirm weiterspielen oder aufgeben. Ein Zug der Engine, der noch auf dem Brett auszuführen war, ist dann schon gemacht.
+
+Ist das Brett wieder da, wechselt nichts von selbst. Die Seite fragt, und „Aufs Brett wechseln“ zeigt dir, welche Figuren
+noch anders stehen. Das Aufstellen kostet keine Bedenkzeit. Stehen alle wie in der Partie, zählt wieder das Brett.
+Später geht das in der Frage zu „Neue Partie“, in der Zeile „Deine Züge“. Das Novag Citrine führt selbst Buch und kann
+nicht in eine laufende Partie einsteigen. Nach einem Neustart von PicoChess zählt immer das Brett. Ist keine Seite
+geöffnet und jemand zieht am Brett, zählt es auch ohne Frage.
+
+Solange das Brett verbunden ist, kann kein anderes Gerät am Bildschirm ziehen. Spielst du am Bildschirm, nimmt PicoChess
+wie ohne elektronisches Brett die Züge jeder geöffneten Seite an.
+
+**Mit Weiß am Bildschirm läuft deine Uhr ab „Partie starten“**, auch wenn als Brett-Typ „Keines“ eingestellt ist.
+Öffnen oder Neuladen der Seite und ein Neustart von PicoChess starten sie nicht. Mit einem elektronischen Brett beginnt die
+Zeit wie bisher mit dem ersten Zug.
+
+> **Stand der Prüfung:** Mit dem echten Programm und nachgebauten Brettern erprobt (DGT, Chessnut, Certabo, Citrine), nicht
+> mit echten.
 
 ## Einstellungen im Menü
 

@@ -57,6 +57,7 @@ pgn-elo = Deine Elo-Zahl für die PGN-Datei und für automatisch angepasste Spie
 pgn-file = PGN-Datei, in die Partien am Ende geschrieben werden (Ordner games).
 pgn-user = Dein Name in der PGN-Datei.
 pieces = Figurensatz der Webseite: cburnett, chessnut, fantasy oder merida (Vorgabe).
+player-below = Auf der Webseite stehen die Figuren des Spielers unten, auch mit Schwarz (Vorgabe True). Bei False steht Weiß unten. Von Hand drehen geht immer.
 ponder-interval = Wie lange jede Angabe bei wechselnder Anzeige auf der Uhr steht (z. B. im Modus Analyse), 1 bis 8 Sekunden (Vorgabe 3).
 premove = Vorauszüge erkennen. Vorgabe: an.
 rating-deviation = Schwankung deiner Wertung für die automatische Elo-Anpassung (Startwert 350).

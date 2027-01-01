@@ -21,6 +21,10 @@
 .lv-blank #row-clock .ctime-l, .lv-blank #row-clock .ctime-r, .lv-blank #DGTClockText .fa,
 .lv-blank :is(#row-movelist, .iv-steps, .iv-moves, #boardButtons) { display: none !important; }
 
+/* the strip of screen-play.js takes the same place: what helps has nothing to do until the board is ready */
+.sp-asks .iv-help { display: none !important; }
+.sp-asks #ivory[data-view="more"] { --iv-keys: calc(2 * var(--iv-row)); }
+
 .gk-key[hidden], .iv-key[hidden] { display: none; }
 .gk-key.lv-off { border-color: #b3261e; background: #b3261e; color: #fff; }
 .gk-people { display: block; width: 100%; margin-top: 10px; }
@@ -79,9 +83,10 @@
 }
 .lv-strip[hidden] { display: none; }
 .lv-strip .lv-text { flex: 1 1 0; min-width: 0; }
-.iv-keys > .lv-strip { flex: 1 1 0; min-height: 0; margin: 0; font-size: clamp(15px, 2.6dvh, 22px); }
-.iv-keys > .lv-strip .lv-key { align-self: stretch; }
+.iv-keys > .lv-strip { flex: 1 1 0; min-height: 0; margin: 0; padding-block: 4px; font-size: clamp(15px, 2.6dvh, 22px); }
+.iv-keys > .lv-strip .lv-key { align-self: stretch; min-height: 0; }
 @media (max-width: 480px) { .lv-strip .lv-key { min-width: 0; padding: 4px 10px; } }
+@media (max-width: 480px) { .iv-keys > .sp-strip, .sp-strip .lv-key { font-size: 15px; } .sp-strip .lv-key { flex: 0 1 45%; } }
 
 /* the squares that differ from the game: a piece has to go (solid, red) or to come (dashed, green) */
 #ivory .lv-marks, .lv-marks { height: auto; aspect-ratio: 1; pointer-events: none; }

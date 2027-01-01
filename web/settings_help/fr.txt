@@ -57,6 +57,7 @@ pgn-elo = Votre Elo pour le PGN et pour le niveau ajusté automatiquement.
 pgn-file = Fichier PGN où les parties sont écrites à la fin (dossier games).
 pgn-user = Votre nom dans le fichier PGN.
 pieces = Jeu de pièces de la page web : cburnett, chessnut, fantasy ou merida (par défaut).
+player-below = Sur la page web, les pièces du joueur sont en bas, même avec les noirs (True par défaut). Avec False, les blancs sont en bas. On peut toujours tourner à la main.
 ponder-interval = Durée de chaque information quand l'affichage de la pendule alterne (p. ex. en mode Analyse), 1 à 8 secondes (3 par défaut).
 premove = Reconnaître les coups joués d'avance. Activé par défaut.
 rating-deviation = Écart de votre classement pour l'ajustement Elo (350 au départ).

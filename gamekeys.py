@@ -78,8 +78,8 @@ def note_new_game(main: Any, event: Any) -> bool:
     afterwards, and with an electronic board only when the pieces stand in the starting position:
     setting them up is a new game of its own, which would give White back.
 
-    Returns True when the player asked for a colour while having Black. Nothing may have been moved
-    then, but the engine is thinking, and that game has to be replaced all the same.
+    Returns True when the player asked for a colour and the game before has to be replaced although nothing
+    was moved in it: the player had Black, and the engine is thinking, or the clock of White runs on the screen.
     """
     state = main.state
     side = getattr(event, "side", "")
@@ -89,7 +89,8 @@ def note_new_game(main: Any, event: Any) -> bool:
     if side:
         state.black_wish = BlackWish(generation) if side == "black" else None
         _tell_pages(main, side == "black")
-        return state.play_mode != PlayMode.USER_WHITE
+        clock_runs = getattr(main, "board_type", None) == EBoard.NOEBOARD and state.game_started
+        return clock_runs or state.play_mode != PlayMode.USER_WHITE
     if wish is None:
         return False
     still_wanted = (
@@ -160,6 +161,28 @@ async def give_black(main: Any, event_generation: int) -> None:
         await Observable.fire(Event.SWITCH_SIDES())
     else:
         _tell_pages(main, False)
+
+
+async def start_whites_clock(main: Any, event: Any, event_generation: int) -> None:
+    """Let the time of the player run at once in a game that was begun with White on the screen.
+
+    Called at the end of Event.NEW_GAME. Only for who has pressed "Start game": with an electronic
+    board the time runs from the first move, as in the original program, and opening a page or a
+    restart of PicoChess starts no clock.
+    """
+    state = main.state
+    if (
+        getattr(event, "side", "") == "white"
+        and event_generation == state.game_generation
+        and main.board_type == EBoard.NOEBOARD
+        and state.interaction_mode in AGAINST_ENGINE
+        and not (main.online_mode() or main.pgn_mode())
+        and not (state.game.move_stack or state.game_declared)
+        and state.play_mode == PlayMode.USER_WHITE
+        and not state.time_control.internal_running()
+    ):
+        main._set_game_started(True)
+        await state.start_clock()
 
 
 # ----------------------------------------------------------------- draw offer

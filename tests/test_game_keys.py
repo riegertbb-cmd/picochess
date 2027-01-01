@@ -32,7 +32,7 @@ import gamekeys
 from dgt.api import Event, Message
 from dgt.translate import DgtTranslate
 from dgt.util import EBoard, GameResult, Mode, PlayMode
-from gamekeys import BlackWish, Opinion, give_black, handle_draw_offer, note_new_game, note_opinion, takes_draw
+from gamekeys import BlackWish, Opinion, give_black, handle_draw_offer, note_new_game, note_opinion, start_whites_clock, takes_draw
 from picostate import PicochessState
 from pgn import ModeInfo
 from server import ChannelHandler, WebDisplay
@@ -341,7 +341,7 @@ class ColourTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((False, False), await self._new_game(main))
 
     async def test_no_physical_board_and_no_engine(self):
-        main = make_main(board_type=EBoard.NOEBOARD)
+        main = make_main(board_type=EBoard.NOEBOARD, game_started=False)
         self.assertEqual((False, True), await self._new_game(main, "black", ready=False))
         for more in (
             {"interaction_mode": Mode.ANALYSIS}, {"online_mode": lambda: True}, {"pgn_mode": lambda: True},
@@ -365,6 +365,46 @@ class ColourTest(unittest.IsolatedAsyncioTestCase):
         with patch.object(gamekeys.Observable, "fire", AsyncMock()) as fire:
             await give_black(main, 4)
         fire.assert_not_called()
+
+    async def test_a_game_with_white_on_the_screen_can_be_replaced_while_its_clock_runs(self):
+        main = make_main(board_type=EBoard.NOEBOARD, game_started=True)
+        self.assertEqual((True, False), await self._new_game(main, "white"), "nothing was moved, but time has gone by")
+        main.board_type = EBoard.DGT
+        self.assertEqual((False, False), await self._new_game(main, "white"))
+
+
+class WhitesClockTest(unittest.IsolatedAsyncioTestCase):
+    """The own time runs from "Start game" on, in a game with White on the screen and only there."""
+
+    async def _started(self, side="white", running=False, generation=1, played=(), **more) -> bool:
+        main = make_main(**{"board_type": EBoard.NOEBOARD, "game_started": False, **more})
+        for move in played:
+            main.state.game.push_uci(move)
+        main.state.time_control = Mock(internal_running=lambda: running)
+        main.state.start_clock = AsyncMock()
+        main._set_game_started = Mock()
+        event = Event.NEW_GAME(pos960=518, side=side) if side else Event.NEW_GAME(pos960=518)
+        await start_whites_clock(main, event, generation)
+        self.assertEqual(main._set_game_started.called, main.state.start_clock.await_count == 1)
+        return main.state.start_clock.await_count == 1
+
+    async def test_at_once_on_the_screen(self):
+        self.assertTrue(await self._started())
+
+    async def test_not_in_any_other_case(self):
+        for why, more in (
+            ("nobody has pressed a key", {"side": ""}),
+            ("the engine begins", {"side": "black"}),
+            ("the hands begin on a board", {"board_type": EBoard.DGT}),
+            ("a newer game has begun", {"generation": 0}),
+            ("no game against the engine", {"interaction_mode": Mode.ANALYSIS}),
+            ("Lichess has a clock of its own", {"online_mode": lambda: True}),
+            ("a game is replayed", {"pgn_mode": lambda: True}),
+            ("a move was made meanwhile", {"played": ["e2e4"]}),
+            ("the result is there", {"game_declared": True}),
+            ("it runs already", {"running": True}),
+        ):
+            self.assertFalse(await self._started(**more), why)
 
 
 if __name__ == "__main__":

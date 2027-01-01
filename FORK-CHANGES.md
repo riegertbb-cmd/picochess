@@ -20,6 +20,35 @@ Die Änderungen dieses Forks stammen von Andreas Rieger (GitHub: `riegertbb-cmd`
 und Claude (KI von Anthropic). „riegertbb-cmd“ in den Dateiköpfen steht für
 Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 
+## 2027-01-01: Gegen die Engine ohne Brett spielen / playing against the engine without the board
+
+When the electronic board that is set is not connected, the main page asks before a move and before a new game whether to
+play on the screen; until now such a move got no answer. A board that fails in a game leads to a question, and so does
+one that comes back. The setting of the board stays. In a game begun with White on the screen the own clock runs at once. New
+setting `player-below` (Display > At the bottom). Corrected: with the board turned round the clock with hands showed the
+times of the other side, and its flag stayed down when the clock was set anew.
+
+New files (GPL-3.0-or-later): `screenplay.py`, `web/screen_texts.py`, `web/picoweb/static/js/screen-play.js`,
+`tests/test_screenplay.py`, `tests/screen_play_test.js`.
+
+Changed: `clockhands.py`, `gamekeys.py`, `appboard/host.py`, `boardview/host.py`, `lichess/{host,screen}.py`, `trainer/host.py`,
+`twoplayers/host.py`, `web/menu_translate.py`, `web/settings_help/`, `web/picoweb/static/js/{game-keys,ivory}.js`,
+`web/picoweb/static/css/lichess-view.css`, tests, `docs/{boards,look}.md`, `AGENTS.md`. Modified files of the original program:
+`configuration.py`, `mainloop.py`, `picochess.py`, `server.py`, `dgt/display.py`, `web/picoweb/static/js/app.js`,
+`web/picoweb/templates/clock.html`, the five `picochess.ini.example-*`.
+
+## 2027-01-01: The program could stop when the board came back
+
+Found in the review of playing without the board; the fault came with version 4.4.2 of the original. When a board was
+connected while another text was still shown on its clock, the text "PicoChess" waited for the tags of Git with a lock that
+held up the whole program. It did not answer any more until it was restarted.
+
+Modified file of the original program: `dispatcher.py` (a lock of asyncio, and what has waited comes before what is new).
+
+Modified files of this fork: `screenplay.py` (nobody can have the board connected anew while Lichess, a chess app, the trainer
+or two players have it; without a board a page cannot move for the engine any more, after which the game stood still),
+`boardview/host.py` (no hints for a board that is not connected; they lay over the pieces of the page), `web/picoweb/static/js/app.js` (after "back to the game" the pieces can be moved at once), `tests/test_dispatcher_texts.py`, `tests/test_screenplay.py`, `AGENTS.md`.
+
 ## 2027-01-01: Angesagte Züge wählbar, Abwechslung in der Stimme / which moves are announced, and several recordings
 
 The menu Sound > Announcements chooses whether no moves, only those of the opponent (as delivered) or both sides are
@@ -283,6 +312,7 @@ Review before the merge: two signs of the kings for the same position declare on
 Modified files of the original program: `dispatcher.py`, `dgt/translate.py`, `picochess.py`, `mainloop.py`,
 `docs/usage.rst`. Also changed: `docs/boards.md`, `boardview/follow.py`, `boardview/host.py`, `boardview/texts.py`, `dgt/fork_texts.py`,
 `tests/test_fork_clock_texts.py`, `docs/board-hints.md`, `AGENTS.md`.
+
 ## 2026-12-29: The name of the user in the game
 
 Who starts a new game on a page after signing in stands in it with that name, on the page and in the saved PGN. In all other

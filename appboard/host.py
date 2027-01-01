@@ -38,6 +38,7 @@ from appboard.moves import Pieces, Reading, with_turn
 from appboard.session import AppBoard
 from dgt.api import Event, Message
 from dgt.util import EBoard, Mode
+from screenplay import leave_screen, set_board
 from trainer.gate import trainer_on
 from twoplayers.host import two_players_hold
 from uci.engine import FairPlayLock
@@ -134,6 +135,7 @@ class AppBoardHostMixin:
             return "switch Lichess off first"
         if self.state.interaction_mode in OTHER_MODES:
             return "not in this playing mode"
+        leave_screen(self, only_for_board=True)
         # From here on the events of the board and of the pages are kept from the game.
         self.appboard = AppBoard(self, str(getattr(self.args, "app_board_socket", "") or SOCKET_PATH))
         if before is not None:
@@ -215,7 +217,7 @@ class AppBoardHostMixin:
 
     def _appboard_board_is_on_bluetooth(self) -> bool:
         """Return whether the real board hangs on the Bluetooth adapter, which the phone would take away from it."""
-        kind = getattr(self, "board_type", None)
+        kind = set_board(self)
         board = getattr(self, "dgtboard", None)
         if kind == EBoard.DGT:
             return str(getattr(board, "device", "")).startswith("/dev/rfcomm")
