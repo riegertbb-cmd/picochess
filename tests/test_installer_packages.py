@@ -111,6 +111,58 @@ class TestInstallerPackages(unittest.TestCase):
                 self.assertEqual(expected, result.stdout.splitlines()[-1])
                 self.assertEqual("lite" in args, "deprecated" in result.stderr)
 
+    def test_main_installer_sets_up_the_boot_updater_except_on_an_appliance(self):
+        source = (REPO_ROOT / "install-picochess.sh").read_text()
+        step = source[source.index('echo "setting up picochess, gamesdb'):source.index("# setcap for DGT board")]
+        for appliance in (False, True):
+            with self.subTest(appliance=appliance), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                units, programs = root / "etc/systemd/system", root / "usr/local/bin"
+                for folder in (units, programs, root / "var/log"):
+                    folder.mkdir(parents=True)
+                updater = (units / "picochess-update.service", programs / "run-picochess-if-flagged.sh")
+                if appliance:
+                    (root / "etc/picochess-appliance.conf").write_text("")
+                    for path in updater:  # an older installer has left them
+                        path.write_text("old")
+                script = step
+                for name in ("/etc/", "/usr/local/bin/", "/var/log/"):
+                    script = re.sub(rf"(?<![\w}}]){name}", f"{root}{name}", script)
+                stubs = "".join(f"{name}() {{ :; }}\n" for name in ("chown", "ln")) + (
+                    f'systemctl() {{ echo "$*" >> "{root}/calls"; }}\n'
+                    f'chmod() {{ case "$2" in "{root}"/*) command chmod "$@" ;; esac; }}\n'
+                )
+                result = subprocess.run(
+                    ["sh", "-c", stubs + f'REPO_DIR="{REPO_ROOT}"\n' + script],
+                    cwd=REPO_ROOT, env=self.env, capture_output=True, text=True, check=False,
+                )
+                self.assertEqual("", result.stderr)
+                calls = (root / "calls").read_text().splitlines()
+                self.assertEqual([not appliance] * 2, [path.exists() for path in updater])
+                self.assertEqual(not appliance, "enable picochess-update.service" in calls)
+                self.assertEqual(appliance, "disable picochess-update.service" in calls)
+                self.assertIn("enable gamesdb.service", calls)
+                self.assertEqual((REPO_ROOT / "etc/gamesdb.service").read_text(), (units / "gamesdb.service").read_text())
+
+    def test_the_games_database_is_not_served_by_root(self):
+        unit = (REPO_ROOT / "etc/gamesdb.service").read_text().splitlines()
+        self.assertIn("DynamicUser=yes", unit)
+        self.assertFalse([line for line in unit if line.startswith(("User=", "Group=", "ExecStop="))])
+        # so everybody has to be able to read it, whatever the umask of the user was
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name in ("books", "obooksrv", "gamesdb"):
+                (root / name).mkdir(mode=0o700)
+            (root / "obooksrv/opening.data").write_text("")
+            games = root / "gamesdb/games.si4"
+            games.write_text("")
+            games.chmod(0o600)
+            subprocess.run(
+                ["sh", str(REPO_ROOT / "install-books-games.sh")], env={**self.env, "REPO_DIR": str(root)},
+                capture_output=True, check=True,
+            )
+            self.assertEqual((0o755, 0o644), tuple(path.stat().st_mode & 0o777 for path in (games.parent, games)))
+
     def test_main_installer_only_replaces_existing_engines_for_large(self):
         source = (REPO_ROOT / "install-picochess.sh").read_text()
         parser = source.split("set_ini_setting()", 1)[0]

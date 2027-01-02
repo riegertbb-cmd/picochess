@@ -22,6 +22,7 @@ the display leaves it out.
 """
 
 import argparse
+import contextlib
 import grp
 import json
 import os
@@ -48,6 +49,9 @@ BLUETOOTH_SCRIPTS = {
     "picochess-bluetooth-fix": "Fix_bluetooth.sh",
     "picochess-dgt-bt-reconnect": "reconnect-dgt-bt.sh",
 }
+# The updater of the original program, which an appliance does not have
+BOOT_UPDATER = "picochess-update.service"
+BOOT_UPDATER_SCRIPT = "usr/local/bin/run-picochess-if-flagged.sh"
 POLICY = "etc/chromium/policies/managed/picochess-appliance.json"
 PAM = "etc/pam.d/picochess-kiosk"
 DROP_IN = f"{UNITS}/picochess.service.d/picochess-appliance.conf"
@@ -210,10 +214,37 @@ def install_upstream_units(source: Path, config: Config) -> None:
             line = f"{line.partition('=')[0]}={config.user}"
         lines.append(line)
     common.write_file(ROOT / UNITS / "picochess.service", "\n".join(lines) + "\n")
-    for name in ("gamesdb.service", "picochess-update.service"):
-        common.write_file(ROOT / UNITS / name, (source / "etc" / name).read_text(encoding="utf-8"))
-    script = "run-picochess-if-flagged.sh"
-    common.write_file(ROOT / "usr/local/bin" / script, (source / "etc" / script).read_text(encoding="utf-8"), 0o755)
+    name = "gamesdb.service"
+    common.write_file(ROOT / UNITS / name, (source / "etc" / name).read_text(encoding="utf-8"))
+    # it runs as a user of its own, which has to be able to read a database that the player has put there
+    games = ROOT / config.repo.lstrip("/") / "gamesdb"
+    if games.is_dir():
+        subprocess.run(["runuser", "-u", config.user, "--", "chmod", "-R", "a+rX", str(games)], check=False, cwd="/")
+
+
+def remove_boot_updater(config: Config) -> None:
+    """Take out the updater of the original program, which runs scripts from the PicoChess folder as root.
+
+    The unit has to go: picochess.service wants it, so a disabled one would still be started.
+    """
+    unit = ROOT / UNITS / BOOT_UPDATER
+    if unit.exists():
+        systemctl("disable", BOOT_UPDATER, check=False)
+        unit.unlink()
+    (ROOT / BOOT_UPDATER_SCRIPT).unlink(missing_ok=True)
+    # an update that was asked for before must not wait for the day on which the appliance is removed
+    with contextlib.suppress(OSError):
+        (ROOT / pwd.getpwnam(config.user).pw_dir.lstrip("/") / "run_picochess_update.flag").unlink()
+
+
+def restore_boot_updater(source: Path) -> None:
+    """Without the appliance PicoChess needs the updater of the original program again."""
+    if not (ROOT / UNITS / "picochess.service").is_file():
+        return
+    common.write_file(ROOT / UNITS / BOOT_UPDATER, (source / "etc" / BOOT_UPDATER).read_text(encoding="utf-8"))
+    script = ROOT / BOOT_UPDATER_SCRIPT
+    common.write_file(script, (source / "etc" / script.name).read_text(encoding="utf-8"), 0o755)
+    systemctl("enable", BOOT_UPDATER, check=False)
 
 
 def install_bluetooth_scripts(source: Path, config: Config) -> None:
@@ -297,6 +328,7 @@ def refresh(source: Path, config: Config) -> None:
             systemctl("disable", path.name, check=False)
             path.unlink()
     install_upstream_units(source, config)
+    remove_boot_updater(config)
     install_app_board(source, config)
     common.write_file(ROOT / DROP_IN, fill_in(DROP_IN_TEXT, config))
     if config.display == "on":
@@ -445,6 +477,7 @@ def remove() -> list[str]:
         (ROOT / name).unlink(missing_ok=True)
     shutil.rmtree(ROOT / LIBRARY, ignore_errors=True)
     common.CONFIG_FILE.unlink(missing_ok=True)
+    restore_boot_updater(Path(__file__).resolve().parents[1])
     systemctl("daemon-reload")
     restore_display(before)
     set_linger(user, bool(before.get("linger", True)))

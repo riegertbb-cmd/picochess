@@ -926,9 +926,17 @@ if [ -n "$INSTALL_USER_ID" ]; then
 fi
 ln -sf "$REPO_DIR/gamesdb/$(uname -m)/tcscid" "$REPO_DIR/gamesdb/tcscid"
 cp etc/gamesdb.service /etc/systemd/system/
-cp etc/picochess-update.service /etc/systemd/system/
-cp etc/run-picochess-if-flagged.sh /usr/local/bin/
-chmod +x /usr/local/bin/run-picochess-if-flagged.sh
+# Fork: an appliance has an updater of its own (docs/appliance.md). This one would run scripts of the user as root.
+if [ -f /etc/picochess-appliance.conf ]; then
+    BOOT_UPDATER=false
+    systemctl disable picochess-update.service 2>/dev/null
+    rm -f /etc/systemd/system/picochess-update.service /usr/local/bin/run-picochess-if-flagged.sh
+else
+    BOOT_UPDATER=true
+    cp etc/picochess-update.service /etc/systemd/system/
+    cp etc/run-picochess-if-flagged.sh /usr/local/bin/
+    chmod +x /usr/local/bin/run-picochess-if-flagged.sh
+fi
 # output of these util scripts are used directly in the update python code
 # but developers can also use them as utilities from command line
 chmod +x "$REPO_DIR/check-update-status.sh"
@@ -944,7 +952,9 @@ chown root:root /var/log/picochess-*
 systemctl daemon-reload
 systemctl enable picochess.service
 systemctl enable gamesdb.service
-systemctl enable picochess-update.service
+if [ "$BOOT_UPDATER" = true ]; then
+    systemctl enable picochess-update.service
+fi
 
 # setcap for DGT board, bluetooth etc
 echo " ------- setcap start ------- "

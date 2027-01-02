@@ -20,6 +20,16 @@ Die Änderungen dieses Forks stammen von Andreas Rieger (GitHub: `riegertbb-cmd`
 und Claude (KI von Anthropic). „riegertbb-cmd“ in den Dateiköpfen steht für
 Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 
+## 2027-01-02: Zwei Hilfsdienste ohne unnötige Rechte / two helper services without needless rights
+
+The server of the games database (`gamesdb.service`), which every device in the network can ask, no longer runs as root but as a
+user of its own that can change nothing (`DynamicUser`). The installers make the database readable for it. On an appliance the boot
+updater of the original program (`picochess-update.service`), which runs scripts from the PicoChess folder as root, is taken out,
+because the appliance has an updater of its own; removing the appliance brings it back. Every other installation keeps it.
+
+Changed: `appliance/system.py`, `docs/appliance.md`, `AGENTS.md`, tests. Modified files of the original program:
+`etc/gamesdb.service`, `install-picochess.sh`, `install-books-games.sh`, `Picochess-Build-Image.txt`.
+
 ## 2027-01-02: Ton von selbst an, wo gespielt wird / sound on by itself where the game is played
 
 Whoever plays against the engine on the screen of a phone or a computer hears the announcements there without pressing the sound

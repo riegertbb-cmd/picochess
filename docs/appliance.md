@@ -352,9 +352,13 @@ auslöst als diese sechs Befehle. Sie gilt nur, soweit nichts anderes dem Benutz
 - Raspberry Pi OS vor Version 6.2 (April 2026) lässt den ersten Benutzer mit `sudo` alles
   ohne Passwort tun. `install-appliance.sh` weist am Ende darauf hin. Ob es so ist, zeigt
   `sudo -k -n true && echo offen`.
-- Das Originalprogramm führt beim Start des Computers auf Anforderung Installationsskripte
-  aus dem PicoChess-Ordner als root aus. Wer PicoChess selbst übernimmt, kommt darüber
-  weiter als über die sechs Befehle.
+
+Das Originalprogramm führt beim Start des Computers auf Anforderung Installationsskripte aus dem
+PicoChess-Ordner als root aus (`picochess-update.service`). Hier gibt es diesen Dienst nicht, weil das
+Gerät seinen eigenen Updater hat; `remove` bringt ihn zurück. Die Partiedatenbank (`gamesdb.service`),
+die jedes Gerät im Heimnetz fragen kann, läuft nicht mehr als root, sondern unter einem eigenen Benutzer
+ohne Rechte. Eine eigene Datenbank in `gamesdb` muss deshalb für alle lesbar sein
+(`chmod -R a+rX /opt/picochess/gamesdb`); Installation und Updates sorgen dafür.
 
 Zwei ältere Lücken sind seit PicoChess 4.4.2 geschlossen: Die beiden Bluetooth-Hilfen, die
 der Benutzer als root starten darf, liegen jetzt in `/usr/local/libexec/picochess`, wo nur root

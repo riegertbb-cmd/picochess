@@ -5,8 +5,10 @@ BindsTo=picochess.service
 
 [Service]
 Type=simple
+# Everybody in the network can ask this server. So systemd gives it a user of its own for as long as it runs, who can
+# change nothing and read only what everybody may (DynamicUser). That needs no name, which differs between computers.
+DynamicUser=yes
 ExecStart=/opt/picochess/gamesdb/tcscid get_games.tcl --server 7778
-ExecStop=/usr/bin/pkill -f tcscid
 WorkingDirectory=/opt/picochess/gamesdb/
 
 [Install]
