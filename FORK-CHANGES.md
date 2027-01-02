@@ -26,6 +26,7 @@ The server of the games database (`gamesdb.service`), which every device in the 
 user of its own that can change nothing (`DynamicUser`). The installers make the database readable for it. On an appliance the boot
 updater of the original program (`picochess-update.service`), which runs scripts from the PicoChess folder as root, is taken out,
 because the appliance has an updater of its own; removing the appliance brings it back. Every other installation keeps it.
+The guide says what to do when the PicoChess folder itself is closed to others (added after the final check).
 
 Changed: `appliance/system.py`, `docs/appliance.md`, `AGENTS.md`, tests. Modified files of the original program:
 `etc/gamesdb.service`, `install-picochess.sh`, `install-books-games.sh`, `Picochess-Build-Image.txt`.
