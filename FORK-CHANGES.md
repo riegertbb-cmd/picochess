@@ -27,7 +27,7 @@ children, and a pawn or piece is called the same everywhere. In the lesson on ca
 between those with "no", and the easy task P4-18 comes before P4-17. Positions, solutions and ids are as before.
 
 Changed: `lektionen/p1-turm.json` to `lektionen/p5-en-passant.json`, `web/words/lektionen.json` (both CC BY-SA 4.0),
-`tests/test_trainer_lektion.py`.
+`tests/test_trainer_lektion.py`, `tests/test_gamecontrol.py` (waits for everything that is still being saved before it removes its folder).
 
 ## 2027-01-02: Ton von selbst an, wo gespielt wird / sound on by itself where the game is played
 
