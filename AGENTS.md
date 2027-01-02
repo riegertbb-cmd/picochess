@@ -243,6 +243,10 @@ routing when changing audio, server, or web-client code.
   `Control.page_speaks()` says that the game is played on its device, and only for `SPEAKS_BY_ITSELF_FOR` after the
   page has said so: it repeats it every five seconds (`SAY_AGAIN`). A page that nobody sees goes off if it came on by
   itself (`rest()`), and comes on again when it is seen. A page that was switched on with the key speaks hidden as well.
+  `EventHandler.speaks()` applies that time everywhere: a page that is asleep gets no clips and does not count for
+  `web-audio-backend-remote` either.
+- Fork: a browser that cannot play Ogg Vorbis (Safari and every browser on an iPhone or iPad before 18.4) never speaks by
+  itself (`canPlay()`), or nobody would speak. Nothing else tells: the silence that asks for permission is a WAV.
 - Of several pages that one browser has open, only one speaks: the one turned on or looked at last.
 - `web-audio-backend-remote` (menu: "Only phone/PC speaks") only decides whether the chess computer is silent while a
   page speaks. It defaults to `False`, and it never turns the sound of a page on or off when it is merely repeated.
