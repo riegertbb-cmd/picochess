@@ -381,10 +381,17 @@ class LektionenTest(unittest.TestCase):
                     if feld in text:
                         self.assertIn(feld, eintrag.aufgabe.standard)
 
+    def test_no_long_run_of_questions_with_the_answer_no(self):
+        for gelesen in self.lektionen:
+            nein = 0
+            for eintrag in gelesen.ablauf():
+                nein = nein + 1 if eintrag.art == "frage" and not eintrag.antwort else 0
+                self.assertLessEqual(nein, 4, eintrag.id)
+
     def test_on_the_board_and_on_the_display(self):
         am_brett = [eintrag.id for eintrag in self.aufgaben if eintrag.am_brett()]
         self.assertEqual(32, len(am_brett))
-        self.assertEqual(["P4-01", "P4-02", "P4-16", "P4-17", "P4-18"], [kennung for kennung in am_brett if kennung.startswith("P4")])
+        self.assertEqual(["P4-01", "P4-02", "P4-16", "P4-18", "P4-17"], [kennung for kennung in am_brett if kennung.startswith("P4")])
         self.assertIn("P3-08", am_brett)  # seven pieces
         self.assertNotIn("P2-04", am_brett)  # nine pieces
         self.assertNotIn("P1-01", am_brett)  # squares are named on the display

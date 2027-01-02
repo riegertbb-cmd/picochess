@@ -30,6 +30,17 @@ because the appliance has an updater of its own; removing the appliance brings i
 Changed: `appliance/system.py`, `docs/appliance.md`, `AGENTS.md`, tests. Modified files of the original program:
 `etc/gamesdb.service`, `install-picochess.sh`, `install-books-games.sh`, `Picochess-Build-Image.txt`.
 
+## 2027-01-02: Texte der ersten Lektionen berichtigt / texts of the first lessons corrected
+
+Seven titles no longer give the answer away, two first hints are clearer, the introduction to the rook explains file and rank to
+children, and a pawn or piece is called the same everywhere. In the lesson on castling the two questions with the answer "yes" stand
+between those with "no", and the easy task P4-18 comes before P4-17. Positions, solutions and ids are as before.
+
+Changed: `lektionen/p1-turm.json` to `lektionen/p5-en-passant.json`, `web/words/lektionen.json` (both CC BY-SA 4.0),
+`tests/test_trainer_lektion.py`.
+
+`tests/test_gamecontrol.py` waits for every file that a test still writes before its folder goes; now and then the test run failed.
+
 ## 2027-01-02: Ton von selbst an, wo gespielt wird / sound on by itself where the game is played
 
 Whoever plays against the engine on the screen of a phone or a computer hears the announcements there without pressing the sound

@@ -140,7 +140,7 @@
     {
       "id": "P5-06",
       "art": "frage",
-      "titel": "Zu spät",
+      "titel": "Einen Zug später",
       "fen": "8/8/7p/3pP3/7P/8/8/8 w - - 0 2",
       "aufgabe": "Schwarz zog d7-d5. Du hast mit h2-h4 geantwortet, Schwarz mit h7-h6. Darfst du jetzt noch en passant auf d6 schlagen?",
       "erklaerung": "Nein. Das Recht gilt nur im Zug direkt nach dem Doppelschritt.",
@@ -163,7 +163,7 @@
       "art": "zug",
       "titel": "Zwei dürfen schlagen",
       "fen": "8/8/8/1PpP4/8/8/8/8 w - c6 0 1",
-      "aufgabe": "Schwarz hat gerade c7-c5 gezogen. Zeige alle en-passant-Schläge.",
+      "aufgabe": "Schwarz hat gerade c7-c5 gezogen. Zeige alle En-passant-Schläge.",
       "erklaerung": "Beide Bauern neben c5 dürfen nach c6 schlagen. Du wählst einen aus.",
       "bedingung": "enpassant",
       "alle": true,
@@ -243,7 +243,7 @@
       "hinweise": [
         {
           "stufe": "idee",
-          "text": "Stell dir das Brett nach dem Schlag vor. Wohin kann dann der Turm auf h5?"
+          "text": "Stell dir das Brett nach dem Schlag vor. Welche Bauern sind dann nicht mehr auf der 5. Reihe?"
         }
       ],
       "quelle": {

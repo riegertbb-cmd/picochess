@@ -8,7 +8,7 @@
   "urheber": "Andreas Rieger und Claude (KI von Anthropic)",
   "einleitung": {
     "standard": "Der Turm zieht nur gerade: auf einer Linie nach oben und unten oder auf einer Reihe nach links und rechts, so weit er will. Er springt über keine Figur. Eine gegnerische Figur, die ihm im Weg steht, darf er schlagen.",
-    "kinder": "Der Turm fährt immer geradeaus: nach oben, nach unten, nach links oder nach rechts. Er darf so weit fahren, wie der Weg frei ist. Er springt nicht. Steht ihm ein Gegner im Weg, darf er ihn schlagen."
+    "kinder": "Der Turm fährt immer geradeaus: nach oben, nach unten, nach links oder nach rechts. Felder von unten nach oben bilden eine Linie, Felder von links nach rechts bilden eine Reihe. Der Turm darf so weit fahren, wie der Weg frei ist. Er springt nicht. Steht ihm ein Gegner im Weg, darf er ihn schlagen."
   },
   "quellen": {
     "dufresne-1887": {
@@ -60,7 +60,7 @@
       "titel": "Der eigene Bauer im Weg",
       "fen": "8/8/8/8/4R3/8/4P3/8 w - - 0 1",
       "aufgabe": "Auf e2 steht dein eigener Bauer. Nenne alle Felder, auf die der Turm jetzt ziehen kann.",
-      "erklaerung": "Auf das Feld des eigenen Steins darf der Turm nicht, und er springt auch nicht darüber. Nach unten bleibt nur e3.",
+      "erklaerung": "Auf das Feld des eigenen Bauern darf der Turm nicht, und er springt auch nicht darüber. Nach unten bleibt nur e3.",
       "figur": "e4",
       "loesung": [
         "e5",
@@ -272,8 +272,8 @@
       "art": "sammeln",
       "titel": "Die große Runde",
       "fen": "8/1p3n2/8/8/8/3b1p2/1R6/8 w - - 0 1",
-      "aufgabe": "Schlage alle vier schwarzen Steine mit vier Zügen. Jeder Zug soll schlagen.",
-      "erklaerung": "Plane die Reihenfolge: Nach jedem Schlag muss der nächste Stein in gerader Linie stehen.",
+      "aufgabe": "Schlage alle vier schwarzen Figuren mit vier Zügen. Jeder Zug soll schlagen.",
+      "erklaerung": "Plane die Reihenfolge: Nach jedem Schlag muss der Turm die nächste Figur geradeaus erreichen.",
       "figur": "b2",
       "zuege_min": 4,
       "loesung": [
@@ -285,7 +285,7 @@
       "hinweise": [
         {
           "stufe": "idee",
-          "text": "Am Anfang kannst du nur einen Stein schlagen. Schau, was du von dort aus erreichst."
+          "text": "Am Anfang kannst du nur eine Figur schlagen. Schau, was du von dort aus erreichst."
         }
       ],
       "quelle": {

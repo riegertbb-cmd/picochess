@@ -54,7 +54,7 @@
       "titel": "Ein Zielfeld ist besetzt",
       "fen": "8/8/5P2/8/4N3/8/8/8 w - - 0 1",
       "aufgabe": "Auf f6 steht dein eigener Bauer. Nenne alle Felder, auf die der Springer noch springen kann.",
-      "erklaerung": "Auf einem Feld kann nur ein Stein stehen. Eigene Steine schlägst du nicht.",
+      "erklaerung": "Auf einem Feld kann nur eine Figur stehen. Eigene Figuren schlägst du nicht.",
       "figur": "e4",
       "loesung": [
         "d6",
@@ -108,7 +108,7 @@
       "titel": "Über den Zaun",
       "fen": "8/8/8/3PPP2/3PNp2/3ppp2/8/8 w - - 0 1",
       "aufgabe": "Dein Springer ist ringsum eingebaut. Nenne alle Felder, auf die er springen kann.",
-      "erklaerung": "Der Springer springt über eigene und fremde Steine. Es zählt nur das Zielfeld.",
+      "erklaerung": "Der Springer springt über eigene und fremde Figuren. Es zählt nur das Zielfeld.",
       "figur": "e4",
       "loesung": [
         "d6",

@@ -162,7 +162,7 @@ class ControlTest(unittest.IsolatedAsyncioTestCase):
         os.chdir(self.folder)
         self.time = 1000.0
         self.pages = []
-        self.controls = []
+        self.controls = []  # all of this test: each may still be writing its file when it is over
         for patched in (
             patch.object(module, "trainer_on", lambda main: False),
             patch("twoplayers.host.two_players_have_pieces", lambda main: False),
@@ -207,11 +207,9 @@ class ControlTest(unittest.IsolatedAsyncioTestCase):
             await self.control.look()
 
     async def settle(self):
-        # Also those of before the last begin(): they still write into the folder that is removed at the end.
-        for control in self.controls:
-            while control._tasks:
-                await asyncio.gather(*control._tasks)
-                await asyncio.sleep(0)  # a task leaves the set only when the loop runs again
+        while tasks := [task for control in self.controls for task in control._tasks]:
+            await asyncio.gather(*tasks)
+            await asyncio.sleep(0)  # a finished task leaves the set only when the loop runs again
 
     # ------------------------------------------------------------------ on the screen
 
