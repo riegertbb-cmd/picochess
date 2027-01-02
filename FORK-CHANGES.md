@@ -23,7 +23,7 @@ Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 ## 2027-01-02: Hinweise für KI-Assistenten aufgeteilt / notes for AI assistants split up
 
 The rules for Lichess, the app board, the appliance and the trainer moved unchanged from `AGENTS.md` into an `AGENTS.md` of
-their own in `lichess/`, `appboard/`, `appliance/` and `trainer/`. An assistant reads them only when it works there.
+their own in `lichess/`, `appboard/`, `appliance/` and `trainer/`. An assistant reads them when it works there or on something their rules also cover.
 The program is unchanged.
 
 Changed: `AGENTS.md`, `docs/trainer.md`.

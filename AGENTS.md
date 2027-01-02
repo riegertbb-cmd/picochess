@@ -8,7 +8,8 @@ behavioral constraints for AI-assisted work.
 All AI coding assistants, including Codex, Claude Code, and GitHub Copilot,
 must read and respect this file before working in the repository. Before
 changing files in a subdirectory, also read and respect any applicable local
-`AGENTS.md` files along that path.
+`AGENTS.md` files along that path. Before a merge from upstream, read the files in
+`lichess/`, `appboard/`, `appliance/` and `trainer/`: all four have rules for it.
 
 Keep shared AI guidance about architecture, design, project information, and
 policies in `AGENTS.md` files. Update them when those decisions change.
@@ -1038,7 +1039,9 @@ The rules are in [`lichess/AGENTS.md`](lichess/AGENTS.md). Read that file before
 Lichess: the package `lichess/`, and every place elsewhere that deals with it (such as `picochess.py`,
 `mainloop.py`, `server.py`, `dgt/`, `web/`).
 Some of its rules count beyond Lichess, so read it for these as well: anything that shows chess knowledge,
-a change of `app.js`, a new clock text of this fork, and announcements, speaker clips and voices.
+a change of `app.js`, a new clock text of this fork, announcements, speaker clips and voices, a new event or a
+new action of `/channel` (Lichess lets an unknown event pass), a new key of the main page, a new setting or entry
+of the clock menu, a new way to end or restart PicoChess, and passwords, codes or deleting users in `accounts/`.
 
 ## App Board: Chess Apps Use The Board (Fork Feature)
 
