@@ -48,7 +48,8 @@ Whoever plays against the engine on the screen of a phone or a computer hears th
 key first, and the chess computer is silent meanwhile. Who has used the key keeps what was chosen. Pages that only watch, games
 on an electronic board and games on Lichess are as before. Of two pages that one browser opens in the same moment, one speaks.
 The chess computer is silent only for a page of the device that plays, which is to be seen and says every few seconds that it
-speaks; a phone that was put away, a hidden page or a page of somebody else does not keep it silent. See `docs/look.md`.
+speaks; a phone that was put away, a hidden page or a page of somebody else does not keep it silent, also with "Only phone/PC
+speaks". A browser that cannot play the recordings (Safari before 18.4) leaves them to the chess computer. See `docs/look.md`.
 
 Changed: `gamecontrol.py`, `web/picoweb/static/js/{page-sound,control}.js`, the user manuals in `manual/`, `docs/look.md`,
 `AGENTS.md`, `web/AGENTS.md`, tests. Modified files of the original program: `picochess.py`, `server.py`,

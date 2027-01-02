@@ -142,6 +142,20 @@ class ClientsTest(unittest.TestCase):
             page.on_message('{"sound": true, "by_itself": true}')
             self.assertTrue(EventHandler.page_speaks_by_itself())
 
+    def test_a_page_that_is_asleep_is_not_waited_for_when_only_pages_speak(self):
+        """With "Only phone/PC speaks" the chess computer is silent while a page speaks, not while one is asleep."""
+        with patch("server.time.monotonic", return_value=100.0):
+            asleep = self.client('{"sound": true, "by_itself": true}')
+            self.assertTrue(EventHandler.has_sound_clients())
+        with patch("server.time.monotonic", return_value=100.5 + SPEAKS_BY_ITSELF_FOR):
+            self.assertFalse(EventHandler.has_sound_clients())
+            chosen = self.client('{"sound": true}')
+            EventHandler.write_sound({"event": "WebAudio"})
+            asleep.write_message.assert_not_called()  # or it would say all of it when it wakes up
+            chosen.write_message.assert_called_once()
+        with patch("server.time.monotonic", return_value=9999.0):
+            self.assertTrue(EventHandler.has_sound_clients())  # what was switched on need not say so again
+
     def test_the_hooks_for_it(self):
         main = (ROOT / "picochess.py").read_text(encoding="utf-8")
         self.assertIn("and not EventHandler.page_speaks_by_itself()", main)

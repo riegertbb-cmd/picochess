@@ -25,6 +25,7 @@ function open(options) {
     }
     page.document = {
         hidden: false,
+        createElement: () => ({ canPlayType: (type) => (/ogg/.test(type) && page.deaf ? '' : 'probably') }),
         getElementById: () => ({ classList: { toggle: (name, on) => { page.muted = on; } } }),
         addEventListener: (name, then) => { (page.listeners[name] = page.listeners[name] || []).push(then); },
         dispatchEvent: () => { page.news++; }
@@ -328,6 +329,18 @@ const tests = {
         strict.listeners.visibilitychange.forEach((then) => then());
         strict.tap();
         assert.strictEqual(strict.sound.isOn(), false);
+    },
+
+    async 'a browser that cannot play the clips leaves them to the chess computer'() {
+        const page = open({ allowed: true, deaf: true });  // Safari before 18.4
+        page.connect();
+        page.sound.playedHere(true);
+        await settle();
+        page.tap();
+        page.wait(6000);
+        assert.deepStrictEqual([page.sound.isOn(), page.sent.filter((one) => one.sound)], [false, []]);
+        page.key();  // it can still be chosen, and then the chess computer speaks as well
+        assert.deepStrictEqual([page.sound.isOn(), page.sent.pop(), page.saved['pico-sound']], [true, { sound: true }, 'on']);
     },
 
     async 'a page that was switched on speaks also while nobody sees it'() {

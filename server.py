@@ -2279,10 +2279,14 @@ class EventHandler(WebSocketHandler):
     def real_ip(self):
         return self.request.remote_ip or ""
 
+    def speaks(self) -> bool:
+        """Fork: whether this page speaks. What came on by itself counts only while the page says so again and again."""
+        return self.sound and (not self.sound_by_itself or time.monotonic() - self.sound_told <= SPEAKS_BY_ITSELF_FOR)
+
     @classmethod
     def has_sound_clients(cls) -> bool:
         """Fork: is there a page in the network that speaks?"""
-        return any(client.sound for client in cls.clients)
+        return any(client.speaks() for client in cls.clients)
 
     @classmethod
     def page_speaks_by_itself(cls) -> bool:
@@ -2291,9 +2295,8 @@ class EventHandler(WebSocketHandler):
         What a page has said once is not enough for that. A phone that was put away says nothing more and keeps its
         connection, and any page in the network could say it. So the page has to say it again and again, and the
         game has to be played on its device (gamecontrol.py)."""
-        now = time.monotonic()
         for client in cls.clients:
-            if client.sound_by_itself and now - client.sound_told <= SPEAKS_BY_ITSELF_FOR:
+            if client.sound_by_itself and client.speaks():
                 control = (client.shared or {}).get("control")
                 if control is not None and control.page_speaks(client):
                     return True
@@ -2303,7 +2306,7 @@ class EventHandler(WebSocketHandler):
     def write_sound(cls, msg):
         """Fork: send a clip to the pages that speak, and to no other."""
         for client in cls.clients:
-            if client.sound:
+            if client.speaks():
                 try:
                     client.write_message(msg)
                 except WebSocketClosedError:

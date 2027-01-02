@@ -32,6 +32,7 @@
     var me = String(Math.random());
     var quiet = false;            // another page of this browser speaks in its place
     var recorded = true;          // PicoChess has a speaker with clips
+    var playable = canPlay();     // and this browser can play them
     // Sound > Announcements: which moves are said (none, opponent, both), and how a move is worded
     var choices = { moves: 'opponent', pawn: true, captures: 'natural', origin: false, castling_name: 'short' };
     var mode = '';
@@ -41,6 +42,11 @@
     var player = null;
     var queue = [];
     var playing = null;           // the clip that is heard now: {ends, timer}
+
+    /** The clips are Ogg Vorbis. Safari, and with it every browser on an iPhone or iPad, plays that since 18.4 only. */
+    function canPlay() {
+        try { return document.createElement('audio').canPlayType('audio/ogg; codecs="vorbis"') !== ''; } catch (error) { return true; }
+    }
 
     function remote() {
         return !/^(127\.0\.0\.1|localhost|::1|\[::1\])$/i.test(window.location.hostname || '');
@@ -56,8 +62,11 @@
         try { return window.localStorage.getItem(SAVED) || ''; } catch (error) { return choice; }
     }
 
-    /** Without a choice a page speaks while it is played on. Who has chosen "mute" gets no voice of the browser for it. */
-    function byItself() { return here && recorded && !remembered(); }
+    /** Without a choice a page speaks while it is played on. Who has chosen "mute" gets no voice of the browser for it,
+        and a browser that cannot play the clips leaves them to the chess computer. */
+    function couldByItself() { return here && recorded && playable; }
+
+    function byItself() { return couldByItself() && !remembered(); }
 
     function wanted() { return remembered() === 'on' || byItself(); }
 
@@ -227,7 +236,7 @@
 
     function toggle() {
         if (on && Date.now() - tapped < SAME_TAP) { return; }  // this very tap has just turned it on
-        if (!on && here && recorded) {  // back to what holds without a choice, or everything would be said twice
+        if (!on && couldByItself()) {  // back to what holds without a choice, or everything would be said twice
             remember('');
             turn(true);
         } else {
