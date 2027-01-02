@@ -20,6 +20,14 @@ Die Änderungen dieses Forks stammen von Andreas Rieger (GitHub: `riegertbb-cmd`
 und Claude (KI von Anthropic). „riegertbb-cmd“ in den Dateiköpfen steht für
 Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 
+## 2027-01-02: Hinweise für KI-Assistenten aufgeteilt / notes for AI assistants split up
+
+The rules for Lichess, the app board, the appliance and the trainer moved unchanged from `AGENTS.md` into an `AGENTS.md` of
+their own in `lichess/`, `appboard/`, `appliance/` and `trainer/`. An assistant reads them only when it works there.
+The program is unchanged.
+
+Changed: `AGENTS.md`, `docs/trainer.md`.
+
 ## 2027-01-02: Zwei Hilfsdienste ohne unnötige Rechte / two helper services without needless rights
 
 The server of the games database (`gamesdb.service`), which every device in the network can ask, no longer runs as root but as a
