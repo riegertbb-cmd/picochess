@@ -740,8 +740,6 @@ class SystemTest(ApplianceTestCase):
         for path in (self.root / system.UNITS).glob("picochess-*.service"):
             text = path.read_text(encoding="utf-8")
             with self.subTest(unit=path.name):
-                if path.name in ("picochess-update.service",):
-                    continue  # of the original program; without its flag file it does nothing
                 if path.name in (system.APP_BOARD_SETUP, *system.APP_BOARD_UNITS):  # they run as the user
                     self.assertIn("\nUser=tester\n", text)
                     for command in re.findall(r"^Exec\w+=\W*\+.*", text, flags=re.MULTILINE):  # but not this
@@ -755,6 +753,36 @@ class SystemTest(ApplianceTestCase):
         self.assertEqual(set(update.SYSTEM_PATHS), {path.name for path in kept.iterdir()})
         library = self.root / system.LIBRARY / "appliance"
         self.assertEqual((ROOT / "appliance/update.py").read_text(), (library / "update.py").read_text())
+
+    def test_the_boot_updater_of_the_original_program_goes_and_comes_back(self):
+        """It runs scripts from the PicoChess folder as root, and the appliance has an updater of its own."""
+        unit = self.root / system.UNITS / system.BOOT_UPDATER
+        script = self.root / system.BOOT_UPDATER_SCRIPT
+        flag = self.root / "home/tester/run_picochess_update.flag"
+        for refresh in (self.install, lambda: system.refresh(ROOT, Config.load())):  # install-picochess.sh may come between
+            for path in (unit, script, flag):
+                self.write(str(path.relative_to(self.folder)), "old\n")
+            self.calls.clear()
+            refresh()
+            self.assertEqual([], [path.name for path in (unit, script, flag) if path.exists()])
+            self.assertIn(("disable", system.BOOT_UPDATER), self.calls)
+        self.calls.clear()
+        system.refresh(ROOT, Config.load())  # nothing there any more
+        self.assertNotIn(("disable", system.BOOT_UPDATER), self.calls)
+        self.calls.clear()
+        system.remove()
+        self.assertEqual((ROOT / "etc" / system.BOOT_UPDATER).read_text(), unit.read_text())
+        self.assertEqual((ROOT / "etc" / script.name).read_text(), script.read_text())
+        self.assertEqual(0o755, script.stat().st_mode & 0o777)
+        self.assertLess(self.calls.index(("enable", system.BOOT_UPDATER)), self.calls.index(("daemon-reload",)))
+
+    def test_the_games_database_is_not_served_by_root(self):
+        self.write("root/opt/picochess/gamesdb/games.si4", "")
+        self.install()
+        self.assertIn("\nDynamicUser=yes\n", self.read(f"{system.UNITS}/gamesdb.service"))
+        folder = str(self.root / "opt/picochess/gamesdb")
+        command = ["runuser", "-u", "tester", "--", "chmod", "-R", "a+rX", folder]
+        self.assertIn(command, [call.args[0] for call in system.subprocess.run.call_args_list])
 
     def test_the_bluetooth_scripts_run_from_where_only_root_can_change_them(self):
         """Until PicoChess 4.4.2 the rules for sudo named the scripts in the PicoChess folder."""

@@ -83,8 +83,8 @@ BindsTo=picochess.service
 
 [Service]
 Type=simple
+DynamicUser=yes
 ExecStart=/opt/picochess/gamesdb/tcscid get_games.tcl --server 7778
-ExecStop=/usr/bin/pkill -f tcscid
 WorkingDirectory=/opt/picochess/gamesdb
 
 [Install]

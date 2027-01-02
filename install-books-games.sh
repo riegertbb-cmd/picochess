@@ -121,6 +121,8 @@ fi
 chown -R pi:pi "$REPO_DIR/books" 2>/dev/null || true
 chown -R pi:pi "$REPO_DIR/gamesdb" 2>/dev/null || true
 chown -R pi:pi "$REPO_DIR/obooksrv" 2>/dev/null || true
+# Fork: gamesdb.service runs as a user of its own, which has to be able to read the database
+chmod -R a+rX "$REPO_DIR/gamesdb" 2>/dev/null || true
 
 echo "Book and game resources installed."
 exit 0

@@ -209,6 +209,7 @@ class ControlTest(unittest.IsolatedAsyncioTestCase):
     async def settle(self):
         while tasks := [task for control in self.controls for task in control._tasks]:
             await asyncio.gather(*tasks)
+            await asyncio.sleep(0)  # a finished task leaves the set only when the loop runs again
 
     # ------------------------------------------------------------------ on the screen
 

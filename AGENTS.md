@@ -1671,6 +1671,11 @@ that a computer without the appliance behaves as upstream does.
   the updater takes new system files from its own mirror in
   `/var/lib/picochess-appliance`. What it does inside the PicoChess folder it does as
   that user (`as_user=True`).
+- So the boot updater of the original program (`picochess-update.service`) is not there on an appliance. Its unit has to be
+  gone, not only disabled: `picochess.service` wants it. `install-picochess.sh` leaves it out there, `remove` brings it back.
+  Every other computer needs it. A merge from upstream must keep both branches in `install-picochess.sh`.
+- `gamesdb.service` has `DynamicUser=yes` on every computer, never `User=`: an older `install-picochess.sh`, which goes on
+  running while it updates itself, would not put the name of the user in. The database has to be readable for everybody.
 - Whatever a later version needs in the system goes into the repository in a form that an
   update applies by itself: Debian packages into `appliance/packages.txt`, units into
   `appliance/units/`, everything else into `appliance.system.refresh()`. A change that
