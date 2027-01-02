@@ -11,6 +11,10 @@ changing files in a subdirectory, also read and respect any applicable local
 `AGENTS.md` files along that path. Before a merge from upstream, read the files in
 `lichess/`, `appboard/`, `appliance/` and `trainer/`: all four have rules for it.
 
+Before changing something that touches several areas (events, engine calls, boards, the clock, announcements,
+services, network connections), search `lichess/AGENTS.md`, `appboard/AGENTS.md`, `appliance/AGENTS.md` and
+`trainer/AGENTS.md` for the names concerned and read what you find.
+
 Keep shared AI guidance about architecture, design, project information, and
 policies in `AGENTS.md` files. Update them when those decisions change.
 Start with this top-level file. Add local `AGENTS.md` files only for rules
