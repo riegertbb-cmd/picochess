@@ -181,4 +181,4 @@ zur Partie und zur Grundstellung). Eine Lösung steht erst darin, wenn die Aufga
 Die Programmteile: `trainer/brett.py` liest aus zwei Stellungen einen Zug, `trainer/ablauf.py` führt durch eine
 Aufgabe, `trainer/sitzung.py` durch eine Lektion, `trainer/host.py` verbindet das mit PicoChess, `trainer/web.py` mit
 der Seite (`web/picoweb/templates/trainer.html`, `static/js/trainer.js`,
-`static/css/trainer.css`). Die Regeln für spätere Änderungen stehen in `AGENTS.md`, „Chess Trainer".
+`static/css/trainer.css`). Die Regeln für spätere Änderungen stehen in `trainer/AGENTS.md`.
