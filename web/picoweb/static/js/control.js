@@ -54,6 +54,7 @@
         var request = status.asked || status.asking;
         until = request ? performance.now() + request.left * 1000 : 0;
         if (!status.asked) { hereSent = false; }
+        window.PicoSound.playedHere(Boolean(status.speaks));
         draw();
         if (watched !== watches() && window.chessground1) {
             window.updateChessGround();  // the pieces can be moved now, or no longer

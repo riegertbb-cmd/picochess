@@ -603,12 +603,14 @@ tasto "Suono" della pagina della partita: quando è attivo, questo dispositivo
 parla con la voce scelta in Voce computer e Voce giocatore. Se lì non ne è scelta
 nessuna, il browser parla con una voce propria nella lingua impostata. Il browser
 ricorda l'impostazione; dopo aver riaperto la pagina spesso parla solo dopo il
-primo tocco.
+primo tocco. Finché non hai usato il tasto, il suono si attiva da solo quando
+giochi contro il motore sullo schermo di questo dispositivo.
 
 ### Voce solo su telefono/PC
 
-Disattivo: il computer scacchistico parla sempre, e i dispositivi con il suono
-attivo parlano anch'essi. Attivo: finché è collegato almeno un dispositivo con il
+Disattivo: il computer scacchistico parla, e i dispositivi con il suono
+attivo parlano anch'essi. Tace soltanto finché il suono del dispositivo su cui
+giochi si è attivato da solo e la pagina è visibile. Attivo: finché è collegato almeno un dispositivo con il
 suono attivo, l'altoparlante del computer scacchistico tace.
 
 ### Backend audio

@@ -276,6 +276,19 @@ class Control:
             return False
         return self.may(who)
 
+    def speaks(self, who: Who) -> bool:
+        """Return whether the page of this device speaks unless somebody has chosen otherwise (page-sound.js).
+
+        That is the device on whose screen a game against the engine is played, also when the game is over, because its
+        result is said then. At an electronic board, and for who only watches, the chess computer speaks."""
+        if self.on_board() or self._others_play() or self._ending or self.owner is None or who.device == DISPLAY:
+            return False
+        return self.may(who)
+
+    def page_speaks(self, client: Any) -> bool:
+        """What the server asks before the chess computer is silent for a page that says it speaks by itself."""
+        return self.speaks(self._who(client))
+
     def sets_voice(self, request: Any) -> bool:
         """What the server asks when somebody who is no administrator wants another voice, its speed or volume."""
         self._see_where()
@@ -669,6 +682,7 @@ class Control:
         owner = self.owner
         status: dict[str, Any] = {"runs": runs, "watches": watches, "offer": self.offer(who), "board": self.on_board()}
         status["voice"] = self.plays(who)
+        status["speaks"] = self.speaks(who)
         if watches:
             status["player"] = self._names.get(owner.kennung, "") if owner is not None and runs else ""
             if runs:

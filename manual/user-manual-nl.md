@@ -597,12 +597,15 @@ hetzelfde als de knop "Geluid" op de partijpagina: is hij ingeschakeld, dan
 spreekt dit apparaat met de stem die bij Computerstem en Spelerstem is gekozen.
 Is daar geen stem gekozen, dan spreekt de browser met een eigen stem in de
 ingestelde taal. De browser onthoudt de instelling; na het opnieuw openen van de
-pagina spreekt hij vaak pas na de eerste tik.
+pagina spreekt hij vaak pas na de eerste tik. Zolang je de knop niet hebt
+gebruikt, gaat het geluid vanzelf aan wanneer je op het scherm van dit apparaat
+tegen de engine speelt.
 
 ### Alleen telefoon/pc spreekt
 
-Uit: de schaakcomputer spreekt altijd zelf, apparaten met ingeschakeld geluid
-spreken ook. Aan: zolang er minstens één apparaat met ingeschakeld geluid
+Uit: de schaakcomputer spreekt zelf, apparaten met ingeschakeld geluid
+spreken ook. Hij zwijgt alleen zolang het geluid van het apparaat waarop je
+speelt vanzelf is aangegaan en de pagina daar te zien is. Aan: zolang er minstens één apparaat met ingeschakeld geluid
 verbonden is, blijft de luidspreker van de schaakcomputer stil.
 
 ### Audio-backend

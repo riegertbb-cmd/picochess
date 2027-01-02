@@ -2245,6 +2245,11 @@ class ChannelHandler(ServerRequestHandler):
             await Observable.fire(Event.NEXT_RETRO_VIEW())
 
 
+#: Fork: a page that speaks by itself says so every five seconds (page-sound.js). After this time without a word
+#: it is taken to be asleep or gone, and the chess computer speaks again.
+SPEAKS_BY_ITSELF_FOR = 15.0
+
+
 class EventHandler(WebSocketHandler):
     """Started by /event HTTP call - Clients are WebDisplay and WebVr classes"""
 
@@ -2253,6 +2258,8 @@ class EventHandler(WebSocketHandler):
     def initialize(self, shared=None):
         self.shared = shared
         self.sound = False  # fork: this page speaks, see static/js/page-sound.js
+        self.sound_by_itself = False  # fork: nobody has chosen that, the game is played on it
+        self.sound_told = float("-inf")  # fork: when the page has said so the last time
         self.just_opened = True  # fork: until presence.py has seen it
 
     def on_message(self, message):
@@ -2263,6 +2270,8 @@ class EventHandler(WebSocketHandler):
             return
         if isinstance(wish, dict) and isinstance(wish.get("sound"), bool):
             self.sound = wish["sound"]
+            self.sound_by_itself = self.sound and wish.get("by_itself") is True
+            self.sound_told = time.monotonic()
 
     def data_received(self, chunk):
         pass
@@ -2274,6 +2283,21 @@ class EventHandler(WebSocketHandler):
     def has_sound_clients(cls) -> bool:
         """Fork: is there a page in the network that speaks?"""
         return any(client.sound for client in cls.clients)
+
+    @classmethod
+    def page_speaks_by_itself(cls) -> bool:
+        """Fork: then the chess computer is silent, or everything would be said twice without anybody asking for it.
+
+        What a page has said once is not enough for that. A phone that was put away says nothing more and keeps its
+        connection, and any page in the network could say it. So the page has to say it again and again, and the
+        game has to be played on its device (gamecontrol.py)."""
+        now = time.monotonic()
+        for client in cls.clients:
+            if client.sound_by_itself and now - client.sound_told <= SPEAKS_BY_ITSELF_FOR:
+                control = (client.shared or {}).get("control")
+                if control is not None and control.page_speaks(client):
+                    return True
+        return False
 
     @classmethod
     def write_sound(cls, msg):

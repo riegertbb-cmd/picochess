@@ -219,6 +219,47 @@ class ControlTest(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(self.control.allows(other, action), action)
         self.assertEqual((False, True), (self.control.watches(mine), self.control.watches(other)))
 
+    async def test_the_page_of_who_plays_on_the_screen_speaks(self):
+        self.begin(moves="")
+        page, mine = self.page("p", A)
+        _, other = self.page("q")
+        _, display = self.display()
+        everybody = (mine, other, display)
+        self.assertEqual([False] * 3, [self.control.speaks(who) for who in everybody])  # nobody plays yet
+        self.assertTrue(self.control.allows(mine, "new_game"))
+        self.assertEqual([True, False, False], [self.control.speaks(who) for who in everybody])
+        await self.control.look()
+        self.assertTrue(page.said[-1]["msg"]["speaks"])
+        self.begin()
+        self.plays(mine)
+        self.main.state.game_declared = True  # the result has to be heard
+        self.assertEqual([True, False, False], [self.control.speaks(who) for who in everybody])
+        self.main.online = True  # Lichess
+        self.assertFalse(self.control.speaks(mine))
+        self.main.online = False
+        with patch.object(module, "trainer_on", lambda main: True):
+            self.assertFalse(self.control.speaks(mine))
+        self.assertFalse(self.control.speaks(Who(mine.device)))  # signed out, and the game is that of the user
+        self.main.board_type = EBoard.DGT
+        self.assertFalse(self.control.speaks(mine))
+
+    async def test_the_chess_computer_is_silent_for_the_page_of_who_plays_only(self):
+        page, mine = self.page("p")
+        watching, other = self.page("q")
+        at_display, display = self.display()
+        self.plays(mine)
+        self.assertEqual([True, False, False], [self.control.page_speaks(one) for one in (page, watching, at_display)])
+        self.plays(other)  # the first device is asleep and has not heard of it
+        self.assertEqual([False, True, False], [self.control.page_speaks(one) for one in (page, watching, at_display)])
+        self.plays(display)
+        self.assertEqual([False] * 3, [self.control.page_speaks(one) for one in (page, watching, at_display)])
+
+    async def test_nobody_else_speaks_while_the_display_plays(self):
+        _, other = self.page("q")
+        _, display = self.display()
+        self.plays(display)
+        self.assertEqual([False, False], [self.control.speaks(who) for who in (other, display)])
+
     async def test_without_a_game_everybody_may_begin(self):
         self.begin(moves="")
         _, one = self.page("p")

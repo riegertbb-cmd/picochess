@@ -603,12 +603,15 @@ wie die Taste „Ton“ auf der Partieseite: Ist sie eingeschaltet, spricht dies
 Gerät mit der Stimme, die unter Computerstimme und Spielerstimme gewählt ist.
 Ist dort keine gewählt, spricht der Browser mit einer eigenen Stimme in der
 eingestellten Sprache. Der Browser merkt sich die Einstellung; nach dem
-erneuten Öffnen der Seite spricht er oft erst nach dem ersten Tipp.
+erneuten Öffnen der Seite spricht er oft erst nach dem ersten Tipp. Solange du
+die Taste nicht benutzt hast, ist der Ton von selbst an, wenn du am Bildschirm
+dieses Geräts gegen die Engine spielst.
 
 ### Nur Handy/PC spricht
 
-Aus: Der Schachcomputer spricht immer selbst, Geräte mit eingeschaltetem Ton
-sprechen zusätzlich. Ein: Solange mindestens ein Gerät mit eingeschaltetem Ton
+Aus: Der Schachcomputer spricht selbst, Geräte mit eingeschaltetem Ton
+sprechen zusätzlich. Er schweigt nur, solange der Ton des Geräts, auf dem du
+spielst, von selbst angegangen ist und die Seite dort zu sehen ist. Ein: Solange mindestens ein Gerät mit eingeschaltetem Ton
 verbunden ist, bleibt der Lautsprecher des Schachcomputers still.
 
 ### Audio-Backend

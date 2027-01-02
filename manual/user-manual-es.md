@@ -599,12 +599,14 @@ la tecla «Sonido» de la página de la partida: mientras está activada, este
 dispositivo habla con la voz elegida en Voz del ordenador y Voz del jugador. Si
 allí no hay ninguna, el navegador habla con una voz propia en el idioma elegido.
 El navegador recuerda el ajuste; al volver a abrir la página, a menudo solo habla
-después del primer toque.
+después del primer toque. Mientras no hayas usado la tecla, el sonido se activa
+solo cuando juegas contra el motor en la pantalla de este dispositivo.
 
 ### Voz solo en móvil/PC
 
-Desactivado: el ordenador de ajedrez siempre habla y los dispositivos con el
-sonido activado hablan también. Activado: mientras haya conectado al menos un
+Desactivado: el ordenador de ajedrez habla y los dispositivos con el
+sonido activado hablan también. Solo calla mientras el sonido del dispositivo en
+el que juegas se ha activado solo y la página está a la vista. Activado: mientras haya conectado al menos un
 dispositivo con el sonido activado, el altavoz del ordenador de ajedrez calla.
 
 ### Sistema de audio

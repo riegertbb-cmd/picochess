@@ -5,6 +5,9 @@
 //
 // The sound key is all it takes. The page tells the server whether it wants to speak, and the server then sends it the
 // clips of the chosen speaker. Only when no speaker is chosen does the browser speak with a voice of its own.
+// As long as nobody has used the key on this browser, the page speaks by itself while a game against the engine is played
+// on its screen (gamecontrol.py, speaks()), and the chess computer is silent meanwhile. That holds only while the page is
+// to be seen and says so again and again: a phone that was put away cannot speak, and cannot say so either.
 // Of several pages that one browser has open, only one speaks: the one that was turned on or looked at last.
 // Rules: AGENTS.md, "PicoTalker Web Audio Routing". Tests: tests/page_sound_test.js.
 (function () {
@@ -15,12 +18,15 @@
     var LONGEST = 10000;          // a clip whose length is not known yet may take this long (ms)
     var TOO_OLD = 20000;          // what has waited longer than this belongs to a move that is long over
     var SAME_TAP = 700;           // the tap that lets the page speak may have been meant for the sound key
+    var SAY_AGAIN = 5000;         // a page that speaks by itself says so this often (ms), see SPEAKS_BY_ITSELF_FOR in server.py
     var LOCALES = { en: 'en-US', de: 'de-DE', nl: 'nl-NL', fr: 'fr-FR', es: 'es-ES', it: 'it-IT' };
     // A hundredth of a second of silence: browsers let a page speak only after a tap, and this finds out
     var SILENCE = 'data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICA' +
         'gICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';
 
     var on = false;               // this page speaks
+    var choice = '';              // what was chosen with the key, 'on' or 'off', where the browser cannot remember it
+    var here = false;             // a game against the engine is played on this page
     var waiting = false;          // it would like to, but the browser asks for a tap first
     var tapped = -SAME_TAP;       // when such a tap came
     var me = String(Math.random());
@@ -40,16 +46,24 @@
         return !/^(127\.0\.0\.1|localhost|::1|\[::1\])$/i.test(window.location.hostname || '');
     }
 
-    function remember(wanted) {
-        try { window.localStorage.setItem(SAVED, wanted ? 'on' : 'off'); } catch (error) { /* a private window */ }
+    /** chosen: 'on', 'off', or '' for what holds without a choice */
+    function remember(chosen) {
+        choice = chosen;
+        try { window.localStorage.setItem(SAVED, chosen); } catch (error) { /* a private window */ }
     }
 
     function remembered() {
-        try { return window.localStorage.getItem(SAVED) === 'on'; } catch (error) { return false; }
+        try { return window.localStorage.getItem(SAVED) || ''; } catch (error) { return choice; }
     }
 
+    /** Without a choice a page speaks while it is played on. Who has chosen "mute" gets no voice of the browser for it. */
+    function byItself() { return here && recorded && !remembered(); }
+
+    function wanted() { return remembered() === 'on' || byItself(); }
+
     function tellServer() {
-        if (socket && socket.readyState === 1) { socket.send(JSON.stringify({ sound: on })); }
+        if (!socket || socket.readyState !== 1) { return; }
+        socket.send(JSON.stringify(on && byItself() ? { sound: true, by_itself: true } : { sound: on }));
     }
 
     function show() {
@@ -129,16 +143,19 @@
 
     /* ── on and off ───────────────────────────────── */
 
+    function speaker() {
+        try { return window.localStorage.getItem(SPEAKER); } catch (error) { return me; }
+    }
+
     function claim() {
         try { window.localStorage.setItem(SPEAKER, me); } catch (error) { /* a private window */ }
     }
 
-    function set(wanted) {
+    function turn(speaks) {
         waiting = false;
         quiet = false;
-        remember(wanted);
-        if (on !== wanted) {
-            on = wanted;
+        if (on !== speaks) {
+            on = speaks;
             silence();
             if (on) {  // now, during the tap: later the browser may not allow it any more
                 claim();
@@ -146,8 +163,38 @@
                     if (error && error.name === 'NotAllowedError') { askForTap(); }
                 });
             }
-            tellServer();
         }
+        tellServer();  // also when only the reason is another one
+        show();
+    }
+
+    function set(speaks) {
+        remember(speaks ? 'on' : 'off');
+        turn(speaks);
+    }
+
+    /** Some browsers allow it at once, the others after the first tap. */
+    function begin() {
+        waiting = true;
+        play(SILENCE, 1).then(function () { if (waiting && wanted()) { turn(true); } }, function () { });
+    }
+
+    /** Something has changed that decides whether a page speaks without a choice. */
+    function follow() {
+        if (!remote() || remembered()) { return; }
+        if (!byItself()) {
+            if (on || waiting || quiet) { turn(false); }
+        } else if (!on && !waiting && !quiet && !document.hidden) {
+            begin();
+        }
+    }
+
+    /** Nobody sees this page now. What came on by itself goes off until somebody does, and the chess computer speaks. */
+    function rest() {
+        silence();
+        on = false;
+        waiting = false;
+        tellServer();
         show();
     }
 
@@ -170,13 +217,22 @@
 
     function onTap() {
         if (!waiting) { return; }
+        if (!wanted()) {  // switched off in another window
+            waiting = false;
+            return;
+        }
         tapped = Date.now();
-        set(true);
+        turn(true);
     }
 
     function toggle() {
         if (on && Date.now() - tapped < SAME_TAP) { return; }  // this very tap has just turned it on
-        set(!on);
+        if (!on && here && recorded) {  // back to what holds without a choice, or everything would be said twice
+            remember('');
+            turn(true);
+        } else {
+            set(!on);
+        }
     }
 
     /* ── the voice of the browser ─────────────────── */
@@ -284,10 +340,16 @@
             tellServer();
             forgetOld();
         },
+        /** Whether a game against the engine is played on this page, see control.js. */
+        playedHere: function (now) {
+            here = now;
+            follow();
+        },
         info: function (info) {
             if (info && Object.prototype.hasOwnProperty.call(info, 'recorded_voice')) {
                 recorded = Boolean(info.recorded_voice);
                 if (recorded && window.speechSynthesis) { window.speechSynthesis.cancel(); }
+                follow();
             }
             if (info && info.announcements) { Object.assign(choices, info.announcements); }
             if (info && info.interaction_mode) { mode = info.interaction_mode; }
@@ -301,17 +363,24 @@
     show();
     if (!remote()) { return; }  // at the chess computer itself its loudspeaker speaks
     document.addEventListener('visibilitychange', function () {
-        if (document.hidden) { return; }
-        if (quiet && remembered()) { set(true); } else { forgetOld(); }
+        if (document.hidden) {
+            if (byItself() && (on || waiting)) { rest(); }
+            return;
+        }
+        if (quiet && wanted()) {
+            turn(true);
+        } else {
+            forgetOld();
+            follow();
+        }
     });
     window.addEventListener('storage', function (event) {
-        if (event.key === SPEAKER && event.newValue !== me && on) { makeWay(); }
+        // Two that begin in the same moment both hear of the other: only what is written there now counts
+        if (event.key === SPEAKER && speaker() !== me && on) { makeWay(); }
     });
     // A touch of the chess board makes no click, so both
     document.addEventListener('pointerup', onTap, true);
     document.addEventListener('click', onTap, true);
-    if (remembered()) {  // some browsers allow it at once, the others after the first tap
-        waiting = true;
-        play(SILENCE, 1).then(function () { if (waiting) { set(true); } }, function () { });
-    }
+    window.setInterval(function () { if (on && byItself()) { tellServer(); } }, SAY_AGAIN);
+    if (wanted()) { begin(); }
 }());

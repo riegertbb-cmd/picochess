@@ -28,7 +28,7 @@ from tornado.websocket import WebSocketClosedError
 from dgt.api import Message
 from dgt.util import Voice
 from picotalker import PicoTalkerDisplay
-from server import EventHandler
+from server import SPEAKS_BY_ITSELF_FOR, EventHandler
 from web.menu_translate import SUPPORTED_LANGUAGES, get_menu_catalog
 from web.sound_texts import SOUND_TEXTS
 
@@ -77,9 +77,9 @@ class ClientsTest(unittest.TestCase):
         clients.start()
         self.addCleanup(clients.stop)
 
-    def client(self, *messages):
+    def client(self, *messages, shared=None):
         client = EventHandler.__new__(EventHandler)
-        client.initialize({})
+        client.initialize({} if shared is None else shared)
         client.write_message = Mock()
         for message in messages:
             client.on_message(message)
@@ -99,6 +99,54 @@ class ClientsTest(unittest.TestCase):
         speaks.write_message.assert_called_once_with({"event": "WebAudio"})
         for client in (silent, odd, off_again):
             client.write_message.assert_not_called()
+
+    @staticmethod
+    def playing(pages):
+        """What every page knows of: gamecontrol.py, for which the game is played on these pages."""
+        return {"control": Mock(page_speaks=lambda client: client in pages)}
+
+    def test_a_page_that_speaks_by_itself_silences_the_chess_computer(self):
+        plays = []
+        shared = self.playing(plays)
+        self.client('{"sound": true}', shared=shared)
+        page = self.client('{"sound": false, "by_itself": true}', shared=shared)
+        plays.append(page)
+        self.assertFalse(EventHandler.page_speaks_by_itself())
+        page.on_message('{"sound": true, "by_itself": true}')
+        self.assertTrue(EventHandler.page_speaks_by_itself())
+        page.on_message('{"sound": true}')
+        self.assertFalse(EventHandler.page_speaks_by_itself())
+
+    def test_only_the_page_of_who_plays_silences_the_chess_computer(self):
+        message = '{"sound": true, "by_itself": true}'
+        watches = self.client(message, shared=self.playing([]))  # any page in the network can say so
+        self.client(message)  # PicoChess is starting: nobody knows yet who plays
+        self.assertFalse(EventHandler.page_speaks_by_itself())
+        played = {"control": Mock()}
+        played["control"].page_speaks.return_value = True
+        page = self.client(message, shared=played)
+        self.assertTrue(EventHandler.page_speaks_by_itself())
+        played["control"].page_speaks.return_value = False  # the game has gone to another device, this page is asleep
+        self.assertFalse(EventHandler.page_speaks_by_itself())
+        self.assertTrue(page.sound and watches.sound)  # they are sent the clips all the same
+
+    def test_a_page_that_says_it_no_more_is_asleep_or_gone(self):
+        with patch("server.time.monotonic", return_value=100.0):
+            page = self.client('{"sound": true, "by_itself": true}')
+            page.shared = self.playing([page])
+            self.assertTrue(EventHandler.page_speaks_by_itself())
+        with patch("server.time.monotonic", return_value=100.0 + SPEAKS_BY_ITSELF_FOR):
+            self.assertTrue(EventHandler.page_speaks_by_itself())
+        with patch("server.time.monotonic", return_value=100.5 + SPEAKS_BY_ITSELF_FOR):
+            self.assertFalse(EventHandler.page_speaks_by_itself())
+            page.on_message('{"sound": true, "by_itself": true}')
+            self.assertTrue(EventHandler.page_speaks_by_itself())
+
+    def test_the_hooks_for_it(self):
+        main = (ROOT / "picochess.py").read_text(encoding="utf-8")
+        self.assertIn("and not EventHandler.page_speaks_by_itself()", main)
+        control = (ROOT / "web/picoweb/static/js/control.js").read_text(encoding="utf-8")
+        self.assertIn("window.PicoSound.playedHere(Boolean(status.speaks));", control)
 
 
 class RoutingTest(unittest.IsolatedAsyncioTestCase):
