@@ -1675,7 +1675,8 @@ that a computer without the appliance behaves as upstream does.
   gone, not only disabled: `picochess.service` wants it. `install-picochess.sh` leaves it out there, `remove` brings it back.
   Every other computer needs it. A merge from upstream must keep both branches in `install-picochess.sh`.
 - `gamesdb.service` has `DynamicUser=yes` on every computer, never `User=`: an older `install-picochess.sh`, which goes on
-  running while it updates itself, would not put the name of the user in. The database has to be readable for everybody.
+  running while it updates itself, would not put the name of the user in. The database has to be readable for everybody;
+  the installers see to `gamesdb`, never to `/opt/picochess` itself, which the owner may have closed (then no games are shown).
 - Whatever a later version needs in the system goes into the repository in a form that an
   update applies by itself: Debian packages into `appliance/packages.txt`, units into
   `appliance/units/`, everything else into `appliance.system.refresh()`. A change that
