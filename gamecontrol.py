@@ -285,6 +285,10 @@ class Control:
             return False
         return self.may(who)
 
+    def page_speaks(self, client: Any) -> bool:
+        """What the server asks before the chess computer is silent for a page that says it speaks by itself."""
+        return self.speaks(self._who(client))
+
     def sets_voice(self, request: Any) -> bool:
         """What the server asks when somebody who is no administrator wants another voice, its speed or volume."""
         self._see_where()

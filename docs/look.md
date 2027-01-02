@@ -85,7 +85,8 @@ Geräts. Andere Geräte sehen zu und können anfragen, siehe [Wer die Partie ste
 der Schachcomputer schweigt solange, damit nichts doppelt zu hören ist. Der Ton-Knopf schaltet es aus; dann spricht wieder der
 Schachcomputer, und dieser Browser merkt sich das auch für die nächsten Partien. Tippst du in einer eigenen Partie wieder auf den
 Knopf, gilt die Voreinstellung wie zuvor. Manche Browser erlauben den Ton erst nach dem ersten Tippen auf die Seite; bis dahin zeigt
-der Knopf „aus“. Wer nur zuschaut, hört nichts, solange er den Ton nicht selbst einschaltet. Am elektronischen Brett, am Display,
+der Knopf „aus“. Von selbst spricht die Seite nur, solange sie zu sehen ist: Sperrst du das Handy, wechselst du die App oder
+den Tab, spricht nach wenigen Sekunden wieder der Schachcomputer, und die Seite wieder, sobald du sie vor dir hast. Wer nur zuschaut, hört nichts, solange er den Ton nicht selbst einschaltet. Am elektronischen Brett, am Display,
 auf Lichess und im Trainer bleibt alles wie bisher. Ist als Stimme „stumm“ gewählt, beginnt keine Seite von selbst zu sprechen.
 
 **Mit Weiß am Bildschirm läuft deine Uhr ab „Partie starten“**, auch wenn als Brett-Typ „Keines“ eingestellt ist.

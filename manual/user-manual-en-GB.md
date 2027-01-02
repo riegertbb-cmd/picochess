@@ -568,7 +568,7 @@ against the engine on the screen of this device.
 
 Off: the chess computer speaks itself, and devices with their sound on speak as
 well. It is silent only while the sound of the device you play on has come on by
-itself. On: as long as at least one device with its sound on is
+itself and the page can be seen there. On: as long as at least one device with its sound on is
 connected, the speaker of the chess computer stays silent.
 
 ### Audio Backend

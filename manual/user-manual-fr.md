@@ -601,12 +601,15 @@ même effet que la touche « Son » de la page de partie : quand elle est activ�
 cet appareil parle avec la voix choisie sous Voix ordinateur et Voix joueur. Si
 aucune n’y est choisie, le navigateur parle avec sa propre voix dans la langue
 réglée. Le navigateur retient ce réglage ; après une nouvelle ouverture de la
-page, il ne parle souvent qu’après le premier appui.
+page, il ne parle souvent qu’après le premier appui. Tant que tu n’as pas
+utilisé la touche, le son s’active de lui-même quand tu joues contre le moteur
+sur l’écran de cet appareil.
 
 ### Voix sur téléphone/PC seulement
 
-Désactivé : l’ordinateur d’échecs parle toujours lui-même, et les appareils dont
-le son est activé parlent aussi. Activé : tant qu’au moins un appareil dont le
+Désactivé : l’ordinateur d’échecs parle lui-même, et les appareils dont
+le son est activé parlent aussi. Il ne se tait que tant que le son de l’appareil
+sur lequel tu joues s’est activé de lui-même et que la page y est visible. Activé : tant qu’au moins un appareil dont le
 son est activé est connecté, le haut-parleur de l’ordinateur d’échecs se tait.
 
 ### Moteur audio

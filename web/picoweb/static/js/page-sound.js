@@ -6,7 +6,8 @@
 // The sound key is all it takes. The page tells the server whether it wants to speak, and the server then sends it the
 // clips of the chosen speaker. Only when no speaker is chosen does the browser speak with a voice of its own.
 // As long as nobody has used the key on this browser, the page speaks by itself while a game against the engine is played
-// on its screen (gamecontrol.py, speaks()), and the chess computer is silent meanwhile.
+// on its screen (gamecontrol.py, speaks()), and the chess computer is silent meanwhile. That holds only while the page is
+// to be seen and says so again and again: a phone that was put away cannot speak, and cannot say so either.
 // Of several pages that one browser has open, only one speaks: the one that was turned on or looked at last.
 // Rules: AGENTS.md, "PicoTalker Web Audio Routing". Tests: tests/page_sound_test.js.
 (function () {
@@ -17,6 +18,7 @@
     var LONGEST = 10000;          // a clip whose length is not known yet may take this long (ms)
     var TOO_OLD = 20000;          // what has waited longer than this belongs to a move that is long over
     var SAME_TAP = 700;           // the tap that lets the page speak may have been meant for the sound key
+    var SAY_AGAIN = 5000;         // a page that speaks by itself says so this often (ms), see SPEAKS_BY_ITSELF_FOR in server.py
     var LOCALES = { en: 'en-US', de: 'de-DE', nl: 'nl-NL', fr: 'fr-FR', es: 'es-ES', it: 'it-IT' };
     // A hundredth of a second of silence: browsers let a page speak only after a tap, and this finds out
     var SILENCE = 'data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICA' +
@@ -187,6 +189,15 @@
         }
     }
 
+    /** Nobody sees this page now. What came on by itself goes off until somebody does, and the chess computer speaks. */
+    function rest() {
+        silence();
+        on = false;
+        waiting = false;
+        tellServer();
+        show();
+    }
+
     function askForTap() {
         silence();
         on = false;
@@ -352,7 +363,10 @@
     show();
     if (!remote()) { return; }  // at the chess computer itself its loudspeaker speaks
     document.addEventListener('visibilitychange', function () {
-        if (document.hidden) { return; }
+        if (document.hidden) {
+            if (byItself() && (on || waiting)) { rest(); }
+            return;
+        }
         if (quiet && wanted()) {
             turn(true);
         } else {
@@ -367,5 +381,6 @@
     // A touch of the chess board makes no click, so both
     document.addEventListener('pointerup', onTap, true);
     document.addEventListener('click', onTap, true);
+    window.setInterval(function () { if (on && byItself()) { tellServer(); } }, SAY_AGAIN);
     if (wanted()) { begin(); }
 }());

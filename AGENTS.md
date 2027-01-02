@@ -238,6 +238,11 @@ routing when changing audio, server, or web-client code.
   the trainer. Such a page says so (`{"sound": true, "by_itself": true}`), and the chess computer is silent while it does
   (`page_speaks_by_itself()`), or everything would be said twice without anybody asking for it. What was chosen with the key
   always counts more, and only the key may save it. Switched on again in such a game, the key forgets the choice.
+- Fork: what a page has said once never silences the chess computer. A phone that was put away keeps its connection and
+  says nothing more, and any page in the network could claim it. `page_speaks_by_itself()` counts a page only while
+  `Control.page_speaks()` says that the game is played on its device, and only for `SPEAKS_BY_ITSELF_FOR` after the
+  page has said so: it repeats it every five seconds (`SAY_AGAIN`). A page that nobody sees goes off if it came on by
+  itself (`rest()`), and comes on again when it is seen. A page that was switched on with the key speaks hidden as well.
 - Of several pages that one browser has open, only one speaks: the one turned on or looked at last.
 - `web-audio-backend-remote` (menu: "Only phone/PC speaks") only decides whether the chess computer is silent while a
   page speaks. It defaults to `False`, and it never turns the sound of a page on or off when it is merely repeated.

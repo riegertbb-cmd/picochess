@@ -243,6 +243,17 @@ class ControlTest(unittest.IsolatedAsyncioTestCase):
         self.main.board_type = EBoard.DGT
         self.assertFalse(self.control.speaks(mine))
 
+    async def test_the_chess_computer_is_silent_for_the_page_of_who_plays_only(self):
+        page, mine = self.page("p")
+        watching, other = self.page("q")
+        at_display, display = self.display()
+        self.plays(mine)
+        self.assertEqual([True, False, False], [self.control.page_speaks(one) for one in (page, watching, at_display)])
+        self.plays(other)  # the first device is asleep and has not heard of it
+        self.assertEqual([False, True, False], [self.control.page_speaks(one) for one in (page, watching, at_display)])
+        self.plays(display)
+        self.assertEqual([False] * 3, [self.control.page_speaks(one) for one in (page, watching, at_display)])
+
     async def test_nobody_else_speaks_while_the_display_plays(self):
         _, other = self.page("q")
         _, display = self.display()

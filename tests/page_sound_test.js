@@ -13,7 +13,7 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 function open(options) {
     const page = Object.assign({ host: 'picochess', allowed: false, saved: {}, now: 100000, timers: [], elements: [],
-        spoken: [], sent: [], listeners: {}, muted: true, news: 0 }, options);
+        spoken: [], sent: [], listeners: {}, muted: true, news: 0, again: [] }, options);
     class FakeAudio {
         constructor() { this.heard = []; page.elements.push(this); }
         play() {
@@ -34,6 +34,7 @@ function open(options) {
         localStorage: { getItem: (key) => page.saved[key] || null, setItem: (key, value) => { page.saved[key] = value; } },
         addEventListener: (name, then) => { (page.listeners[name] = page.listeners[name] || []).push(then); },
         setTimeout: (then, time) => { page.timers.push({ then, at: page.now + time }); return page.timers.length; },
+        setInterval: (then, time) => { page.again.push({ then, every: time, at: page.now + time }); },
         clearTimeout: (id) => { if (id) { page.timers[id - 1].then = null; } },
         speechSynthesis: { cancel() {}, getVoices: () => [{ lang: 'en-US' }, { lang: 'de_DE', name: 'Anna' }], speak: (one) => page.spoken.push(one) },
         SpeechSynthesisUtterance: class { constructor(text) { this.text = text; } }
@@ -46,6 +47,7 @@ function open(options) {
     page.wait = (time) => {
         page.now += time;
         page.timers.forEach((timer) => { if (timer.then && timer.at <= page.now) { const then = timer.then; timer.then = null; then(); } });
+        page.again.forEach((timer) => { while (timer.at <= page.now) { timer.at += timer.every; timer.then(); } });
     };
     page.clip = (name) => page.sound.clip({ base64: name, mime_type: 'audio/ogg', rate: 1.1 });
     page.heard = () => [].concat(...page.elements.map((one) => one.heard)).filter((one) => /ogg/.test(one)).map((one) => one.split(',')[1]);
@@ -275,6 +277,67 @@ const tests = {
         hidden.listeners.visibilitychange.forEach((then) => then());
         await settle();
         assert.strictEqual(hidden.sound.isOn(), true);
+    },
+
+    async 'a page that speaks by itself says so again and again, and no other does'() {
+        const page = open({ allowed: true });
+        page.connect();
+        page.sound.playedHere(true);
+        await settle();
+        page.sent.length = 0;
+        page.wait(16000);
+        assert.deepStrictEqual(page.sent, [1, 2, 3].map(() => ({ sound: true, by_itself: true })));
+        page.key();  // off
+        page.sent.length = 0;
+        page.wait(16000);
+        assert.deepStrictEqual(page.sent, []);
+        const chosen = open({ saved: { 'pico-sound': 'on' }, allowed: true });
+        await settle();
+        chosen.connect();
+        chosen.sound.playedHere(true);
+        chosen.sent.length = 0;
+        chosen.wait(16000);
+        assert.deepStrictEqual([chosen.sound.isOn(), chosen.sent], [true, []]);
+    },
+
+    async 'what came on by itself goes off while nobody sees the page'() {
+        const page = open({ allowed: true });
+        page.connect();
+        page.sound.playedHere(true);
+        await settle();
+        page.clip('one');
+        const hide = (hidden) => { page.document.hidden = hidden; page.listeners.visibilitychange.forEach((then) => then()); };
+        hide(true);  // the phone is locked, or another window lies over this one
+        assert.deepStrictEqual([page.sound.isOn(), page.muted, page.sent.pop(), page.elements[0].paused],
+            [false, true, { sound: false }, true]);
+        page.sent.length = 0;
+        page.wait(16000);
+        page.sound.playedHere(true);
+        page.tap();
+        await settle();
+        assert.deepStrictEqual([page.sound.isOn(), page.sent, page.saved['pico-sound']], [false, [], undefined]);
+        hide(false);
+        await settle();
+        assert.deepStrictEqual([page.sound.isOn(), page.muted, page.sent.pop()], [true, false, { sound: true, by_itself: true }]);
+        // a browser that asks for a tap: the page waits for it, and does not while it is hidden
+        const strict = open();
+        strict.connect();
+        strict.sound.playedHere(true);
+        await settle();
+        strict.document.hidden = true;
+        strict.listeners.visibilitychange.forEach((then) => then());
+        strict.tap();
+        assert.strictEqual(strict.sound.isOn(), false);
+    },
+
+    async 'a page that was switched on speaks also while nobody sees it'() {
+        const page = open({ saved: { 'pico-sound': 'on' }, allowed: true });
+        await settle();
+        page.connect();
+        page.sound.playedHere(true);
+        page.document.hidden = true;
+        page.listeners.visibilitychange.forEach((then) => then());
+        assert.deepStrictEqual([page.sound.isOn(), page.sent.pop()], [true, { sound: true }]);
     },
 
     async 'a browser that remembers nothing obeys the key all the same'() {

@@ -611,7 +611,7 @@ dieses Geräts gegen die Engine spielst.
 
 Aus: Der Schachcomputer spricht selbst, Geräte mit eingeschaltetem Ton
 sprechen zusätzlich. Er schweigt nur, solange der Ton des Geräts, auf dem du
-spielst, von selbst angegangen ist. Ein: Solange mindestens ein Gerät mit eingeschaltetem Ton
+spielst, von selbst angegangen ist und die Seite dort zu sehen ist. Ein: Solange mindestens ein Gerät mit eingeschaltetem Ton
 verbunden ist, bleibt der Lautsprecher des Schachcomputers still.
 
 ### Audio-Backend
