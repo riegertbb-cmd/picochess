@@ -78,7 +78,7 @@
       "hinweise": [
         {
           "stufe": "idee",
-          "text": "Der Turm greift auf einer Linie an. Wo kannst du sie unterbrechen?"
+          "text": "Der schwarze Turm greift auf einer Linie an. Wo kannst du sie unterbrechen?"
         }
       ],
       "quelle": {
@@ -246,7 +246,7 @@
     {
       "id": "P3-10",
       "art": "frage",
-      "titel": "Die Falle im Doppelschach",
+      "titel": "Turm und Dame greifen an",
       "fen": "8/8/5K2/2B5/2R1kp2/n7/8/1Q6 b - - 1 1",
       "aufgabe": "Du spielst Schwarz. Der Turm ist von c2 nach c4 gezogen: Turm und Dame geben Schach. Darf dein Springer die Dame schlagen?",
       "erklaerung": {
@@ -273,7 +273,7 @@
     {
       "id": "P3-11",
       "art": "frage",
-      "titel": "Keine Rettung",
+      "titel": "Die Dame auf d5",
       "fen": "8/6R1/1qk5/3Q4/4K3/1r6/8/8 b - - 1 1",
       "aufgabe": "Du spielst Schwarz. Die weiße Dame ist eben nach d5 gezogen und gibt Schach. Darf dein König sie schlagen?",
       "erklaerung": "Nein, der weiße König deckt die Dame. Es gibt auch keine andere Rettung: Das ist Schachmatt.",

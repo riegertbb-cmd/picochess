@@ -162,6 +162,7 @@ class ControlTest(unittest.IsolatedAsyncioTestCase):
         os.chdir(self.folder)
         self.time = 1000.0
         self.pages = []
+        self.controls = []  # all of this test: each may still be writing its file when it is over
         for patched in (
             patch.object(module, "trainer_on", lambda main: False),
             patch("twoplayers.host.two_players_have_pieces", lambda main: False),
@@ -180,6 +181,7 @@ class ControlTest(unittest.IsolatedAsyncioTestCase):
     def begin(self, kind=EBoard.NOEBOARD, moves="e2e4 e7e5"):
         self.main = Main(kind, moves)
         self.control = Control(self.main, self.folder / "data", lambda: self.time)
+        self.controls.append(self.control)
         self.pages.clear()
 
     def page(self, browser="", user="", **more):
@@ -205,8 +207,8 @@ class ControlTest(unittest.IsolatedAsyncioTestCase):
             await self.control.look()
 
     async def settle(self):
-        while self.control._tasks:
-            await asyncio.gather(*self.control._tasks)
+        while tasks := [task for control in self.controls for task in control._tasks]:
+            await asyncio.gather(*tasks)
 
     # ------------------------------------------------------------------ on the screen
 

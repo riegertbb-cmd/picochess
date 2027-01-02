@@ -84,27 +84,6 @@
       }
     },
     {
-      "id": "P4-17",
-      "art": "zug",
-      "titel": "Der Turm schaut zu",
-      "fen": "r3k2r/8/8/8/8/8/8/3RK3 b kq - 0 1",
-      "aufgabe": "Du spielst Schwarz. Nur eine der beiden Rochaden ist erlaubt. Führe sie aus.",
-      "erklaerung": "Der weiße Turm greift d8 an. Darüber darf dein König nicht ziehen. Also geht nur die kurze Rochade.",
-      "bedingung": "rochade",
-      "loesung": [
-        "e8g8"
-      ],
-      "hinweise": [
-        {
-          "stufe": "idee",
-          "text": "Welche Felder greift der weiße Turm an?"
-        }
-      ],
-      "quelle": {
-        "herkunft": "eigen"
-      }
-    },
-    {
       "id": "P4-18",
       "art": "zug",
       "titel": "Rochade mit Schach",
@@ -119,6 +98,27 @@
         {
           "stufe": "idee",
           "text": "Rochiere wie gewohnt und schau dann, wohin dein Turm jetzt zielt."
+        }
+      ],
+      "quelle": {
+        "herkunft": "eigen"
+      }
+    },
+    {
+      "id": "P4-17",
+      "art": "zug",
+      "titel": "Der Turm schaut zu",
+      "fen": "r3k2r/8/8/8/8/8/8/3RK3 b kq - 0 1",
+      "aufgabe": "Du spielst Schwarz. Nur eine der beiden Rochaden ist erlaubt. Führe sie aus.",
+      "erklaerung": "Der weiße Turm greift d8 an. Darüber darf dein König nicht ziehen. Also geht nur die kurze Rochade.",
+      "bedingung": "rochade",
+      "loesung": [
+        "e8g8"
+      ],
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Welche Felder greift der weiße Turm an?"
         }
       ],
       "quelle": {
@@ -228,7 +228,7 @@
     {
       "id": "P4-07",
       "art": "frage",
-      "titel": "Im Schach",
+      "titel": "Der Turm auf e8",
       "fen": "k3r3/8/8/8/8/8/8/4K2R w K - 0 1",
       "aufgabe": "Du spielst Weiß. Darfst du jetzt kurz rochieren?",
       "erklaerung": "Nein. Solange dein König im Schach steht, darfst du nicht rochieren.",
@@ -292,7 +292,7 @@
     {
       "id": "P4-10",
       "art": "frage",
-      "titel": "Ins Schach hinein",
+      "titel": "Der Läufer auf b6",
       "fen": "4k3/8/1b6/8/8/8/8/4K2R w K - 0 1",
       "aufgabe": "Du spielst Weiß. Darfst du kurz rochieren?",
       "erklaerung": "Nein. Der Läufer auf b6 greift g1 an. Dort stünde dein König im Schach.",
@@ -310,12 +310,31 @@
       }
     },
     {
+      "id": "P4-14",
+      "art": "frage",
+      "titel": "Der Turm wird angegriffen",
+      "fen": "4k3/1b6/8/8/8/8/8/4K2R w K - 0 1",
+      "aufgabe": "Der Läufer greift deinen Turm an. Darfst du trotzdem kurz rochieren?",
+      "erklaerung": "Ja. Verboten ist nur ein Angriff auf den König oder auf die Felder, die er betritt.",
+      "zug": "e1g1",
+      "loesung": true,
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Welche Figur und welche Felder dürfen nicht angegriffen sein?"
+        }
+      ],
+      "quelle": {
+        "herkunft": "eigen"
+      }
+    },
+    {
       "id": "P4-11",
       "art": "frage",
-      "titel": "Über ein bedrohtes Feld",
+      "titel": "Der Springer auf e3",
       "fen": "r1N1k2r/1p3ppp/p1p5/8/8/B3n2P/P5P1/R3K2R w KQkq - 0 1",
       "aufgabe": "Du spielst Weiß. Darfst du kurz rochieren?",
-      "erklaerung": "Nein. Der Springer auf e3 greift f1 an, und darüber müsste dein König ziehen. Lang geht auch nicht, denn er greift auch d1 an.",
+      "erklaerung": "Nein. Der Springer auf e3 greift f1 an, und darüber müsste dein König ziehen. Lang geht auch nicht, denn der Springer greift auch d1 an.",
       "zug": "e1g1",
       "loesung": false,
       "grund": "rochade_durch_schach",
@@ -356,9 +375,28 @@
       "notiz": "Die Erklärung dazu steht auf S. 26."
     },
     {
+      "id": "P4-15",
+      "art": "frage",
+      "titel": "Nur der Turm geht vorbei",
+      "fen": "r3k3/8/8/8/8/8/8/1R2K3 b q - 0 1",
+      "aufgabe": "Du spielst Schwarz. Der weiße Turm greift b8 an. Darfst du lang rochieren?",
+      "erklaerung": "Ja. Über b8 zieht nur dein Turm. Der König geht über d8 nach c8.",
+      "zug": "e8c8",
+      "loesung": true,
+      "hinweise": [
+        {
+          "stufe": "idee",
+          "text": "Welche Felder betritt der König wirklich?"
+        }
+      ],
+      "quelle": {
+        "herkunft": "eigen"
+      }
+    },
+    {
       "id": "P4-13",
       "art": "frage",
-      "titel": "Die eigene Figur im Weg",
+      "titel": "Der Springer auf c8",
       "fen": "r1n1k2r/1p3ppp/p1p5/8/8/B3n2P/P5P1/R3K2R b KQkq - 0 1",
       "aufgabe": "Du spielst Schwarz. Darfst du lang rochieren?",
       "erklaerung": "Nein. Zwischen König und Turm müssen alle Felder leer sein. Auf c8 steht dein Springer.",
@@ -377,44 +415,6 @@
         "seite": 26
       },
       "notiz": "Im Text beschriebene Variante des Diagramms S. 25: schwarzer statt weißer Springer auf c8."
-    },
-    {
-      "id": "P4-14",
-      "art": "frage",
-      "titel": "Der Turm wird angegriffen",
-      "fen": "4k3/1b6/8/8/8/8/8/4K2R w K - 0 1",
-      "aufgabe": "Der Läufer greift deinen Turm an. Darfst du trotzdem kurz rochieren?",
-      "erklaerung": "Ja. Verboten ist nur ein Angriff auf den König oder auf die Felder, die er betritt.",
-      "zug": "e1g1",
-      "loesung": true,
-      "hinweise": [
-        {
-          "stufe": "idee",
-          "text": "Welche Figur und welche Felder dürfen nicht angegriffen sein?"
-        }
-      ],
-      "quelle": {
-        "herkunft": "eigen"
-      }
-    },
-    {
-      "id": "P4-15",
-      "art": "frage",
-      "titel": "Nur der Turm geht vorbei",
-      "fen": "r3k3/8/8/8/8/8/8/1R2K3 b q - 0 1",
-      "aufgabe": "Du spielst Schwarz. Der weiße Turm greift b8 an. Darfst du lang rochieren?",
-      "erklaerung": "Ja. Über b8 zieht nur dein Turm. Der König geht über d8 nach c8.",
-      "zug": "e8c8",
-      "loesung": true,
-      "hinweise": [
-        {
-          "stufe": "idee",
-          "text": "Welche Felder betritt der König wirklich?"
-        }
-      ],
-      "quelle": {
-        "herkunft": "eigen"
-      }
     }
   ]
 }
