@@ -67,6 +67,8 @@ class Table:
     itself when a piece leaves or reaches a lit square, and only tells which squares are occupied.
     """
 
+    clears_first = False  # the app switches all lamps off just before it lights others
+
     def __init__(self, fen: str = "", corners: bool = False, pegasus: bool = False):
         self.reader = LampReader()
         self.corners = corners
@@ -88,6 +90,8 @@ class Table:
 
     def light(self, names: str, brief: bool = False) -> Reading | None:
         """Switch these lamps on and all others off."""
+        if self.clears_first and names and self.asked_for:
+            assert self.light("") is None
         self.asked_for = frozenset(squares(names))
         lit = tuple(sorted(lamps_of(self.asked_for, self.corners)))
         self.reader.set_lights(Lights(lit, self.corners, brief, self.pegasus), self.now)
@@ -110,9 +114,9 @@ class Table:
                 readings.append(reading)
         return readings
 
-    def put(self, placement: str) -> Pieces:
-        """Show the reader a position."""
-        self.now += 0.3
+    def put(self, placement: str, after: float = 0.3) -> Pieces:
+        """Show the reader a position, a moment after what was before."""
+        self.now += after
         before, lit = self.reader.pieces, self.reader._lights.lit
         what = self.reader.set_pieces(placement, self.now)
         if self.pegasus and changed_squares(before, self.reader.pieces) & chess.SquareSet(lit).mask:

@@ -17,6 +17,7 @@
 
 import random
 from itertools import product
+from unittest import mock
 
 import chess
 
@@ -364,6 +365,11 @@ class TestMovesTakenBack(GuidedTestCase):
                 self.assertEqual(app.new_words(), [])
                 self.assertEqual(table.asked_for, {chess.D3})
                 self.assert_caught_up(table, app)
+
+
+@mock.patch.object(Table, "clears_first", True)
+class TestLampsThatAreClearedFirst(TestAWrongSquare, TestAPegasus, TestMovesTakenBack):
+    """All that again with an app that switches its lamps off each time before it lights the next ones."""
 
 
 class TestWholeGames(GuidedTestCase):

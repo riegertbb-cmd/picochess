@@ -31,6 +31,7 @@ HABITS = (
     "switches them off",
     "leaves them on",
     "lights them again after every report",
+    "clears them before that",
     "marks a king in check",
     "blinks",
     "takes turns",
@@ -39,6 +40,7 @@ HABITS = (
     "repeats the move of the player",
     "lights the last move as well",
 )
+REFRESHING = HABITS[2:5]
 
 
 def lamps_for(habit: str, move: chess.Move, last: str) -> Iterator[tuple[str, float]]:
@@ -94,8 +96,11 @@ class Game:
         """The pieces change. Some apps light the same squares again after that."""
         what = self.table.put(placement)
         self.hear([self.table.reader.look(self.table.now)])
-        if self.lit and self.habit in ("lights them again after every report", "marks a king in check"):
-            self.light(self.lit)
+        if self.lit and self.habit in REFRESHING:
+            lit = self.lit
+            if self.habit == "clears them before that":
+                self.light("")
+            self.light(lit)
         self.wait(0, 0.6)
         return what
 

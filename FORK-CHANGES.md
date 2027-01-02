@@ -817,6 +817,15 @@ Changed files:
 - `licenses/components.json`, `THIRD-PARTY.md`, `README.md`, `AGENTS.md`,
   `web/AGENTS.md`
 
+## 2026-12-26: The board for chess apps, apps that clear their lamps first
+
+A program may switch all lamps off just before it lights others. That was taken for an answer to the pieces: when the player
+answered at once, the last move of the app was announced a second time. Such a short moment (`CLEARING_TIME`) says nothing now,
+a longer pause means the same as before. WhitePawn and the app of Chessnut do not do this.
+
+Changed: `appboard/moves.py`, `appboard/AGENTS.md`, `tests/appboard_table.py`,
+`tests/test_appboard_{guided,habits,lamps_again,set_up}.py`.
+
 ## 2026-12-25: The board for chess apps on a phone
 
 PicoChess lends the electronic board to a chess app and shows itself over
