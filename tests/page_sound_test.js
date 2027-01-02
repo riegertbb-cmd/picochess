@@ -339,8 +339,50 @@ const tests = {
         page.tap();
         page.wait(6000);
         assert.deepStrictEqual([page.sound.isOn(), page.sent.filter((one) => one.sound)], [false, []]);
-        page.key();  // it can still be chosen, and then the chess computer speaks as well
-        assert.deepStrictEqual([page.sound.isOn(), page.sent.pop(), page.saved['pico-sound']], [true, { sound: true }, 'on']);
+    },
+
+    async 'there the sound key stays off and says why, or with "Only phone/PC speaks" nobody would speak'() {
+        const page = open({ allowed: true, deaf: true });
+        const told = [];
+        page.window.PicoGame = { say: (text) => told.push(text) };
+        page.connect();
+        page.sound.setWords(words.de, 'de');
+        page.key();
+        page.sound.playedHere(true);
+        page.key();
+        page.sound.set(true);  // "Only phone/PC speaks" was switched on here
+        await settle();
+        assert.deepStrictEqual([page.sound.isOn(), page.muted, page.sent.filter((one) => one.sound), page.saved['pico-sound']],
+            [false, true, [], undefined]);
+        assert.deepStrictEqual([told.length, told[0]], [3, words.de['sound.cannot']]);
+        assert.ok(/18\.4/.test(told[0]));
+        page.sound.set(false);
+        assert.deepStrictEqual([told.length, page.saved['pico-sound']], [3, 'off']);
+    },
+
+    async 'there a page that was switched on before is silent, unless the browser speaks with its own voice'() {
+        const page = open({ saved: { 'pico-sound': 'on' }, allowed: true, deaf: true });
+        await settle();
+        page.connect();
+        page.tap();
+        page.wait(6000);
+        assert.deepStrictEqual([page.sound.isOn(), page.sent.filter((one) => one.sound)], [false, []]);
+        page.sound.info({ recorded_voice: false });  // "mute" was chosen as the speaker
+        await settle();
+        assert.deepStrictEqual([page.sound.isOn(), page.sound.speaksItself(), page.sent.pop()], [true, true, { sound: true }]);
+        page.sound.info({ recorded_voice: true });
+        assert.deepStrictEqual([page.sound.isOn(), page.sent.pop(), page.saved['pico-sound']], [false, { sound: false }, 'on']);
+    },
+
+    async 'there the key works as everywhere as long as the browser speaks with its own voice'() {
+        const page = open({ allowed: true, deaf: true });
+        page.connect();
+        page.sound.info({ recorded_voice: false });
+        page.key();
+        assert.deepStrictEqual([page.sound.isOn(), page.sent.pop()], [true, { sound: true }]);
+        page.wait(1000);
+        page.key();
+        assert.deepStrictEqual([page.sound.isOn(), page.sent.pop(), page.saved['pico-sound']], [false, { sound: false }, 'off']);
     },
 
     async 'a page that was switched on speaks also while nobody sees it'() {

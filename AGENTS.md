@@ -245,8 +245,10 @@ routing when changing audio, server, or web-client code.
   itself (`rest()`), and comes on again when it is seen. A page that was switched on with the key speaks hidden as well.
   `EventHandler.speaks()` applies that time everywhere: a page that is asleep gets no clips and does not count for
   `web-audio-backend-remote` either.
-- Fork: a browser that cannot play Ogg Vorbis (Safari and every browser on an iPhone or iPad before 18.4) never speaks by
-  itself (`canPlay()`), or nobody would speak. Nothing else tells: the silence that asks for permission is a WAV.
+- Fork: a browser that cannot play Ogg Vorbis (Safari and every browser on an iPhone or iPad before 18.4) never speaks
+  while PicoChess has a speaker (`isDeaf()`), by itself or with the key, or nobody would: with "Only phone/PC speaks" the chess
+  computer relies on it. The key stays off and a line says why (`sound.cannot`). Without a speaker the voice of the browser
+  works there as everywhere. Nothing else tells: the silence that asks for permission is a WAV.
 - Of several pages that one browser has open, only one speaks: the one turned on or looked at last.
 - `web-audio-backend-remote` (menu: "Only phone/PC speaks") only decides whether the chess computer is silent while a
   page speaks. It defaults to `False`, and it never turns the sound of a page on or off when it is merely repeated.

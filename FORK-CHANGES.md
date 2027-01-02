@@ -49,9 +49,10 @@ key first, and the chess computer is silent meanwhile. Who has used the key keep
 on an electronic board and games on Lichess are as before. Of two pages that one browser opens in the same moment, one speaks.
 The chess computer is silent only for a page of the device that plays, which is to be seen and says every few seconds that it
 speaks; a phone that was put away, a hidden page or a page of somebody else does not keep it silent, also with "Only phone/PC
-speaks". A browser that cannot play the recordings (Safari before 18.4) leaves them to the chess computer. See `docs/look.md`.
+speaks". A browser that cannot play the recordings (Safari before 18.4) leaves them to the chess computer; its sound key stays off
+and a line says why. See `docs/look.md`.
 
-Changed: `gamecontrol.py`, `web/picoweb/static/js/{page-sound,control}.js`, the user manuals in `manual/`, `docs/look.md`,
+Changed: `gamecontrol.py`, `web/picoweb/static/js/{page-sound,control}.js`, `web/sound_texts.py`, the user manuals in `manual/`, `docs/look.md`,
 `AGENTS.md`, `web/AGENTS.md`, tests. Modified files of the original program: `picochess.py`, `server.py`,
 `web/picoweb/templates/clock.html`.
 

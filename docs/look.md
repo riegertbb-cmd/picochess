@@ -87,9 +87,10 @@ Schachcomputer, und dieser Browser merkt sich das auch für die nächsten Partie
 den Knopf, gilt die Voreinstellung wie zuvor. Manche Browser erlauben den Ton erst nach dem ersten Tippen auf die Seite; bis
 dahin zeigt der Knopf „aus“. Von selbst spricht die Seite nur, solange sie zu sehen ist: Sperrst du das Handy, wechselst du die
 App oder den Tab, spricht nach wenigen Sekunden wieder der Schachcomputer, und die Seite wieder, sobald du sie vor dir hast.
-iPhone, iPad und Safari können die Aufnahmen erst ab Version 18.4 abspielen; auf älteren spricht weiter der Schachcomputer. Wer
-nur zuschaut, hört nichts, solange er den Ton nicht selbst einschaltet. Am elektronischen Brett, am Display, auf Lichess und im
-Trainer bleibt alles wie bisher. Ist als Stimme „stumm“ gewählt, beginnt keine Seite von selbst zu sprechen.
+iPhone, iPad und Safari können die Aufnahmen erst ab Version 18.4 abspielen; auf älteren spricht weiter der Schachcomputer, der
+Ton-Knopf bleibt dort aus, und ein kurzer Hinweis sagt den Grund. Wer nur zuschaut, hört nichts, solange er den Ton nicht selbst
+einschaltet. Am elektronischen Brett, am Display, auf Lichess und im Trainer bleibt alles wie bisher. Ist als Stimme „stumm“
+gewählt, beginnt keine Seite von selbst zu sprechen.
 
 **Mit Weiß am Bildschirm läuft deine Uhr ab „Partie starten“**, auch wenn als Brett-Typ „Keines“ eingestellt ist.
 Öffnen oder Neuladen der Seite und ein Neustart von PicoChess starten sie nicht. Mit einem elektronischen Brett beginnt die

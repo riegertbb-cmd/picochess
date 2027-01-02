@@ -68,7 +68,11 @@
 
     function byItself() { return couldByItself() && !remembered(); }
 
-    function wanted() { return remembered() === 'on' || byItself(); }
+    /** Here the clips would be lost: such a page never speaks, whatever was chosen, or with "Only phone/PC speaks" nobody
+        would. Without a speaker the browser has a voice of its own, and that works everywhere. */
+    function isDeaf() { return recorded && !playable; }
+
+    function wanted() { return !isDeaf() && remembered() === 'on' || byItself(); }
 
     function tellServer() {
         if (!socket || socket.readyState !== 1) { return; }
@@ -178,6 +182,10 @@
     }
 
     function set(speaks) {
+        if (speaks && isDeaf()) {  // the key stays "off"; what was chosen before counts again once the browser can play them
+            if (window.PicoGame) { window.PicoGame.say(words['sound.cannot'] || ''); }
+            return;
+        }
         remember(speaks ? 'on' : 'off');
         turn(speaks);
     }
@@ -188,10 +196,10 @@
         play(SILENCE, 1).then(function () { if (waiting && wanted()) { turn(true); } }, function () { });
     }
 
-    /** Something has changed that decides whether a page speaks without a choice. */
+    /** Something has changed that decides whether a page speaks without a choice, or whether it can speak at all. */
     function follow() {
-        if (!remote() || remembered()) { return; }
-        if (!byItself()) {
+        if (!remote() || (remembered() && playable)) { return; }
+        if (!wanted()) {
             if (on || waiting || quiet) { turn(false); }
         } else if (!on && !waiting && !quiet && !document.hidden) {
             begin();
