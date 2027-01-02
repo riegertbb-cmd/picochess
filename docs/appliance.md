@@ -360,7 +360,8 @@ die jedes Gerät im Heimnetz fragen kann, läuft nicht mehr als root, sondern un
 ohne Rechte. Eine eigene Datenbank in `gamesdb` muss deshalb für alle lesbar sein
 (`chmod -R a+rX /opt/picochess/gamesdb`); Installation und Updates sorgen dafür.
 Den Ordner `/opt/picochess` selbst ändert dabei niemand. Wer ihn für andere gesperrt hat (`chmod 700`), bekommt
-auf der Seite keine Partien mehr angezeigt, bis andere ihn wieder betreten dürfen (`chmod a+x /opt/picochess`).
+auf der Seite keine Partien mehr angezeigt. Dann andere wieder hineinlassen (`chmod a+x /opt/picochess`) und den Rechner
+neu starten, denn der Dienst läuft nicht von selbst noch einmal an.
 
 Zwei ältere Lücken sind seit PicoChess 4.4.2 geschlossen: Die beiden Bluetooth-Hilfen, die
 der Benutzer als root starten darf, liegen jetzt in `/usr/local/libexec/picochess`, wo nur root
