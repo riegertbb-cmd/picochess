@@ -1037,18 +1037,23 @@ the original program. As long as nobody has chosen, a board in natural wood is d
 The rules are in [`lichess/AGENTS.md`](lichess/AGENTS.md). Read that file before changing anything of
 Lichess: the package `lichess/`, and every place elsewhere that deals with it (such as `picochess.py`,
 `mainloop.py`, `server.py`, `dgt/`, `web/`).
+Some of its rules count beyond Lichess, so read it for these as well: anything that shows chess knowledge,
+a change of `app.js`, a new clock text of this fork, and announcements, speaker clips and voices.
 
 ## App Board: Chess Apps Use The Board (Fork Feature)
 
 The rules are in [`appboard/AGENTS.md`](appboard/AGENTS.md). Read that file before changing anything of
 the app board: the package `appboard/`, and every place elsewhere that deals with it (such as
 `mainloop.py`, `dgt/`, `eboard/`, `etc/`, `install-appboard.sh`).
+It counts beyond the app board for a new action of `/channel` or a new event that concerns a game.
 
 ## Appliance: Kiosk, Updates And Switching Off (Fork Feature)
 
 The rules are in [`appliance/AGENTS.md`](appliance/AGENTS.md). Read that file before changing anything of
 the appliance: the package `appliance/`, `install-appliance.sh`, and every place elsewhere that asks for
 it (such as `server.py`, `mainloop.py`, `dgt/`, `install-picochess.sh`).
+Some of its rules count beyond the appliance, so read it for these as well: a new system package, unit or
+right, a new network connection, a page that has to work on the display, and a new kind of game.
 
 ## Chess Clock On The Display (Fork Feature)
 
@@ -1238,6 +1243,7 @@ display and writes the game down; see [`docs/chessclock.md`](docs/chessclock.md)
 The rules are in [`trainer/AGENTS.md`](trainer/AGENTS.md). Read that file before changing anything of
 the trainer: the package `trainer/`, the lessons in `lektionen/`, its page, and every place elsewhere that
 deals with it (such as `server.py`, `mainloop.py`, `dgt/`, `accounts/`, `web/`).
+It counts beyond the trainer for any code that asks `dgtboard` whether it is connected.
 
 ## Signing In On Other Devices (Fork Feature)
 

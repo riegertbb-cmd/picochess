@@ -1,3 +1,4 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 # Picochess App Board Agent Notes
 
 These rules belong to the root [`AGENTS.md`](../AGENTS.md) and apply wherever its code is
