@@ -19,8 +19,9 @@ Keep shared AI guidance about architecture, design, project information, and
 policies in `AGENTS.md` files. Update them when those decisions change.
 Start with this top-level file. Add local `AGENTS.md` files only for rules
 specific to a subsystem; name each one here at the top level, because its rules can also
-apply to files outside its folder. Keep `CLAUDE.md` and
-`.github/copilot-instructions.md` as short entry points to this shared guidance
+apply to files outside its folder. Put a `CLAUDE.md` holding `@AGENTS.md` beside each local one: with a
+`CLAUDE.md` in the root, Claude Code does not load an `AGENTS.md` of a folder by itself. Keep every
+`CLAUDE.md` and `.github/copilot-instructions.md` as short entry points to this shared guidance
 rather than maintaining separate copies of project rules.
 
 ## MCP Server For Integration Testing

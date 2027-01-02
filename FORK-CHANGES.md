@@ -20,6 +20,16 @@ Die Änderungen dieses Forks stammen von Andreas Rieger (GitHub: `riegertbb-cmd`
 und Claude (KI von Anthropic). „riegertbb-cmd“ in den Dateiköpfen steht für
 Andreas Rieger. Übernommenes bleibt mit seinen Urhebern genannt.
 
+## 2027-01-02: Hinweise der Ordner werden geladen / the notes of the folders are loaded
+
+Claude Code liest die `AGENTS.md` eines Unterordners nicht von selbst, weil im Hauptordner eine `CLAUDE.md` liegt. Eine kurze
+`CLAUDE.md` neben jeder bindet sie ein. Reine Textänderung, am Programm ändert sich nichts. / Claude Code does not load the
+`AGENTS.md` of a folder by itself while the root holds a `CLAUDE.md`. A short `CLAUDE.md` beside each of them brings it in.
+
+New files with a GPL-3.0-or-later header: `CLAUDE.md` in `appboard/`, `appliance/`, `lichess/`, `trainer/`, `uci/` and `web/`.
+
+Modified file of the original program: `AGENTS.md` (says that a local `AGENTS.md` needs such a file).
+
 ## 2027-01-02: Hinweise für KI-Assistenten aufgeteilt / notes for AI assistants split up
 
 The rules for Lichess, the app board, the appliance and the trainer moved unchanged from `AGENTS.md` into an `AGENTS.md` of
