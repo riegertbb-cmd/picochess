@@ -29,7 +29,7 @@ from email.mime.base import MIMEBase
 from email.mime.image import MIMEImage
 from email.mime.text import MIMEText
 from typing import Optional
-from smtplib import SMTP
+from smtplib import SMTP, SMTP_SSL
 from ssl import create_default_context
 
 import requests
@@ -46,6 +46,30 @@ from dgt.util import PlayMode, Mode, TimeMode
 from picotutor import PicoTutor
 
 logger = logging.getLogger(__name__)
+
+EMAIL_TIMEOUT_SECONDS = 30  # bound each SMTP/Mailgun network wait
+
+
+VARIANT_BOARD_TYPES: dict[str, type[chess.Board]] = {
+    "atomic": chess.variant.AtomicBoard,
+    "antichess": chess.variant.AntichessBoard,
+    "racingkings": chess.variant.RacingKingsBoard,
+    "3check": chess.variant.ThreeCheckBoard,
+}
+
+# message types PgnDisplay._process_message() acts on; keep in sync with its branches
+PGN_MESSAGES = (
+    Message.SYSTEM_INFO,
+    Message.IP_INFO,
+    Message.STARTUP_INFO,
+    Message.LEVEL,
+    Message.INTERACTION_MODE,
+    Message.ENGINE_STARTUP,
+    Message.ENGINE_READY,
+    Message.GAME_ENDS,
+    Message.START_NEW_GAME,
+    Message.SAVE_GAME,
+)
 
 
 def replay_variant_board(game: chess.Board, board_type: type[chess.Board]) -> chess.Board:
@@ -67,13 +91,7 @@ def game_with_legal_pending_move(game: chess.Board, move_uci: object, variant: s
         logger.debug("ignoring invalid pending engine move at game end: %r", move_uci)
         return game
 
-    variant_boards: dict[str, type[chess.Board]] = {
-        "atomic": chess.variant.AtomicBoard,
-        "antichess": chess.variant.AntichessBoard,
-        "racingkings": chess.variant.RacingKingsBoard,
-        "3check": chess.variant.ThreeCheckBoard,
-    }
-    board_type = variant_boards.get(variant)
+    board_type = VARIANT_BOARD_TYPES.get(variant)
     legality_board = game
     if board_type is not None:
         try:
@@ -179,18 +197,23 @@ def add_picotutor_variations_to_node(node: chess.pgn.GameNode, value: dict):
             variation_node = variation_node.add_variation(move)
 
 
+def mainline_nodes_by_ply(game: chess.pgn.Game) -> dict[int, chess.pgn.ChildNode]:
+    """Map each mainline node to the absolute board ply it reaches, honouring a custom FEN root."""
+    # Tutor keys use board.ply(), which counts from the FEN move counters, not from the PGN root
+    root_ply = game.board().ply()
+    return {root_ply + index: node for index, node in enumerate(game.mainline(), start=1)}
+
+
 def add_picotutor_variations_to_game(game: chess.pgn.Game, picotutor: PicoTutor | None):
     """Add stored tutor PV alternatives to a PGN game tree."""
     if not picotutor:
         return
     eval_moves = picotutor.get_eval_moves()
-    nodes = list(game.mainline())
+    nodes = mainline_nodes_by_ply(game)
     for (halfmove_nr, user_move, turn), value in eval_moves.items():
-        if halfmove_nr <= 0:
+        node = nodes.get(halfmove_nr)
+        if node is None:
             continue
-        if halfmove_nr - 1 >= len(nodes):
-            continue
-        node = nodes[halfmove_nr - 1]
         pgn_move = node.move
         if pgn_move == user_move and node.turn() == turn:
             add_picotutor_variations_to_node(node, value)
@@ -448,24 +471,30 @@ class Emailer(object):
             msg.add_header("Content-Disposition", "attachment", filename=os.path.basename(path))
             outer.attach(msg)
 
-            if self.smtp_starttls:
+            if self.smtp_encryption:
+                # implicit SSL on the standard port 465, as documented for smtp-encryption
+                logger.debug("SMTP Mail delivery: trying to connect to " + self.smtp_server + " via SSL")
+                conn = SMTP_SSL(self.smtp_server, context=create_default_context(), timeout=EMAIL_TIMEOUT_SECONDS)
+                conn.set_debuglevel(False)  # no debug info from smtp lib
+
+            elif self.smtp_starttls:
 
                 # handle starttls smtp server connections
                 logger.debug(
                     "SMTP Mail delivery: trying to connect to " + self.smtp_server + " via port " + str(self.smtp_port)
                 )
                 context = create_default_context()
-                conn = SMTP(self.smtp_server, self.smtp_port)
-                conn.set_debuglevel(1)
+                conn = SMTP(self.smtp_server, self.smtp_port, timeout=EMAIL_TIMEOUT_SECONDS)
+                conn.set_debuglevel(False)  # debug output would print the AUTH credentials
                 # conn.ehlo()  # Can be omitted
                 conn.starttls(context=context)
                 # conn.ehlo()  # Can be omitted
-                logger.debug("SMTP Username, password: " + self.smtp_user + ", " + "XXXXXXX")
+                logger.debug("SMTP Username, password: %s, XXXXXXX", self.smtp_user)
 
             else:
 
                 logger.debug("SMTP Mail delivery: trying to connect to " + self.smtp_server)
-                conn = SMTP(self.smtp_server)  # contact smtp server
+                conn = SMTP(self.smtp_server, timeout=EMAIL_TIMEOUT_SECONDS)  # contact smtp server
                 conn.set_debuglevel(False)  # no debug info from smtp lib
 
             if self.smtp_user is not None and self.smtp_pass is not None:
@@ -493,6 +522,7 @@ class Emailer(object):
                 "subject": subject,
                 "text": body,
             },
+            timeout=EMAIL_TIMEOUT_SECONDS,
         )
         logger.debug(out)
 
@@ -746,22 +776,15 @@ class PgnDisplay(DisplayMsg):
 
         return pgn_game
 
-    def get_node_at_halfmove_nr(self, game: chess.pgn.Game, halfmove_nr: int) -> Optional[chess.pgn.ChildNode]:
-        """get the node halfmove_nr (ply) in the game tree - 0 is like 1. e4"""
-        nodes = list(game.mainline())
-        if halfmove_nr - 1 < len(nodes):
-            return nodes[halfmove_nr - 1]  # first halfmove index zero
-        else:
-            return None
-
     def add_picotutor_evaluation(self, game: chess.pgn.Game):
         """add picotutor evaluations to the game"""
         # see if we have an evaluation in picotutor
         if self.picotutor:
             eval_moves = self.picotutor.get_eval_moves()
+            nodes = mainline_nodes_by_ply(game)
             for (halfmove_nr, user_move, turn), value in eval_moves.items():
                 # key=(ply halfmove number, move)
-                node = self.get_node_at_halfmove_nr(game, halfmove_nr)
+                node = nodes.get(halfmove_nr)
                 if node:  # game has this ply node
                     pgn_move = node.move
                     if pgn_move == user_move and node.turn() == turn:  # checksum
@@ -810,7 +833,7 @@ class PgnDisplay(DisplayMsg):
             commands.append("[%pico_ds " + str(int(value["deep_low_diff"])) + "]")
         return " ".join(commands)
 
-    def _save_and_email_pgn(self, message):
+    async def _save_and_email_pgn(self, message):
         """when game ends the pgn file is saved and emailed"""
         logger.debug("Saving game to [%s]", self.file_name)
         # If an engine move was announced but not yet confirmed on the board
@@ -836,7 +859,7 @@ class PgnDisplay(DisplayMsg):
         # preserve headers, but exclude "Variant" so the value set by
         # _generate_pgn_from_message (or deliberately omitted for normal chess)
         # is never overwritten by a stale entry in shared["headers"]
-        shared_headers_without_variant = {k: v for k, v in self.shared["headers"].items() if k != "Variant"}
+        shared_headers_without_variant = {k: v for k, v in self.shared.get("headers", {}).items() if k != "Variant"}
         pgn_game.headers.update(shared_headers_without_variant)
         preserve_loaded_pgn_result(pgn_game, self.shared.get("loaded_pgn_game"))
         ensure_important_headers(pgn_game.headers)
@@ -853,8 +876,8 @@ class PgnDisplay(DisplayMsg):
         save_signature = pgn_game.accept(chess.pgn.StringExporter(headers=True, comments=True, variations=True))
         logger.debug(
             "Comparing current save signature to last save signature:\nCurrent Game: %s\nLast Saved Game: %s",
-            pgn_game,
-            self.last_saved_game,
+            pgn_game.mainline_moves(),  # fork: without the headers, they name a player who may be a child
+            self.last_saved_game and self.last_saved_game.mainline_moves(),
         )
         if save_signature == self.last_saved_game_signature:
             logger.debug("Current game is the same as last saved game, skipping")
@@ -872,7 +895,8 @@ class PgnDisplay(DisplayMsg):
             exporter = chess.pgn.FileExporter(file)
             pgn_game.accept(exporter)
 
-        self.emailer.send("Game PGN", str(pgn_game), self.file_name)
+        # SMTP/Mailgun delivery blocks, so keep it off the shared event loop
+        await asyncio.to_thread(self.emailer.send, "Game PGN", str(pgn_game), self.file_name)
 
     def _save_pgn(self, message):
         l_file_name = "games" + os.sep + message.pgn_filename
@@ -886,7 +910,7 @@ class PgnDisplay(DisplayMsg):
         # preserve headers, but exclude "Variant" so the value set by
         # _generate_pgn_from_message (or deliberately omitted for normal chess)
         # is never overwritten by a stale entry in shared["headers"]
-        shared_headers_without_variant = {k: v for k, v in self.shared["headers"].items() if k != "Variant"}
+        shared_headers_without_variant = {k: v for k, v in self.shared.get("headers", {}).items() if k != "Variant"}
         pgn_game.headers.update(shared_headers_without_variant)
         preserve_loaded_pgn_result(pgn_game, self.shared.get("loaded_pgn_game"))
         ensure_important_headers(pgn_game.headers)
@@ -1025,7 +1049,7 @@ class PgnDisplay(DisplayMsg):
                         ModeInfo.get_game_ending(),
                     )
                 else:
-                    self._save_and_email_pgn(message)
+                    await self._save_and_email_pgn(message)
             elif message.mode == Mode.PGNREPLAY:
                 message.pgn_filename = "last_replay.pgn"
                 self._save_pgn(message)
@@ -1056,6 +1080,10 @@ class PgnDisplay(DisplayMsg):
                     and not isinstance(message, Message.WEB_ANALYSIS)
                 ):
                     logger.debug("received message from msg_queue: %s", message)
+                if not isinstance(message, PGN_MESSAGES):
+                    # high-rate clock/analysis messages must not wait behind the throttling sleeps
+                    self.msg_queue.task_done()
+                    continue
                 # issue #45 just process one message at a time - dont spawn task
                 # asyncio.create_task(self._process_message(message))
                 try:

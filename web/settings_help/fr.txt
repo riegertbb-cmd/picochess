@@ -1,0 +1,101 @@
+# Copyright (C) 2026 riegertbb-cmd and PicoChess contributors
+# License: GPL-3.0-or-later (see LICENSE)
+# Explanations of picochess.ini for the settings page, after the comments of the ini files. "key = text".
+
+allow-onboard-without-auth = Autoriser la configuration du Wi-Fi sans connexion depuis des adresses privées, tant que PicoChess n'a pas d'administrateur (docs/accounts.md).
+alt-move = Dans les modes Normal et « Réflexion active », un autre coup peut être joué directement pour PicoChess. Désactivé par défaut.
+announce-captures = Annonce des prises : natural (« dame prend la tour en F trois », par défaut) ou brief (« dame prend tour, F trois »). Vaut pour de:thorsten, en:clara, en:kristin et la voix du navigateur.
+announce-moves = Quels coups sont annoncés : none (aucun), opponent (seulement ceux de l'adversaire, par défaut) ou both (les deux). L'échec, le mat, la nulle, le temps écoulé et les coups illégaux sont toujours annoncés. Remplace announce-own-moves.
+announce-origin = Dire aussi la case de départ à chaque coup (« cavalier de G un en F trois »). Sinon seulement si deux pièces du même type peuvent y aller. Désactivé par défaut.
+announce-pawn = Dire le mot « pion » avec les coups de pion (« pion, E quatre », par défaut) ou seulement la case. Vaut pour de:thorsten, en:clara, en:kristin et la voix du navigateur.
+audio-backend = Lecture de la voix : native (par défaut) ou sox. sox pour les systèmes ALSA seuls ou si vous préférez SoX.
+beep-config = Bips du DGTPi ou sons enregistrés : none (aucun), some (certains), all (tous) ou sample (sons par le haut-parleur, voir beep-sound).
+beep-sound = Sonorité des sons avec beep-config = sample : wood (bois), marimba, bell (cloches) ou simple (sons simples).
+beep-some-level = Seulement avec beep-config = some : événements sonores, somme de 1 (reprise, fin, nouvelle partie, coup de l'ordinateur, placer les pièces), 2 (boutons), 4 (menu par la dame), 8 (confirmations). Avec sample : 0 aucun, 1 coups, 2 aussi boutons.
+board-hints = Montre sur la page web les pièces mal placées sur l'échiquier électronique et leur case : blink (clignotant, par défaut), steady ou off.
+board-type = Type d'échiquier : certabo, chesslink, chessnut, citrine (dgt-port requis), dgt (par défaut), ichessone ou noeboard (page web seule).
+book = Livre d'ouvertures au démarrage, chemin relatif au dossier PicoChess. Par défaut le livre h (h-varied.bin).
+bt-pair-pin = Code par défaut quand un téléphone le demande à l'appairage (expérimental).
+bt-pair-timeout = Délai d'appairage en secondes (40 par défaut, 300 au plus).
+castling-name = Noms des roques : short (petit et grand, par défaut) ou small (court et long). Avec la voix allemande de:thorsten : « kurz, lang » ou « klein, groß », avec en:clara et en:kristin : « king side, queen side » ou « short, long ».
+castling-voice = Prononciation du roque pour les voix ayant les deux enregistrements (de:thorsten) : rochade (par défaut) ou roschade.
+clockside = Côté de la pendule DGT3000/DGTPi (gauche par défaut). Échange les temps affichés des Blancs et des Noirs.
+comment-factor = Probabilité des commentaires dits et écrits en pour cent (0-100, 100 par défaut). Il faut une voix avec commentaires.
+computer-voice = Voix pour les coups de l'ordinateur (dossier dans talker/voices).
+continue-game = Reprendre la dernière partie après un redémarrage. Désactivé par défaut.
+countdown-during-brain-display = Coach Brain/Hand : True laisse tourner la pendule pendant l'indice. False par défaut (pendule arrêtée).
+def-timectrl = Cadence en quittant un moteur MAME ou PGN pour un autre moteur.
+depth = Profondeur de recherche maximale par coup (0 = désactivé, jusqu'à 99). La cadence est alors ignorée.
+dgt-port = Port série de l'échiquier DGT. Vide : PicoChess le cherche lui-même (recommandé).
+dgtpi = Seulement pour DGTPi ou Raspberry Pi câblé à une DGT3000 ! Un autre matériel sur les broches GPIO peut être endommagé.
+disable-confirm-message = Ne pas afficher les messages de confirmation sur la pendule.
+disable-revelation-leds = Éteindre les LED de l'échiquier Revelation II.
+disable-short-notation = Pas de notation abrégée des coups (pendules autres que XL).
+email = Adresse qui reçoit les parties terminées (SMTP ou Mailgun). Vide : pas d'envoi.
+enable-capital-letters = La pendule n'affiche que des majuscules (pas sur DGT XL ni Revelation II).
+enable-console = Utiliser une ligne de commande au lieu d'un échiquier.
+enable-setpieces-voice = Répéter le dernier coup de l'ordinateur quand « placer les pièces » s'affiche.
+engine = Moteur au démarrage (chemin). Attention : une valeur fausse empêche le démarrage.
+engine-level = Niveau au démarrage ; valeurs dans engines/<plateforme>/<moteur>.uci.
+engine-menu-sort = Ordre des moteurs rétro dans le menu : file (par défaut), engine ou manufacturer.
+engine-remote-home = Dossier des moteurs sur l'ordinateur distant.
+engine-remote-key = Clé SSH privée pour la connexion ; le serveur doit avoir la clé publique.
+engine-remote-known-hosts = Fichier des clés d'hôte connues, sinon ~/.ssh/known_hosts. « none » désactive la vérification ; un autre ordinateur peut alors se faire passer pour le serveur.
+engine-remote-pass = Mot de passe sur l'ordinateur distant.
+engine-remote-server = Adresse IP de l'ordinateur du moteur distant ; définir aussi engine-remote-home.
+engine-remote-user = Utilisateur sur l'ordinateur distant.
+flexible-analysis = Analyse libre en mode Analyse (coups non vérifiés). Activée par défaut.
+hotspot-ssid = Nom Wi-Fi du partage du téléphone, utilisé si le PAN échoue.
+language = Langue des messages : en, de, nl, fr, es ou it. Anglais par défaut.
+location = Lieu inscrit dans le PGN au lieu de la détection automatique (auto par défaut).
+log-file = Fichier journal dans le dossier log ; six fichiers sont gardés à tour de rôle.
+log-level = Détail du journal : debug, info, warning (par défaut), error, critical.
+mailgun-key = Clé d'accès pour l'envoi par Mailgun. Vide : non utilisé.
+node = Nombre maximal de positions examinées par coup (0 = désactivé). La cadence est alors ignorée.
+online-decrement = Secondes retirées de votre temps après chacun de vos coups, pour suivre les serveurs en ligne (2 par défaut).
+pgn-elo = Votre Elo pour le PGN et pour le niveau ajusté automatiquement.
+pgn-file = Fichier PGN où les parties sont écrites à la fin (dossier games).
+pgn-user = Votre nom dans le fichier PGN.
+pieces = Jeu de pièces de la page web : cburnett, chessnut, fantasy ou merida (par défaut).
+player-below = Sur la page web, les pièces du joueur sont en bas, même avec les noirs (True par défaut). Avec False, les blancs sont en bas. On peut toujours tourner à la main.
+ponder-interval = Durée de chaque information quand l'affichage de la pendule alterne (p. ex. en mode Analyse), 1 à 8 secondes (3 par défaut).
+premove = Reconnaître les coups joués d'avance. Activé par défaut.
+rating-deviation = Écart de votre classement pour l'ajustement Elo (350 au départ).
+rdisplay = Afficher les illustrations des moteurs MAME. À partir du Raspberry Pi 4B. Sans bureau graphique, PicoChess plante ; remettez alors False dans le fichier.
+remote-picochess-url = Adresse d'un autre PicoChess pour le mode Remote avec échiquier électronique.
+rolling-display-ponder = En mode « Réflexion active », afficher tour à tour temps, évaluation, profondeur et conseil. Désactivé par défaut.
+rsound = Son des moteurs MAME. Désactivé par défaut.
+rspeed = Vitesse des moteurs MAME, 0 à 10 (1.0 = d'origine, 0 = sans limite). À partir du Raspberry Pi 4B. Vide : d'origine.
+rwindow = Avec les illustrations MAME : fenêtre (True, par défaut) ou plein écran (False).
+show-engine = Afficher le moteur au démarrage et à chaque nouvelle partie. Activé par défaut.
+slow-slide = Détection plus lente des pièces de l'échiquier DGT, 0 à 9. Seulement en cas de problème de glissement.
+smtp-encryption = Parler au serveur de courrier en SSL (port 465), requis par Gmail par exemple.
+smtp-from = Adresse d'expéditeur si le serveur soupçonne du spam.
+smtp-pass = Mot de passe du serveur ; certains services exigent un mot de passe d'application.
+smtp-server = Adresse du serveur de courrier (p. ex. smtp.gmail.com). Vide : pas d'envoi SMTP.
+smtp-starttls = Utiliser STARTTLS (port 587). Ne pas définir alors smtp-encryption.
+smtp-user = Nom d'utilisateur si le serveur demande une connexion.
+speed-voice = Vitesse de la voix, 0 à 9 (2 par défaut = 100 %, pas de 5 %).
+theme = Couleurs de la page web : light, dark (par défaut), time (selon l'heure), auto (selon le soleil) ou vide.
+time = Cadence au démarrage. « 5 0 » = 5 minutes ; « 5 3 » = 5 minutes plus 3 s ; « 7 » = 7 s par coup ; « 40 90 0 30 » = 40 coups en 90 minutes, le reste en 30.
+trainer-max-players = Nombre de joueurs gardés par l'entraîneur, 1 à 1024.
+tutor-brain-hint-display = Coach Brain/Hand : secondes d'affichage de l'indice sur la pendule (0 = jusqu'au coup, 1 à 8).
+tutor-brain-reveal-display = Coach Brain/Hand : durée minimale en secondes du coup révélé sur l'échiquier web (0 à 8, 3 par défaut).
+tutor-coach = Pico Coach évalue coup et position à la demande : on (par le menu), lift (aussi en soulevant le roi) ou off (par défaut).
+tutor-comment = Commentaires Pico : avec certains moteurs (single), toujours (all) ou jamais (off, par défaut).
+tutor-engine = Autre moteur pour PicoTutor que celui par défaut (a-stockf).
+tutor-explorer = Affiche le nom de l'ouverture. Désactivé par défaut.
+tutor-remote-engine = Moteur du tuteur sur un ordinateur distant ; sinon tutor-engine.
+tutor-watcher = Pico Watcher évalue les coups seul, signale les gaffes et propose des coups. Désactivé par défaut.
+user-voice = Voix pour vos coups (dossier dans talker/voices).
+volume-voice = Volume des voix, 0 à 20 (14 par défaut = 70 %).
+web-audio-backend-remote = Couper le haut-parleur de cet ordinateur tant qu'une page web du réseau a le son activé.
+web-board-theme = Échiquier de la page web : blue, green, metal, natural_wood (par défaut), newspaper, soft, wood ou ivory.
+web-clock = Pendules de la présentation ivory avec un temps fixe pour toute la partie, par exemple 15 minutes : digits (chiffres, par défaut), hands (aiguilles et chiffres) ou hands-only (aiguilles seules). Avec toute autre cadence, les chiffres restent.
+web-clock-sounds = Sons de la pendule à aiguilles, joués par l'ordinateur d'échecs : gong (quand un temps est écoulé, par défaut), tick (tic-tac), both (les deux) ou off.
+web-look = Présentation des pages web : ivory (grandes pendules et touches, par défaut) ou classic. Tant que la ligne n'est pas définie, l'échiquier natural_wood est aussi dessiné en ivory.
+web-server = Port du serveur web intégré.
+web-speech-local = Synthèse vocale dans le navigateur de l'ordinateur d'échecs lui-même.
+web-speech-remote = Faire parler le navigateur d'autres appareils quand aucune voix n'est choisie.
+web-system-login = Permettre aussi la connexion avec un utilisateur du système d'exploitation aux programmes d'autres appareils. Seulement au besoin : qui devine ici devine le mot de passe SSH. False par défaut.
+window-control-backend = Gestion des fenêtres en cours d'utilisation : auto, xdotool, ydotool, swaymsg ou none. Sous Wayland, un redémarrage est souvent nécessaire.

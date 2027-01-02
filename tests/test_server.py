@@ -1,10 +1,15 @@
+import ast
 import json
 import asyncio
+import re
 import unittest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import AsyncMock, Mock, patch
 
 import chess
+import tornado.web
+from configobj import ConfigObj  # type: ignore
 
 import picotutor_constants as picotutor_c
 from dgt.api import DgtApi, Event, EventApi, Message
@@ -15,6 +20,7 @@ from server import (
     ChannelHandler,
     EventHandler,
     RetroClockHandler,
+    ServerRequestHandler,
     WebDisplay,
     OBOOKSRV_BOOK_FILE,
     OBOOKSRV_BOOK_LABEL,
@@ -22,6 +28,7 @@ from server import (
     _build_scanned_setup_board,
     _cached_setup_position_fen,
     _channel_action_requires_remote_auth,
+    _is_cross_origin_request,
     _clock_event,
     _clock_menu_active,
     _coach_event_value,
@@ -38,6 +45,8 @@ from server import (
     _current_engine_metadata,
     _engine_menu_labels,
     _engine_menu_payload,
+    _get_ini_path,
+    _get_picochess_config,
     _apply_engine_menu_sort,
     _mode_text,
     mame_set_position_is_engine_turn,
@@ -56,6 +65,7 @@ from server import (
     _validate_setup_position_fen,
     _web_book_choices,
 )
+from timecontrol import TimeControl
 from uci.engine_provider import EngineProvider
 from utilities import version as pico_version
 
@@ -106,25 +116,6 @@ class TestSettingsTemplate(unittest.TestCase):
         self.assertIn("'display&ponder=8'", template)
         self.assertIn("'&enabled=' + (enabled ? 'true' : 'false')", template)
 
-    def test_current_engine_and_time_selections_use_authoritative_state(self):
-        template = (Path(__file__).parents[1] / "web/picoweb/templates/clock.html").read_text(encoding="utf-8")
-
-        self.assertIn("if (settings.engine_file) return eng.file === settings.engine_file;", template)
-        self.assertIn("settings.engine_category === cat", template)
-        self.assertIn("if (isCurrentCategory && !hasManufacturers)", template)
-        self.assertIn("_showEngineList(cat, manufacturer, containsCurrent)", template)
-        self.assertIn("var current = currentTimeControl();", template)
-        self.assertIn("tilePageForItem(currentIndex, items.length)", template)
-        self.assertNotIn("String((window._picoSystemInfo || {}).time_mode", template)
-
-    def test_position_side_is_immediate_only_in_ponder(self):
-        template = (Path(__file__).parents[1] / "web/picoweb/templates/clock.html").read_text(encoding="utf-8")
-
-        self.assertIn("function _applyPonderPositionSide()", template)
-        self.assertIn("if (currentMode !== 'ponder') return;", template)
-        self.assertEqual(2, template.count("_applyPonderPositionSide();"))
-        self.assertNotIn("_applyScannedPositionSide", template)
-
     def test_position_scan_status_uses_menu_translations(self):
         template = (Path(__file__).parents[1] / "web/picoweb/templates/clock.html").read_text(encoding="utf-8")
 
@@ -157,40 +148,25 @@ class TestSettingsTemplate(unittest.TestCase):
         self.assertIn("backButton.addEventListener('click', () => window.location.assign('/'))", template)
         self.assertNotIn("clock_menu_exit", template)
 
-    def test_clock_only_menu_offers_all_three_displays(self):
+    def test_clock_only_menu_offers_the_drawn_clocks(self):
         template = (Path(__file__).parents[1] / "web/picoweb/templates/clock.html").read_text(encoding="utf-8")
 
-        for label, value in (
-            ("Retro touch display", "retro"),
-            ("DGT 3000 Original", "original"),
-            ("DGT 3000 Limited Edition", "limited"),
-        ):
+        for label, value in (("Retro touch display", "retro"), ("Chess clock for two players", "chessclock")):
             self.assertIn(f"['{label}', '{value}']", template)
         self.assertIn("showDisplayCat(cat.key)", template)
-        self.assertIn("val === 'retro' ? '/clock' : '/clock?artwork=' + val", template)
+        self.assertIn("window.location.assign('/clock');", template)
 
-    def test_clock_only_artwork_is_validated_and_renders(self):
+    def test_clock_only_renders_without_asking_for_artwork(self):
         from tornado.template import Loader
 
-        root = Path(__file__).parents[1]
-        loader = Loader(str(root))
-        clock_template = loader.load("web/picoweb/templates/retro_clock.html")
-        for requested, selected in (("original", "original"), ("limited", "limited"), ("unknown", "")):
-            with self.subTest(requested=requested):
-                handler = Mock()
-                handler.get_query_argument.return_value = requested
-                RetroClockHandler.get(handler)
-                handler.render.assert_called_once_with(
-                    "web/picoweb/templates/retro_clock.html", theme=handler.theme, artwork=selected
-                )
-                rendered = clock_template.generate(theme="dark", artwork=selected).decode("utf-8")
-                if selected:
-                    self.assertIn(f"/static/img/dgt3000-{selected}.webp", rendered)
-                    self.assertIn('id="photo-rocker"', rendered)
-                    self.assertIn("bindClockPhotoRocker", rendered)
-                else:
-                    self.assertIn('id="lever"', rendered)
-                    self.assertNotIn("clock-photo.js", rendered)
+        handler = Mock()
+        RetroClockHandler.get(handler)
+        handler.get_query_argument.assert_not_called()
+        handler.render.assert_called_once_with("web/picoweb/templates/retro_clock.html", theme=handler.theme)
+        loader = Loader(str(Path(__file__).parents[1]))
+        page = loader.load("web/picoweb/templates/retro_clock.html").generate(theme="dark").decode("utf-8")
+        self.assertIn('id="lever"', page)
+        self.assertIn("button: leverRight ? '64' : '-64'", page)
 
     def test_normal_web_clock_exposes_contextual_menu_back_button(self):
         template = (Path(__file__).parents[1] / "web/picoweb/templates/clock.html").read_text(encoding="utf-8")
@@ -225,8 +201,9 @@ class TestSettingsTemplate(unittest.TestCase):
         template = (root / "web/picoweb/templates/clock.html").read_text()
         self.assertNotIn("preservedMameHistory", script)
         self.assertIn("$('#startBtn').on('click', goToStart)", script)
-        self.assertIn('app.js?v=29', template)
-        self.assertIn('base.css?v=16', template)
+        # Any version works; pinning one made every release edit this test.
+        self.assertRegex(template, r'app\.js\?v=\d+')
+        self.assertRegex(template, r'base\.css\?v=\d+')
         self.assertIn("ws.onopen = function ()", script)
         self.assertIn("getAllInfo();\n                stopAnalysisClock();", script)
 
@@ -279,6 +256,14 @@ class TestServerEventHandler(unittest.TestCase):
 
         self.assertEqual(cached, client.messages[0])
         self.assertEqual({"event": "Header", "headers": headers}, client.messages[1])
+
+    def test_open_sends_no_header_event_before_there_are_headers(self):
+        client = self.Client({"headers": {}})
+
+        with patch.object(EventHandler, "clients", set()), patch("server.client_ips", []):
+            EventHandler.open(client)
+
+        self.assertNotIn("Header", [message.get("event") for message in client.messages])
 
     def test_open_does_not_send_separate_history_snapshot(self):
         snapshot = {
@@ -472,6 +457,35 @@ class TestMameSetPositionTurnGuard(unittest.IsolatedAsyncioTestCase):
             {"success": True, "fen": root_fen, "uci960": False}
         )
 
+    async def test_variant_set_position_rejects_history_the_variant_board_cannot_replay(self):
+        # Legal in standard chess, but in atomic the pawn explodes on 2. exd5, so 3. d6 has no pawn
+        board = chess.Board()
+        for san in ("e4", "d5", "exd5", "Nf6", "d6"):
+            board.push_san(san)
+        arguments = {
+            "action": "set_position",
+            "fen": board.fen(),
+            "pgn": str(chess.pgn.Game.from_board(board)),
+            "uci960": "false",
+        }
+        for variant, accepted in (("atomic", False), ("chess", True)):
+            with self.subTest(variant=variant):
+                handler = Mock()
+                handler.shared = self.shared(turn="w", is_mame=False)
+                handler.shared["variant"] = variant
+                handler.get_argument.side_effect = lambda name, default=None: arguments.get(name, default)
+
+                with patch("server.Observable.fire", new_callable=AsyncMock) as fire:
+                    await ChannelHandler.post(handler)
+
+                if accepted:
+                    fire.assert_awaited_once()
+                    handler.set_status.assert_not_called()
+                else:
+                    fire.assert_not_awaited()
+                    handler.set_status.assert_called_once_with(400)
+                    handler.write.assert_called_once_with({"error": "Move 3. d6 is illegal in atomic"})
+
 
 class TestServerDisplayTextHelpers(unittest.TestCase):
     def setUp(self):
@@ -551,14 +565,24 @@ class TestEngineMenuHelpers(unittest.TestCase):
         self.original_modern = EngineProvider.modern_engines
         self.original_retro = EngineProvider.retro_engines
         self.original_favorites = EngineProvider.favorite_engines
+        self.original_starred = EngineProvider.starred_engines
+        self.original_starred_ids = EngineProvider.starred_profile_ids
         self.original_sort = EngineProvider.engine_menu_sort
-        EngineProvider.modern_engines = [{"name": "Modern", "file": "modern", "level_dict": {}}]
-        EngineProvider.favorite_engines = [{"name": "Favorite", "file": "favorite", "level_dict": {}}]
+        EngineProvider.modern_engines = [
+            {"profile_id": "modern", "name": "Modern", "file": "modern", "level_dict": {}}
+        ]
+        EngineProvider.favorite_engines = [
+            {"profile_id": "special", "name": "Special", "file": "special", "level_dict": {}}
+        ]
+        EngineProvider.starred_engines = []
+        EngineProvider.starred_profile_ids = []
 
     def tearDown(self):
         EngineProvider.modern_engines = self.original_modern
         EngineProvider.retro_engines = self.original_retro
         EngineProvider.favorite_engines = self.original_favorites
+        EngineProvider.starred_engines = self.original_starred
+        EngineProvider.starred_profile_ids = self.original_starred_ids
         EngineProvider.engine_menu_sort = self.original_sort
 
     def test_payload_uses_grouped_presentation_order_and_original_files(self):
@@ -612,7 +636,7 @@ class TestEngineMenuHelpers(unittest.TestCase):
         self.assertEqual("retro", settings["engine_category"])
         self.assertEqual("Novag", settings["engine_manufacturer"])
 
-    def test_payload_groups_modern_and_favorites_when_metadata_exists(self):
+    def test_payload_groups_modern_and_special_when_metadata_exists(self):
         EngineProvider.modern_engines = [
             {"name": "Zulu", "file": "modern-0", "level_dict": {}, "manufacturer": ""},
             {"name": "Alpha", "file": "modern-1", "level_dict": {}, "manufacturer": "Maker"},
@@ -625,11 +649,24 @@ class TestEngineMenuHelpers(unittest.TestCase):
 
         payload = _engine_menu_payload()
         modern = [entry for entry in payload["engines"] if entry["category"] == "modern"]
-        favorites = [entry for entry in payload["engines"] if entry["category"] == "favorites"]
+        special = [entry for entry in payload["engines"] if entry["category"] == "special"]
 
         self.assertEqual(["modern-1", "modern-0"], [entry["file"] for entry in modern])
         self.assertEqual(["Maker", "Other"], [entry["manufacturer"] for entry in modern])
-        self.assertEqual(["Studio"], [entry["manufacturer"] for entry in favorites])
+        self.assertEqual(["Studio"], [entry["manufacturer"] for entry in special])
+
+    def test_payload_adds_ordered_flat_favorites_once(self):
+        modern = {"profile_id": "shared", "name": "Modern", "file": "modern", "level_dict": {}}
+        EngineProvider.modern_engines = [modern]
+        EngineProvider.favorite_engines = [dict(modern)]
+        EngineProvider.starred_profile_ids = ["shared"]
+        EngineProvider.starred_engines = [modern]
+
+        payload = _engine_menu_payload()
+        favorites = [entry for entry in payload["engines"] if entry["category"] == "favorites"]
+
+        self.assertEqual(["shared"], [entry["profile_id"] for entry in favorites])
+        self.assertTrue(favorites[0]["is_favorite"])
 
     def test_engine_menu_labels_default_to_english_web_translations(self):
         labels = _engine_menu_labels(DgtTranslate("none", 0, "en", "version"))
@@ -637,7 +674,8 @@ class TestEngineMenuHelpers(unittest.TestCase):
 
         self.assertEqual("Modern", labels["categories"]["modern"])
         self.assertEqual("Retro", labels["categories"]["retro"])
-        self.assertEqual("Special", labels["categories"]["favorites"])
+        self.assertEqual("Special", labels["categories"]["special"])
+        self.assertEqual("Favorites", labels["categories"]["favorites"])
         self.assertEqual("Sort Order", labels["categories"]["sort"])
 
     def test_engine_menu_labels_use_web_menu_translations(self):
@@ -646,7 +684,8 @@ class TestEngineMenuHelpers(unittest.TestCase):
         self.assertEqual("Moderno", labels["categories"]["modern"])
         self.assertEqual("Información del motor", labels["categories"]["info"])
         self.assertEqual("Retro", labels["categories"]["retro"])
-        self.assertEqual("Especial", labels["categories"]["favorites"])
+        self.assertEqual("Especial", labels["categories"]["special"])
+        self.assertEqual("Favoritos", labels["categories"]["favorites"])
         self.assertEqual("Orden", labels["categories"]["sort"])
         self.assertEqual("Nombre del motor", labels["sort_options"]["engine"])
 
@@ -676,6 +715,90 @@ class TestEngineMenuHelpers(unittest.TestCase):
         write_ini.assert_not_called()
 
 
+class TestEngineFavoriteAction(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.original = {
+            "profiles": EngineProvider.profiles_by_id,
+            "ids": EngineProvider.starred_profile_ids,
+            "starred": EngineProvider.starred_engines,
+        }
+        self.engine = {"profile_id": "script/turing", "file": "/engines/script/turing"}
+        EngineProvider.profiles_by_id = {self.engine["profile_id"]: self.engine}
+        EngineProvider.starred_profile_ids = []
+        EngineProvider.starred_engines = []
+
+    def tearDown(self):
+        EngineProvider.profiles_by_id = self.original["profiles"]
+        EngineProvider.starred_profile_ids = self.original["ids"]
+        EngineProvider.starred_engines = self.original["starred"]
+
+    async def test_star_persists_and_does_not_switch_engine(self):
+        handler = Mock()
+        menu = Mock()
+        refresh_text = Mock()
+        menu.sync_starred_engines.return_value = refresh_text
+        handler.shared = {"dgtmenu": menu}
+        arguments = {
+            "action": "set_engine_favorite",
+            "profile_id": self.engine["profile_id"],
+            "favorite": "true",
+        }
+        handler.get_argument.side_effect = lambda name, default=None: arguments.get(name, default)
+
+        with (
+            TemporaryDirectory() as directory,
+            patch("server._require_auth_if_remote", return_value=True),
+            patch("server._get_ini_path", return_value=str(Path(directory) / "picochess.ini")),
+            patch("server.EventHandler.write_to_clients") as write_clients,
+            patch("server.Observable.fire", new_callable=AsyncMock) as fire,
+            patch("server.DispatchDgt.fire", new_callable=AsyncMock) as dispatch,
+        ):
+            ini = Path(directory) / "picochess.ini"
+            ini.write_text(
+                "# Retain existing settings\nengine-favorites = '[\"script/unavailable\"]'\n", encoding="utf-8"
+            )
+            await ChannelHandler.post(handler)
+            stored = ConfigObj(str(ini), encoding="utf-8")["engine-favorites"]
+            self.assertEqual(["script/unavailable", "script/turing"], json.loads(stored))
+            self.assertIn("# Retain existing settings", ini.read_text(encoding="utf-8"))
+
+        self.assertEqual([self.engine["profile_id"]], EngineProvider.starred_profile_ids)
+        menu.sync_starred_engines.assert_called_once_with()
+        write_clients.assert_called_once()
+        fire.assert_not_awaited()
+        dispatch.assert_awaited_once_with(refresh_text)
+        handler.write.assert_called_once_with(
+            {"success": True, "engine_favorites": [self.engine["profile_id"]]}
+        )
+
+    async def test_invalid_ini_does_not_change_favorites(self):
+        handler = Mock()
+        handler.shared = {}
+        arguments = {
+            "action": "set_engine_favorite",
+            "profile_id": self.engine["profile_id"],
+            "favorite": "true",
+        }
+        handler.get_argument.side_effect = arguments.get
+
+        with (
+            TemporaryDirectory() as directory,
+            patch("server._require_auth_if_remote", return_value=True),
+            patch("server._get_ini_path", return_value=str(Path(directory) / "picochess.ini")),
+            patch("server.EventHandler.write_to_clients") as write_clients,
+            self.assertLogs("server", level="ERROR"),
+        ):
+            ini = Path(directory) / "picochess.ini"
+            duplicate = "engine-favorites = []\nengine-favorites = []\n"
+            ini.write_text(duplicate, encoding="utf-8")
+            await ChannelHandler.post(handler)
+            self.assertEqual(duplicate, ini.read_text(encoding="utf-8"))
+        self.assertEqual([], EngineProvider.starred_profile_ids)
+        write_clients.assert_not_called()
+        handler.set_status.assert_called_once_with(500)
+        handler.write.assert_called_once_with({"success": False, "error": "Could not save engine favorites"})
+
+
 class TestServerClockMenuHelpers(unittest.TestCase):
     class ClockMenu:
         def __init__(self, main=False, update=False):
@@ -693,6 +816,13 @@ class TestServerClockMenuHelpers(unittest.TestCase):
         self.assertTrue(_clock_menu_active({"dgtmenu": self.ClockMenu(main=True)}))
         self.assertTrue(_clock_menu_active({"dgtmenu": self.ClockMenu(update=True)}))
         self.assertFalse(_clock_menu_active({"dgtmenu": self.ClockMenu()}))
+
+    @patch("configobj.ConfigObj")
+    def test_picochess_config_uses_the_ini_beside_the_code(self, config_obj):
+        # Settings reads and writes must agree with Configuration, independent of the working directory.
+        _get_picochess_config()
+
+        self.assertEqual(_get_ini_path(), config_obj.call_args.args[0])
 
 
 class TestServerTutorCoachHelpers(unittest.TestCase):
@@ -782,6 +912,7 @@ class TestServerWebDisplayStartup(unittest.IsolatedAsyncioTestCase):
                     }))
 
                 self.assertEqual(board_type != EBoardType.NOEBOARD, client_info["has_board"])
+                self.assertEqual("No e-board" if board_type == EBoardType.NOEBOARD else "DGT", client_info["eboard_name"])
                 self.assertEqual(mode.name.lower(), client_info["interaction_mode"])
                 self.assertEqual(play_mode.name.lower(), client_info["play_mode"])
                 self.assertEqual("Mephisto MM V", client_info["engine_name"])
@@ -804,7 +935,49 @@ class TestServerWebDisplayStartup(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual([shared["last_dgt_move_msg"]], positions)
 
 
+class TestServerWebDisplayConsumer(unittest.IsolatedAsyncioTestCase):
+    async def test_backlog_is_drained_without_throttling_sleep_per_message(self):
+        with patch("utilities.msgdisplay_devices", []):
+            display = WebDisplay({}, asyncio.get_running_loop())
+        display.task = AsyncMock()
+        for _ in range(20):
+            display.msg_queue.put_nowait(Message.CLOCK_TIME(time_white=1, time_black=1, low_time=False))
+        sleep = AsyncMock()
+
+        with patch("server.asyncio.sleep", sleep):
+            consumer = asyncio.create_task(display.message_consumer())
+            try:
+                await asyncio.wait_for(display.msg_queue.join(), timeout=1)
+            finally:
+                consumer.cancel()
+                await asyncio.gather(consumer, return_exceptions=True)
+
+        self.assertEqual(20, display.task.await_count)
+        delays = [call.args[0] for call in sleep.await_args_list]
+        self.assertEqual([0] * 19 + [0.05], delays)
+
+
 class TestServerWebDisplayTutorCoach(unittest.IsolatedAsyncioTestCase):
+    async def test_reconnect_receives_active_eboard_name(self):
+        for board_type, label in (
+            (EBoardType.CHESSNUT, "Chessnut"),
+            (EBoardType.NOEBOARD, "No e-board"),
+        ):
+            with self.subTest(board_type=board_type):
+                shared = {}
+                display = WebDisplay(shared, asyncio.get_running_loop())
+                client = TestServerEventHandler.Client(shared)
+                with (
+                    patch("server.ModeInfo.get_eboard_type", return_value=board_type),
+                    patch.object(EventHandler, "clients", set()),
+                    patch("server.client_ips", []),
+                ):
+                    display._create_system_info()
+                    EventHandler.open(client)
+
+                info = next(msg["msg"] for msg in client.messages if msg["event"] == "SystemInfo")
+                self.assertEqual(label, info["eboard_name"])
+
     async def test_system_info_includes_picochess_version(self):
         shared = {}
         display = WebDisplay(shared, asyncio.get_running_loop())
@@ -1203,6 +1376,18 @@ class TestServerWebDisplayLevelSnapshot(unittest.IsolatedAsyncioTestCase):
         self.shared = {}
         self.display = WebDisplay(self.shared, asyncio.get_running_loop())
 
+    async def test_a_language_chosen_on_the_clock_reaches_the_pages(self):
+        await self.display.task(Message.SYSTEM_INFO(info={"language": "fr"}))
+        self.assertEqual("fr", self.shared["system_info"]["language"])
+        EventHandler.write_to_clients.assert_any_call({"event": "SystemInfo", "msg": {"language": "fr"}})
+
+    async def test_a_language_chosen_while_observing_leaves_the_name_of_the_player_alone(self):
+        await self.display.task(Message.SYSTEM_INFO(info={"user_name": "Ada", "user_elo": "1500", "language": "en"}))
+        self.shared["system_info"].update(user_name="Player A", user_elo="?")  # as Mode.OBSERVE shows them
+        await self.display.task(Message.SYSTEM_INFO(info={"language": "fr"}))
+        self.assertEqual("Ada", self.shared["system_info"]["user_name_orig"])
+        self.assertEqual("1500", WebDisplay.user_elo_sav)
+
     async def start(self, level_name):
         await self.display.task(Message.SYSTEM_INFO(info={
             "engine_name": "Lc0", "engine_elo": "3000", "user_name": "Player", "user_elo": "1500",
@@ -1231,6 +1416,22 @@ class TestServerWebDisplayLevelSnapshot(unittest.IsolatedAsyncioTestCase):
             has_levels=False, has_960=False, has_ponder=False, show_ok=False,
             is_mame=False, mame_capabilities={},
         ))
+
+    async def test_repeat_selection_has_fresh_readiness_even_at_same_elo(self):
+        await self.start("")
+        info = self.shared["system_info"]
+        self.assertEqual(0, info["engine_ready_revision"])
+        for revision in (1, 2):
+            await self.engine_without_levels()
+            await self.display.task(Message.SYSTEM_INFO(info={"engine_elo": 3190}))
+            self.assertEqual(revision, info["engine_ready_revision"])
+
+    async def test_partial_system_info_keeps_engine_name_during_remote_mode(self):
+        await self.start("")
+        await self.mode(Mode.REMOTE)
+        await self.display.task(Message.SYSTEM_INFO(info={"engine_elo": 2200}))
+        await self.mode(Mode.NORMAL)
+        self.assertEqual("Lc0", self.shared["system_info"]["engine_name"])
 
     async def test_level_change_survives_analysis_and_back(self):
         await self.start("Elo@2200")
@@ -1687,6 +1888,8 @@ class TestServerChannelAuth(unittest.TestCase):
     def test_high_impact_channel_actions_require_remote_auth(self):
         for action in (
             "new_engine",
+            "set_engine_favorite",
+            "engine_menu_sort",
             "new_engine_book",
             "new_time",
             "set_mode",
@@ -1717,6 +1920,252 @@ class TestServerChannelAuth(unittest.TestCase):
             "set_position_side",
         ):
             self.assertFalse(_channel_action_requires_remote_auth(action), action)
+
+
+class TestServerEngineUpdate(unittest.IsolatedAsyncioTestCase):
+    async def test_engine_update_leaves_reboot_to_mainloop(self):
+        handler = Mock(shared={})
+        handler.get_argument.side_effect = {"action": "sys_update_engines"}.get
+        with (
+            patch("platform.system", return_value="Linux"),
+            patch("server._require_auth_if_remote", return_value=True),
+            patch("server.Observable.fire", new_callable=AsyncMock) as fire,
+        ):
+            await ChannelHandler.post(handler)
+        fire.assert_awaited_once()
+        self.assertIsInstance(fire.await_args.args[0], Event.UPDATE_ENGINES)
+        self.assertEqual("web", fire.await_args.args[0].dev)
+
+
+class TestServerEboardSetting(unittest.IsolatedAsyncioTestCase):
+    async def test_saved_board_change_uses_host_restart_policy(self):
+        selections = (("chessnut", EBoardType.CHESSNUT), ("none", EBoardType.NOEBOARD), ("dgt", EBoardType.DGT))
+        for manual in (True, False):
+            for selection, board in selections:
+                with self.subTest(manual=manual, selection=selection):
+                    menu = Mock()
+                    handler = Mock(shared={"dgtmenu": menu})
+                    arguments = {"action": "eboard", "type": selection}
+                    handler.get_argument.side_effect = arguments.get
+
+                    with (
+                        patch("server._require_auth_if_remote", return_value=True),
+                        patch("server.ModeInfo.get_eboard_type", return_value=EBoardType.DGT),
+                        patch("server.write_picochess_ini", return_value=True) as write_ini,
+                        patch("server.Observable.fire", new_callable=AsyncMock) as fire,
+                        patch(
+                            "server.eboard_change_requires_manual_restart", new_callable=AsyncMock, return_value=manual
+                        ),
+                    ):
+                        await ChannelHandler.post(handler)
+
+                    write_ini.assert_called_once_with("board-type", board.name.lower())
+                    menu.set_board_type.assert_called_once_with(board)
+                    result = handler.write.call_args.args[0]
+                    self.assertEqual(board.name.lower(), result["board_type"])
+                    if board != EBoardType.DGT and not manual:
+                        fire.assert_awaited_once()
+                        self.assertIsInstance(fire.await_args.args[0], Event.RESTART)
+                    else:
+                        fire.assert_not_awaited()
+                    if board != EBoardType.DGT and manual:
+                        self.assertIn("stop and start PicoChess", result["restart_message"])
+                    else:
+                        self.assertNotIn("restart_message", result)
+
+    async def test_reverted_selection_during_service_query_does_not_restart(self):
+        # DGT is active: select Chessnut, then DGT again before systemctl answers.
+        service_answer = asyncio.Event()
+
+        async def slow_service_query(_dgtpi):
+            await service_answer.wait()
+            return False
+
+        def request(board_name):
+            handler = Mock(shared={"dgtmenu": Mock()})
+            handler.get_argument.side_effect = {"action": "eboard", "type": board_name}.get
+            return handler
+
+        chessnut, dgt = request("chessnut"), request("dgt")
+        with (
+            patch("server._require_auth_if_remote", return_value=True),
+            patch("server.ModeInfo.get_eboard_type", return_value=EBoardType.DGT),
+            patch("server.write_picochess_ini", return_value=True) as write_ini,
+            patch("server.Observable.fire", new_callable=AsyncMock) as fire,
+            patch("server.eboard_change_requires_manual_restart", side_effect=slow_service_query),
+        ):
+            first = asyncio.create_task(ChannelHandler.post(chessnut))
+            await asyncio.sleep(0)
+            await ChannelHandler.post(dgt)
+            service_answer.set()
+            await first
+
+        self.assertEqual(("board-type", "dgt"), write_ini.call_args.args)
+        fire.assert_not_awaited()
+        self.assertNotIn("restart_message", chessnut.write.call_args.args[0])
+
+    async def test_failed_save_does_not_change_menu_or_request_restart(self):
+        menu = Mock()
+        handler = Mock(shared={"dgtmenu": menu})
+        handler.get_argument.side_effect = {"action": "eboard", "type": "none"}.get
+        with (
+            patch("server._require_auth_if_remote", return_value=True),
+            patch("server.write_picochess_ini", return_value=False),
+            patch("server.Observable.fire", new_callable=AsyncMock) as fire,
+        ):
+            await ChannelHandler.post(handler)
+        handler.set_status.assert_called_once_with(500)
+        self.assertNotIn("restart_message", handler.write.call_args.args[0])
+        menu.set_board_type.assert_not_called()
+        fire.assert_not_awaited()
+
+
+class TestLoadGameAcknowledgement(unittest.IsolatedAsyncioTestCase):
+    async def test_waiting_clients_receive_only_their_own_result(self):
+        events = asyncio.Queue()
+
+        async def load(slot):
+            handler = Mock(shared={})
+            handler.get_argument.side_effect = {"action": "load_game", "slot": slot, "wait": "1"}.get
+            await ChannelHandler.post(handler)
+            return handler.write.call_args.args[0]
+
+        with patch("utilities.evt_queue", events):
+            first = asyncio.create_task(load("1"))
+            second = asyncio.create_task(load("2"))
+            one = await asyncio.wait_for(events.get(), 1)
+            two = await asyncio.wait_for(events.get(), 1)
+            self.assertEqual("picochess_game_1.pgn", one.pgn_filename)
+            two.on_complete("second")
+            self.assertEqual({"gameid": "second"}, await second)
+            self.assertFalse(first.done())
+            one.on_complete(None)
+            self.assertIn("error", await first)
+
+    async def test_browser_load_still_returns_immediately(self):
+        handler = Mock(shared={})
+        handler.get_argument.side_effect = {"action": "load_game", "slot": "4"}.get
+        with patch("server.Observable.fire", new_callable=AsyncMock) as fire:
+            await ChannelHandler.post(handler)
+        event = fire.await_args.args[0]
+        self.assertEqual("last_replay.pgn", event.pgn_filename)
+        self.assertFalse(hasattr(event, "on_complete"))
+        handler.write.assert_not_called()
+
+
+class TestServerTournamentTimeControl(unittest.IsolatedAsyncioTestCase):
+    async def _post_tournament(self, tournament):
+        handler = Mock()
+        handler.shared = {}
+        arguments = {"action": "new_time", "time_mode": "3", "tournament": tournament}
+        handler.get_argument.side_effect = lambda name, default=None: arguments.get(name, default)
+
+        with (
+            patch("server._require_auth_if_remote", return_value=True),
+            patch("server.Observable.fire", new_callable=AsyncMock) as fire,
+        ):
+            await ChannelHandler.post(handler)
+
+        return fire.await_args.args[0].tc_init
+
+    @staticmethod
+    def _web_tournament_presets():
+        """The raw values the web clock's tournament picker sends."""
+        html = (Path(__file__).parents[1] / "web" / "picoweb" / "templates" / "clock.html").read_text(encoding="utf-8")
+        entry = re.search(r"tournament:\s*\{.*?raw:\s*\[([^\]]*)\]", html, re.S).group(1)
+        return re.findall(r"'([^']*)'", entry)
+
+    @staticmethod
+    def _dgt_tournament_presets():
+        """The TimeControl arguments of DgtMenu.tc_tournaments, read from dgt/menu.py."""
+        tree = ast.parse((Path(__file__).parents[1] / "dgt" / "menu.py").read_text(encoding="utf-8"))
+        presets = next(
+            node.value
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Assign)
+            and any(isinstance(target, ast.Attribute) and target.attr == "tc_tournaments" for target in node.targets)
+        )
+        result = []
+        for call in presets.elts:
+            preset = {"blitz": 0, "fischer": 0, "moves_to_go": 0, "blitz2": 0}
+            preset["mode"] = getattr(TimeMode, call.args[0].attr)
+            preset.update({keyword.arg: ast.literal_eval(keyword.value) for keyword in call.keywords})
+            result.append(preset)
+        return result
+
+    async def test_every_web_tournament_preset_runs_its_dgt_preset(self):
+        web_presets = self._web_tournament_presets()
+        dgt_presets = self._dgt_tournament_presets()
+        self.assertEqual(9, len(dgt_presets))
+        self.assertEqual(len(dgt_presets), len(web_presets))
+        for raw, expected in zip(web_presets, dgt_presets):
+            with self.subTest(raw=raw):
+                tc_init = await self._post_tournament(raw)
+                self.assertEqual(expected, {key: tc_init[key] for key in expected})
+                self.assertGreater(TimeControl(**tc_init).clock_time[chess.WHITE], 0)
+
+
+class TestServerCrossOriginGuard(unittest.TestCase):
+    @staticmethod
+    def _request(method="POST", host="localhost:8080", origin=None, protocol="http", forwarded_proto=None):
+        request = Mock()
+        request.method = method
+        request.host = host
+        request.protocol = protocol
+        request.headers = {} if origin is None else {"Origin": origin}
+        if forwarded_proto is not None:
+            request.headers["X-Forwarded-Proto"] = forwarded_proto
+        return request
+
+    def test_same_origin_and_non_browser_requests_are_allowed(self):
+        self.assertFalse(_is_cross_origin_request(self._request(origin="http://localhost:8080")))
+        mixed_case = self._request(host="PicoChess.local", origin="http://picochess.local")
+        self.assertFalse(_is_cross_origin_request(mixed_case))
+        self.assertFalse(_is_cross_origin_request(self._request()))
+
+    def test_foreign_and_opaque_origins_are_cross_origin(self):
+        self.assertTrue(_is_cross_origin_request(self._request(origin="http://evil.example")))
+        self.assertTrue(_is_cross_origin_request(self._request(origin="http://localhost:9999")))
+        self.assertTrue(_is_cross_origin_request(self._request(origin="null")))
+        self.assertTrue(_is_cross_origin_request(self._request(origin="http://localhost:bad")))
+
+    def test_scheme_mismatch_is_cross_origin(self):
+        self.assertTrue(_is_cross_origin_request(self._request(origin="https://localhost:8080")))
+        https_request = self._request(host="pico.local", origin="http://pico.local", protocol="https")
+        self.assertTrue(_is_cross_origin_request(https_request))
+
+    def test_default_ports_match_explicit_ports(self):
+        for host, origin, protocol in (
+            ("pico.local", "http://pico.local:80", "http"),
+            ("pico.local:80", "http://pico.local", "http"),
+            ("pico.local", "https://pico.local:443", "https"),
+            ("[::1]", "http://[::1]:80", "http"),
+        ):
+            with self.subTest(host=host, origin=origin):
+                self.assertFalse(_is_cross_origin_request(self._request(host=host, origin=origin, protocol=protocol)))
+        self.assertTrue(_is_cross_origin_request(self._request(host="pico.local", origin="https://pico.local:80")))
+        self.assertTrue(_is_cross_origin_request(self._request(host="pico.local:8080", origin="http://pico.local")))
+
+    def test_tls_reverse_proxy_that_keeps_host(self):
+        # e.g. nginx: proxy_set_header Host $host; proxy_set_header X-Forwarded-Proto $scheme;
+        proxied = self._request(host="chess.example", origin="https://chess.example", forwarded_proto="https")
+        self.assertFalse(_is_cross_origin_request(proxied))
+        plain_http_page = self._request(host="chess.example", origin="http://chess.example", forwarded_proto="https")
+        self.assertTrue(_is_cross_origin_request(plain_http_page))
+        rewritten_host = self._request(host="localhost:8080", origin="https://chess.example", forwarded_proto="https")
+        self.assertTrue(_is_cross_origin_request(rewritten_host))
+
+    def test_prepare_rejects_cross_origin_post_only(self):
+        handler = Mock()
+        handler.request = self._request(origin="http://evil.example")
+        with self.assertRaises(tornado.web.HTTPError) as ctx:
+            ServerRequestHandler.prepare(handler)
+        self.assertEqual(403, ctx.exception.status_code)
+
+        handler.request = self._request(method="GET", origin="http://evil.example")
+        ServerRequestHandler.prepare(handler)
+        handler.request = self._request(origin="http://localhost:8080")
+        ServerRequestHandler.prepare(handler)
 
 
 class TestServerModeSwitch(unittest.IsolatedAsyncioTestCase):
@@ -1750,6 +2199,21 @@ class TestServerModeSwitch(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(Mode.NORMAL, event.mode)
         self.assertEqual("Normal", event.mode_text.large_text)
         self.assertTrue(event.show_ok)
+
+
+class TestServerRetroView(unittest.IsolatedAsyncioTestCase):
+    async def test_retro_view_button_fires_next_view_event(self):
+        handler = Mock()
+        handler.shared = {}
+        handler.get_argument.side_effect = lambda name, default=None: {"action": "rview"}.get(name, default)
+        with (
+            patch("server._require_auth_if_remote", return_value=True) as auth,
+            patch("server.Observable.fire", new_callable=AsyncMock) as fire,
+        ):
+            await ChannelHandler.post(handler)
+        auth.assert_called_once()
+        fire.assert_awaited_once()
+        self.assertEqual(EventApi.NEXT_RETRO_VIEW, repr(fire.await_args.args[0]))
 
 
 class TestServerUnsupportedHostActions(unittest.IsolatedAsyncioTestCase):

@@ -1,0 +1,825 @@
+/*
+  The look "Ivory and Black" of the main page, see static/js/ivory.js.
+  Copyright (C) 2026 riegertbb-cmd and PicoChess contributors.
+  This file is part of PicoChess and is licensed under the GNU General Public
+  License, version 3 or (at your option) any later version. See LICENSE.
+
+  Loaded after all other style sheets and only when the look is chosen.
+  No blurring, shadows or gradients: a Raspberry Pi 4 draws this page.
+*/
+@import url('ivory-base.css?v=1');  /* font and colours */
+
+/* -- the frame ------------------------------------------------------------ */
+
+html, body {
+    height: 100% !important;
+    overflow: hidden !important;
+    background: var(--iv-black);
+}
+body {
+    font-family: var(--iv-font);
+    color: var(--iv-ivory);
+}
+body > .scroll-portrait { display: none; }
+
+#ivory {
+    --iv-bar: 0px;
+    --iv-checks: 0px;
+    --iv-board: min(100dvh - var(--iv-checks), 60vw);
+    --iv-row: clamp(60px, 11.7dvh, 92px);  /* one row of keys */
+    --iv-keys: calc(2 * var(--iv-row));
+    --iv-say: clamp(58px, 14dvh, 112px);
+    position: fixed;
+    inset: 0;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr);
+    font-variant-numeric: tabular-nums;
+    background: var(--iv-black);
+    color: var(--iv-ivory);
+}
+#ivory[data-view="game"] {
+    grid-template-rows: minmax(0, 1fr) var(--iv-say) minmax(0, 1fr) auto var(--iv-keys);
+    grid-template-areas: "board top top" "board say say" "board below below" "board moves moves" "board keys keys";
+}
+#ivory[data-view="more"] {
+    --iv-keys: var(--iv-row);
+    grid-template-rows: auto auto minmax(0, 1fr) var(--iv-keys);
+    grid-template-areas: "board top below" "board say say" "board more more" "board keys keys";
+}
+#ivory [hidden] { display: none !important; }
+#ivory button, #pico-menu-overlay button {
+    font-family: inherit;
+    touch-action: manipulation;
+    cursor: pointer;
+}
+#ivory button:focus-visible, #pico-menu-overlay :is(button, a):focus-visible {
+    outline: 4px solid #9db8ff;
+    outline-offset: -4px;
+}
+.iv-icon {
+    width: 1.6em;
+    height: 1.6em;
+    flex-shrink: 0;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+/* -- the board ------------------------------------------------------------ */
+
+.iv-board {
+    grid-area: board;
+    align-self: center;
+    position: relative;
+}
+#ivory .board-eval-wrapper {
+    width: var(--iv-board);
+    padding: 0 var(--iv-bar) 0 0;
+    box-sizing: content-box;
+}
+#ivory:has(#evaluationBar[style*="visible"]) { --iv-bar: 14px; }
+#ivory:has(#checkCounters[style*="flex"]) { --iv-checks: 40px; }
+#ivory #evaluationBar {
+    left: auto;
+    right: 0;
+    width: 14px;
+    border-radius: 0;
+}
+#ivory #xboardsection {
+    display: block;
+    overflow: hidden;
+    max-height: none;
+}
+#ivory #board { margin: 0 !important; }
+#ivory .cg-board-wrap { background-size: var(--iv-board) var(--iv-board); }  /* Chromium leaves parts of "cover" */
+#ivory .cg-board-wrap::before { display: none; }
+#ivory .cg-board square.last-move { background-color: rgba(47, 98, 224, .48) !important; }
+.iv-coordinates {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: var(--iv-board);
+    height: var(--iv-board);
+    z-index: 3;
+    pointer-events: none;
+    font-size: clamp(11px, calc(var(--iv-board) / 45), 20px);
+    font-weight: 600;
+    line-height: 1;
+}
+.iv-coordinates span { position: absolute; -webkit-text-stroke: .3em transparent; paint-order: stroke fill; stroke-linejoin: round; }
+.iv-rank { left: .22em; padding-top: .22em; }
+.iv-file { bottom: .2em; width: 12.5%; padding-right: .25em; text-align: right; }
+/* the corner bottom left is always dark, whichever side is below */
+.iv-rank:nth-child(4n + 1), .iv-file:nth-child(4n) { color: #2d271d; -webkit-text-stroke-color: var(--iv-light-square); }
+.iv-rank:nth-child(4n + 3), .iv-file:nth-child(4n + 2) { color: #fff; -webkit-text-stroke-color: var(--iv-dark-square); }
+/* A rim in the colour of the square keeps them readable on the outline of a piece. Colours of build/make_boards.py. */
+.iv-coordinates { --iv-light-square: #efe8d7; --iv-dark-square: #a0957f; }
+.iv-board:has(#xboardsection.blue) .iv-coordinates { --iv-light-square: #dee3e6; --iv-dark-square: #8ca2ad; }
+.iv-board:has(#xboardsection.green) .iv-coordinates { --iv-light-square: #eeeed2; --iv-dark-square: #769656; }
+.iv-board:has(#xboardsection.soft) .iv-coordinates { --iv-light-square: #f0d9b5; --iv-dark-square: #b58863; }
+.iv-board:has(#xboardsection.newspaper) .iv-coordinates { --iv-light-square: #f3f1e7; --iv-dark-square: #8d8b83; }
+.iv-board:has(#xboardsection.metal) .iv-coordinates { --iv-light-square: #d9dcdf; --iv-dark-square: #7f868d; }
+.iv-board:has(#xboardsection.wood, #xboardsection.natural-wood) .iv-coordinates { --iv-light-square: #f0cfa2; --iv-dark-square: #a86a3a; }
+#ivory #checkCounters {
+    height: 40px;
+    margin: 0;
+    padding: 0 12px;
+    align-items: center;
+    justify-content: center;
+}
+
+/* -- the two clocks ------------------------------------------------------- */
+
+.iv-clock {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-width: 0;
+    min-height: 0;
+    padding: 8px clamp(14px, 2.2vw, 32px);
+    overflow: hidden;
+}
+.iv-black { grid-area: top; background: var(--iv-black); color: var(--iv-ivory); }
+.iv-white { grid-area: below; background: var(--iv-ivory); color: var(--iv-black); }
+.iv-black-below .iv-black { grid-area: below; }
+.iv-black-below .iv-white { grid-area: top; }
+.iv-head {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-shrink: 0;
+    font-size: clamp(16px, 3.4dvh, 27px);
+    font-weight: 600;
+    line-height: 1.25;
+}
+.iv-head { position: relative; }
+.iv-head .iv-icon { flex-shrink: 0; width: 1em; height: 1em; }
+.iv-account {  /* over the head of the own clock and what is below it, so that a finger finds it */
+    position: absolute;
+    inset: -8px -10px auto;
+    height: 68px;
+    padding: 0;
+    border: 0;
+    background: none;
+    touch-action: manipulation;
+    cursor: pointer;
+}
+.iv-account:focus-visible { outline: 3px solid var(--iv-blue); outline-offset: -3px; }
+.iv-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.iv-tag { flex-shrink: 0; color: var(--iv-soft-on-black); }
+.iv-white .iv-tag { color: var(--iv-soft-on-ivory); }
+.iv-to-move .iv-tag {
+    padding: .1em .6em;
+    border-radius: 99px;
+    background: var(--iv-blue);
+    color: #fff !important;
+    font-size: .84em;
+}
+.iv-over .iv-tag { padding: 0 .6em; border: 2px solid currentColor; color: inherit; }
+.iv-space {
+    flex: 0 1 200px;
+    min-height: 0;
+    container-type: size;
+}
+.iv-time {
+    display: flex;
+    align-items: center;
+    height: 100%;
+    font-size: min(98cqh, 37cqw);
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -.03em;
+    white-space: nowrap;
+}
+.iv-time.iv-long { font-size: min(98cqh, 26cqw); }
+
+#ivory[data-view="more"] .iv-clock { padding-block: 6px; }
+#ivory[data-view="more"] .iv-head { font-size: clamp(13px, 2.4dvh, 18px); gap: 8px; }
+#ivory[data-view="more"] .iv-space { flex: 0 0 clamp(34px, 7.5dvh, 60px); }
+
+/* -- clocks with hands: two dials side by side, as on a real chess clock ------ */
+
+.iv-dial { display: none; }
+#ivory.iv-hands[data-view="game"] {
+    grid-template-rows: minmax(0, 1fr) var(--iv-say) auto var(--iv-keys);
+    grid-template-areas: "board top below" "board say say" "board moves moves" "board keys keys";
+}
+#ivory.iv-hands[data-view="game"] .iv-clock { align-items: center; gap: 6px; padding: 12px 10px 8px; }
+#ivory.iv-hands[data-view="game"] .iv-head { justify-content: center; gap: 8px; width: 100%; font-size: clamp(14px, 2.9dvh, 23px); }
+#ivory.iv-hands[data-view="game"] .iv-dial {
+    display: flex;
+    flex: 1 1 0;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 0;
+    container-type: size;
+}
+.iv-dial .dial { width: 100cqmin; height: 100cqmin; }
+.iv-dial .ring { fill: #6a6458; stroke: none; }
+.iv-dial .face { fill: #fbf7ec; stroke: none; }
+.iv-white .iv-dial .ring { fill: var(--iv-black); }
+.iv-clock.iv-to-move .iv-dial .ring { fill: var(--iv-blue); }
+.iv-clock.iv-fallen .iv-dial .ring { fill: #c0281c; stroke: #c0281c; stroke-width: 3; }
+#ivory.iv-hands[data-view="game"] .iv-space { flex: 0 0 clamp(26px, 7.4dvh, 54px); width: 100%; }
+#ivory.iv-hands[data-view="game"] .iv-time { justify-content: center; }
+#ivory.iv-hands.iv-no-digits[data-view="game"] .iv-space {  /* only for who cannot see the hands */
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+}
+
+/* -- what is said --------------------------------------------------------- */
+
+.iv-say {
+    grid-area: say;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-width: 0;
+    padding: 0 clamp(14px, 2.2vw, 32px);
+    background: var(--iv-blue);
+    color: #fff;
+    overflow: hidden;
+}
+.iv-say-text {
+    min-width: 0;
+    font-size: clamp(16px, 3.2dvh, 24px);
+    font-weight: 500;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+}
+.iv-large .iv-say-text { font-size: clamp(24px, 5.6dvh, 44px); font-weight: 700; -webkit-line-clamp: 2; }
+.iv-say-move {
+    flex-shrink: 0;
+    font-size: calc(var(--iv-say) * .58);
+    font-weight: 800;
+    line-height: 1;
+    white-space: nowrap;
+}
+#ivory[data-view="more"] .iv-say { height: clamp(38px, 6.4dvh, 52px); }
+#ivory[data-view="more"] .iv-say-text { font-size: clamp(14px, 2.2dvh, 18px); line-height: 1.2; -webkit-line-clamp: 2; }
+#ivory[data-view="more"] .iv-say-move { font-size: clamp(20px, 3.6dvh, 28px); }
+#ivory[data-view="more"] .iv-to-now { display: none; }  /* the key "now" stands below */
+.iv-to-now {
+    flex-shrink: 0;
+    max-width: 11em;
+    min-height: 48px;
+    height: 72%;
+    padding: 0 1em;
+    border: 0;
+    background: #fff;
+    color: var(--iv-blue);
+    font-size: clamp(15px, 2.6dvh, 19px);
+    font-weight: 700;
+    line-height: 1.15;
+}
+.iv-moves {
+    grid-area: moves;
+    display: none;
+    max-height: calc(4.5em + 32px);
+    margin: 16px 0;
+    padding: 0 clamp(14px, 2.2vw, 32px);
+    overflow: hidden;
+    font-size: 18px;
+    line-height: 1.5;
+}
+.iv-moves span { display: inline-block; margin-right: 1em; white-space: nowrap; }
+.iv-moves i { color: var(--iv-soft-on-black); font-style: normal; }
+#ivory[data-view="more"] .iv-moves { display: none !important; }
+
+/* -- the keys ------------------------------------------------------------- */
+
+.iv-keys { grid-area: keys; display: flex; flex-direction: column; }
+.iv-key-row { display: flex; flex: 1 1 0; min-height: 0; }
+.iv-key-row + .iv-key-row { border-top: 1px solid var(--iv-line); }
+.iv-clock-keys { display: none; flex-direction: row; }
+.iv-in-clock-menu .iv-keys { display: none; }
+.iv-in-clock-menu .iv-clock-keys { display: flex; }
+#ivory #row-game-keys { display: none; }  /* the keys here press them */
+#ivory[data-view="more"] .iv-help { display: none; }  /* room for the lists; the lower row stays where it was */
+.iv-key {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: .3em;
+    min-width: 0;
+    padding: 0 2px;
+    border: 0;
+    border-left: 1px solid var(--iv-line);
+    border-radius: 0;
+    background: var(--iv-key);
+    color: var(--iv-ivory);
+    font-size: clamp(13px, min(2.5dvh, 1.32vw), 19px);
+    font-weight: 600;
+    line-height: 1.1;
+}
+.iv-key:first-child { border-left: 0; }
+.iv-key span { max-width: 100%; overflow: hidden; text-align: center; text-overflow: ellipsis; }
+.iv-steps .iv-key span { white-space: nowrap; }
+.iv-key:active { background: var(--iv-blue); color: #fff; }
+.iv-key:disabled { color: #837c6e; cursor: default; }
+@media (hover: hover) {
+    .iv-key:not(:disabled):hover { background: #3a3732; }
+}
+
+/* -- moves, analysis, book and games -------------------------------------- */
+
+.iv-more {
+    grid-area: more;
+    display: none;
+    flex-direction: column;
+    min-height: 0;
+    overflow-y: auto;
+    background: var(--iv-ivory);
+    color: var(--iv-black);
+}
+#ivory[data-view="more"] .iv-more { display: flex; }
+.iv-steps { display: flex; flex-shrink: 0; height: clamp(50px, 9dvh, 72px); }
+.iv-steps .iv-key { font-size: clamp(11px, 2dvh, 15px); }
+.iv-key.iv-attention { background: var(--iv-blue); color: #fff; }
+
+#ivory #right-panel {
+    flex: 1 0 300px;  /* on a low screen it scrolls */
+    max-width: none;
+    height: auto !important;
+    background: none;
+}
+#ivory #row-clock { display: none; }
+#ivory #right-panel .row { margin: 0; }
+#ivory #right-panel .row > * { padding: 0; }
+#ivory #right-panel .card {
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    box-shadow: none;
+    color: inherit;
+}
+#ivory #right-panel #row-movelist { flex: 1 1 0; min-height: 90px; max-height: none; }
+#ivory #right-panel #row-tabs { flex: 1.7 1 0; min-height: 0; max-height: none; }
+#ivory #right-panel #row-tabs .card { flex: 1 1 0; height: auto; min-height: 0; }
+#ivory .scroll_movelist { margin: 0; }
+#ivory .card-body { padding: 8px 14px; }
+#ivory #data { margin: 0 !important; }
+#ivory #data .card-header {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: var(--iv-black);
+}
+#ivory #data > .card-body { height: auto !important; }
+#ivory #picoMenuBtn { display: none; }
+#ivory .gameMoves, #ivory .bookMoves, #ivory .gameResult, #ivory #pgn,
+#ivory .comment, #ivory .gameVariation {
+    font-family: var(--iv-font);
+    font-size: clamp(16px, 2.6dvh, 20px) !important;
+    color: var(--iv-black);
+}
+#ivory .gameMoves { font-weight: 500; line-height: 1.6; }
+#ivory .gameMoves a { color: inherit; padding: .2em .1em; }
+#ivory .gameMoves .text-warning { background: var(--iv-blue); color: #fff !important; }
+#ivory .comment, #ivory .gameVariation { font-size: .9em !important; color: var(--iv-soft-on-ivory); }
+#ivory #pgn h4, #ivory #pgn h5 { font-size: 16px !important; }
+#ivory #pills-tab { margin: 0; }
+#ivory #pills-tab .nav-link {
+    min-height: 48px;
+    margin: 0;
+    padding: 0 4px !important;
+    border-radius: 0;
+    background: var(--iv-black);
+    box-shadow: none;
+    color: var(--iv-soft-on-black);
+    font-family: var(--iv-font);
+    font-size: clamp(13px, min(2.4dvh, 3.3vw), 18px) !important;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+}
+#ivory #pills-tab .nav-link.active { background: var(--iv-ivory); color: var(--iv-black); }
+#ivory .btn, #ivory .book-switch-btn {
+    min-height: 44px;
+    min-width: 44px;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    background: var(--iv-key) !important;
+    box-shadow: none !important;
+    color: var(--iv-ivory) !important;
+    font-family: var(--iv-font);
+    font-size: 15px !important;
+    letter-spacing: 0;
+    text-shadow: none;
+    text-transform: none;
+    transform: none;
+}
+#ivory .btn[aria-pressed="true"], #ivory .btn:active { background: var(--iv-blue) !important; color: #fff !important; }
+#ivory .btn i { color: inherit; }
+#ivory .analysis-toolbar { gap: 8px 14px; padding: 0 0 8px; border-color: #c4b99f; }
+#ivory .analysis-control-label { color: var(--iv-soft-on-ivory); font-size: 14px; }
+#ivory .scroll_engine, #ivory .scroll_obooklist { height: 100%; max-height: none; }
+#ivory #tutor .scroll_obooklist { padding: 0 !important; }
+#ivory :is(.list-group-item, .engine-name-badge, .move-number, .continuation-moves, .pv-moves, .depth-display) {
+    color: var(--iv-black) !important;
+    background: none;
+    border-color: #c4b99f;
+}
+#ivory .continuation-moves, #ivory .pv-moves, #ivory .move-number { font-size: 16px; }
+#ivory .first-move {
+    border: 0 !important;
+    border-radius: 0;
+    background: var(--iv-black) !important;
+    color: var(--iv-ivory) !important;
+}
+#ivory .list-group-item { padding: 10px 4px; font-size: 16px; }
+#ivory table { color: inherit; font-size: 16px !important; }
+#ivory table :is(th, td) {
+    height: 40px;
+    border-color: #c4b99f;
+    background: none !important;
+    box-shadow: none !important;
+    color: var(--iv-black) !important;
+    text-shadow: none;
+}
+#ivory table th { color: var(--iv-soft-on-ivory) !important; font-weight: 600; }
+#ivory #GameTable tbody tr:hover { background: var(--iv-ivory-2); transform: none; box-shadow: none; }
+#ivory #GameTable tbody tr.selected { background: #c9d6f6; }
+#ivory .alert { border: 0; border-radius: 0; background: var(--iv-ivory-2); color: var(--iv-black); }
+#ivory ::-webkit-scrollbar-thumb, #pico-menu-overlay ::-webkit-scrollbar-thumb { background: #8f8672; background-clip: content-box; }
+
+/* -- phones and tablets held upright --------------------------------------- */
+
+@media (orientation: portrait) {
+    #ivory {
+        --iv-row: clamp(60px, 7.4dvh, 92px);
+        --iv-half: clamp(64px, 12dvh, 200px);
+        --iv-say: clamp(56px, 8.3dvh, 88px);
+        --iv-board: max(280px, min(100vw - var(--iv-bar), calc(100dvh - var(--iv-checks) - var(--iv-keys) - var(--iv-say) - 2 * var(--iv-half))));
+        overflow-x: hidden;
+        overflow-y: auto;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    }
+    #ivory[data-view="game"] {
+        grid-template-rows: minmax(var(--iv-half), 1fr) auto var(--iv-say) minmax(var(--iv-half), 1fr) var(--iv-keys);
+        grid-template-areas: "top top" "board board" "say say" "below below" "keys keys";
+    }
+    #ivory[data-view="more"] {
+        grid-template-rows: auto clamp(64px, 9dvh, 110px) auto minmax(470px, 1fr) var(--iv-keys);
+        grid-template-areas: "board board" "top below" "say say" "more more" "keys keys";
+    }
+    .iv-board { justify-self: center; }
+    .iv-keys { position: sticky; bottom: 0; z-index: 4; }
+    .iv-head { font-size: clamp(16px, 2.1dvh, 26px); }
+    .iv-say-text { font-size: clamp(16px, 2.1dvh, 24px); }
+    .iv-say-move { font-size: calc(var(--iv-say) * .55); }
+    .iv-large .iv-say-text { font-size: clamp(22px, 3dvh, 36px); }
+    .iv-key { font-size: clamp(12px, min(1.6dvh, 3.1vw), 19px); }
+    .iv-steps { height: 56px; }
+    .iv-steps .iv-key { font-size: 11px; }
+}
+
+/* the dials stand above the board there, the move between them and the board */
+@media (orientation: portrait) {
+    #ivory.iv-hands[data-view="game"] {
+        --iv-clocks: clamp(150px, 26dvh, 420px);
+        --iv-board: max(260px, min(100vw - var(--iv-bar), calc(100dvh - var(--iv-checks) - var(--iv-keys) - var(--iv-say) - var(--iv-clocks))));
+        grid-template-rows: minmax(var(--iv-clocks), 1fr) var(--iv-say) auto var(--iv-keys);
+        grid-template-areas: "top below" "say say" "board board" "keys keys";
+    }
+    #ivory.iv-hands[data-view="game"] .iv-head { font-size: clamp(14px, 1.7dvh, 24px); }
+    #ivory.iv-hands[data-view="game"] .iv-space { flex-basis: clamp(24px, 3.8dvh, 54px); }
+}
+
+/* a narrow column: each word stands above its key */
+@media (max-width: 720px), (orientation: landscape) and (max-width: 1100px) {
+    #ivory .analysis-toolbar { display: flex; flex-wrap: nowrap; gap: 8px; }
+    #ivory .analysis-control-set { display: flex; flex: 1 1 0; flex-wrap: wrap; gap: 2px; min-width: 0; }
+    #ivory .analysis-control-label { flex: 0 0 100%; }
+    #ivory .analysis-toolbar .analysis-toolbar-btn { flex: 1 1 0; padding: 0 4px; font-size: 14px !important; white-space: nowrap; }
+}
+
+/* a screen with room for the moves beside the board */
+@media (orientation: landscape) and (min-height: 760px) {
+    .iv-moves:not(:empty) { display: block; }
+}
+
+/* -- the menu ------------------------------------------------------------- */
+
+#pico-menu-overlay { font-family: var(--iv-font); }
+.pico-sub-note { margin: 0; padding: 14px 20px; font-size: clamp(16px, 2.6dvh, 21px); line-height: 1.35; color: var(--iv-soft-on-black); }
+#pico-menu-overlay .pico-overlay-panel {
+    inset: 0;
+    width: auto;
+    max-height: none;
+    transform: none;
+    border-radius: 0;
+    background: var(--iv-black);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: none;
+    color: var(--iv-ivory);
+}
+.pico-overlay-header {
+    flex-shrink: 0;
+    gap: 0;
+    height: clamp(56px, 11.7dvh, 84px);
+    padding: 0 0 0 24px;
+    border: 0;
+    border-bottom: 3px solid var(--iv-black);
+    background: var(--iv-blue);
+    color: #fff;
+}
+.pico-overlay-title { display: none; }
+.pico-overlay-path { color: #fff; font-size: clamp(19px, 4.4dvh, 32px); font-weight: 700; }
+.pico-overlay-header :is(button, a) {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 100%;
+    min-width: 0;
+    margin: 0;
+    padding: 0 22px;
+    border: 0;
+    border-left: 1px solid rgba(255, 255, 255, .3);
+    border-radius: 0;
+    background: none;
+    color: #fff;
+    font-size: clamp(16px, 3dvh, 22px);
+    font-weight: 600;
+    opacity: 1;
+}
+.pico-overlay-header :is(button, a):is(:hover, :active) { background: rgba(0, 0, 0, .2); }
+.pico-overlay-header .fa { display: none; }
+#picoOverlayBack { order: -1; margin-left: -24px; margin-right: 24px; border-left: 0; border-right: 1px solid rgba(255, 255, 255, .3); }
+#picoOverlayBack:not([style*="none"]) ~ .iv-clock-menu { display: none; }
+#overlay-tiles #iv-tile-manual { display: none; }  /* a key on top instead, the trainer has its place */
+.pico-overlay-state {
+    max-width: none;
+    margin-right: 18px;
+    border: 0;
+    background: none;
+    color: #fff !important;
+    font-size: clamp(14px, 2.4dvh, 18px);
+}
+.pico-tile-grid {
+    flex: 1 1 0;
+    min-height: 0;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-rows: repeat(4, minmax(0, 1fr));
+    gap: 0;
+    background: none;
+}
+.pico-tile, .pico-sub-tile {
+    min-width: 0;
+    border-radius: 0;
+    background: var(--iv-black);
+    color: var(--iv-ivory);
+}
+.pico-tile {
+    justify-content: space-between;
+    align-items: stretch;
+    min-height: 0;
+    padding: clamp(6px, 2dvh, 18px) clamp(12px, 1.9vw, 26px);
+    text-align: left;
+}
+.pico-tile .iv-icon { width: clamp(24px, 5.6dvh, 46px); height: clamp(24px, 5.6dvh, 46px); stroke-width: 1.8; }
+.pico-tile-label { margin-top: auto; font-size: clamp(18px, 3.7dvh, 30px); font-weight: 700; line-height: 1.15; }
+.pico-tile-sub, .pico-sub-tile-sub {
+    overflow: hidden;
+    color: var(--iv-soft-on-black);
+    font-size: clamp(14px, 2.5dvh, 19px);
+    opacity: 1;
+    text-align: inherit;
+    text-overflow: ellipsis;
+}
+.pico-tile-sub { white-space: nowrap; }
+.pico-tile-sub:empty { display: none; }
+.pico-tile:hover, .pico-sub-tile:hover { background: #2b2926; color: var(--iv-ivory); }
+#ovl-engine-cat-grid { display: flex; }
+#ovl-engine-cat-grid[style*="none"] { flex: 0 0 0; }
+.pico-subpanel .pico-tile-grid { min-height: 100%; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(84px, 1fr)); }
+.pico-subpanel .pico-tile { align-items: center; justify-content: center; text-align: center; }
+.pico-subpanel .pico-tile-label { margin: 0; }
+/* the squares of a board, four in a row */
+.pico-tile:nth-child(8n + 1), .pico-tile:nth-child(8n + 3), .pico-tile:nth-child(8n + 6), .pico-tile:nth-child(8n),
+.pico-sub-tile:nth-child(odd) { background: var(--iv-ivory); color: var(--iv-black); }
+.pico-tile:is(:nth-child(8n + 1), :nth-child(8n + 3), :nth-child(8n + 6), :nth-child(8n)):hover,
+.pico-sub-tile:nth-child(odd):hover { background: #fffaeb; color: var(--iv-black); }
+.pico-tile:is(:nth-child(8n + 1), :nth-child(8n + 3), :nth-child(8n + 6), :nth-child(8n)) .pico-tile-sub,
+.pico-sub-tile:nth-child(odd) .pico-sub-tile-sub { color: var(--iv-soft-on-ivory); }
+.pico-subpanel .pico-tile:nth-child(odd) { background: var(--iv-ivory); color: var(--iv-black); }
+.pico-subpanel .pico-tile:nth-child(even) { background: var(--iv-black); color: var(--iv-ivory); }
+.pico-subpanel .pico-tile:nth-child(odd) .pico-tile-sub { color: var(--iv-soft-on-ivory); }
+.pico-subpanel .pico-tile:nth-child(even) .pico-tile-sub { color: var(--iv-soft-on-black); }
+#pico-menu-overlay :is(.pico-tile, .pico-sub-tile):active { background: var(--iv-blue); color: #fff; }
+
+.pico-subpanel { background: var(--iv-black); }
+.pico-subpanel > div { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+.pico-subpanel > .pico-picker-col { padding: 14px 20px; }
+.pico-sub-tile-grid {
+    min-height: 100%;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-auto-rows: minmax(84px, 1fr);
+    gap: 0;
+    background: none;
+}
+/* more than nine things: four in a row, all on one page, colours as on a board */
+.pico-sub-tile-grid.iv-many { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: minmax(80px, 1fr); }
+.iv-many .pico-sub-tile:is(:nth-child(8n + 6), :nth-child(8n)) { background: var(--iv-ivory); color: var(--iv-black); }
+.iv-many .pico-sub-tile:is(:nth-child(8n + 6), :nth-child(8n)) .pico-sub-tile-sub { color: var(--iv-soft-on-ivory); }
+.iv-many .pico-sub-tile:is(:nth-child(8n + 5), :nth-child(8n + 7)) { background: var(--iv-black); color: var(--iv-ivory); }
+.iv-many .pico-sub-tile:is(:nth-child(8n + 5), :nth-child(8n + 7)) .pico-sub-tile-sub { color: var(--iv-soft-on-black); }
+.pico-subpanel > div > div:not([class]):has(> .pico-sub-tile-grid) { height: 100%; }
+.pico-subpanel > div > div:has(> .pico-sub-note) { display: flex; flex-direction: column; }
+.pico-sub-note + .pico-sub-tile-grid { flex: 1 1 0; height: auto; }
+.pico-sub-tile { min-height: 0; padding: 10px 14px; }
+.pico-sub-tile-label { max-width: 100%; font-size: clamp(17px, 3.9dvh, 28px); font-weight: 700; overflow-wrap: anywhere; }
+.pico-sub-tile.pico-nav-tile { opacity: 1; font-size: clamp(17px, 3.9dvh, 28px); font-weight: 700; }
+.pico-sub-tile.pico-nav-tile:nth-child(even) { background: var(--iv-black); color: var(--iv-ivory); }
+.pico-subpanel .pico-empty-tile { opacity: 1; background: #1e1c19; cursor: default; pointer-events: none; }
+.pico-subpanel .pico-empty-tile:nth-child(odd) { background: #d9d0b9; }
+#pico-menu-overlay :is(.pico-tile, .pico-sub-tile).selected {
+    outline: 1px solid rgba(255, 255, 255, .4);
+    outline-offset: -1px;
+    background: var(--iv-blue);
+    color: #fff;
+}
+#pico-menu-overlay .selected :is(.pico-tile-sub, .pico-sub-tile-sub) { color: #fff; }
+#pico-menu-overlay .pico-sub-tile:disabled { opacity: 1 !important; }
+#pico-menu-overlay .pico-sub-tile:disabled > * { opacity: .45; }
+.pico-picker-item {
+    border: 0;
+    border-bottom: 1px solid var(--iv-line);
+    border-radius: 0;
+    background: none;
+    font-size: 20px;
+    font-weight: 600;
+}
+.pico-picker-item:hover { background: #2b2926; }
+.pico-picker-item.selected { background: var(--iv-blue); color: #fff; }
+.pico-picker-item.selected::after { color: #fff; }
+.pico-engine-picker-row { gap: 0; }
+.pico-engine-favorite,
+.pico-engine-favorite[aria-pressed="true"] {
+    flex-basis: 64px;
+    border-radius: 0;
+    background: var(--iv-key);
+    color: var(--iv-ivory);
+    font-size: 28px;
+}
+.pico-engine-favorite:hover { background: var(--iv-line); }
+.pico-picker-item .picker-sub { color: var(--iv-soft-on-black); font-size: 16px; font-weight: 500; opacity: 1; }
+.pico-picker-item.selected .picker-sub { color: #fff; }
+.pico-slider-wrap { max-width: 900px; margin: 0 auto; padding: 8dvh 32px; }
+.pico-slider-readout { font-size: 48px; }
+.pico-slider-sub, .pico-slider-ends { font-size: 18px; opacity: 1; }
+.pico-picker-col-label { color: var(--iv-soft-on-black); font-size: 15px; letter-spacing: 0; opacity: 1; text-transform: none; }
+.pico-system-info-list { padding: 24px; font-size: 20px; }
+#pico-menu-overlay #pico-footer {
+    padding: 6px 24px;
+    border-top: 1px solid var(--iv-line);
+    background: var(--iv-black);
+    color: var(--iv-soft-on-black);
+    font-size: 15px;
+}
+#pico-menu-overlay :is(.footer-status, .footer-version, .footer-battery) { color: inherit; }
+
+@media (max-width: 720px) {
+    .pico-overlay-header { padding-left: 14px; }
+    .pico-overlay-header :is(button, a) { padding: 0 12px; font-size: 15px; gap: 6px; }
+    .pico-overlay-path { font-size: 18px; }
+    .pico-overlay-state { display: none; }
+    #picoOverlayBack { margin-left: -14px; margin-right: 12px; }
+    .pico-tile-label { font-size: 18px; }
+    .pico-tile-sub, .pico-sub-tile-sub { font-size: 14px; }
+    .pico-sub-tile-label, .pico-sub-tile.pico-nav-tile { font-size: 17px; }
+    .pico-sub-tile { padding: 8px 6px; }
+}
+/* a low screen: two lines of words need the room; on a phone on its side there is none for the small ones */
+@media (orientation: landscape) and (max-height: 640px) {
+    .pico-tile { padding-top: 8px; padding-bottom: 8px; }
+    .pico-tile .iv-icon { width: 26px; height: 26px; }
+}
+@media (orientation: landscape) and (max-height: 480px) {
+    #overlay-tiles .pico-tile-sub { display: none; }
+}
+/* upright: on a phone two in a row, eight rows */
+@media (orientation: portrait) and (max-width: 720px) {
+    .pico-tile-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-rows: repeat(8, minmax(64px, 1fr));
+        overflow-y: auto;
+    }
+    .pico-tile { padding: 8px 12px; }
+    .pico-tile .iv-icon { position: absolute; top: 10px; right: 10px; }
+    .pico-tile { position: relative; justify-content: center; }
+    .pico-tile-label { margin: 0; padding-right: 36px; }
+    .pico-tile:is(:nth-child(4n + 1), :nth-child(4n)) { background: var(--iv-ivory) !important; color: var(--iv-black) !important; }
+    .pico-tile:is(:nth-child(4n + 2), :nth-child(4n + 3)) { background: var(--iv-black) !important; color: var(--iv-ivory) !important; }
+    .pico-tile:is(:nth-child(4n + 1), :nth-child(4n)) .pico-tile-sub { color: var(--iv-soft-on-ivory) !important; }
+    .pico-tile:is(:nth-child(4n + 2), :nth-child(4n + 3)) .pico-tile-sub { color: var(--iv-soft-on-black) !important; }
+    .pico-sub-tile-grid.iv-many { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .iv-many .pico-sub-tile:is(:nth-child(4n + 1), :nth-child(4n)) { background: var(--iv-ivory); color: var(--iv-black); }
+    .iv-many .pico-sub-tile:is(:nth-child(4n + 1), :nth-child(4n)) .pico-sub-tile-sub { color: var(--iv-soft-on-ivory); }
+    .iv-many .pico-sub-tile:is(:nth-child(4n + 2), :nth-child(4n + 3)) { background: var(--iv-black); color: var(--iv-ivory); }
+    .iv-many .pico-sub-tile:is(:nth-child(4n + 2), :nth-child(4n + 3)) .pico-sub-tile-sub { color: var(--iv-soft-on-black); }
+}
+
+/* -- a computer with a mouse: the menu stands at the side, the lists stay --- */
+
+.iv-rail { display: none; }
+.iv-desk { --iv-rail: clamp(184px, 15vw, 250px); }
+.iv-desk #ivory {
+    --iv-row: clamp(50px, 7dvh, 72px);
+    --iv-board: min(100dvh - var(--iv-checks), 100vw - var(--iv-rail) - 440px);
+    --iv-keys: calc(2 * var(--iv-row)) !important;
+    grid-template-columns: var(--iv-rail) auto minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr) var(--iv-keys);
+    grid-template-areas: "rail board top below" "rail board say say" "rail board more more" "rail board keys keys";
+}
+.iv-desk #ivory .iv-help { display: flex; }
+.iv-desk .iv-keys { container-type: inline-size; }
+.iv-desk .iv-key { flex-direction: row; gap: .5em; font-size: clamp(13px, 1vw, 17px); }
+.iv-desk .iv-help .iv-key { flex-direction: column; gap: 2px; font-size: 12px; line-height: 1.1; }
+@container (min-width: 680px) {
+    .iv-desk .iv-help .iv-key { flex-direction: row; gap: .5em; font-size: clamp(13px, 1vw, 17px); }
+}
+.iv-desk .iv-key-row .iv-key[data-key="history"], .iv-desk .iv-key-row .iv-key[data-key="menu"] { display: none; }
+.iv-desk .iv-steps { height: 46px; }
+.iv-desk .iv-steps .iv-key span { display: none; }
+.iv-desk #ivory[data-view="more"] .iv-head { font-size: clamp(15px, 2.2dvh, 21px); }
+.iv-desk #ivory[data-view="more"] .iv-space { flex-basis: clamp(40px, 9dvh, 96px); }
+.iv-desk #ivory.iv-hands .iv-clock { align-items: center; gap: 6px; padding: 10px 8px 6px; }
+.iv-desk #ivory.iv-hands .iv-head { justify-content: center; width: 100%; }
+.iv-desk #ivory.iv-hands .iv-dial {
+    display: flex;
+    flex: 0 0 min(26dvh, 14vw);
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    container-type: size;
+}
+.iv-desk #ivory.iv-hands .iv-space { flex-basis: clamp(26px, 5dvh, 50px); width: 100%; }
+.iv-desk #ivory.iv-hands .iv-time { justify-content: center; }
+.iv-desk #ivory.iv-hands.iv-no-digits .iv-space { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+.iv-desk .iv-rail {
+    grid-area: rail;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    padding-bottom: 8px;
+    overflow-y: auto;
+    border-right: 1px solid var(--iv-line);
+    background: var(--iv-black);
+}
+.iv-rail h2 {
+    flex-shrink: 0;
+    margin: clamp(6px, 1.6dvh, 18px) 0 2px;
+    padding: 0 16px;
+    color: var(--iv-soft-on-black);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 600;
+}
+.iv-rail-key {
+    display: flex;
+    flex: 1 1 0;
+    align-items: center;
+    gap: 10px;
+    min-height: 28px;
+    max-height: 50px;
+    padding: 0 6px 0 14px;
+    border: 0;
+    background: none;
+    color: var(--iv-ivory);
+    font-size: clamp(15px, 2dvh, 18px);
+    font-weight: 600;
+    text-align: left;
+}
+.iv-rail-key .iv-icon { width: 20px; height: 20px; }
+.iv-rail-key span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.iv-rail-key:hover { background: #3a3732; }
+.iv-rail-key.iv-open { background: var(--iv-blue); color: #fff; }
+/* a page of the menu lies over the board; clocks and moves can still be seen */
+.iv-desk #pico-menu-overlay { left: var(--iv-rail); }
+.iv-desk #pico-menu-overlay .pico-overlay-backdrop { background: none; }
+.iv-desk #pico-menu-overlay .pico-overlay-panel { right: auto; width: min(100dvh, 100vw - var(--iv-rail) - 440px); }
+.iv-desk .pico-overlay-header { height: 60px; }
+.iv-desk .pico-sub-tile { padding: 8px 6px; }
+.iv-desk .pico-sub-tile-label { font-size: clamp(16px, min(3.4dvh, 1.35vw), 25px); }
+.iv-desk .iv-clock-menu, .iv-desk .pico-overlay-state { display: none; }

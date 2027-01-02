@@ -87,6 +87,8 @@ ENGINE_VARIANT="small"
 SKIP_ENGINES=false
 INSTALL_DGTPI=false
 INSTALL_DGT3000=false
+# Steps that failed but must not stop the rest of the update; reported at the end.
+INSTALL_ERRORS=""
 EXPLICIT_ENGINE_VARIANT=false
 INSTALL_KIOSK=false
 INSTALL_PI3_BT=false
@@ -270,6 +272,14 @@ remove_dgtpi_clock_timing() {
 remove_dgtpi_clock_support() {
     dgtpi_service=/etc/systemd/system/dgtpi.service
 
+    for clock_unit in picochess-dgtpi.socket picochess-dgtpi.service; do
+        if [ -e "/etc/systemd/system/$clock_unit" ]; then
+            systemctl disable --now "$clock_unit" >/dev/null 2>&1 || true
+            rm -f "/etc/systemd/system/$clock_unit"
+            echo "Removed $clock_unit for standalone DGT3000 mode."
+        fi
+    done
+
     if systemctl is-enabled dgtpi.service >/dev/null 2>&1; then
         if ! systemctl disable dgtpi.service; then
             echo "Error: could not disable legacy dgtpi.service." >&2
@@ -293,6 +303,101 @@ remove_dgtpi_clock_support() {
 
     remove_dgtpi_clock_timing
 }
+
+# BEGIN engine selection (kept identical in both standalone installers)
+select_engine_package() {
+    COMPAT=false
+    glibc=$(getconf GNU_LIBC_VERSION 2>/dev/null |
+        awk '$1 == "glibc" && $2 ~ /^[0-9]+\.[0-9]+$/ {print $2}')
+    case "$ARCH:$ENGINE_VARIANT" in
+        aarch64:small) required_cxx=GLIBCXX_3.4.30 ;;
+        *) required_cxx=GLIBCXX_3.4.32 ;;
+    esac
+
+    # ldconfig may be outside the install user's PATH. Ignore 32-bit entries.
+    libstdcpp=$(PATH="$PATH:/usr/sbin:/sbin" LC_ALL=C ldconfig -p 2>/dev/null |
+        awk '$1 == "libstdc++.so.6" && /libc6,(x86-64|AArch64)/ {print $NF; exit}')
+    # Compare numeric components, including versions such as 2.9 and 2.100.
+    if [ -n "$glibc" ]; then
+        major=${glibc%.*}
+        minor=${glibc#*.}
+        if [ "$major" -lt 2 ] || { [ "$major" -eq 2 ] && [ "$minor" -lt 34 ]; }; then
+            echo "Error: glibc $glibc is too old. Even the historical engines need glibc 2.34." >&2
+            return 1
+        fi
+    fi
+    if [ -r "$libstdcpp" ] && ! LC_ALL=C grep -aFq GLIBCXX_3.4.30 "$libstdcpp"; then
+        echo "Error: even the historical engines need libstdc++ with GLIBCXX_3.4.30." >&2
+        return 1
+    fi
+    if [ -n "$glibc" ] && [ "$major" -eq 2 ] && [ "$minor" -lt 38 ]; then
+        COMPAT=true
+    elif [ -r "$libstdcpp" ] && ! LC_ALL=C grep -aFq "$required_cxx" "$libstdcpp"; then
+        COMPAT=true
+    elif [ -z "$glibc" ] || [ ! -r "$libstdcpp" ]; then
+        echo "Warning: incomplete Linux runtime detection. Keeping current packages." >&2
+    fi
+
+    if [ "$COMPAT" != true ] || [ "$ARCH:$ENGINE_VARIANT" != x86_64:large ]; then
+        return 0
+    fi
+    if [ "$1" = "--confirmed-limited" ] && [ -t 0 ]; then
+        return 0
+    fi
+    cat >&2 <<EOF_WARNING
+
+WARNING: Limited engine compatibility on x86_64 (glibc ${glibc:-unknown})
+
+The v4.4.1 large package needs glibc 2.38 and GLIBCXX_3.4.32 for full support.
+MAME and some chess engines may fail to start with the detected libraries.
+EOF_WARNING
+    if [ ! -t 0 ]; then
+        echo "Error: non-interactive installation cancelled. Run again with small for Bookworm." >&2
+        return 1
+    fi
+    case "$2" in
+        main)
+            echo "Small keeps existing engines. Large backs them up and reinstalls them." >&2 ;;
+        updater)
+            echo "A large update stops before replacing files if MAME fails its startup check." >&2 ;;
+    esac
+    cat >&2 <<EOF_OPTIONS
+
+  1. Use the small package (recommended)
+  2. Install the latest large package (v4.4.1) despite library requirements
+  3. Cancel installation
+
+EOF_OPTIONS
+    while true; do
+        printf 'Selection [1]: ' >&2
+        IFS= read -r choice || choice=3
+        case "$choice" in
+            ""|1) ENGINE_VARIANT=small; return 0 ;;
+            2) return 0 ;;
+            3) echo "Installation cancelled." >&2; return 1 ;;
+            *) echo "Enter 1, 2 or 3." >&2 ;;
+        esac
+    done
+}
+# END engine selection
+
+engines_present() {
+    arch_dir="$REPO_DIR/engines/$(uname -m)"
+    [ -d "$arch_dir" ] && find "$arch_dir" -mindepth 1 -type f -print -quit | grep -q .
+}
+
+# This script can run before the repository exists. Decide before apt or backup.
+ENGINE_CONFIRMATION=
+if [ "$SKIP_ENGINES" = false ]; then
+    ARCH=$(uname -m)
+    # A source-only update that preserves existing engines needs no runtime check.
+    if [ "$ENGINE_VARIANT" = large ] || ! engines_present; then
+        select_engine_package "" main || exit 1
+        if [ "$ARCH:$COMPAT:$ENGINE_VARIANT" = x86_64:true:large ]; then
+            ENGINE_CONFIRMATION=--confirmed-limited
+        fi
+    fi
+fi
 
 if [ "$SKIP_UPDATE" = false ]; then
     echo "starting by upgrading system before installing picochess"
@@ -324,6 +429,15 @@ apt -y install libsndfile1 libportaudio2
 apt -y install unclutter
 # for mame_emulation we need xdotool (X11) and ydotool (Wayland-compatible key injection)
 apt -y install xdotool
+# Optional window tools and bindings for the retro artwork overlay.
+if ! apt -y install wlrctl; then
+    echo "Warning: failed to install package 'wlrctl'; the labwc overlay may be unavailable." >&2
+fi
+for overlay_package in python3-gi gir1.2-gtklayershell-0.1 gir1.2-wnck-3.0; do
+    if ! apt -y install "$overlay_package"; then
+        echo "Warning: failed to install package '$overlay_package'; the corresponding retro artwork overlay may be unavailable." >&2
+    fi
+done
 if apt-cache show ydotool >/dev/null 2>&1; then
     if apt -y install ydotool; then
         YDOTOOL_INSTALLED=true
@@ -367,6 +481,19 @@ if [ "$YDOTOOL_INSTALLED" = true ]; then
     else
         echo "Warning: ydotool.service not found; installed ydotool without enabling its user service." >&2
     fi
+fi
+# DGT and other e-boards: /dev/rfcomm* (Bluetooth) and /dev/ttyACM*/ttyUSB* are root:dialout 0660.
+DIALOUT_RELOGIN_REQUIRED=false
+if getent group dialout >/dev/null 2>&1; then
+    case " $(id -nG "$INSTALL_USER" 2>/dev/null) " in
+        *" dialout "*) ;;
+        *)
+            usermod -aG dialout "$INSTALL_USER"
+            DIALOUT_RELOGIN_REQUIRED=true
+            ;;
+    esac
+else
+    echo "Warning: group 'dialout' not found; e-boards on serial or Bluetooth ports may not connect." >&2
 fi
 # following lines are for running leela-chess-zero
 apt -y install libopenblas-dev
@@ -531,23 +658,18 @@ if [ "$SKIP_ENGINES" = true ]; then
 elif [ -f install-engines.sh ]; then
     cd "$REPO_DIR" || exit 1
     chmod +x install-engines.sh 2>/dev/null
-    ARCH_DIR="$REPO_DIR/engines/$(uname -m)"
-    ENGINES_PRESENT=false
-    if [ -d "$ARCH_DIR" ] && find "$ARCH_DIR" -mindepth 1 -type f -print -quit | grep -q .; then
-        ENGINES_PRESENT=true
-    fi
-    if [ "$ENGINES_PRESENT" = true ]; then
+    if engines_present; then
         if [ "$EXPLICIT_ENGINE_VARIANT" = true ] && [ "$ENGINE_VARIANT" = "large" ]; then
             echo "Engines present for $(uname -m) and variant explicitly requested ($ENGINE_VARIANT)"
             if [ -f move-engines-to-backup.sh ]; then
                 chmod +x move-engines-to-backup.sh 2>/dev/null
                 echo "Backing up existing engines"
-                sudo -u "$INSTALL_USER" ./move-engines-to-backup.sh
+                sudo -u "$INSTALL_USER" ./move-engines-to-backup.sh || exit 1
             else
                 echo "move-engines-to-backup.sh missing — proceeding without backup." >&2
             fi
             echo "Installing engines variant: $ENGINE_VARIANT"
-            sudo -u "$INSTALL_USER" ./install-engines.sh "$ENGINE_VARIANT"
+            sudo -u "$INSTALL_USER" ./install-engines.sh "$ENGINE_VARIANT" ${ENGINE_CONFIRMATION:+"$ENGINE_CONFIRMATION"} || exit 1
             # fork: the download brings no ROMs, keep the ones this computer had
             sudo -u "$INSTALL_USER" sh ./restore-engines-from-backup.sh roms ||
                 echo "Warning: ROMs could not be restored, they are still in the backup." >&2
@@ -556,7 +678,7 @@ elif [ -f install-engines.sh ]; then
         fi
     else
         echo "No engines detected for $(uname -m) - installing variant: $ENGINE_VARIANT"
-        sudo -u "$INSTALL_USER" ./install-engines.sh "$ENGINE_VARIANT"
+        sudo -u "$INSTALL_USER" ./install-engines.sh "$ENGINE_VARIANT" ${ENGINE_CONFIRMATION:+"$ENGINE_CONFIRMATION"} || exit 1
     fi
 else
     echo "install-engines.sh missing — cannot install engines."
@@ -705,15 +827,31 @@ fi
 
 # Install DGTPi clock support, or remove legacy GPIO support when the explicit
 # standalone DGT3000 profile is selected.
-if [ "$INSTALL_DGTPI" = true ]; then
-    echo "DGTPi flag set - installing DGTPi clock support"
-    configure_dgtpi_clock_timing
+install_dgtpi_clock() {
     if [ -f "$REPO_DIR/install-dgtpi-clock.sh" ]; then
         cd "$REPO_DIR" || exit 1
         chmod +x install-dgtpi-clock.sh 2>/dev/null
-        ./install-dgtpi-clock.sh
+        INSTALL_USER="$INSTALL_USER" ./install-dgtpi-clock.sh
     else
-        echo "Warning: install-dgtpi-clock.sh not found; skipping DGTPi clock install" >&2
+        echo "Error: install-dgtpi-clock.sh not found" >&2
+        return 1
+    fi
+}
+# A failed clock install keeps the old clock rights (see setcap below) and
+# fails the update at the end, after every other step has run.
+if [ "$INSTALL_DGTPI" = true ]; then
+    echo "DGTPi flag set - installing DGTPi clock support"
+    configure_dgtpi_clock_timing
+    install_dgtpi_clock || INSTALL_ERRORS="$INSTALL_ERRORS dgtpi-clock"
+elif [ "$INSTALL_DGT3000" != true ] && { [ -f /etc/systemd/system/dgtpi.service ] || \
+        ini_setting_is_true "$REPO_DIR/picochess.ini" dgtpi; }; then
+    # An update runs without the dgtpi flag; PicoChess no longer has clock
+    # rights itself, so an existing DGTPi needs the clock service too.
+    if [ -f "$REPO_DIR/etc/$(uname -m)/dgtpicom" ]; then
+        echo "Existing DGTPi setup found - updating DGTPi clock support"
+        install_dgtpi_clock || INSTALL_ERRORS="$INSTALL_ERRORS dgtpi-clock"
+    else
+        echo "Warning: dgtpi is set, but there is no DGTPi clock driver for $(uname -m); skipping" >&2
     fi
 elif [ "$INSTALL_DGT3000" = true ]; then
     echo "Standalone DGT3000 flag set - removing legacy DGTPi GPIO support"
@@ -783,14 +921,22 @@ if [ -n "$INSTALL_USER_ID" ]; then
         -e "s|^Environment=\"XAUTHORITY=.*\"|Environment=\"XAUTHORITY=$INSTALL_USER_HOME/.Xauthority\"|" \
         -e "s|^Environment=\"XDG_RUNTIME_DIR=.*\"|Environment=\"XDG_RUNTIME_DIR=/run/user/$INSTALL_USER_ID\"|" \
         -e "s|^User=.*|User=$INSTALL_USER|" \
-        -e "s|^Group=.*|Group=$INSTALL_USER|" \
+        -e "s|^Group=.*|Group=$(id -gn "$INSTALL_USER")|" \
         /etc/systemd/system/picochess.service
 fi
 ln -sf "$REPO_DIR/gamesdb/$(uname -m)/tcscid" "$REPO_DIR/gamesdb/tcscid"
 cp etc/gamesdb.service /etc/systemd/system/
-cp etc/picochess-update.service /etc/systemd/system/
-cp etc/run-picochess-if-flagged.sh /usr/local/bin/
-chmod +x /usr/local/bin/run-picochess-if-flagged.sh
+# Fork: an appliance has an updater of its own (docs/appliance.md). This one would run scripts of the user as root.
+if [ -f /etc/picochess-appliance.conf ]; then
+    BOOT_UPDATER=false
+    systemctl disable picochess-update.service 2>/dev/null
+    rm -f /etc/systemd/system/picochess-update.service /usr/local/bin/run-picochess-if-flagged.sh
+else
+    BOOT_UPDATER=true
+    cp etc/picochess-update.service /etc/systemd/system/
+    cp etc/run-picochess-if-flagged.sh /usr/local/bin/
+    chmod +x /usr/local/bin/run-picochess-if-flagged.sh
+fi
 # output of these util scripts are used directly in the update python code
 # but developers can also use them as utilities from command line
 chmod +x "$REPO_DIR/check-update-status.sh"
@@ -806,68 +952,51 @@ chown root:root /var/log/picochess-*
 systemctl daemon-reload
 systemctl enable picochess.service
 systemctl enable gamesdb.service
-systemctl enable picochess-update.service
+if [ "$BOOT_UPDATER" = true ]; then
+    systemctl enable picochess-update.service
+fi
 
 # setcap for DGT board, bluetooth etc
 echo " ------- setcap start ------- "
-echo "after each system update we need to rerun the cap_net rights"
-echo "giving bluetooth rights so that communication works to DGT board etc"
-# dynamically detect the Python binary in the venv
-VENV_PYTHON=$(readlink -f "$REPO_DIR/venv/bin/python")
-echo "Debug: Using venv python at $VENV_PYTHON"
-# get python version string like python3.13
-PYVER=$($VENV_PYTHON -c 'import sys; print("python%d.%d" % sys.version_info[:2])')
-echo "Debug: Detected python version: $PYVER"
-# construct the path to bluepy-helper dynamically
-BLUEPY_HELPER="$REPO_DIR/venv/lib/$PYVER/site-packages/bluepy/bluepy-helper"
-echo "Debug: Bluepy helper path: $BLUEPY_HELPER"
-ARCH=$(uname -m)
-echo "Debug: Detected arch: $ARCH"
-if [ "$ARCH" = "aarch64" ]; then
-    # apply capabilities if the helper exists
-    if [ -f "$BLUEPY_HELPER" ]; then
-        setcap 'cap_net_raw,cap_net_admin+eip' "$BLUEPY_HELPER" || \
-            echo "Warning: setcap failed for $BLUEPY_HELPER" >&2
-    else
-        echo "Warning: $BLUEPY_HELPER not found, skipping setcap" >&2
+# Port 80 comes from AmbientCapabilities in picochess.service and the DGTPi
+# clock from picochess-dgtpi.service. Remove the file capabilities older
+# installers put on the shared interpreter, which gave them to every local
+# user's python3.
+drop_python_caps() {
+    case "$(basename "$1")" in
+        python3*) ;;
+        *) return 0 ;;  # never strip rights from a file the venv link was pointed at
+    esac
+    if [ -x "$1" ] && [ -n "$(getcap "$1" 2>/dev/null)" ]; then
+        setcap -r "$1" || echo "Warning: could not remove capabilities from $1" >&2
     fi
-    # apply capabilities to venv python, continue even if it fails
-    if [ -x "$VENV_PYTHON" ]; then
-        setcap 'cap_sys_boot,cap_net_bind_service,cap_sys_rawio,cap_dac_override+eip' "$VENV_PYTHON" || \
-            echo "Warning: setcap failed for $VENV_PYTHON" >&2
-    else
-        echo "Warning: venv python $VENV_PYTHON not found or not executable" >&2
-    fi
-elif [ "$ARCH" = "x86_64" ]; then
-    # minimal capabilities for non-DGTPi installs (port 80)
-    # apply capabilities if the helper exists
-    if [ -f "$BLUEPY_HELPER" ]; then
-        setcap 'cap_net_raw,cap_net_admin+eip' "$BLUEPY_HELPER" || \
-            echo "Warning: setcap failed for $BLUEPY_HELPER" >&2
-    else
-        echo "Warning: $BLUEPY_HELPER not found, skipping setcap" >&2
-    fi
-    if [ -x "$VENV_PYTHON" ]; then
-        setcap 'cap_sys_boot,cap_net_bind_service,cap_sys_rawio,cap_dac_override-eip' "$VENV_PYTHON" || \
-            echo "Warning: setcap failed for $VENV_PYTHON" >&2
-    else
-        echo "Warning: venv python $VENV_PYTHON not found or not executable" >&2
-    fi
-    SYS_PYTHON=$(readlink -f "$(command -v python3 2>/dev/null)")
-    if [ -n "$SYS_PYTHON" ] && [ -x "$SYS_PYTHON" ]; then
-        setcap 'cap_net_bind_service=+ep' "$SYS_PYTHON" || \
-            echo "Warning: setcap failed for $SYS_PYTHON" >&2
-    else
-        echo "Warning: system python3 not found or not executable" >&2
-    fi
+}
+case "$INSTALL_ERRORS" in
+    *dgtpi-clock*)
+        echo "Keeping the Python capabilities: the DGTPi clock service is not installed." >&2
+        ;;
+    *)
+        drop_python_caps "$(readlink -f "$REPO_DIR/venv/bin/python")"
+        drop_python_caps "$(readlink -f "$(command -v python3 2>/dev/null)" 2>/dev/null)"
+        ;;
+esac
+# Bluetooth rights go to a root-owned bluepy-helper built from pinned source,
+# not to the copy in the user-owned venv. Take them from the venv copy only
+# once the root-owned helper is in place.
+if INSTALL_USER="$INSTALL_USER" sh "$REPO_DIR/install-bluepy-helper.sh"; then
+    for venv_helper in "$REPO_DIR"/venv/lib/python*/site-packages/bluepy/bluepy-helper; do
+        if [ -f "$venv_helper" ] && [ -n "$(getcap "$venv_helper" 2>/dev/null)" ]; then
+            setcap -r "$venv_helper" || echo "Warning: could not remove capabilities from $venv_helper" >&2
+        fi
+    done
+elif [ -x /usr/local/libexec/picochess/bluepy-helper ] || \
+        [ -n "$(getcap "$REPO_DIR"/venv/lib/python*/site-packages/bluepy/bluepy-helper 2>/dev/null)" ]; then
+    # Bluetooth worked before this update and still does with the old helper;
+    # fail at the end so the boot updater reports it and tries again.
+    echo "Error: bluepy-helper update failed; the previous Bluetooth helper is unchanged." >&2
+    INSTALL_ERRORS="$INSTALL_ERRORS bluepy-helper"
 else
-    echo "Warning: Unsupported arch '$ARCH', applying minimal net_bind_service only" >&2
-    if [ -x "$VENV_PYTHON" ]; then
-        setcap 'cap_net_bind_service=+ep' "$VENV_PYTHON" || \
-            echo "Warning: setcap failed for $VENV_PYTHON" >&2
-    else
-        echo "Warning: venv python $VENV_PYTHON not found or not executable" >&2
-    fi
+    echo "Warning: bluepy-helper was not installed; Bluetooth e-boards will not connect." >&2
 fi
 echo " ------- setcap end ------- "
 
@@ -895,6 +1024,11 @@ if [ -f "$REPO_DIR/enable-dgt-bt-reconnect.sh" ]; then
 else
     echo "Warning: enable-dgt-bt-reconnect.sh not found; skipping." >&2
 fi
+# Older enable-wifi-setup.sh versions allowed any nmcli command; narrow an existing rule.
+if [ -f /etc/sudoers.d/picochess-nmcli ]; then
+    SUDO_USER="$INSTALL_USER" sh "$REPO_DIR/enable-wifi-setup.sh" || \
+        echo "Warning: enable-wifi-setup.sh failed; Wi-Fi setup from the web page may need manual setup." >&2
+fi
 
 # backup folder ownership fix
 echo "Fixing ownership for backup folders - in case user has run install-engines as sudo"
@@ -903,6 +1037,9 @@ chown -R "$INSTALL_USER:$INSTALL_USER" "$BACKUP_DIR_BASE" 2>/dev/null || true
 echo "Picochess installation complete. Please reboot"
 if [ "$YDOTOOL_INSTALLED" = true ] && [ "$YDOTOOL_RELOGIN_REQUIRED" = true ]; then
     echo "ydotool note: reboot or log out/in so user '$INSTALL_USER' picks up the new input-group membership."
+fi
+if [ "$DIALOUT_RELOGIN_REQUIRED" = true ]; then
+    echo "e-board note: user '$INSTALL_USER' was added to the dialout group; it applies after reboot (or service restart / new login)."
 fi
 if [ "$INSTALL_DGTPI" = true ]; then
     echo "DGTPi note: clock service and boot clock timing were configured."
@@ -926,4 +1063,15 @@ if [ "$ENGINE_VARIANT" = "large" ] && [ -f "$REPO_DIR/licenses/notice.en.txt" ];
     cat "$REPO_DIR/licenses/notice.en.txt"
 fi
 
+# Fork: the code with which another device makes the first administrator, see docs/accounts.md.
+# Nothing is shown when there is one already, and nothing here may stop the installation.
+echo " ------- "
+# The code is for the eyes at the terminal, not for a log file.
+{ [ -t 1 ] && (cd "$REPO_DIR" && sudo -H -u "$INSTALL_USER" "$REPO_DIR/venv/bin/python3" -m accounts code --first); } || \
+    echo "To sign in on other devices run: cd $REPO_DIR && venv/bin/python3 -m accounts code" >&2
+
+if [ -n "$INSTALL_ERRORS" ]; then
+    echo "Error: these installation steps failed:$INSTALL_ERRORS. Rerun this installer to retry them." >&2
+    exit 1
+fi
 exit 0

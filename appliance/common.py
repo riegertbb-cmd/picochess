@@ -21,7 +21,6 @@ web server uses the copy in the PicoChess folder.
 """
 
 import configparser
-import fcntl
 import http.client
 import json
 import os
@@ -45,7 +44,13 @@ REBOOT = ("/usr/sbin/reboot",)
 START_CHECK = ("/usr/bin/systemctl", "start", "--no-block", CHECK_UNIT)
 START_UPDATE = ("/usr/bin/systemctl", "start", "--no-block", UPDATE_UNIT)
 START_SYSTEM_UPDATE = ("/usr/bin/systemctl", "start", "--no-block", SYSTEM_UPDATE_UNIT)
-COMMANDS = (SHUTDOWN, REBOOT, START_CHECK, START_UPDATE, START_SYSTEM_UPDATE)
+# Says nothing about what it is to do: that comes on its standard input and is checked there, see wifi.py.
+WIFI = ("/usr/bin/python3", "-I", "/usr/local/lib/picochess-appliance/appliance/wifi.py")
+COMMANDS = (SHUTDOWN, REBOOT, START_CHECK, START_UPDATE, START_SYSTEM_UPDATE, WIFI)
+
+# how the display of this computer reaches PicoChess, see is_here()
+LOCAL = ("127.0.0.1", "::1")
+LOCAL_NAMES = ("127.0.0.1", "localhost", "[::1]")
 
 # states of the updater in which it is at work
 BUSY = ("checking", "preparing", "switching")
@@ -81,6 +86,15 @@ class Config:
         write_file(path or CONFIG_FILE, "\n".join(lines) + "\n")
 
 
+def is_here(request: Any) -> bool:
+    """Return whether a request comes from the display of this computer, where nobody has to sign in.
+
+    A web site can let its name lead to 127.0.0.1 and then send requests from a browser on this
+    computer (DNS rebinding). The browser names that site as the host, so the host counts as well.
+    """
+    return request.remote_ip in LOCAL and request.host_name in LOCAL_NAMES
+
+
 def installed() -> bool:
     """Return whether PicoChess runs as an appliance on this computer."""
     return CONFIG_FILE.is_file()
@@ -106,6 +120,8 @@ def write_file(path: Path, text: str, mode: int = 0o644) -> None:
 def only_one(wait: bool = True) -> Iterator[bool]:
     """Let only one program at a time change the system. Yields whether it is our turn; when waiting, it always is."""
     STATE_DIR.mkdir(parents=True, exist_ok=True)
+    import fcntl  # not at the top: PicoChess imports this module on Windows too, which has none
+
     with open(STATE_DIR / "lock", "w", encoding="utf-8") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -151,6 +167,11 @@ def ini_setting(repo: str | Path, key: str, default: str = "") -> str:
         if separator and name.strip() == key:
             value = setting.split("#", 1)[0].strip()
     return value
+
+
+def web_look(setting: Optional[str]) -> str:
+    """Return the look of the web pages for the setting ``web-look``; "Ivory and Black" is the default."""
+    return "classic" if setting == "classic" else "ivory"
 
 
 def web_ports(repo: str) -> list[int]:

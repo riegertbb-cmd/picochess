@@ -42,7 +42,11 @@ class ComponentsTest(unittest.TestCase):
         entries = licenses.components()
         self.assertEqual(len(entries), len({entry["id"] for entry in entries}))
         files = [name for entry in entries for name in entry.get("engine_files", ())]
-        self.assertEqual(len(files), len(set(files)))
+        twice = {name for name in files if files.count(name) > 1}
+        self.assertEqual({"a-stockf"}, twice)  # only its checksum tells which of the two it is
+        for entry in entries:
+            for name in twice & set(entry.get("engine_files", ())):
+                self.assertTrue(entry["sha256"][name], entry["id"])
         for entry in entries:
             with self.subTest(entry["id"]):
                 self.assertIn(entry["section"], licenses.SECTIONS)
@@ -94,13 +98,16 @@ class ComponentsTest(unittest.TestCase):
             self.assertIn(name, recorded)
 
     def test_every_python_requirement_is_listed_with_its_version(self):
-        listed = {e["name"].lower(): e["version"] for e in licenses.components() if e["section"] == "python"}
+        # "2.3.5, 2.5.5": Windows with a new Python needs another version
+        listed = {
+            e["name"].lower(): e["version"].split(", ") for e in licenses.components() if e["section"] == "python"
+        }
         for file in ("requirements.txt", "appboard/requirements.txt"):
             for line in (ROOT / file).read_text(encoding="utf-8").splitlines():
                 match = re.match(r"([A-Za-z0-9_.-]+)==([^;\s]+)", line)
                 if match:
                     with self.subTest(file=file, package=match[1]):
-                        self.assertEqual(match[2], listed.get(match[1].lower()))
+                        self.assertIn(match[2], listed.get(match[1].lower(), []))
 
     def test_every_voice_is_listed(self):
         listed = {e["name"] for e in licenses.components() if e["section"] == "voices"}
@@ -152,12 +159,29 @@ class EngineNotesTest(unittest.TestCase):
         self.assertNotIn("Licence / Lizenz", note)
         self.assertFalse((self.engines / "aarch64/COPYING.GPL-3.0.txt").exists())
 
-    def test_other_machines_are_told_that_nothing_was_compared(self):
+    def test_a_pc_has_checksums_of_its_own(self):
         self.make("x86_64/a-stockf")
         engine_notes.write_notes(self.engines)
-        note = self.read("x86_64/a-stockf.source.txt")
-        self.assertIn("was not compared", note)
-        self.assertIn("Licence / Lizenz: GPL-3.0-or-later", note)
+        self.assertIn("This is not the surveyed file", self.read("x86_64/a-stockf.source.txt"))
+        for entry in licenses.components():
+            # everything that is built for a machine was recorded for both
+            for name, sums in entry.get("sha256", {}).items():
+                if entry["section"] in ("engines", "large") and not name.endswith(".nnue"):
+                    only_one = name in ("extra/fics", "b-lc0") or (entry["id"], name) == ("stockfish19", "a-stockf")
+                    self.assertEqual(1 if only_one else 2, len(sums), name)
+
+    def test_the_same_name_can_be_another_engine(self):
+        """The small package for a PC calls Stockfish 19 what is Stockfish 16 everywhere else."""
+        for entry in ("stockfish16", "stockfish19"):
+            entries = licenses.components()
+            for one in entries:
+                if "a-stockf" in one.get("engine_files", ()):
+                    content = b"x" if one["id"] == entry else b"another"
+                    one["sha256"]["a-stockf"] = [hashlib.sha256(content).hexdigest()]
+            self.make("x86_64/a-stockf")
+            with patch.object(engine_notes, "components", lambda entries=entries: entries):
+                engine_notes.write_notes(self.engines)
+            self.assertIn(f"Marke sf_{entry[-2:]}", self.read("x86_64/a-stockf.source.txt"))
 
     def test_the_default_net_and_a_net_of_the_owner(self):
         self.make("lc0_weights/792013-192x15.txt", 0o644)

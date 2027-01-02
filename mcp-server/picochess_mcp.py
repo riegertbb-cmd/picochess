@@ -7,10 +7,13 @@ Run with the virtual environment in this folder:
     mcp-server/.venv/Scripts/python.exe mcp-server/picochess_mcp.py  (Windows)
     mcp-server/.venv/bin/python mcp-server/picochess_mcp.py          (Linux, macOS)
 
-Set PICOCHESS_URL to reach PicoChess somewhere other than http://localhost:8080.
+Set PICOCHESS_URL to reach PicoChess somewhere other than http://localhost:8080, and
+PICOCHESS_USER with PICOCHESS_PASSWORD to change settings there.
 """
 
 import asyncio
+import atexit
+import base64
 import csv
 import io
 import json
@@ -18,6 +21,7 @@ import logging
 import os
 import re
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -33,6 +37,8 @@ from mcp.types import ToolAnnotations  # type: ignore[import-not-found]
 from websockets.asyncio.client import connect as websocket_connect  # type: ignore[import-not-found]
 
 PICOCHESS_URL = os.environ.get("PICOCHESS_URL", "http://localhost:8080").rstrip("/")
+PICOCHESS_USER = os.environ.get("PICOCHESS_USER", "")
+PICOCHESS_PASSWORD = os.environ.get("PICOCHESS_PASSWORD", "")
 REQUEST_TIMEOUT_SECONDS = 5.0
 POLL_INTERVAL_SECONDS = 0.5
 # PicoChess shows an accepted web move within moments; no sign of it means it was ignored.
@@ -66,7 +72,96 @@ server = MCPServer(
 )
 
 
-def _request_json(path: str, params: dict[str, str], post: bool = False) -> dict:
+class _NoRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Keep credentials on the configured PicoChess host."""
+
+    def redirect_request(self, request, fp, code, msg, headers, newurl):
+        return None
+
+
+_AUTHENTICATED_OPENER = urllib.request.build_opener(_NoRedirectHandler())
+_REMOTE_AUTH_ACTIONS = frozenset({"new_engine", "new_time", "set_mode", "picotutor"})
+
+
+class _Login:
+    """Fork: sign in to PicoChess like a browser does; see docs/accounts.md.
+
+    The cookie is kept for as long as this server runs and goes only to the actions that need an
+    administrator. The original program has no users of its own. There, and for a user of the operating
+    system (web-system-login), the name and password go along with the request instead.
+    """
+
+    COOKIE = re.compile(r"\bpicochess_login=([^;\s]+)")
+
+    def __init__(self) -> None:
+        self._cookie = ""
+        self._lock = threading.Lock()  # tools run side by side
+
+    def header(self, refused: str = "") -> tuple[str, str]:
+        """Return the header that signs a request in. "refused" is a cookie that PicoChess does not take any more."""
+        with self._lock:
+            if refused and refused == self._cookie:
+                self._cookie = ""
+            if not self._cookie:
+                self._cookie = self._sign_in()
+            if self._cookie:
+                return "Cookie", self._cookie
+        pair = f"{PICOCHESS_USER}:{PICOCHESS_PASSWORD}".encode("utf-8")
+        return "Authorization", f"Basic {base64.b64encode(pair).decode('ascii')}"
+
+    def sign_out(self) -> None:
+        """Do not leave this server behind among the devices of the user."""
+        with self._lock:
+            cookie, self._cookie = self._cookie, ""
+        if cookie:
+            try:
+                self._post({"action": "out"}, cookie).close()
+            except OSError:
+                pass
+
+    def _sign_in(self) -> str:
+        try:
+            with self._post({"action": "in", "name": PICOCHESS_USER, "password": PICOCHESS_PASSWORD}) as response:
+                found = self.COOKIE.search(" ".join(response.headers.get_all("Set-Cookie") or ()))
+                return found.group() if found else ""
+        except urllib.error.HTTPError as exc:
+            if exc.code in (401, 404, 405):  # no such user, or a PicoChess without users
+                exc.close()
+                return ""
+            raise
+
+    @staticmethod
+    def _post(wish: dict[str, str], cookie: str = ""):
+        headers = {"Content-Type": "application/json"}
+        if cookie:
+            headers["Cookie"] = cookie
+        data = json.dumps(wish).encode("utf-8")
+        request = urllib.request.Request(f"{PICOCHESS_URL}/login/action", data=data, headers=headers, method="POST")
+        return _AUTHENTICATED_OPENER.open(request, timeout=REQUEST_TIMEOUT_SECONDS)
+
+
+_login = _Login()
+atexit.register(_login.sign_out)
+
+
+def _open_signed_in(request: urllib.request.Request, timeout: float):
+    """Send a request that needs an administrator, once more if PicoChess has forgotten this server meanwhile."""
+    name, value = _login.header()
+    request.add_header(name, value)
+    try:
+        return _AUTHENTICATED_OPENER.open(request, timeout=timeout)
+    except urllib.error.HTTPError as exc:
+        if exc.code != 401 or name != "Cookie":
+            raise
+        exc.close()
+    request.remove_header(name)
+    request.add_header(*_login.header(refused=value))
+    return _AUTHENTICATED_OPENER.open(request, timeout=timeout)
+
+
+def _request_json(
+    path: str, params: dict[str, str], post: bool = False, timeout: float = REQUEST_TIMEOUT_SECONDS
+) -> dict:
     """Call a PicoChess endpoint like the browser does and return its JSON body ({} when empty).
 
     GET sends the parameters in the query string; POST sends them form-encoded.
@@ -76,18 +171,32 @@ def _request_json(path: str, params: dict[str, str], post: bool = False) -> dict
         request = urllib.request.Request(f"{PICOCHESS_URL}{path}", data=query.encode("ascii"), method="POST")
     else:
         request = urllib.request.Request(f"{PICOCHESS_URL}{path}?{query}")
+    authenticated = bool(
+        PICOCHESS_USER and post and path == "/channel" and params.get("action") in _REMOTE_AUTH_ACTIONS
+    )
     try:
-        with urllib.request.urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
+        opener = _open_signed_in if authenticated else urllib.request.urlopen
+        with opener(request, timeout=timeout) as response:
             body = response.read().decode("utf-8")
     # ToolError reaches the model with its message; other exceptions are reported as crashes.
     except urllib.error.HTTPError as exc:
         # PicoChess explains rejections in a JSON "error" field, e.g. why a FEN is invalid.
         reason = ""
         try:
-            reason = json.loads(exc.read().decode("utf-8")).get("error", "")
+            answer = json.loads(exc.read().decode("utf-8"))
+            reason = answer.get("text") or answer.get("error", "")
         except (ValueError, AttributeError, OSError):
             pass
         detail = f": {reason}" if reason else f" (HTTP {exc.code})"
+        if exc.code == 401:
+            detail = (
+                ": from another computer this needs an administrator of PicoChess. Set PICOCHESS_USER and"
+                " PICOCHESS_PASSWORD, or change the setting at the chess computer"
+                if not PICOCHESS_USER
+                else f": the login for user {PICOCHESS_USER} was refused"
+            )
+        elif exc.code == 403 and authenticated and reason:
+            detail = f": {reason.rstrip('.')} (signed in as {PICOCHESS_USER})"
         raise ToolError(f"PicoChess rejected the request to {path}{detail}.") from exc
     except OSError as exc:
         raise ToolError(
@@ -618,11 +727,11 @@ async def set_engine(engine: str | None = None, level: str | None = None) -> dic
         target = _find_engine(engines, engine)
     level_name = _find_level(target, level) if level is not None else ""
 
+    previous_revision = (await _system_info()).get("engine_ready_revision")
     await _post_channel_action({"action": "new_engine", "file": target["file"], "level": level_name})
 
-    # PicoChess restarts the engine even for a new level, and reports the selection before the
-    # engine is ready. When it is, system information briefly shows the engine's catalog Elo,
-    # and then, for an Elo level, the level's Elo.
+    # Even reselecting the same engine restarts it. Its default .uci section
+    # can report a different Elo from the catalog at full strength.
     expected_elo = level_name.split("@")[-1] if level_name.casefold().startswith("elo@") else None
     loop = asyncio.get_running_loop()
     ready_since: float | None = None
@@ -638,7 +747,14 @@ async def set_engine(engine: str | None = None, level: str | None = None) -> dic
             return False
         if info.get("engine_name") in (None, "", "NN"):
             return False
-        if ready_since is None and str(info.get("engine_elo")) == str(target.get("elo")):
+        if previous_revision is not None:
+            if info.get("engine_ready_revision", previous_revision) == previous_revision:
+                return False
+        elif expected_elo is None and ready_since is None:
+            # Older servers have no readiness revision.
+            if str(info.get("engine_elo")) != str(target.get("elo")) and info["engine_name"] != target.get("name"):
+                return False
+        if ready_since is None:
             ready_since = loop.time()
         if expected_elo is not None:
             return str(info.get("engine_elo")) == expected_elo
@@ -677,7 +793,13 @@ async def get_game() -> dict[str, Any]:
     move, or the latest move outside play mode: "no remark" means the Watcher
     rated it without objection or has not rated it yet.
     """
+    return await _get_game()
+
+
+async def _get_game(expected_game_id: str | None = None) -> dict[str, Any]:
     info, message, settings = await asyncio.gather(_system_info(), _last_move_message(), _current_settings())
+    if expected_game_id and (message.get("history_scope") or {}).get("gameid") != expected_game_id:
+        raise ToolError("The current game no longer matches the loaded game. Check with get_game.")
     variant = message.get("variant", "chess")
     if variant != "chess":
         return {
@@ -1304,18 +1426,6 @@ def _slot_summary(slot: str) -> dict[str, Any]:
     return summary
 
 
-def _loaded_board(game: chess.pgn.Game) -> chess.Board:
-    """Return the position PicoChess shows after loading game: PicoStop limits the moves applied."""
-    board = game.board()
-    moves = list(game.mainline_moves())
-    stop = game.headers.get("PicoStop")
-    if stop is not None and stop.strip().isdigit():
-        moves = moves[: int(stop)]
-    for move in moves:
-        board.push(move)
-    return board
-
-
 @server.tool(annotations=ToolAnnotations(title="List saved games", read_only_hint=True, open_world_hint=False))
 async def list_saved_games() -> dict[str, Any]:
     """Describe the games in PicoChess's save slots, like the web client's Load from Slot menu.
@@ -1383,18 +1493,16 @@ async def load_game(slot: Literal["1", "2", "3", "last game", "last replay"]) ->
     finished game opens for review. With an e-board, PicoChess then guides
     the user to set up the pieces. Returns the loaded game, as get_game does.
     """
-    game, _ = _read_slot(slot)
-    if game is None and os.path.isdir(_GAMES_DIR):
-        raise ToolError(f"Slot {slot} is empty. Use list_saved_games to see the saved games.")
-    await _post_channel_action({"action": "load_game", "slot": _LOAD_SLOTS[slot]})
-    if game is not None:
-        expected = _loaded_board(game)
-        await _wait_for_message(
-            lambda m: _same_position(m.get("fen"), expected.fen()) and _move_count(m) == len(expected.move_stack),
-            f"load the game from slot {slot}",
-            SETUP_TIMEOUT_SECONDS,
-        )
-    result = await get_game()
+    # Only the target PicoChess instance knows what its slots contain.
+    response = await asyncio.to_thread(
+        _request_json, "/channel", {"action": "load_game", "slot": _LOAD_SLOTS[slot], "wait": "1"},
+        True, SETUP_TIMEOUT_SECONDS + REQUEST_TIMEOUT_SECONDS,
+    )
+    if response.get("error"):
+        raise ToolError(f"Slot {slot}: {response['error']}")
+    if not response.get("gameid"):
+        raise ToolError("PicoChess did not confirm the load. Check with get_game before continuing.")
+    result = await _get_game(expected_game_id=response["gameid"])
     result["status"] = f"loaded slot {slot}; {result['status']}"
     return result
 

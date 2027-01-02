@@ -1,0 +1,33 @@
+# Copyright (C) 2026 riegertbb-cmd and PicoChess contributors
+# License: GPL-3.0-or-later
+#
+# What this fork says when the chosen speaker has no clip of its own (fr).
+# Voice: fr_FR-gilles-medium, see ../README.md. "Lichess" is spelled as it is to be said.
+
+lichess_challenge = Un défi sur [[ litʃˈɛs ]].
+lichess_drawoffer = Votre adversaire propose la nulle.
+lichess_drawsent = Nulle proposée.
+lichess_takeback = Votre adversaire veut reprendre un coup.
+lichess_gone = Votre adversaire a quitté la partie.
+lichess_moveerror = Li-tchèss a refusé le coup.
+lichess_seekerror = La recherche a échoué.
+lichess_toofast = Cette partie est trop rapide pour l'échiquier.
+lichess_variant = L'échiquier ne joue que les échecs classiques avec une pendule.
+lichess_refused = Ce n'est pas possible pour le moment.
+lichess_noboard = Aucun échiquier n'est connecté.
+lichess_gameon = La partie sur Lichess est encore en cours.
+lichess_error = Li-tchèss signale une erreur.
+lichess_is_off = Li-tchèss est désactivé.
+control_ask = Quelqu'un d'autre voudrait jouer.
+trainer_aufbauen = Mets la position en place.
+trainer_steht = C'est à toi de jouer.
+trainer_weiter = Bien, continue.
+trainer_richtig = Oui, c'est juste !
+trainer_geloest = Super, c'est résolu !
+trainer_umweg = Bravo ! Mais il existe un chemin plus court.
+trainer_verboten = Désolé, ce n'est pas permis.
+trainer_nicht_gefragt = C'est permis, mais ce n'est pas ce qu'on cherche.
+trainer_zurueck = Remets les pièces en place, s'il te plaît.
+trainer_falsch = Désolé, ce n'est pas juste.
+trainer_display = Cet exercice se résout sur l'écran.
+trainer_fertig = La leçon est terminée.

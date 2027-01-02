@@ -18,13 +18,24 @@ def str_to_bool(value: str) -> bool:
     raise configargparse.ArgumentTypeError("Boolean value expected.")
 
 
+def _player_limit(value: str) -> int:
+    """How many players the chess trainer keeps. A wrong value must not keep PicoChess from starting."""
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        return 256
+    return min(max(number, 1), 1024)
+
+
 class Configuration:
-    def __init__(self):
+    def __init__(self, default_config_files=None):
         # Command line argument parsing
-        self.parser = configargparse.ArgParser(
-            default_config_files=[
+        if default_config_files is None:
+            default_config_files = [
                 os.path.join(os.path.dirname(__file__), "picochess.ini"),
             ]
+        self.parser = configargparse.ArgParser(
+            default_config_files=default_config_files
         )
         self.parser.add_argument(
             "-e",
@@ -39,6 +50,13 @@ class Configuration:
             choices=["file", "engine", "manufacturer"],
             default="file",
             help="Retro engine menu order: file, engine name, or manufacturer",
+        )
+        self.parser.add_argument(
+            "--engine-favorites",
+            nargs="*",
+            type=str,
+            default=[],
+            help="ordered JSON list of favorite engine profile IDs",
         )
         self.parser.add_argument(
             "-er",
@@ -57,6 +75,12 @@ class Configuration:
         self.parser.add_argument("-eru", "--engine-remote-user", type=str, help="username for the remote engine server")
         self.parser.add_argument("-erp", "--engine-remote-pass", type=str, help="password for the remote engine server")
         self.parser.add_argument("-erk", "--engine-remote-key", type=str, help="key file for the remote engine server")
+        self.parser.add_argument(
+            "--engine-remote-known-hosts",
+            type=str,
+            help="known_hosts file to verify the remote engine server host key (default ~/.ssh/known_hosts); "
+            "'none' disables host key verification",
+        )
         self.parser.add_argument(
             "--tutor-remote-engine",
             type=str,
@@ -153,6 +177,9 @@ class Configuration:
             help="launch web server",
         )
         self.parser.add_argument(
+            "--event-api", action="store_true", help="enable local read-only observers on the web server"
+        )
+        self.parser.add_argument(
             "--web-speech-local",
             type=str_to_bool,
             default=False,
@@ -162,13 +189,13 @@ class Configuration:
             "--web-speech-remote",
             type=str_to_bool,
             default=True,
-            help="enable speech in web client when accessed remotely",
+            help="let the browser speak when accessed remotely and no voice is chosen",
         )
         self.parser.add_argument(
             "--web-audio-backend-remote",
             type=str_to_bool,
             default=False,
-            help="stream backend picotalker audio to remote web client",
+            help="keep the local speaker silent while a remote web client has its sound on",
         )
         self.parser.add_argument("-m", "--email", type=str, help="email used to send pgn/log files", default=None)
         self.parser.add_argument("-ms", "--smtp-server", type=str, help="address of email server", default=None)
@@ -201,6 +228,13 @@ class Configuration:
             choices=["none", "some", "all", "sample"],
             help="sets standard beep config",
             default="some",
+        )
+        self.parser.add_argument(
+            "--beep-sound",
+            type=str,
+            choices=["wood", "marimba", "bell", "simple"],
+            default="wood",
+            help="what the tones of beep-config = sample sound like (fork)",
         )
         self.parser.add_argument(
             "-bs",
@@ -246,6 +280,45 @@ class Configuration:
             choices=["rochade", "roschade"],
             default="rochade",
             help="how a speaker that has both clips pronounces castling (fork)",
+        )
+        self.parser.add_argument(
+            "--castling-name",
+            type=str,
+            choices=["short", "small"],
+            default="short",
+            help="castling is called short and long, or small and large, by a speaker that has both clips (fork)",
+        )
+        self.parser.add_argument(
+            "--announce-pawn",
+            type=str_to_bool,
+            default=True,
+            help="say the word pawn with the moves of pawns, too (fork)",
+        )
+        self.parser.add_argument(
+            "--announce-captures",
+            type=str,
+            choices=["natural", "brief"],
+            default="natural",
+            help="how captures are said: queen takes the rook on f 3, or queen takes rook, f 3 (fork)",
+        )
+        self.parser.add_argument(
+            "--announce-origin",
+            type=str_to_bool,
+            default=False,
+            help="say where a piece comes from with every move: knight from g 1 to f 3 (fork)",
+        )
+        self.parser.add_argument(
+            "--announce-moves",
+            type=str.lower,
+            choices=["none", "opponent", "both"],
+            default="",
+            help="which moves are said: none, those of the opponent (default) or both; check, mate and draw always (fork)",
+        )
+        self.parser.add_argument(
+            "--announce-own-moves",
+            type=str_to_bool,
+            default=False,
+            help="replaced by --announce-moves, counts only without it: True means both (fork)",
         )
         self.parser.add_argument("-u", "--enable-update", action="store_true", help="enable picochess updates")
         self.parser.add_argument(
@@ -449,8 +522,8 @@ class Configuration:
             "--lichess-token-file",
             type=str,
             default="",
-            help="File with the personal Lichess API token (scope board:play). Default: lichess.token "
-            "in the PicoChess folder. The token is kept out of picochess.ini on purpose",
+            help="File with a Lichess token from the time when there was one for everybody. Default: lichess.token "
+            "in the PicoChess folder. The page /lichess gives it to one of the users",
         )
         self.parser.add_argument(
             "--lichess-url",
@@ -524,7 +597,48 @@ class Configuration:
             "--web-board-theme",
             type=str,
             default="natural_wood",
-            help='Web board theme: "blue", "green", "metal", "natural_wood", "newspaper", "soft" or "wood", default is "natural_wood"',
+            help='Web board theme: "blue", "green", "metal", "natural_wood", "newspaper", "soft", "wood" or "ivory", default is "natural_wood"',
+        )
+        self.parser.add_argument(
+            "--web-look",
+            type=str,
+            default="",
+            help='Look of the web pages: "ivory" (big clocks and large keys) or "classic", default is "ivory"',
+        )
+        self.parser.add_argument(
+            "--web-clock",
+            type=str,
+            default="digits",
+            help='Clocks of the look "ivory" in a game with one fixed time: "digits", "hands" (with digits) or "hands-only", default is "digits"',
+        )
+        self.parser.add_argument(
+            "--web-clock-sounds",
+            type=str,
+            default="gong",
+            help='Sounds of the clock with hands: "gong" (when a time is up), "tick", "both" or "off", default is "gong"',
+        )
+        self.parser.add_argument(
+            "--board-hints",
+            type=str,
+            default="blink",
+            help='Show on the web page which pieces stand wrong on the electronic board: "blink", "steady" (without blinking) or "off", default is "blink"',
+        )
+        self.parser.add_argument(
+            "--player-below",
+            type=str,
+            default="true",
+            help='Turn the board of the web page so that the pieces of the player stand below: "true" or "false" (White below), default is "true"',
+        )
+        self.parser.add_argument(
+            "--web-system-login",
+            action="store_true",
+            help="Let programs on other devices also sign in with a user of the operating system (HTTP Basic), default is off",
+        )
+        self.parser.add_argument(
+            "--trainer-max-players",
+            type=_player_limit,
+            default=256,
+            help="How many players the chess trainer keeps (1 to 1024), default is 256",
         )
         self.parser.add_argument(
             "-rspeed",

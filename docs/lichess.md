@@ -1,20 +1,20 @@
 # Lichess direkt in PicoChess spielen
 
 *English summary: this fork can play games on lichess.org straight from the
-electronic board through the Lichess Board API. Put a personal API token with
-the single scope `board:play` into `/opt/picochess/lichess.token`, open
-`http://<your-pi>/lichess` and switch Lichess on. While it is on, every engine
-in PicoChess is locked.*
+electronic board, or without one on the screen, through the Lichess Board API. Every user of PicoChess plays with
+their own account: open `http://<your-pi>/lichess` on a phone, sign in, tap "Connect
+with Lichess" (or type in a personal token with the single scope `board:play`) and
+switch Lichess on. While it is on, every engine in PicoChess is locked.*
 
 Mit dieser Erweiterung spielst du auf [lichess.org](https://lichess.org) gegen
-Menschen, direkt vom Brett aus. Es braucht dafür weder DGT LiveChess noch einen
-zweiten Rechner. Die Züge des Gegners erscheinen wie sonst die Züge der Engine
+Menschen, direkt vom Brett aus, ohne Brett auch [am Bildschirm](#am-bildschirm-spielen). Es braucht dafür weder DGT
+LiveChess noch einen zweiten Rechner. Die Züge des Gegners erscheinen wie sonst die Züge der Engine
 auf der Uhr und werden angesagt, die Bedenkzeit auf der Uhr kommt vom
 Lichess-Server.
 
 ## Was du brauchst
 
-- Ein Brett, das PicoChess liest. Diese Anleitung beschreibt es mit DGT-Brett und
+- Am besten ein elektronisches Brett, das PicoChess liest. Ohne Brett ziehst du am Bildschirm. Diese Anleitung beschreibt es mit DGT-Brett und
   DGT 3000. Mit anderen Brettern geht es genauso; statt der Uhr zeigen Display oder
   Browser Züge und Zeiten, und die Lampen des Bretts zeigen den Zug des Gegners. Was
   bei welchem Brett anders ist, steht in [boards.md](boards.md).
@@ -22,46 +22,80 @@ Lichess-Server.
 - Ein normales Lichess-Konto. PicoChess benutzt die Board-Schnittstelle für
   elektronische Bretter. Die Bot-Schnittstelle wird nie angesprochen; ein
   Bot-Konto lehnt PicoChess ab.
-- Ein persönliches Zugangs-Token von Lichess (einmalig, siehe unten).
+- Einen Benutzer in PicoChess (Menü > System > Benutzer, siehe [accounts.md](accounts.md)).
+  Vom Handy aus braucht er ein Passwort.
 
-## Einmalig: Token anlegen und auf dem Pi ablegen
+## Einmalig: Lichess-Konto verbinden
 
-1. Am Rechner oder Handy bei Lichess anmelden und diese Seite öffnen:
-   <https://lichess.org/account/oauth/token/create?scopes[]=board:play&description=PicoChess>
-2. Es darf nur **ein** Recht angehakt sein: „Partien mit der Brett-API spielen"
-   (`board:play`). Token erzeugen. Lichess zeigt es nur dieses eine Mal an.
-3. Auf dem Pi anmelden (per SSH, als der Benutzer, mit dem PicoChess
-   installiert wurde) und das Token in eine eigene Datei schreiben:
+Jeder Benutzer von PicoChess verbindet sein eigenes Lichess-Konto und spielt nur damit.
 
-   ```sh
-   cd /opt/picochess
-   nano lichess.token      # Token einfügen, mit Strg+O speichern, mit Strg+X beenden
-   chmod 600 lichess.token
-   ```
+1. Am Handy oder PC `http://<Name-oder-Adresse-des-Pi>/lichess` öffnen und als der Benutzer
+   anmelden, der spielen will.
+2. **Mit Lichess verbinden** tippen. Lichess fragt, ob PicoChess Partien am Brett spielen darf
+   (nur dieses eine Recht, `board:play`). Erlauben, und das Konto ist verbunden.
 
-Kann PicoChess mit der Datei nichts anfangen, sagt die Lichess-Seite, warum. Darf
-es sie nicht lesen, gehört sie einem anderen Benutzer, zum Beispiel nach
-`sudo nano`; dann hilft `sudo chown $USER lichess.token`. In der Datei darf nur
-das Token stehen, als einfacher Text.
+Lichess weist dabei vielleicht darauf hin, dass die Verbindung zurück nicht gesichert ist. Das
+stimmt: Die Seite von PicoChess ist im Heimnetz unverschlüsselt. Auf diesem Weg kommt aber nur ein
+Code zurück, mit dem niemand sonst etwas anfangen kann (OAuth mit PKCE). Das Token selbst holt
+sich der Pi verschlüsselt bei Lichess. Es gilt ein Jahr, danach einmal neu verbinden.
 
-Das Token ist ein Passwort für dein Konto. Es gehört nur in diese Datei, nicht
-in `picochess.ini`, nicht in ein Git-Repository und nicht in einen Chat.
-PicoChess schreibt es in kein Protokoll und zeigt es auf keiner Seite an. Die
-Datei steht in `.gitignore` und bleibt bei Updates erhalten. Wenn das Token in
-falsche Hände geraten sein könnte, lösche es bei Lichess unter
-<https://lichess.org/account/oauth/token> und lege ein neues an.
+Das Display eines Geräts mit [Kiosk](appliance.md) kann lichess.org nicht öffnen. Es zeigt deshalb
+die Adresse für das Handy.
 
-Ein anderer Ablageort geht mit `lichess-token-file = /pfad/zur/datei` in
-`picochess.ini`.
+**Oder ein Token eintippen:** Unter „Stattdessen ein Token eingeben" geht auch ein persönliches
+Zugangs-Token, auch am Display. Anlegen bei Lichess auf dieser Seite, mit nur dem Recht „Partien mit
+der Brett-API spielen":
+<https://lichess.org/account/oauth/token/create?scopes[]=board:play&description=PicoChess>
+Vom Handy aus geht das Token dabei unverschlüsselt durch das Heimnetz. Der Weg über „Mit Lichess
+verbinden" ist deshalb besser.
+
+PicoChess prüft jedes Token bei Lichess, bevor es gespeichert wird: ob es gilt, ob es am Brett
+spielen darf und zu welchem Konto es gehört. Danach zeigt es das Token nirgends mehr an, auch nicht
+im Protokoll.
+
+**Das bisherige gemeinsame Token:** Lag bisher ein Token in `/opt/picochess/lichess.token`, geht es
+nicht verloren. Die Lichess-Seite fragt am Display oder einen Verwalter, wem es gehört. Ein Tipp gibt es
+diesem Benutzer; bis dahin spielt niemand damit. Danach geht es an der Uhr und nach einem Neustart
+weiter wie bisher. (Ein anderer Ort dieser Datei: `lichess-token-file` in `picochess.ini`.)
+
+**Konto trennen** geht auf derselben Seite. Eine Erlaubnis aus „Mit Lichess verbinden" zieht
+PicoChess dabei auch bei Lichess zurück. Ein eingetipptes Token löschst du selbst unter
+<https://lichess.org/account/oauth/token>.
+
+## Wer spielt
+
+- **Am Handy oder PC** spielt, wer angemeldet ist, mit seinem eigenen Konto. Auch ein Verwalter
+  spielt nicht für andere.
+- **Am Display** meldet sich niemand an. Dort wählst du unter „Wer spielt?" den Benutzer und gibst
+  sein Passwort ein. Wer keins hat, spielt ohne.
+- **„Am Schachcomputer ohne mein Passwort":** Mit diesem Haken verzichtet ein Benutzer dort auf die
+  Frage. Nur ein solcher Benutzer kann Lichess auch über die Uhr oder beim Start von PicoChess
+  einschalten. Sind es mehrere, spielt, wer zuletzt gespielt hat.
+- **Ein Brett, eine Partie:** Solange Lichess eingeschaltet ist, gehört es dem, der es eingeschaltet
+  hat. Nur er und das Display dürfen ziehen, aufgeben, Remis anbieten oder suchen, auch auf der
+  Hauptseite. Andere Geräte sehen auf der Lichess-Seite nur, dass jemand spielt; auf der Hauptseite
+  können sie der Partie zusehen, mit den Namen beider Spieler. Ein Verwalter kann Lichess zwischen zwei
+  Partien ausschalten.
+- **An- oder Abmelden** ändert an einer laufenden Partie nichts.
+- **Neues Passwort durch jemand anderen:** Setzt ein Verwalter oder das Display das Passwort eines
+  Benutzers neu, wird dessen Lichess-Konto getrennt. Sonst käme man auf diesem Weg an das Konto.
+  Ändert er es selbst, bleibt es verbunden. Wird ein Benutzer gelöscht, geht sein Token mit. Läuft
+  gerade eine Partie dieses Benutzers, geht sie am Brett und am Display weiter, aber auf keinem
+  anderen Gerät mehr.
+
+Die Token liegen auf dem Pi unter `~/.local/share/picochess-lichess/`, je Benutzer in einer Datei,
+die nur der Benutzer von PicoChess lesen darf. Verschlüsselt sind sie dort nicht: Wer die
+Speicherkarte in die Hand bekommt, kann sie lesen.
 
 ## Einschalten
 
-- **An der Uhr:** Menü, dann „Partie", dann „Lichess", dann „Lichess ein".
+- **An der Uhr:** Menü, dann „Partie", dann „Lichess", dann „Lichess ein" (für einen Benutzer mit
+  dem Haken „ohne mein Passwort", sonst zeigt die Uhr „geht nicht").
 - **Am Handy:** im Browser `http://<Name-oder-Adresse-des-Pi>/lichess` öffnen
   und „Einschalten" tippen. Die Seite ist auch über das Menü der Weboberfläche
   erreichbar (System, dann „Lichess").
 - Oder dauerhaft: `lichess = true` in `picochess.ini`. Dann ist Lichess nach
-  jedem Start eingeschaltet, und eine laufende Partie wird nach einem Neustart
+  jedem Start für diesen Benutzer eingeschaltet, und eine laufende Partie wird nach einem Neustart
   wieder aufgenommen.
 
 Einschalten geht nur im normalen Spielmodus mit einer gewöhnlichen
@@ -70,6 +104,14 @@ mit der alten „Online"-Engine). Die Uhr zeigt „Lichess" und „login...", bi
 Verbindung steht; dann erscheinen wieder die Zeiten. Bleibt „login..." stehen,
 hat der Pi keine Verbindung zu Lichess. Er versucht es von selbst weiter.
 
+**Ohne Brett:** Ist kein elektronisches Brett verbunden, fragt die Seite beim Einschalten, ob du am
+Bildschirm spielen willst (siehe „Am Bildschirm spielen"). An der Uhr geht das nicht: Sie zeigt „kein
+Brett", und die Stimme sagt es an. Dein Lichess-Konto kannst du auch ohne Brett verbinden. Mit
+`lichess = true` schaltet PicoChess Lichess beim Start schon ein, während das Brett sich noch meldet,
+damit in einer laufenden Partie keine Engine rechnet. Antwortet es nach 20 Sekunden nicht, kommt dieselbe Frage.
+
+**Läuft eine Partie gegen die Engine,** fragt die Seite vorher nach.
+
 Eine angefangene Partie gegen die Engine ist mit dem Einschalten zu Ende: Die
 Engine zieht nicht mehr, und sobald eine Lichess-Partie beginnt, speichert
 PicoChess die alte als abgebrochen. Deine eigene Bedenkzeit-Einstellung für
@@ -77,7 +119,7 @@ Engine-Partien bleibt erhalten und gilt nach dem Ausschalten wieder.
 
 ## Spielen
 
-- **Gegner suchen:** auf der Seite oder im Uhrmenü eine Bedenkzeit wählen
+- **Gegner suchen:** Die Suche findet nur Menschen. Auf der Seite oder im Uhrmenü eine Bedenkzeit wählen
   (10+0, 10+5, 15+10, 30+0, 30+20). Gewertete Partien gibt es nur über die
   Seite; von der Uhr aus sucht PicoChess immer ungewertet. Solange die Suche
   läuft, zeigt die Uhr „Suche...". Lehnt Lichess sie ab, zum Beispiel wegen einer
@@ -137,7 +179,7 @@ Engine-Partien bleibt erhalten und gilt nach dem Ausschalten wieder.
 - **Uhr:** Maßgeblich ist die Zeit des Lichess-Servers. PicoChess stellt die
   Uhr bei jedem Zug auf die Serverzeit. Wie bei Lichess beginnt die Zeit erst
   zu laufen, wenn beide ihren ersten Zug gemacht haben.
-- **Remis:** auf der Seite, im Uhrmenü oder mit dem Zeichen auf dem Brett. Ein
+- **Remis:** auf der Seite, auf der PicoChess-Hauptseite, im Uhrmenü oder mit dem Zeichen auf dem Brett. Ein
   Angebot des Gegners meldet die Uhr und zeigt die Seite. Lichess gibt ein
   Angebot nicht immer weiter: nicht vor dem zweiten Zug, nicht innerhalb von
   20 Halbzügen nach deinem letzten Angebot und nicht gegen den
@@ -156,16 +198,16 @@ Engine-Partien bleibt erhalten und gilt nach dem Ausschalten wieder.
 - **Gegner weg:** Verlässt der Gegner die Partie, meldet die Uhr einmal
   „Gegner weg", und die Seite zeigt es an, bis er zurück ist. Die Partie läuft
   weiter, bis er wiederkommt oder seine Zeit abgelaufen ist.
-- **Aufgabe:** über den Knopf auf der Seite (vor dem zweiten Zug heißt er
-  „Partie abbrechen") oder im Lichess-Menü der Uhr mit dem letzten Eintrag
-  „Aufgeben". Beide fragen nach; an der Uhr steht zuerst „nein", mit einer
+- **Aufgabe:** über den Knopf auf der Seite oder der PicoChess-Hauptseite (vor
+  dem zweiten Zug heißt es „Partie abbrechen") oder im Lichess-Menü der Uhr mit
+  dem letzten Eintrag „Aufgeben". Alle fragen nach; an der Uhr steht zuerst „nein", mit einer
   Pfeiltaste wechselst du auf „ja" und bestätigst. Aus „Partie abbrechen"
   wird nie eine Aufgabe, auch wenn der Gegner zieht, während die Frage noch
   offen ist: Die Seite meldet dann, dass Abbrechen nicht mehr geht. Andere
   Wege sind gesperrt, damit keine Partie aus Versehen verloren geht: Beide
-  Könige in der Brettmitte, „Partie beenden" an der Uhr und das Aufgeben auf
-  der PicoChess-Hauptseite wirken in einer Lichess-Partie nicht, die Uhr zeigt
-  dann „geht nicht". Das Zeichen für Remis (beide Könige nebeneinander in der
+  Könige in der Brettmitte, „Partie beenden" an der Uhr und „Ergebnis setzen" im
+  Menü der PicoChess-Hauptseite wirken in einer Lichess-Partie nicht, die Uhr
+  zeigt dann „geht nicht". Das Zeichen für Remis (beide Könige nebeneinander in der
   Brettmitte) bietet weiterhin Remis an.
 - **Einstellungen:** Engine, Modus, Stellung und Trainer lassen sich erst
   ändern, wenn Lichess ausgeschaltet ist, die Bedenkzeit für Engine-Partien nur
@@ -184,8 +226,52 @@ Engine-Partien bleibt erhalten und gilt nach dem Ausschalten wieder.
   Grundstellung (etwa weil die Partie vor deinem ersten Zug abgebrochen wurde),
   meldet PicoChess erst das Ergebnis und dann von selbst „neues Spiel".
 
-Zum normalen Spiel gegen die Engine zurück: auf der Seite „Ausschalten" oder
-im Uhrmenü „Lichess aus". Das geht erst, wenn die Lichess-Partie beendet ist.
+## Die Brettseite, solange Lichess an ist
+
+Die Hauptseite zeigt dann nur Lichess: deinen Namen mit dem Lichess-Konto, den Gegner, die Zeiten und in
+einer Zeile, was gerade geschieht. Engine, Tipps, Bewertung und Pause gibt es dort nicht. Unten stehen
+
+- **Gegner suchen** mit den fünf Bedenkzeiten und der Wahl „Gewertete Partie". Stehen die Figuren nicht in
+  der Grundstellung, sagt die Seite das vorher. Nach einer Partie heißt die Taste „Neuer Gegner".
+- **Remis** und **Aufgeben** in einer Partie.
+- **Lichess aus**, rot. Ohne Partie geht es sofort; eine laufende Suche endet dabei, und eine offene
+  Herausforderung wird abgelehnt. Läuft eine Partie, fragt PicoChess: weiterspielen, Remis anbieten oder
+  aufgeben und ausschalten. Ganz am Anfang lässt sie sich stattdessen abbrechen; dann zählt sie nicht.
+
+Dieselbe Seite öffnet sich, wenn du bei „Neue Partie" auf „Gegen Menschen (Lichess)" tippst und einschaltest.
+Vor dem Ausschalten oder Neustarten des Geräts warnt PicoChess, wenn auf Lichess noch eine Partie läuft. Im
+Uhrmenü zeigt die Uhr dann „Partie an"; wer denselben Eintrag gleich noch einmal wählt, schaltet trotzdem aus.
+Auch zwei Damen auf dem Brett schalten erst beim zweiten Mal aus.
+
+An der Uhr geht das Ausschalten mit „Lichess aus", aber erst nach der Partie.
+
+Spielt und sucht 30 Minuten lang niemand, schaltet sich Lichess von selbst aus. Sonst blieben alle Engines
+gesperrt, ohne dass jemand weiß, warum.
+
+## Am Bildschirm spielen
+
+Ohne Brett ziehst du die Figuren am Display oder Handy. Weil Lichess nichts zurücknimmt, fragt PicoChess nach
+jedem Zug: „e2-e4 ziehen?" Wer das nicht braucht, schaltet im Lichess-Feld (im Aussehen „Elfenbein und Schwarz"
+unter „Verlauf") „Züge vor dem Senden bestätigen" aus; das gilt nur für dieses Gerät. Es zählt immer nur eins, das Brett oder der Bildschirm.
+
+**Das Brett fällt mitten in der Partie aus** (Kabel ab, Akku leer): Nach drei Sekunden sagt die Stimme es an, und
+die Seite fragt. Deine Zeit läuft bei Lichess weiter; die Seite zeigt sie dabei an.
+
+- **Warten, ich stecke es an:** Kommt das Brett zurück, geht es ohne weitere Frage weiter.
+- **Verbindung neu aufbauen** (DGT): PicoChess schließt die Schnittstelle und öffnet sie neu. Andere Bretter sucht
+  PicoChess ohnehin laufend von selbst.
+- **Am Bildschirm weiterspielen**
+- **Remis anbieten, Aufgeben** oder ganz am Anfang **Partie abbrechen**
+
+Von selbst geschieht nichts. Eine laufende Suche endet, damit kein Gegner vergeblich wartet.
+
+**Das Brett kommt dazu,** während du am Bildschirm spielst: Die Seite fragt, ob du dort bleibst oder aufs Brett
+wechselst. Zum Wechseln müssen alle Figuren wie in der Partie stehen, und bist du am Zug, geht das Aufstellen von
+deiner Zeit ab. Die Seite zeigt die Felder, die noch nicht stimmen. Bis alles passt, schickt das Brett keinen Zug,
+und du kannst weiter am Bildschirm ziehen. Eine Novag Citrine und OSA-Bretter führen die Partie selbst; auf sie
+wechselst du erst nach der Partie.
+
+Ein Brett, das an einem noch eingesteckten Adapter ausgeschaltet wird, bemerkt PicoChess nur bei DGT.
 
 ## Das Lichess-Menü der Uhr
 
@@ -219,17 +305,29 @@ Sprache.
 
 Züge, Partieende und Gegnersuche sagt jeder Sprecher von PicoChess an. Die
 Lichess-Meldungen (Herausforderung, Remisangebot, Rücknahmebitte, Fehler)
-spricht nur der deutsche Sprecher „Thorsten"; mit den anderen Sprechern
-erscheinen sie nur als Text auf der Uhr.
+spricht auf Deutsch nur der Sprecher „Thorsten"; mit den anderen deutschen
+Sprechern erscheinen sie nur als Text auf der Uhr. Auf Englisch, Niederländisch,
+Französisch, Spanisch und Italienisch sagt sie bei jedem Sprecher eine
+Computerstimme der Sprache an, siehe
+[`talker/fork-voices/README.md`](../talker/fork-voices/README.md).
 
 „Thorsten" spricht außerdem jeden Zug als einen ganzen Satz („Springer f3",
-„Dame schlägt d8", „E-Bauer schlägt d5"). Die anderen Sprecher setzen einen
-Zug aus einzelnen Wörtern zusammen.
+„Dame schlägt den Turm auf d8", „Bauer E schlägt den Springer auf d5"). Die
+anderen Sprecher setzen einen Zug aus einzelnen Wörtern zusammen.
 
 Die Rochade spricht „Thorsten" als „Rochade" mit ch wie in „Dach". Wer lieber
-„Roschade" hört, trägt in `picochess.ini` ein:
+„Roschade" hört, wählt im Menü Ton > Ansagen „Aussprache der Rochade" oder
+trägt in `picochess.ini` ein:
 
     castling-voice = roschade
+
+Dort stellst du auch ein, wie ein Zug klingt: mit oder ohne „Bauer", beim Schlagen
+„Dame schlägt den Turm auf F drei" oder „Dame schlägt Turm, F drei", mit oder ohne
+Ursprungsfeld, und ob die Rochaden kurz und lang oder klein und groß heißen.
+
+Deine eigenen Züge sagt PicoChess ab Werk nicht an, nur Schach, Matt und Remis
+danach. Das ändert im selben Menü „Angesagte Züge" (`announce-moves = both`).
+Mit „Keine Züge" (`none`) hörst du auch beim Gegner nur noch das Nötige.
 
 „Thorsten" ist eine Computerstimme. Du wählst ihn bei den Stimmen im
 System-Menü der Uhr oder der Weboberfläche, oder in `picochess.ini`:
@@ -269,9 +367,9 @@ Die Sperre gilt ab dem Einschalten, auch wenn gerade keine Partie läuft.
   Uhr); andere bleiben für die App liegen.
 - Den Sieg beanspruchen, wenn der Gegner die Partie verlassen hat, geht nur in
   der Lichess-App. Ohne das endet die Partie, wenn seine Zeit abgelaufen ist.
-- Die Seite `/lichess` ist wie die übrige Weboberfläche von PicoChess für alle
-  Geräte im Heimnetz ohne Anmeldung bedienbar. Befehle, die ein Browser von
-  einer fremden Webseite aus schickt, nimmt sie nicht an.
+- Wer am Display steht, darf in eine laufende Partie eingreifen, auch in die eines anderen.
+- Das Anmelden bei Lichess ist gegen einen nachgebauten Server geprüft, noch nicht gegen
+  lichess.org selbst.
 - Geprüft wurde mit einem nachgebauten DGT-Brett samt DGT 3000, das dieselben
   Daten schickt wie die Geräte über das Kabel, gegen einen nachgebauten Server
   und gegen die echte Lichess-Server-Software auf einem eigenen Rechner. Am
@@ -284,32 +382,35 @@ Die Sperre gilt ab dem Einschalten, auch wenn gerade keine Partie läuft.
 
 | Anzeige | Bedeutung |
 | --- | --- |
-| „kein Lichess-Token hinterlegt" (Seite) | Die Datei `lichess.token` fehlt. |
-| „darf die Datei mit dem Lichess-Token nicht lesen" (Seite) | Sie gehört einem anderen Benutzer: `sudo chown $USER lichess.token`. |
-| „kein gültiges Token" (Seite) | Die Datei ist leer, enthält noch etwas anderes oder ist nicht als einfacher Text gespeichert. Das Token neu hineinschreiben. |
+| „Wähle zuerst auf der Lichess-Seite, wer spielt" | An der Uhr oder beim Start: Kein Benutzer erlaubt es am Schachcomputer ohne Passwort. |
+| „Lichess kennt dieses Token nicht" (Seite) | Es wurde bei Lichess gelöscht oder nicht ganz eingetippt. |
+| „darf nicht am Brett spielen" (Seite) | Dem Token fehlt das Recht `board:play`. Ein neues anlegen. |
+| „Das hat zu lange gedauert" (Seite) | Zwischen „Mit Lichess verbinden" und der Erlaubnis lagen mehr als 15 Minuten, oder PicoChess wurde neu gestartet. Noch einmal beginnen. |
+| „kein Brett" (Uhr) / „Es ist kein Brett verbunden" (Seite) | Das elektronische Brett anschließen und einschalten, oder auf der Seite „Am Bildschirm spielen" wählen. |
+| „Es ist kein elektronisches Brett eingestellt" (Seite) | Als Brett-Typ ist „kein Brett" eingestellt (Menü > System > E-Brett-Typ). Du spielst dann am Bildschirm. |
+| „Lichess wurde ausgeschaltet, weil 30 Minuten lang niemand gespielt hat" (Seite) | Einfach wieder einschalten. |
 | „login..." bleibt stehen (Uhr) / „Verbinde…" (Seite) | Der Pi erreicht Lichess nicht. WLAN und Internet prüfen; er versucht es von selbst weiter. |
-| „login error" (Uhr) / „Lichess lehnt das Token ab" (Seite) | Neues Token mit dem Recht `board:play` anlegen. |
+| „login error" (Uhr) / „lässt PicoChess mit diesem Konto nicht mehr spielen" (Seite) | Das Konto trennen und neu verbinden. |
 | „zu schnell" | Die Partie ist für die Brett-Schnittstelle zu schnell (Blitz oder Bullet). |
 | „nur Standard" | Keine Standardpartie aus der Grundstellung mit Uhr. Oft ist es die Bedenkzeit „Unbegrenzt", die Lichess gegen den Computer und gegen Freunde vorschlägt. |
 | „Zug Fehler" | Lichess hat einen Zug abgelehnt; PicoChess stellt die Stellung des Servers wieder her. |
 | „geht nicht" | Der Befehl passt gerade nicht, zum Beispiel Annehmen ohne Herausforderung oder ein Remisangebot, das Lichess nicht weitergibt. Den Grund nennt die Seite. |
-| „Ausschalten geht erst, wenn die Lichess-Partie beendet ist" (Seite) | Lichess lässt sich während einer Partie nicht ausschalten. |
+| „Ausschalten geht erst, wenn die Lichess-Partie beendet ist" (Seite) | An der Uhr geht das Ausschalten nur ohne Partie, auf der Seite mit einer Rückfrage. |
 | „Partie abgebrochen" gleich zu Beginn | Lichess hat die Partie beendet, weil ein erster Zug zu spät kam (siehe „Der erste Zug eilt"). |
 
-Die Seite nennt die Gründe auf Deutsch, wenn der Browser auf Deutsch
-eingestellt ist. Antworten des Lichess-Servers selbst erscheinen auf Englisch,
+Die Seite spricht die Sprache von PicoChess (`language` in `picochess.ini`), auch bei den Gründen. Antworten des Lichess-Servers selbst erscheinen auf Englisch,
 bis auf die wichtigsten (Spielsperre, zu viele Anfragen).
 
 Bei Verbindungsabbrüchen versucht PicoChess es von selbst erneut, während
 einer Partie spätestens alle vier Sekunden, und gleicht danach Stellung und
 Uhr mit dem Server ab. Ein Zug, den du ohne Verbindung machst, geht hinaus,
-sobald sie wieder steht. Solange die Verbindung fehlt, zeigt die Uhr nichts
-davon an; die Zeit läuft beim Server weiter. Hat der Gegner inzwischen
+sobald sie wieder steht. Solange die Verbindung fehlt, steht auf der Brettseite
+„Verbindung weg, wird wieder aufgebaut …"; die Uhr zeigt nichts davon an. Die Zeit läuft beim Server weiter. Hat der Gegner inzwischen
 gezogen, sagt die Uhr seinen Zug wenige Sekunden nach der Rückkehr des Netzes
 an.
 
-Startet der Pi mitten in einer Partie neu und steht `lichess = true` in
-`picochess.ini`, übernimmt PicoChess die Partie wieder. Hat der Gegner
+Startet der Pi mitten in einer Partie neu, übernimmt PicoChess sie wieder, am Brett oder am
+Bildschirm, wie vorher gespielt wurde. Ist die Partie inzwischen zu Ende, bleibt Lichess aus. Hat der Gegner
 inzwischen gezogen und stehen die Figuren noch wie vor seinem Zug, sagt die
 Uhr den Zug an wie jeden anderen.
 

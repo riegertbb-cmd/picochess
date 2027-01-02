@@ -1,0 +1,102 @@
+/*
+  The main page while Lichess is switched on, see static/js/lichess-view.js.
+  Copyright (C) 2026 riegertbb-cmd and PicoChess contributors.
+  Copyright (C) 2026 Andreas Rieger and Claude (AI by Anthropic)
+  This file is part of PicoChess and is licensed under the GNU General Public
+  License, version 3 or (at your option) any later version. See LICENSE.
+
+  For both looks. No blurring, shadows or gradients: a Raspberry Pi 4 draws this page.
+*/
+
+/* What does nothing while Lichess is on: engine, time, mode, book, tutor, game, position, and what excludes it */
+.lv-on :is(#ovl-engine, #ovl-time, #ovl-mode, #ovl-book, #ovl-tutor, #ovl-game, #ovl-position, #iv-tile-trainer, #iv-tile-clock, #iv-tile-appboard),
+.lv-on .iv-rail-key:is([data-opens="ovl-engine"], [data-opens="ovl-time"], [data-opens="ovl-mode"], [data-opens="ovl-book"],
+    [data-opens="ovl-tutor"], [data-opens="ovl-game"], [data-opens="ovl-position"], [data-opens="iv-tile-trainer"],
+    [data-opens="iv-tile-clock"], [data-opens="iv-tile-appboard"]),
+.lv-on .iv-rail h2:first-child,
+.lv-on .iv-help,
+.lv-on :is(#row-tabs, #clockSwitchSidesBtn, #evaluationBar),
+/* of the keys at the clock only the menu; while that is open, all of them work it */
+.lv-on .clock-control-main:has(#clockMenuBackBtn[hidden]) :is(#clockEvalBtn, #clockPauseResumeBtn, #clockHintBtn),
+.lv-blank #row-clock .ctime-l, .lv-blank #row-clock .ctime-r, .lv-blank #DGTClockText .fa,
+.lv-blank :is(#row-movelist, .iv-steps, .iv-moves, #boardButtons) { display: none !important; }
+
+/* the strip of screen-play.js takes the same place: what helps has nothing to do until the board is ready */
+.sp-asks .iv-help { display: none !important; }
+.sp-asks #ivory[data-view="more"] { --iv-keys: calc(2 * var(--iv-row)); }
+
+.gk-key[hidden], .iv-key[hidden] { display: none; }
+.gk-key.lv-off { border-color: #b3261e; background: #b3261e; color: #fff; }
+.gk-people { display: block; width: 100%; margin-top: 10px; }
+
+.lv-panel {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 14px;
+    font-size: 16px;
+    line-height: 1.35;
+}
+@media (max-width: 768px) { .lv-panel { flex: none; overflow: visible; } }
+.lv-panel[hidden] { display: none; }
+.lv-panel h3 { margin: 0 0 8px; color: inherit; font: inherit; font-weight: 700; }
+.lv-panel p, .lv-search p { margin: 0 0 10px; color: inherit; font-size: inherit; }
+.lv-panel .lv-strong { font-weight: 700; }
+.lv-note { padding-left: 10px; border-left: 5px solid #2f62e0; font-weight: 600; }
+.lv-presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.lv-key {
+    min-width: 74px;
+    min-height: 52px;
+    padding: 4px 14px;
+    border: 2px solid #171512;
+    background: #2a2825;
+    color: #f3ead6;
+    font-family: inherit;
+    font-size: 17px;
+    font-weight: 700;
+    line-height: 1.15;
+    touch-action: manipulation;
+    cursor: pointer;
+}
+.lv-key:active, .lv-key.lv-main { border-color: #2f62e0; background: #2f62e0; color: #fff; }
+.lv-key:disabled { opacity: .45; cursor: default; }
+.lv-search { font-size: clamp(16px, 2.5vmin, 19px); line-height: 1.35; }
+.lv-search .lv-key { flex: 1 1 88px; min-height: 64px; font-size: 20px; }
+.lv-small { font-size: .92em !important; opacity: .85; }
+.lv-check { display: flex; align-items: center; gap: 12px; min-height: 48px; margin: 0 0 8px; cursor: pointer; }
+.lv-check input { flex-shrink: 0; width: 26px; height: 26px; margin: 0; accent-color: #2f62e0; }
+.lv-time { font-size: clamp(22px, 4vmin, 30px); font-weight: 700; }
+
+/* waits for an answer without covering the board: in the place of the keys that help */
+.lv-strip {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 4px 0;
+    padding: 8px 12px;
+    border-left: 8px solid #2f62e0;
+    background: #f3ead6;
+    color: #171512;
+    font-size: 17px;
+    font-weight: 700;
+    line-height: 1.2;
+}
+.lv-strip[hidden] { display: none; }
+.lv-strip .lv-text { flex: 1 1 0; min-width: 0; }
+.iv-keys > .lv-strip { flex: 1 1 0; min-height: 0; margin: 0; padding-block: 4px; font-size: clamp(15px, 2.6dvh, 22px); }
+.iv-keys > .lv-strip .lv-key { align-self: stretch; min-height: 0; }
+@media (max-width: 480px) { .lv-strip .lv-key { min-width: 0; padding: 4px 10px; } }
+@media (max-width: 480px) { .iv-keys > .sp-strip, .sp-strip .lv-key { font-size: 15px; } .sp-strip .lv-key { flex: 0 1 45%; } }
+
+/* the squares that differ from the game: a piece has to go (solid, red) or to come (dashed, green) */
+#ivory .lv-marks, .lv-marks { height: auto; aspect-ratio: 1; pointer-events: none; }
+.lv-mark { position: absolute; width: 12.5%; height: 12.5%; border: 5px solid #b92a1b; }
+.lv-mark.lv-put { border-color: #0c7a3f; border-style: dashed; }
+
+/* the look "Ivory and Black" */
+#ivory .lv-panel { background: var(--iv-ivory); color: var(--iv-black); }
+#ivory .iv-key[data-key="lichessOff"] { background: #b3261e; color: #fff; }
+.lv-blank #ivory .lv-panel { flex: 1 1 0; }
+/* before a game the Lichess account stands beside the name: it gives way first where there is little room */
+.lv-blank #ivory .iv-name, .lv-blank #ivory .iv-tag { font-size: .85em; }
+.lv-blank #ivory .iv-tag { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

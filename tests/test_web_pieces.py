@@ -38,7 +38,7 @@ def read(path: str) -> str:
     return (ROOT / path).read_text(encoding="utf-8")
 
 
-def shown(shared: dict) -> dict:
+def shown(shared: dict, look: str = "") -> dict:
     """What the main page is drawn with for these settings."""
     handler = ChessBoardHandler.__new__(ChessBoardHandler)
     handler.theme, handler.pieces, handler.board = "dark", "merida", "natural_wood"
@@ -46,6 +46,7 @@ def shown(shared: dict) -> dict:
     with patch.multiple(
         ChessBoardHandler,
         set_header=DEFAULT,
+        get_query_argument=MagicMock(return_value=look),
         render=DEFAULT,
         _get_web_audio_backend_setting=MagicMock(return_value=False),
         _get_web_speech_setting=MagicMock(return_value=True),
@@ -110,6 +111,15 @@ class BoardsTest(unittest.TestCase):
             ElementTree.fromstring(text.encode())
         # a1 is dark: the bottom left square of the picture
         self.assertIn((0, 700), make_boards.squares(dark=True))
+        # the letters on the board have a rim in the colour of the square, on every board
+        style = read("web/picoweb/static/css/ivory.css")
+        for name, picture in drawn.items():
+            rule = r"\n\.iv-coordinates" if name == "ivory" else rf"#xboardsection\.{name}[,)][^{{]*"
+            colours = re.search(rule + r" *\{ --iv-light-square: (#\w+); --iv-dark-square: (#\w+);", style)
+            self.assertIsNotNone(colours, name)
+            if name != "metal":  # its squares shine, the rim has the colour in the middle
+                for colour in colours.groups():
+                    self.assertIn(colour, picture, name)
 
     def test_an_unknown_board_shows_natural_wood(self):
         for saved in ("darkwood", "natural-wood", ""):

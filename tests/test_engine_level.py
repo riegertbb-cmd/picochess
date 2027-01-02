@@ -66,10 +66,11 @@ class QueenOnTheBoardTest(SelectionHarness):
         self.controller.eng_plays = Mock(return_value=False)
         state.reset_variant_board = Mock()
         state.variant = "chess"
+        state.set_position_ack_mame_start = False
         state.time_control = MagicMock()
         state.flag_pgn_game_over = False
         self.controller.shared = {}
-        self.controller._load_pgn_engine_games = Mock()
+        self.controller._load_pgn_engine_games = AsyncMock()
         self.controller._advance_pgn_engine_game = Mock()
         state.get_variant_board = Mock(return_value=None)
         state.game = chess.Board()
@@ -95,7 +96,6 @@ class QueenOnTheBoardTest(SelectionHarness):
     async def queen(self, fen, engine, level_dict):
         """Put a queen on the board for this engine; return what the board display asks for."""
         menu = MagicMock()
-        menu.consume_dgt_fen_rescan.return_value = False
         menu.get_dgt_fen.side_effect = lambda: menu.set_dgt_fen.call_args.args[0] if menu.set_dgt_fen.called else ""
         menu.get_flip_board.return_value = False
         menu.get_engine.return_value = {"file": engine, "name": "x", "text": MagicMock(), "level_dict": level_dict}
@@ -105,7 +105,7 @@ class QueenOnTheBoardTest(SelectionHarness):
         display = DgtDisplay(MagicMock(), menu, TimeControl(), asyncio.get_running_loop())
         display._exit_menu = AsyncMock(return_value=False)
         with patch("dgt.display.Observable.fire", new_callable=AsyncMock) as fire:
-            await display._process_fen(fen, raw=False)
+            await display._process_fen(Message.DGT_FEN(fen=fen, raw=False))
         return [call.args[0] for call in fire.await_args_list]
 
     async def play(self, events, *loaded):
@@ -166,6 +166,23 @@ class QueenOnTheBoardTest(SelectionHarness):
         self.controller.engine.get_name = Mock(return_value="Stockfish")
         await self.play(await self.queen(QUEEN_LEVEL, SAVED, LEVELS))
         self.assertEqual("Level@1", self.ini["engine-level"])
+
+    async def test_a_level_for_an_engine_that_then_fails_is_dropped(self):
+        # the queen comes while the new engine is loading; its level waits in the main loop until that is over
+        level = await self.queen(QUEEN_LEVEL, CHOSEN, LEVELS)
+        await self.play(await self.queen(QUEEN_ENGINE, CHOSEN, LEVELS), False, True)
+        self.controller.engine.startup = AsyncMock(return_value=True)
+        before = (self.controller.state.engine_level, self.controller.state.new_engine_level)
+        await self.play(level)
+        self.controller.engine.startup.assert_not_awaited()
+        self.assertEqual(before, (self.controller.state.engine_level, self.controller.state.new_engine_level))
+        self.assertEqual({"engine": SAVED, "engine-level": "Level@9"}, self.ini)
+
+    async def test_a_level_for_an_engine_that_has_started_meanwhile_counts(self):
+        level = await self.queen(QUEEN_LEVEL, CHOSEN, {"Level@5": {"Level": "5"}})
+        await self.play(await self.queen(QUEEN_ENGINE, CHOSEN, LEVELS), True)
+        await self.play(level)
+        self.assertEqual({"engine": CHOSEN, "engine-level": "Level@5"}, self.ini)
 
     async def test_a_level_of_an_old_online_engine_is_not_saved(self):
         del self.controller.online_mode, self.controller.legacy_online_engine

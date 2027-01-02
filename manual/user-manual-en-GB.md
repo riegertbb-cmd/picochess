@@ -554,13 +554,22 @@ location, and battery information where available.
 
 Opens the settings page for editing PicoChess configuration.
 
-### Phone Speaker
+### Sound on this device
 
-Toggles remote web audio for PicoTalker. When enabled and a remote web client is
-connected, PicoTalker audio can be sent to the remote browser instead of playing
-locally for that clip.
+Only phones and computers in the network have this key. It does the same as the
+key "Sound" on the game page: while it is on, this device speaks with the voice
+chosen under Comp Voice and User Voice. If none is chosen there, the browser
+speaks with a voice of its own in the chosen language. The browser remembers the
+setting; after opening the page again it often speaks only after the first tap.
+As long as you have not used the key, the sound is on by itself when you play
+against the engine on the screen of this device.
 
-Localhost web clients do not enable the remote speaker path.
+### Only phone/PC speaks
+
+Off: the chess computer speaks itself, and devices with their sound on speak as
+well. It is silent only while the sound of the device you play on has come on by
+itself and the page can be seen there. On: as long as at least one device with its sound on is
+connected, the speaker of the chess computer stays silent.
 
 ### Audio Backend
 
@@ -571,14 +580,18 @@ Selects the local audio backend:
 
 This is a technical setting and may require a PicoChess restart.
 
-### DGT Beep
+### Beeps and tones
 
-Controls DGT clock beeps:
+PicoChess can beep or play tones for moves, confirmations and a wrong position. Off, Some beeps and All beeps
+concern the DGT clock. The four tones come out of the loudspeaker, take the place of the beeps and count at once:
 
 - Off
-- Some
-- On
-- Sample
+- Some beeps
+- All beeps
+- Wooden blocks
+- Marimba
+- Bells
+- Simple tones
 
 ### Language
 
@@ -589,10 +602,47 @@ Dutch, French, Spanish, and Italian.
 
 Selects the computer/engine voice speaker for spoken move announcements and
 PicoTalker output. Mute disables that voice.
+The speakers `clara` and `kristin` (English) and `thorsten` (German) belong to PicoChess and
+have every announcement. If the chosen speaker is no longer there, one of
+these or another speaker of the language stands in. A star marks speakers that
+you have added yourself; you are responsible for your right to use them. See
+`docs/voices.md`.
 
 ### User Voice
 
 Selects the user's voice speaker. Mute disables that voice.
+
+### Announcements
+
+The preferences for spoken moves. Every choice counts at once and is kept.
+
+- **Announced moves**: no moves, only the opponent's (as delivered), or both
+  sides. Check, mate, stalemate, a draw or an offer of one, the end of a game,
+  the end of the time and illegal moves are announced in any case. With "no
+  moves" PicoChess makes no remarks either. Hints are not affected. When both
+  sides are moved at one board, no move is the opponent's: all of them are
+  announced only with "both sides". In a replay every move is announced, except
+  with "no moves". Two players at the chess clock of the display are not disturbed
+  by announcements.
+- **Say the pawn**: "pawn, e 4" as delivered, otherwise only "e 4".
+- **Announce captures**: in full ("queen takes the rook on f 3") or brief
+  ("queen takes rook, f 3"). When two pawns can take, the file is said as well.
+- **Say the start square**: off as delivered. When it is on, every move names it
+  ("knight from g 1 to f 3"). When two pieces of a kind can go to a square, it
+  is said in any case.
+- **Castling is called**: kingside and queenside, or short and long. The German
+  speaker says "kurze" and "lange", or "kleine" and "große Rochade".
+- **Pronunciation of castling**: how the German word is spoken.
+
+The last five tiles appear only when the chosen speaker has the recordings:
+all with "thorsten" (German), all but the last one with "clara" and "kristin"
+(English). After a tap you hear an example. When no
+speaker is chosen and the browser speaks, all but the last one appear.
+
+With User Voice muted nothing is said after your own moves. When nobody says a
+necessary announcement, for example because the voice is muted or the volume is
+zero, it appears in large letters on the page for a moment. A phone or PC shows it
+when its own sound is off.
 
 ### Voice Speed
 
@@ -619,6 +669,12 @@ Turns retro engine display or artwork support on or off where supported.
 ### Retro Window
 
 Chooses whether retro artwork starts windowed or fullscreen where supported.
+
+### Retro View
+
+Shows the next artwork view of the retro engine. Tap again for the following view.
+On an electronic board, lift both kings and put them back for the same effect. The
+view is kept for the next start of that engine.
 
 ### Retro Info
 
@@ -680,6 +736,23 @@ Selects the web user-interface theme:
 - Time
 - Auto
 
+### Clock with hands
+
+In the look "Ivory and Black" the clocks of the game page can have hands and a
+flag, with small digits below them or without. This needs one fixed time for the
+whole game, such as 15 minutes; with any other time the digits stay. A time is
+up at 6 o'clock: the flag falls, the ring turns red and the chess computer
+strikes a gong. "Sounds of the clock with hands" chooses gong, ticking, both or
+neither.
+
+### Screen stays on during a game
+
+Only on phones and computers in the network. While a game is running and this
+page can be seen, the screen does not switch off and no screen saver starts.
+This ends after an hour without a move or a touch. The browser remembers the
+choice for this device. In Safari and on an iPhone or iPad it is not possible
+without HTTPS; the tile then says so.
+
 ## 14. Common Workflows
 
 ### Continue From A PGN Position On A Physical E-Board
@@ -734,7 +807,7 @@ Set Pos, wait for the position setup confirmation before continuing.
 
 ### There Is No Sound
 
-Check System > Volume, Comp Voice, User Voice, Phone Speaker, and Audio Backend.
+Check System > Volume, Comp Voice, User Voice, Sound on this device, and Audio Backend.
 If using Native audio on Wayland/PipeWire, the system may need the required
 PipeWire ALSA support and a PicoChess restart.
 

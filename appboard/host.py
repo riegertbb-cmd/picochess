@@ -38,6 +38,8 @@ from appboard.moves import Pieces, Reading, with_turn
 from appboard.session import AppBoard
 from dgt.api import Event, Message
 from dgt.util import EBoard, Mode
+from screenplay import leave_screen, set_board
+from trainer.gate import trainer_on
 from twoplayers.host import two_players_hold
 from uci.engine import FairPlayLock
 from utilities import DisplayMsg, Observable, write_picochess_ini
@@ -65,6 +67,7 @@ PASSED_ON = (
     Event.BOARD_CONNECTION_RESTORED,
     Event.SHUTDOWN,
     Event.REBOOT,
+    Event.RESTART,
     Event.EXIT,
 )
 # These come by themselves or from pieces in the middle of the board. Nobody waits for an answer.
@@ -126,10 +129,13 @@ class AppBoardHostMixin:
             return "the board itself is connected over Bluetooth"
         if before is None and two_players_hold(self):
             return "two players use the board beside the chess clock"
+        if before is None and trainer_on(self):
+            return "the chess trainer uses the board"
         if before is None and not await self._appboard_lichess_is_off():
             return "switch Lichess off first"
         if self.state.interaction_mode in OTHER_MODES:
             return "not in this playing mode"
+        leave_screen(self, only_for_board=True)
         # From here on the events of the board and of the pages are kept from the game.
         self.appboard = AppBoard(self, str(getattr(self.args, "app_board_socket", "") or SOCKET_PATH))
         if before is not None:
@@ -183,6 +189,9 @@ class AppBoardHostMixin:
         self._invalidate_engine_search_results()  # type: ignore[attr-defined]
         await self.stop_search_and_clock()  # type: ignore[attr-defined]
         self.state.stop_fen_timer()
+        if getattr(self.state, "set_position_ack_mame_start", False):
+            # A retro computer was chosen and waits for its starting position. Its timer is gone, nothing would ask again.
+            self._clear_set_position_ack()  # type: ignore[attr-defined]
         self.state.clock_paused_by_board_loss = False  # nobody but the player starts the clock again
         self.cancel_brain_hint_timer(resume_paused_clock=False)  # type: ignore[attr-defined]
         if self.state.picotutor is not None:
@@ -208,7 +217,7 @@ class AppBoardHostMixin:
 
     def _appboard_board_is_on_bluetooth(self) -> bool:
         """Return whether the real board hangs on the Bluetooth adapter, which the phone would take away from it."""
-        kind = getattr(self, "board_type", None)
+        kind = set_board(self)
         board = getattr(self, "dgtboard", None)
         if kind == EBoard.DGT:
             return str(getattr(board, "device", "")).startswith("/dev/rfcomm")

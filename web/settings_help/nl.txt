@@ -1,0 +1,101 @@
+# Copyright (C) 2026 riegertbb-cmd and PicoChess contributors
+# License: GPL-3.0-or-later (see LICENSE)
+# Explanations of picochess.ini for the settings page, after the comments of the ini files. "key = text".
+
+allow-onboard-without-auth = Wifi instellen zonder aanmelden vanaf privéadressen toestaan, tot PicoChess een beheerder heeft (docs/accounts.md).
+alt-move = In de modi Normaal en „Ponderen aan” mag een andere zet voor PicoChess direct worden uitgevoerd. Standaard uit.
+announce-captures = Uitspraak bij slaan: natural ("dame slaat de toren op F drie", standaard) of brief ("dame slaat toren, F drie"). Geldt voor de:thorsten, en:clara, en:kristin en de stem van de browser.
+announce-moves = Welke zetten worden uitgesproken: none (geen), opponent (alleen die van de tegenstander, standaard) of both (beide). Schaak, mat, remise, verstreken tijd en ongeldige zetten worden altijd uitgesproken. Vervangt announce-own-moves.
+announce-origin = Bij elke zet ook het beginveld noemen ("paard van G een naar F drie"). Anders alleen als twee gelijke stukken daarheen kunnen. Standaard uit.
+announce-pawn = Pionzetten met het woord "pion" uitspreken ("pion, E vier", standaard) of alleen met het veld. Geldt voor de:thorsten, en:clara, en:kristin en de stem van de browser.
+audio-backend = Weergave van de stem: native (standaard) of sox. sox voor systemen met alleen ALSA of als je de SoX-speler verkiest.
+beep-config = Pieptonen van de DGTPi of geluidsbestanden: none (geen), some (enkele), all (alle) of sample (tonen uit de luidspreker, zie beep-sound).
+beep-sound = Klank van de tonen bij beep-config = sample: wood (hout), marimba, bell (klokken) of simple (eenvoudige tonen).
+beep-some-level = Alleen bij beep-config = some: welke gebeurtenissen piepen, als som van 1 (terugnemen, einde, nieuwe partij, computerzet, stukken zetten), 2 (knoppen), 4 (damemenu), 8 (bevestigingen). Bij sample: 0 uit, 1 zetbevestiging, 2 ook knoppen.
+board-hints = Toont op de webpagina welke stukken op het elektronische bord verkeerd staan en waar ze horen: blink (knipperend, standaard), steady of off.
+board-type = Soort elektronisch bord: certabo, chesslink, chessnut, citrine (dgt-port nodig), dgt (standaard), ichessone of noeboard (alleen via de webpagina).
+book = Openingsboek bij de start, pad vanuit de PicoChess-map. Standaard boek h (h-varied.bin).
+bt-pair-pin = Standaard-pincode als een telefoon bij het koppelen om een code vraagt (experimenteel).
+bt-pair-timeout = Tijdslimiet voor koppelen in seconden (standaard 40, hoogstens 300).
+castling-name = Namen van de rokades: short (kort en lang, standaard) of small (klein en groot). Geldt voor de:thorsten, en:clara, en:kristin en de stem van de browser.
+castling-voice = Uitspraak van de rokade bij stemmen met beide opnamen (de:thorsten): rochade (standaard) of roschade.
+clockside = Kant van de klok bij DGT3000/DGTPi (standaard links). Wisselt de getoonde tijden van wit en zwart.
+comment-factor = Kans op gesproken en geschreven commentaar in procenten (0-100, standaard 100). Vraagt een stem met commentaar.
+computer-voice = Stem voor de zetten van de computer (map onder talker/voices).
+continue-game = Na een herstart de laatste partij voortzetten. Standaard uit.
+countdown-during-brain-display = Brain/Hand-coach: True laat de klok doorlopen tijdens de stukhint. Standaard False (klok staat stil).
+def-timectrl = Bedenktijd bij het wisselen van een MAME- of PGN-engine naar een andere engine.
+depth = Grootste zoekdiepte per zet (0 = uit, tot 99). Dan telt de bedenktijd niet.
+dgt-port = Seriële poort van het DGT-bord. Leeg: PicoChess zoekt het bord zelf (aanbevolen).
+dgtpi = Alleen voor DGTPi of Raspberry Pi met aangesloten DGT3000! Andere hardware op de GPIO-pinnen kan beschadigen.
+disable-confirm-message = Bevestigingsmeldingen op de klok uitschakelen.
+disable-revelation-leds = De leds van het Revelation II-bord uitschakelen.
+disable-short-notation = Geen korte notatie van de zetten (klokken behalve XL).
+email = Adres voor afgelopen partijen (via SMTP of Mailgun). Leeg: niet versturen.
+enable-capital-letters = Klok toont alleen hoofdletters (niet bij DGT XL en Revelation II).
+enable-console = Een opdrachtregel gebruiken in plaats van een bord.
+enable-setpieces-voice = De laatste computerzet herhalen als "stukken zetten" verschijnt.
+engine = Engine bij de start (pad). Let op: een verkeerde waarde verhindert de start.
+engine-level = Speelsterkte bij de start; geldige waarden in engines/<platform>/<engine>.uci.
+engine-menu-sort = Volgorde van retro-engines in het menu: file (standaard), engine of manufacturer.
+engine-remote-home = Map van de engines op de externe computer.
+engine-remote-key = Privé-SSH-sleutel voor het aanmelden; de server heeft de publieke nodig.
+engine-remote-known-hosts = Bestand met de bekende hostsleutels, anders ~/.ssh/known_hosts. ‘none’ schakelt de controle uit; dan kan een andere computer zich als de server voordoen.
+engine-remote-pass = Wachtwoord op de externe computer.
+engine-remote-server = IP-adres van de computer met de externe engine; stel ook engine-remote-home in.
+engine-remote-user = Gebruiker op de externe computer.
+flexible-analysis = Vrije analyse in de modus Analyse (zetten niet gecontroleerd). Standaard aan.
+hotspot-ssid = Wifinaam van de telefoonhotspot om te verbinden als PAN mislukt.
+language = Taal van de meldingen: en, de, nl, fr, es of it. Standaard Engels.
+location = Plaats in het PGN-bestand in plaats van de automatische bepaling (standaard auto).
+log-file = Logbestand in de map log; er worden er zes om de beurt bewaard.
+log-level = Uitgebreidheid van het logboek: debug, info, warning (standaard), error, critical.
+mailgun-key = Toegangssleutel voor versturen via Mailgun. Leeg: niet gebruikt.
+node = Grootste aantal doorzochte stellingen per zet (0 = uit). Dan telt de bedenktijd niet.
+online-decrement = Seconden die na elke eigen zet van je tijd af gaan, om gelijk te lopen met online servers (standaard 2).
+pgn-elo = Je Elo-rating voor het PGN-bestand en voor automatisch aangepaste sterkte.
+pgn-file = PGN-bestand waarin partijen aan het einde worden geschreven (map games).
+pgn-user = Je naam in het PGN-bestand.
+pieces = Stukkenset van de webpagina: cburnett, chessnut, fantasy of merida (standaard).
+player-below = Op de webpagina staan de stukken van de speler onderaan, ook met zwart (standaard True). Bij False staat wit onderaan. Met de hand draaien kan altijd.
+ponder-interval = Hoe lang elke gegevensregel bij wisselende weergave op de klok blijft staan (bv. in de modus Analyse), 1-8 seconden (standaard 3).
+premove = Vooruit gedane zetten herkennen. Standaard aan.
+rating-deviation = Spreiding van je rating voor automatische Elo-aanpassing (begin 350).
+rdisplay = Artwork van MAME-engines tonen. Alleen vanaf Raspberry Pi 4B. Zonder grafische omgeving crasht PicoChess; zet het dan in het bestand op False.
+remote-picochess-url = Adres van een andere PicoChess voor de modus Remote met elektronisch bord.
+rolling-display-ponder = In de modus „Ponderen aan” afwisselend tijd, score, diepte en hint tonen. Standaard uit.
+rsound = Geluid van MAME-engines. Standaard uit.
+rspeed = Snelheid van MAME-engines, 0-10 (1.0 = origineel, 0 = onbegrensd). Alleen vanaf Raspberry Pi 4B. Leeg: origineel.
+rwindow = Bij MAME-artwork: venster (True, standaard) of volledig scherm (False).
+show-engine = De engine tonen na de start en bij een nieuwe partij. Standaard aan.
+slow-slide = Tragere stukherkenning van het DGT-bord, 0-9. Alleen bij problemen met schuiven.
+smtp-encryption = Versleuteld (SSL, poort 465) met de mailserver praten, nodig bij o.a. Gmail.
+smtp-from = Afzenderadres als de server anders aan spam denkt.
+smtp-pass = Wachtwoord van de mailserver; sommige diensten vragen een app-wachtwoord.
+smtp-server = Adres van de mailserver (bv. smtp.gmail.com). Leeg: niet via SMTP.
+smtp-starttls = STARTTLS gebruiken (poort 587). Laat smtp-encryption dan weg.
+smtp-user = Gebruikersnaam bij de mailserver als die om aanmelden vraagt.
+speed-voice = Spreeksnelheid, 0-9 (standaard 2 = 100%, stappen van 5%).
+theme = Kleuren van de webpagina: light, dark (standaard), time (naar tijdstip), auto (naar zonsstand) of leeg.
+time = Bedenktijd bij de start. "5 0" = 5 minuten; "5 3" = 5 minuten plus 3 s; "7" = 7 s per zet; "40 90 0 30" = 40 zetten in 90 minuten, rest in 30.
+trainer-max-players = Hoeveel spelers de schaaktrainer bewaart, 1-1024.
+tutor-brain-hint-display = Brain/Hand-coach: seconden dat de stukhint op de klok staat (0 = tot de zet, 1-8).
+tutor-brain-reveal-display = Brain/Hand-coach: minimale tijd in seconden dat de onthulde zet op het webbord blijft (0-8, standaard 3).
+tutor-coach = Pico Coach beoordeelt zet en stelling op verzoek: on (via het menu), lift (ook door de koning op te tillen) of off (standaard).
+tutor-comment = Pico-commentaar: bij bepaalde engines (single), altijd (all) of nooit (off, standaard).
+tutor-engine = Andere engine voor de PicoTutor dan de standaard (a-stockf).
+tutor-explorer = Toont de namen van de opening. Standaard uit.
+tutor-remote-engine = Tutor-engine op een externe computer; anders tutor-engine.
+tutor-watcher = Pico Watcher beoordeelt zetten vanzelf, waarschuwt voor blunders en stelt zetten voor. Standaard uit.
+user-voice = Stem voor je eigen zetten (map onder talker/voices).
+volume-voice = Volume van de stemmen, 0-20 (standaard 14 = 70%).
+web-audio-backend-remote = Luidspreker van deze computer stil houden zolang een webpagina in het netwerk geluid aan heeft.
+web-board-theme = Bord van de webpagina: blue, green, metal, natural_wood (standaard), newspaper, soft, wood of ivory.
+web-clock = Klokken in het uiterlijk ivory bij één vaste tijd voor de hele partij, bijvoorbeeld 15 minuten: digits (cijfers, standaard), hands (wijzers en cijfers) of hands-only (alleen wijzers). Bij elk ander tempo blijven de cijfers.
+web-clock-sounds = Geluiden van de klok met wijzers, uit de luidspreker van de schaakcomputer: gong (als een tijd om is, standaard), tick (tikken), both (beide) of off.
+web-look = Uiterlijk van de webpagina's: ivory (grote klokken en toetsen, standaard) of classic. Zolang de regel niet is ingesteld, wordt ook het bord natural_wood als ivory getekend.
+web-server = Poort van de ingebouwde webserver.
+web-speech-local = Spraak in de browser op de schaakcomputer zelf.
+web-speech-remote = Browsers op andere apparaten laten spreken als er geen stem gekozen is.
+web-system-login = Programma's op andere apparaten ook laten aanmelden met een gebruiker van het besturingssysteem. Alleen als nodig: wie hier raadt, raadt het SSH-wachtwoord. Standaard False.
+window-control-backend = Vensterbesturing tijdens gebruik: auto, xdotool, ydotool, swaymsg of none. Onder Wayland werken wijzigingen vaak pas na een herstart.

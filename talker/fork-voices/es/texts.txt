@@ -1,0 +1,33 @@
+# Copyright (C) 2026 riegertbb-cmd and PicoChess contributors
+# License: GPL-3.0-or-later
+#
+# What this fork says when the chosen speaker has no clip of its own (es).
+# Voice: es_ES-davefx-medium, see ../README.md. "Lichess" is spelled as it is to be said.
+
+lichess_challenge = Un desafío en Li-ches.
+lichess_drawoffer = Tu rival ofrece tablas.
+lichess_drawsent = Tablas ofrecidas.
+lichess_takeback = Tu rival quiere retirar una jugada.
+lichess_gone = Tu rival ha abandonado la partida.
+lichess_moveerror = Li-ches ha rechazado la jugada.
+lichess_seekerror = La búsqueda ha fallado.
+lichess_toofast = Esta partida es demasiado rápida para el tablero.
+lichess_variant = En el tablero solo se juega ajedrez clásico con reloj.
+lichess_refused = Ahora mismo no es posible.
+lichess_noboard = No hay ningún tablero conectado.
+lichess_gameon = La partida en Lichess sigue en curso.
+lichess_error = Líches informa de un error.
+lichess_is_off = Li-ches está desactivado.
+control_ask = Otra persona quiere jugar.
+trainer_aufbauen = Coloca la posición.
+trainer_steht = Te toca a ti.
+trainer_weiter = Muy bien, continúa.
+trainer_richtig = ¡Sí, correcto!
+trainer_geloest = ¡Genial, resuelto!
+trainer_umweg = ¡Conseguido! Pero se puede en menos jugadas.
+trainer_verboten = Lo siento, eso no está permitido.
+trainer_nicht_gefragt = Está permitido, pero no es lo que buscamos.
+trainer_zurueck = Vuelve a colocar las piezas, por favor.
+trainer_falsch = Lo siento, no es correcto.
+trainer_display = Este ejercicio se resuelve en la pantalla.
+trainer_fertig = Has terminado la lección.

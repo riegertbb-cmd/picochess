@@ -33,7 +33,7 @@ from chessclock.settings import NS_PER_SECOND, ClockSettings, Method, Period, Si
 from dgt.api import Event, Message
 from dgt.util import EBoard, Mode
 from lichess.host import LichessHostMixin
-from lichess.texts import PAGE_MESSAGES_DE
+from lichess.page_texts import REASONS as LICHESS_REASONS
 from twoplayers import follow
 from twoplayers.feed import Feed, feed
 from twoplayers.follow import Kind
@@ -43,6 +43,8 @@ from twoplayers.host import (
     TwoPlayersHost,
     install,
     two_players_hold,
+    two_players_let_go,
+    two_players_position,
     two_players_take_event,
     two_players_take_message,
 )
@@ -1509,6 +1511,7 @@ class HostTest(unittest.IsolatedAsyncioTestCase):
         )
         main = types.SimpleNamespace(
             board_type=board_type,
+            shared={},
             state=state,
             _invalidate_engine_search_results=lambda: self.called.append("invalidate"),
             stop_search_and_clock=note("stop"),
@@ -1552,12 +1555,40 @@ class HostTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.called[5:], ["tutor", "analysis"])
         self.assertEqual(host.why_not(), "")
 
+    async def test_a_retro_computer_that_waits_for_its_starting_position_waits_no_longer(self):
+        self._install()
+        self.main.state.set_position_ack_mame_start = True
+        self.main._clear_set_position_ack = lambda: self.called.append("start board")
+        self.players.begin()
+        await self._settle()
+        self.assertEqual(self.called.count("start board"), 1)
+
     async def test_a_quick_end_stops_and_goes_on_in_order(self):
         self._install()
         self.players.begin()
         self.players.table.set_result("1-0")
         await self._settle()
         self.assertNotIn("stop", self.called)
+
+    async def test_a_board_that_knows_only_occupied_squares_is_told_the_pieces(self):
+        self._install()
+        self.assertIsNone(two_players_position())
+        self.players.begin()
+        self.players.table.game.board.push_uci("e2e4")
+        position = two_players_position()
+        self.assertEqual(position.move_stack, [chess.Move.from_uci("e2e4")])
+        position.pop()  # the board goes on with a copy of its own
+        self.assertEqual(len(self.players.table.game.board.move_stack), 1)
+        told = self.main.dgtboard = unittest.mock.Mock()
+        install(self.main, types.SimpleNamespace(table=self.players.table))  # as after a restart
+        self.addCleanup(setattr, feed, "heard", feed.heard)
+        self.assertEqual(told.expect_position.call_args.args[0], self.players.table.game.board)
+        self.players.table.game.by_hand = True  # moved on the page: nobody knows where the pieces are
+        self.assertIsNone(two_players_position())
+        self.players.table.game.by_hand = False
+        self.players.table.set_result("1-0")
+        self.players.table.taken_over()
+        self.assertIsNone(two_players_position())
 
     async def test_something_that_fails_leaves_the_lock(self):
         self._install()
@@ -1576,6 +1607,14 @@ class HostTest(unittest.IsolatedAsyncioTestCase):
             self.main.state.interaction_mode = mode
             self.assertEqual(host.why_not(), "online")
         self.assertEqual(self._install(EBoard.NOEBOARD).why_not(), "no_board")
+
+    async def test_the_board_stays_with_who_plays_against_the_engine(self):
+        host = self._install()
+        control = types.SimpleNamespace(runs=lambda: True)
+        self.main.shared["control"] = control
+        self.assertEqual(host.why_not(), "taken")
+        control.runs = lambda: False
+        self.assertEqual(host.why_not(), "")
 
     async def test_positions(self):
         self._install()
@@ -1621,6 +1660,28 @@ class HostTest(unittest.IsolatedAsyncioTestCase):
             self.players.table.stage = Stage.OVER
             self.assertFalse(await two_players_take_event(self.main, wants_the_board))
             self.assertIs(self.players.table.stage, Stage.OFF)
+
+    async def test_somebody_else_takes_the_pieces_of_a_game_that_is_over(self):
+        """The chess trainer does: it starts with no event that would tell the table."""
+        self._install()
+        self.assertIsNone(two_players_let_go(self.main))  # nobody has played
+        self.players.begin()
+        self.players.play("e4", "e5")
+        after = self.players.board.board_fen()
+        self.assertIsNone(two_players_let_go(self.main))  # they play: nobody takes anything
+        self.assertIs(self.players.table.stage, Stage.PLAYING)
+        self.players.table.set_result("1/2-1/2")
+        self.assertIs(self.players.table.stage, Stage.OVER)
+        elsewhere = Message.DGT_FEN(fen="8/8/8/8/8/8/8/R7", raw=True)
+        self.assertTrue(two_players_take_message(elsewhere, self.display))  # kept from everybody else
+        self.assertIsNone(two_players_let_go(object()))  # another main loop
+        self.assertIs(self.players.table.stage, Stage.OVER)
+        self.assertEqual(two_players_let_go(self.main), "8/8/8/8/8/8/8/R7")  # what the board reported last
+        self.assertIs(self.players.table.stage, Stage.OFF)
+        self.assertFalse(two_players_take_message(elsewhere, self.display))
+        self.assertIsNone(two_players_let_go(self.main))
+        self.assertEqual(self.players.board.board_fen(), after)
+        self.assertEqual(self.players.moves(), ["e4", "e5"])  # their game is still there
 
     async def test_every_event_that_is_named_exists_once(self):
         self.assertFalse(set(PASSED_ON) & set(DROPPED))
@@ -1695,7 +1756,7 @@ class HostTest(unittest.IsolatedAsyncioTestCase):
         self.main.state.variant = "chess"
         reason = await LichessHostMixin.lichess_enable(self.main)
         self.assertIn("two players", reason)
-        self.assertIn(reason, PAGE_MESSAGES_DE)
+        self.assertIn(reason, LICHESS_REASONS)
 
 
 class HooksTest(unittest.TestCase):

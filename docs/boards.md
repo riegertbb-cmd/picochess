@@ -48,6 +48,10 @@ den nächsten Start. Wie es bei Certabo, Sentio und Citrine ist, steht unten.
 zum Handy. Zusammen mit einem Brett, das PicoChess über Bluetooth liest, geht es deshalb nicht; PicoChess sagt das
 beim Einschalten. Bretter mit Kabel gehen.
 
+**Andere Geräte:** Wer auf der Webseite die Tasten für eine Partie am Brett benutzen darf, steht unter
+[Wer die Partie steuert](accounts.md#wer-die-partie-steuert). Möchte jemand anderes spielen, sagen es Uhr und Stimme; die nächste
+bewegte Figur lehnt ab.
+
 ## Was bei den einzelnen Brettern anders ist
 
 **Certabo.** PicoChess lernt bei jedem Start in der Grundstellung, welche Figur welchen Chip hat. Zusätzliche
@@ -79,7 +83,7 @@ es von da an.
 - Hältst du die schlagende Figur des Gegners länger als zwei Sekunden in der Hand, gilt der Zug als gemacht. Das schadet
   nicht: Stellst du sie zurück, leuchten seine Felder wieder, und du machst den Zug, wann du willst.
 - Eine Stellung, die PicoChess nicht kennt, kann es nicht einlesen. Auch Zeichen mit den Königen in der Brettmitte
-  (Remis, Ende der Partie) erkennt es nicht.
+  (Remis, Ende der Partie) erkennt es nicht, und es nennt kein Feld, auf dem der eigene König aufgibt.
 - Nach einem Neustart mitten in einer Lichess-Partie leuchten die Felder, die noch nicht stimmen, zum Beispiel weil
   der Gegner inzwischen gezogen hat.
 - Auf welcher Seite du sitzt, sieht PicoChess am ersten Zug. Hast du das Brett zum ersten Mal gedreht und der
@@ -88,14 +92,18 @@ es von da an.
 **Millennium.** Die Lampen sitzen an den Ecken der Felder. Zwischen zwei angezeigten Feldern, die nur eines
 auseinander liegen, sieht deshalb auch das mittlere beleuchtet aus. Uhr und Stimme nennen den Zug genau.
 
+Seit PicoChess 4.4.2 wird zuerst am USB-Kabel gesucht, danach über Bluetooth. Steckt das Kabel, wird also das Kabel benutzt.
+
 **Citrine.** Er führt die Partie selbst mit und meldet Züge als Text, keine Stellungen.
 
 - Den Zug des Gegners übernimmt PicoChess, sobald der Citrine ihn anzeigt; du machst ihn danach auf dem Brett. Einen anderen Zug
   kannst du von der Engine deshalb nicht mit der mittleren Taste verlangen.
-- Züge nimmst du einzeln zurück, den letzten zuerst.
+- Züge nimmst du auf dem Citrine selbst zurück, einzeln, den letzten zuerst. Einen Zug, den du auf der Seite
+  zurücknimmst, behält der Citrine.
+- Beginnst du auf der Seite eine neue Partie, beginnt auch der Citrine neu.
 - Spielst du Schwarz, sagt PicoChess ihm das beim Beginn der Partie. Dreh das Brett dann um.
-- Zeichen mit den Königen in der Brettmitte (Remis, Ende der Partie) meldet er nicht. Remis bietest du auf der
-  Lichess-Seite oder im Menü an.
+- Zeichen mit den Königen in der Brettmitte (Remis, Ende der Partie) meldet er nicht, und PicoChess nennt kein Feld,
+  auf dem der eigene König aufgibt. Remis bietest du auf der Lichess-Seite oder im Menü an.
 - Nach einem Neustart von PicoChess mitten in einer Partie beginnt der Citrine von vorn und kann sie nicht
   weiterführen. War nur das Kabel draußen, geht es weiter. Einen Zug, den du ohne Kabel gemacht hast, kennt PicoChess
   nicht: Nimm ihn zurück und mach ihn noch einmal.
@@ -105,6 +113,9 @@ auseinander liegen, sieht deshalb auch das mittlere beleuchtet aus. Uhr und Stim
 Forks sind damit nicht geprüft.
 
 ## Wenn PicoChess ein Brett nicht findet
+
+Spielen kannst du trotzdem: Die Webseite fragt dann, ob du [am Bildschirm](look.md#ohne-brett-am-bildschirm-spielen)
+spielen willst.
 
 - Ist es eingeschaltet, geladen und nicht noch mit dem Handy verbunden? Ein Brett mit Bluetooth spricht immer nur
   mit einem Gerät.

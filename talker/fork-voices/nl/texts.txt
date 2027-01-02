@@ -1,0 +1,33 @@
+# Copyright (C) 2026 riegertbb-cmd and PicoChess contributors
+# License: GPL-3.0-or-later
+#
+# What this fork says when the chosen speaker has no clip of its own (nl).
+# Voice: nl_NL-ronnie-medium, see ../README.md. "Lichess" is spelled as it is to be said.
+
+lichess_challenge = Uitdaging op Lie-tsjes.
+lichess_drawoffer = Je tegenstander biedt remise aan.
+lichess_drawsent = Remise aangeboden.
+lichess_takeback = Je tegenstander wil een zet terugnemen.
+lichess_gone = Je tegenstander heeft de partij verlaten.
+lichess_moveerror = Lie-tsjes heeft de zet geweigerd.
+lichess_seekerror = Het zoeken is mislukt.
+lichess_toofast = Deze partij is te snel voor het bord.
+lichess_variant = Op het bord kan alleen gewoon schaak met een klok.
+lichess_refused = Dat is nu niet mogelijk.
+lichess_noboard = Er is geen bord verbonden.
+lichess_gameon = De partij op Lichess is nog bezig.
+lichess_error = Lie-tsjes meldt een fout.
+lichess_is_off = Lie-tsjes is uitgeschakeld.
+control_ask = Iemand anders wil graag spelen.
+trainer_aufbauen = Bouw de stelling op.
+trainer_steht = Jij bent nu aan de beurt.
+trainer_weiter = Goed, ga door.
+trainer_richtig = Ja, dat is goed!
+trainer_geloest = Super, opgelost!
+trainer_umweg = Gelukt! Maar het kan ook korter.
+trainer_verboten = Helaas, dat is niet toegestaan.
+trainer_nicht_gefragt = Dat mag wel, maar dat zoeken we niet.
+trainer_zurueck = Zet de stukken alsjeblieft terug.
+trainer_falsch = Helaas, dat is niet juist.
+trainer_display = Deze opgave los je op het scherm op.
+trainer_fertig = De les is voltooid.

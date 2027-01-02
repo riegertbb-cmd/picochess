@@ -230,4 +230,8 @@ Placing the two kings on opposite centre squares will signal a resignation:
 - If both kings on black, the result is black wins and the game recorded 0-1
 
 Placing the kings on adjacent centre squares on the same rank signals a draw and the game recorded 1/2-1/2.
-The 4 and 5 rank must be clear of other pieces - only kings.
+Other pieces may stand on the 4 and 5 rank, too. The kings then have to rest there for a second, and the other pieces
+have to stand as in the game. With only the kings on these ranks the result counts at once.
+
+You can also resign with your own king alone: leave it on a square where it cannot go. After four seconds PicoChess
+names a square, on the clock and on the web page. Leave the king there for three seconds to resign.

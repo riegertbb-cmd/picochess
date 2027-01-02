@@ -30,8 +30,9 @@ board belongs to the two players while their game is under way, see "The
 electronic board".
 
 From another device a press, Start, Pause and Continue need no password.
-Everything else (time control, corrections, a new game, sound) asks for the
-user name and password of the computer, like the settings of PicoChess. On the
+Everything else (time control, corrections, a new game, sound) needs an
+administrator who has signed in, like the settings of PicoChess, see
+[accounts.md](accounts.md). On the
 computer itself nothing is asked.
 
 - **Before the start** choose the time control. Black taps their own side; this
@@ -68,6 +69,8 @@ either way round (a Certabo Sentio and a Novag Citrine cannot tell that way).
 
 - **What the board does** is chosen in that sheet: write down only (factory
   setting), switch the clock and write down, or nothing. The choice is kept.
+- **While somebody plays against PicoChess** the board belongs to that game. The clock
+  says so and is pressed by hand ([who controls a game](accounts.md#wer-die-partie-steuert)).
 - **A piece in the air** or a move that cannot be: after 6 s a line on the page
   names the squares, until the board shows a legal move. The clock runs on.
 
@@ -111,7 +114,7 @@ At the end:
 - **The pieces set up again** while the clock runs: it stops and asks for the
   result. What looked like moves on the way home is taken out of the record.
 - **Result and names** are entered in the sheet "Game", names from a device with
-  a keyboard. Another device needs the password for that.
+  a keyboard. On another device only an administrator may do that.
 - **The record**: `games/last_clock_game.pgn` is the last game,
   `games/clock_games.pgn` all of them. A game goes to the collection when the
   next one is prepared, with `[%clk]` (time left) and `[%emt]` (time used) of
@@ -143,10 +146,9 @@ pieces are set up. A pause that nobody comes back from ends it after 30 min.
 Limits: what a board needs before it reports anything (Bluetooth, its own
 scanning) is not known and not given back; with the boards marked (*) a move
 just before the time is up is lost unless the player also presses. A Certabo
-that knows its pieces learns them anew after every start, from the starting
-position. A Sentio or Citrine takes the pieces to be set up when it is switched
-on, so after a restart in the middle of a game the clock goes on by hand (a
-Citrine may stop it once more: "Continue"). A new game asked for on the main
+keeps the chips of its pieces over a restart. A Citrine takes the pieces to be
+set up when it is switched on, so after a restart in the middle of a game the
+clock goes on by hand, and it may stop once more ("Continue"). A new game asked for on the main
 page looks on a Citrine like pieces set up: "Continue" goes on. Only games from
 the usual starting position are written down.
 
@@ -232,7 +234,8 @@ works the digital one (see "The lever of the case"); without a lever, tap a half
 
 | File | What it does |
 |---|---|
-| `clockview/analog.html` | Drawing of the dials and turning the hands; included in `chessclock.html` |
+| `web/picoweb/static/js/clock-dial.js`, `css/clock-dial.css` | One dial: face, star, hands and flag. The main page draws its clocks with it as well |
+| `clockview/analog.html` | What stands around the two dials, and setting the hands; included in `chessclock.html` |
 
 `view.py` says where the hands stand (`dial`: seconds after 12 o'clock); the
 page turns them there and counts no time. `suits_analog()` decides which
@@ -260,7 +263,7 @@ phase and number of moves). When this has changed since, the tap is left out: a
 second tap by mistake, held up in the network, would count as the next move.
 
 `/chessclock/ws` takes the commands of playing (`PLAYING` in `controller.py`),
-`/chessclock/command` (POST) takes all, with the password from other devices.
+`/chessclock/command` (POST) takes all, from other devices only for an administrator.
 While the clock stands the page asks every second whether the connection lives
 (`here`). After 5 s without an answer, or 3 s without news of a running clock,
 it says "No connection" and connects anew. With `here` it also says whether the
@@ -277,7 +280,11 @@ Two Hall sensors report which end of the lever is down. Switch it on once in the
 sheet "Sound & look" (German: "Ton & Aussehen"), under "Lever of the case". The
 sheet then shows live which end is down, or why the lever cannot be read. It is
 off from the factory, because on a computer without a lever the pins may serve something
-else. Another device needs the password to switch it.
+else. On another device only an administrator may switch it.
+
+"The signal does not come to rest" means a loose contact, a magnet that is too far
+away or a disturbance. Check the wiring and the distance of the magnets. Presses count
+all the same.
 
 The lever works the clock with figures and the one with hands alike. Its end
 stays down, so the clock of the end that is up runs next:
@@ -289,8 +296,8 @@ stays down, so the clock of the end that is up runs next:
   changes nothing.
 - **In a pause** the lever chooses who is on the move, which the page shows at
   once. No move is counted.
-- **While the hands are being set** before the start it starts no game. Tap
-  "Done", then press.
+- **While the hands are being set** before the start it starts no game, and the
+  page says so. Tap "Done", then press.
 - Before the start and in a pause it works only while a page shows the clock, so
   that a lever moved in passing does not start a clock that nobody sees.
 - Where the lever stands when PicoChess starts is not a press. When it does not
@@ -308,7 +315,7 @@ the device uses these pins: the WM8960 Audio HAT takes GPIO 2, 3, 17, 18, 19, 20
 and 21 ([Waveshare](https://www.waveshare.com/wiki/WM8960_Audio_HAT)), the Touch
 Display 2 takes only 5 V and ground
 ([Raspberry Pi](https://www.raspberrypi.com/documentation/accessories/touch-display-2.html)),
-the fan GPIO 14.
+the fan GPIO 14 or, with four wires, GPIO 12.
 
 To check the wiring and the adjusting screws, watch the sheet of the page (the
 first press starts the clock behind it; pause it and set it anew afterwards), or

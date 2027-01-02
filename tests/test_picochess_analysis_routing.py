@@ -25,13 +25,14 @@ from analysis_policy import (
     decide_tutor_analysis,
     selected_engine_analysis_multipv,
     should_stop_analysis_after_game_end,
-    tutor_analysis_allowed_in_mode,
+    tutor_analysis_allowed,
 )
 from analysis_depth import depth_gated_analysis_info, selected_engine_analysis_depth
 from web_analysis import web_analysis_payload
 from board_position import board_fen_after_move, previous_position_matching_board_fen
 from position_setup import (
     RK_STARTING_BOARD_FEN,
+    live_pgn_prefix,
     loaded_pgn_interaction_mode,
     mame_requires_fresh_fen_root,
     pending_set_position_fen_action,
@@ -58,13 +59,14 @@ from move_policy import (
 )
 
 from dgt.api import Event, EventApi, Message
-from dgt.util import Mode, PlayMode
+from dgt.util import Mode, PicoCoach, PicoComment, PlayMode
 from mainloop import (
     rollback_picotutor_for_alternative,
     should_report_local_timeout,
 )
 from picostate import PicochessState
-from uci.engine import AnalyserStopOutcome
+from picotutor import PicoTutor
+from uci.engine import AnalyserStopOutcome, UciShell
 
 
 def start_patch(test_case, target, attribute, replacement):
@@ -126,7 +128,7 @@ class TestNewGameHistoryLifecycle(unittest.IsolatedAsyncioTestCase):
             "preserved_mame_history": {"pgn": "1. e4 *"},
             "web_history_scope": old_scope,
         }
-        controller.state = SimpleNamespace(position_checkpoint_restore_pending=False, game_generation=0)
+        controller.state = SimpleNamespace(position_checkpoint_restore_pending=False, game_generation=0, user_move_revision=0)
         controller.state.local_timeout_reported = True
         controller.engine = SimpleNamespace(is_mame_engine=lambda: False)
         controller._clear_set_position_ack = Mock()
@@ -447,15 +449,6 @@ class TestPicochessAnalysisRouting(unittest.TestCase):
             ["Ke2"], web_analysis_payload(king_info, king_board.fen(), "engine")["pv"]
         )
 
-    def test_successful_engine_change_clears_preserved_mame_history(self):
-        source = (Path(__file__).parents[1] / "mainloop.py").read_text(encoding="utf-8")
-        success_branch = """else:
-                clear_preserved_mame_history(self.shared)
-                self.state.searchmoves.reset()
-                msg = Message.ENGINE_READY("""
-
-        self.assertIn(success_branch, source)
-
     @patch("analysis_depth.platform.machine", return_value="aarch64")
     def test_aarch64_non_playing_modes_cap_selected_engine_depth(self, _machine):
         self.assertEqual(30, selected_engine_analysis_depth(engine_plays=False))
@@ -616,6 +609,40 @@ class TestPicochessAnalysisRouting(unittest.TestCase):
 
     def test_picostop_zero_does_not_load_moves(self):
         self.assertFalse(should_load_pgn_moves(stop_at_halfmove=0))
+
+    def test_picostop_live_tree_matches_loaded_prefix_without_changing_replay(self):
+        board = chess.Board()
+        for move in ("e4", "e5", "Nf3", "Nc6"):
+            board.push_san(move)
+        source = chess.pgn.Game.from_board(board)
+        source.headers["PicoStop"] = "1"
+        source.add_variation(chess.Move.from_uci("d2d4"))
+        source[0].comment = "Keep this note"
+        source[0].add_variation(chess.Move.from_uci("c7c5"))
+
+        live = live_pgn_prefix(source, 1)
+        self.assertEqual(["e2e4"], [move.uci() for move in live.mainline_moves()])
+        self.assertEqual(chess.BLACK, live.end().board().turn)
+        self.assertEqual("Keep this note", live.end().comment)
+        self.assertEqual(2, len(live.variations))
+        self.assertNotIn("PicoStop", live.headers)
+        self.assertEqual("1", source.headers["PicoStop"])
+        self.assertEqual(board.fen(), source.end().board().fen())
+        self.assertEqual(2, len(source[0].variations))
+
+    def test_picostop_is_relative_to_custom_root_and_zero_keeps_only_root(self):
+        root = chess.Board("4k3/8/8/8/8/8/P7/4K3 b - - 0 42")
+        board = root.copy()
+        board.push_san("Kd7")
+        board.push_san("a4")
+        source = chess.pgn.Game.from_board(board)
+        for stop in (0, 1, 2, 20):
+            with self.subTest(stop=stop):
+                source.headers["PicoStop"] = str(stop)
+                live = live_pgn_prefix(source, stop)
+                self.assertEqual(root.fen(), live.board().fen())
+                self.assertEqual(board.move_stack[:stop], list(live.mainline_moves()))
+                self.assertNotIn("PicoStop", live.headers)
 
     def test_read_game_history_policy_is_limited_to_pos_only_mame(self):
         self.assertTrue(
@@ -847,10 +874,11 @@ class TestPicochessAnalysisRouting(unittest.TestCase):
         self.assertIs(messages[2], opening_message)
 
     def test_tutor_analysis_is_disabled_in_ponder_mode(self):
-        self.assertFalse(tutor_analysis_allowed_in_mode(Mode.PONDER))
+        self.assertFalse(tutor_analysis_allowed(Mode.PONDER, "chess"))
         self.assertFalse(
             decide_tutor_analysis(
                 TutorAnalysisContext(
+                    variant="chess",
                     interaction_mode=Mode.PONDER,
                     pgn_mode=False,
                     engine_should_skip_analyser=False,
@@ -861,10 +889,12 @@ class TestPicochessAnalysisRouting(unittest.TestCase):
         )
 
     def test_non_playing_analysis_mode_still_prefers_tutor_when_allowed(self):
-        self.assertTrue(tutor_analysis_allowed_in_mode(Mode.ANALYSIS))
+        self.assertTrue(tutor_analysis_allowed(Mode.ANALYSIS, "chess"))
+        self.assertFalse(tutor_analysis_allowed(Mode.ANALYSIS, "atomic"))
         self.assertTrue(
             decide_tutor_analysis(
                 TutorAnalysisContext(
+                    variant="chess",
                     interaction_mode=Mode.ANALYSIS,
                     pgn_mode=False,
                     engine_should_skip_analyser=False,
@@ -878,6 +908,7 @@ class TestPicochessAnalysisRouting(unittest.TestCase):
         self.assertTrue(
             decide_tutor_analysis(
                 TutorAnalysisContext(
+                    variant="chess",
                     interaction_mode=Mode.NORMAL,
                     pgn_mode=False,
                     engine_should_skip_analyser=False,
@@ -891,6 +922,7 @@ class TestPicochessAnalysisRouting(unittest.TestCase):
         self.assertFalse(
             decide_tutor_analysis(
                 TutorAnalysisContext(
+                    variant="chess",
                     interaction_mode=Mode.NORMAL,
                     pgn_mode=False,
                     engine_should_skip_analyser=False,
@@ -902,18 +934,20 @@ class TestPicochessAnalysisRouting(unittest.TestCase):
 
     def test_tutor_analysis_routing_matrix(self):
         """Lock every current input combination before routing is reorganized."""
-        for mode, pgn_mode, skip_engine, engine_plays, user_turn in product(
+        for mode, variant, pgn_mode, skip_engine, engine_plays, user_turn in product(
             Mode.items(),
+            ("chess", "atomic"),
             (False, True),
             (False, True),
             (False, True),
             (False, True),
         ):
-            expected = mode != Mode.PONDER and (
+            expected = mode != Mode.PONDER and variant == "chess" and (
                 pgn_mode or skip_engine or not engine_plays or user_turn
             )
             with self.subTest(
                 mode=mode,
+                variant=variant,
                 pgn_mode=pgn_mode,
                 skip_engine=skip_engine,
                 engine_plays=engine_plays,
@@ -924,6 +958,7 @@ class TestPicochessAnalysisRouting(unittest.TestCase):
                     decide_tutor_analysis(
                         TutorAnalysisContext(
                             interaction_mode=mode,
+                            variant=variant,
                             pgn_mode=pgn_mode,
                             engine_should_skip_analyser=skip_engine,
                             engine_is_playing=engine_plays,
@@ -1539,6 +1574,54 @@ class TestThinkEngineIdleContract(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(self.controller.state.ignore_next_engine_move)
 
 
+class TestTutorSyncWarning(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        game = chess.Board()
+        game.push_san("d4")
+        self.tutor_board = game.copy()
+        move = self.tutor_board.push_san("d6")
+        self.controller = object.__new__(mainloop.MainLoop)
+        self.controller.state = SimpleNamespace(
+            game=game,
+            done_move=move,
+            done_computer_fen=self.tutor_board.board_fen(),
+            interaction_mode=Mode.NORMAL,
+            position_checkpoint_restore_pending=False,
+            is_user_turn=lambda: False,
+            best_sent_depth=Mock(),
+            picotutor=SimpleNamespace(
+                can_use_coach_analyser=lambda: True,
+                get_analysis=AsyncMock(return_value={}),
+                get_board=lambda: self.tutor_board,
+            ),
+        )
+        self.controller.engine = Mock()
+        self.controller.playing_game_analysis_stopped = lambda: False
+        self.controller.is_coach_analyser = lambda: True
+        self.controller.eng_plays = lambda: True
+        self.controller.pgn_mode = lambda: False
+
+    async def test_announced_move_advances_only_tutor_until_board_confirmation(self):
+        state = self.controller.state
+        before = state.game.fen()
+        with self.assertNoLogs("picochess", level="WARNING"):
+            await self.controller.analyse(allow_autoplay=False)
+            self.assertEqual(before, state.game.fen())
+            state.game.push(state.done_move)
+            self.controller._clear_pending_engine_move()
+            await self.controller.analyse(allow_autoplay=False)
+
+    async def test_wrong_tutor_position_still_warns_with_or_without_pending_move(self):
+        self.tutor_board.pop()
+        self.tutor_board.push_san("d5")
+        for pending in (True, False):
+            if not pending:
+                self.controller._clear_pending_engine_move()
+            with self.subTest(pending=pending), self.assertLogs("picochess", level="WARNING") as logs:
+                await self.controller.analyse(allow_autoplay=False)
+            self.assertIn("picotutor board out of sync", logs.output[0])
+
+
 class TestWebAnalysisWidthAfterModeChange(unittest.IsolatedAsyncioTestCase):
     async def test_play_publishes_only_pv1_from_a_ponder_snapshot(self):
         controller = object.__new__(mainloop.MainLoop)
@@ -1596,6 +1679,7 @@ class TestModeChangeUpdatesDgtMenuMode(unittest.IsolatedAsyncioTestCase):
             game=chess.Board(),
             play_mode=PlayMode.USER_WHITE,
             done_computer_fen=None,
+            get_move_check_board=lambda: self.controller.state.game,
             game_declared=False,
             newgame_happened=False,
             picotutor=None,
@@ -2113,7 +2197,7 @@ class TestBestMoveModeTransitionRace(unittest.IsolatedAsyncioTestCase):
         self.controller.set_wait_state = AsyncMock()
         self.controller._update_variant_shared = Mock()
         self.controller._current_opening_message = Mock(return_value=None)
-        self.controller._allow_early_user_fen_rescan = Mock()
+        self.controller._retry_early_user_fen = AsyncMock()
         self.controller.start_brain_hint_timer = Mock()
         self.controller.reset_setpieces_window_switch = Mock()
 
@@ -2257,45 +2341,72 @@ class TestBestMoveModeTransitionRace(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.move, self.board.peek())
         self.assertIsNone(self.controller.state.done_computer_fen)
 
-    def test_no_await_between_final_best_move_validation_and_claim(self):
-        source = Path(mainloop.__file__).read_text(encoding="utf-8")
-        tree = ast.parse(source)
-        process_events = next(
-            node
-            for node in ast.walk(tree)
-            if isinstance(node, ast.AsyncFunctionDef) and node.name == "process_main_events"
+    async def test_noeboard_engine_move_game_end_updates_elo_with_result(self):
+        self.controller.board_type = mainloop.dgt.util.EBoard.NOEBOARD
+        self.controller.update_elo = AsyncMock()
+        self.controller._show_game_end = AsyncMock()
+        self.controller.state.check_game_state.return_value = Message.GAME_ENDS(
+            tc_init=None,
+            result=mainloop.GameResult.MATE,
+            play_mode=mainloop.PlayMode.USER_WHITE,
+            game=self.board,
+            mode=Mode.NORMAL,
         )
-        prepare_call = next(
-            node
-            for node in ast.walk(process_events)
-            if isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Attribute)
-            and node.func.attr == "_prepare_engine_move"
-            and node.lineno > 6800
-        )
-        validation_if = max(
-            (
-                node
-                for node in ast.walk(process_events)
-                if isinstance(node, ast.If)
-                and any(
-                    isinstance(child, ast.Call)
-                    and isinstance(child.func, ast.Name)
-                    and child.func.id == "engine_move_event_matches_state"
-                    for child in ast.walk(node.test)
-                )
-                and node.lineno < prepare_call.lineno
-            ),
-            key=lambda node: node.lineno,
-        )
-        awaits_between = [
-            node
-            for node in ast.walk(process_events)
-            if isinstance(node, ast.Await)
-            and validation_if.end_lineno < node.lineno < prepare_call.lineno
-        ]
 
-        self.assertEqual([], awaits_between)
+        with patch.object(mainloop.asyncio, "sleep", AsyncMock()):
+            await self.controller.process_main_events(self.best_move_event())
+
+        self.controller.update_elo.assert_awaited_once_with(mainloop.GameResult.MATE)
+
+    async def test_direct_alternative_move_game_end_updates_elo_with_result(self):
+        alternative = self.board.copy()
+        alternative.push_uci("e7e5")
+        self.controller.update_elo = AsyncMock()
+        self.controller._show_game_end = AsyncMock()
+        self.controller.state.play_mode = mainloop.PlayMode.USER_WHITE
+        self.controller.state.done_computer_fen = self.expected.board_fen()
+        self.controller.state.done_move = self.move
+        self.controller.state.takeback_active = False
+        self.controller.state.dgtmenu.get_game_altmove = Mock(return_value=True)
+        self.controller.state.check_game_state.return_value = Message.GAME_ENDS(
+            tc_init=None,
+            result=mainloop.GameResult.MATE,
+            play_mode=mainloop.PlayMode.USER_WHITE,
+            game=self.board,
+            mode=Mode.NORMAL,
+        )
+
+        with patch.object(mainloop.asyncio, "sleep", AsyncMock()):
+            await self.controller.process_fen(alternative.board_fen(), self.controller.state)
+
+        self.controller.update_elo.assert_awaited_once_with(mainloop.GameResult.MATE)
+
+    async def test_no_other_task_runs_between_final_best_move_validation_and_claim(self):
+        async def yielding(*_args, **_kwargs):
+            await asyncio.sleep(0)
+            return True
+
+        # Every awaited collaborator really yields, so another task could run there.
+        self.show.side_effect = yielding
+        self.controller.state.stop_clock.side_effect = yielding
+        self.picotutor.push_move.side_effect = yielding
+        validations = []
+        loop = asyncio.get_running_loop()
+
+        def recording_validation(*args):
+            matches = engine_move_event_matches_state(*args)
+            if matches:
+                claimed = []
+                validations.append(claimed)
+                # Runs as soon as process_main_events lets another task in.
+                loop.call_soon(lambda: claimed.append(self.controller.state.done_computer_fen))
+            return matches
+
+        with patch.object(mainloop, "engine_move_event_matches_state", recording_validation):
+            await self.controller.process_main_events(self.best_move_event())
+        await asyncio.sleep(0)
+
+        self.assertEqual([self.expected.board_fen()], validations[-1])
 
 
 class TestTutorMessageOwnership(unittest.IsolatedAsyncioTestCase):
@@ -2351,15 +2462,25 @@ class TestTutorMessageOwnership(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([], messages)
 
 
-class TestEarlyUserMoveInvalidation(unittest.TestCase):
+class EngineStopReached(Exception):
+    pass
+
+
+class TestEarlyUserMoveInvalidation(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
-        self.source = ast.parse(Path(mainloop.__file__).read_text(encoding="utf-8"))
-        self.main_loop = next(
-            node for node in ast.walk(self.source)
-            if isinstance(node, ast.ClassDef) and node.name == "MainLoop"
-        )
         self.controller = object.__new__(mainloop.MainLoop)
+        self.board = chess.Board()
+        for uci in ("e2e4", "e7e5", "g1f3"):
+            self.board.push_uci(uci)
         self.controller.state = SimpleNamespace(user_move_revision=7)
+        self.revision_at_stop = []
+
+        async def stop_search_and_clock(ponder_hit=False):
+            self.revision_at_stop.append(self.controller.state.user_move_revision)
+            # Only the order up to the engine stop matters here.
+            raise EngineStopReached
+
+        self.controller.stop_search_and_clock = stop_search_and_clock
 
     def test_invalidation_advances_the_owner_revision(self):
         revision = self.controller._invalidate_user_move_tasks()
@@ -2367,84 +2488,48 @@ class TestEarlyUserMoveInvalidation(unittest.TestCase):
         self.assertEqual(8, revision)
         self.assertEqual(8, self.controller.state.user_move_revision)
 
-    def test_user_move_invalidates_before_waiting_for_engine_and_clock(self):
-        user_move = next(
-            node for node in self.main_loop.body
-            if getattr(node, "name", None) == "user_move"
-        )
-        invalidate = next(
-            node for node in ast.walk(user_move)
-            if isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Attribute)
-            and node.func.attr == "_invalidate_user_move_tasks"
-        )
-        stop = next(
-            node for node in ast.walk(user_move)
-            if isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Attribute)
-            and node.func.attr == "stop_search_and_clock_with_outcome"
+    async def test_takeback_invalidates_before_waiting_for_engine_and_clock(self):
+        self.controller.state.game = self.board
+
+        with self.assertRaises(EngineStopReached):
+            await self.controller.takeback()
+
+        self.assertEqual([8], self.revision_at_stop)
+
+    async def test_board_takeback_invalidates_before_waiting_for_engine_and_clock(self):
+        previous = self.board.copy()
+        previous.pop()
+        self.controller.board_type = mainloop.dgt.util.EBoard.NOEBOARD
+        self.controller.artwork_shown = Mock(return_value=False)
+        self.controller.online_mode = Mock(return_value=False)
+        self.controller.emulation_mode = Mock(return_value=False)
+        self.controller.state = SimpleNamespace(
+            user_move_revision=7,
+            game=self.board,
+            get_move_check_board=lambda: self.board,
+            get_variant_board=Mock(return_value=None),
+            get_board_fen=self.board.board_fen,
+            position_checkpoint_restore_pending=False,
+            set_position_ack_target_fen=None,
+            variant="chess",
+            game_started=True,
+            interaction_mode=Mode.NORMAL,
+            legal_fens=[],
+            last_legal_fens=[],
+            legal_fens_after_cmove=[],
+            done_computer_fen=None,
+            take_back_locked=False,
+            automatic_takeback=False,
         )
 
-        self.assertLess(invalidate.lineno, stop.lineno)
+        with self.assertRaises(EngineStopReached):
+            await self.controller.process_fen(previous.board_fen(), self.controller.state)
 
-    def test_clock_mutation_and_move_push_are_await_free(self):
-        user_move = next(
-            node for node in self.main_loop.body
-            if getattr(node, "name", None) == "user_move"
-        )
-        add_time = next(
-            node for node in ast.walk(user_move)
-            if isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Attribute)
-            and node.func.attr == "add_time"
-        )
-        push_move = next(
-            node for node in ast.walk(user_move)
-            if isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Attribute)
-            and node.func.attr == "push_move"
-        )
-        awaits_between = [
-            node for node in ast.walk(user_move)
-            if isinstance(node, ast.Await)
-            and add_time.lineno < node.lineno < push_move.lineno
-        ]
-
-        self.assertLess(add_time.lineno, push_move.lineno)
-        self.assertEqual([], awaits_between)
-
-    def test_takeback_paths_invalidate_before_waiting_for_engine_and_clock(self):
-        for method_name in ("takeback", "process_fen"):
-            with self.subTest(method=method_name):
-                method = next(
-                    node for node in self.main_loop.body
-                    if getattr(node, "name", None) == method_name
-                )
-                invalidations = [
-                    node for node in ast.walk(method)
-                    if isinstance(node, ast.Call)
-                    and isinstance(node.func, ast.Attribute)
-                    and node.func.attr == "_invalidate_user_move_tasks"
-                ]
-                stops = [
-                    node for node in ast.walk(method)
-                    if isinstance(node, ast.Call)
-                    and isinstance(node.func, ast.Attribute)
-                    and node.func.attr == "stop_search_and_clock"
-                ]
-
-                self.assertTrue(
-                    any(stop.lineno == invalidate.lineno + 1 for invalidate in invalidations for stop in stops)
-                )
+        self.assertEqual([8], self.revision_at_stop)
 
 
 class TestCoachPositionOwnership(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
-        source = ast.parse(Path(mainloop.__file__).read_text(encoding="utf-8"))
-        self.main_loop = next(
-            node for node in ast.walk(source)
-            if isinstance(node, ast.ClassDef) and node.name == "MainLoop"
-        )
         self.show = AsyncMock()
         self.sleep = AsyncMock()
         start_patch(self, mainloop.DisplayMsg, "show", self.show)
@@ -2455,6 +2540,7 @@ class TestCoachPositionOwnership(unittest.IsolatedAsyncioTestCase):
         self.controller.board_type = mainloop.dgt.util.EBoard.NOEBOARD
         self.controller.state = SimpleNamespace(
             interaction_mode=Mode.NORMAL,
+            variant="chess",
             play_mode=mainloop.PlayMode.USER_WHITE,
             game=self.board,
             get_fen=self.board.fen,
@@ -2484,6 +2570,37 @@ class TestCoachPositionOwnership(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.controller.state.coach_triggered)
         self.assertIsNone(self.controller.state.error_fen)
         self.controller.state.start_clock.assert_awaited_once_with()
+
+    async def test_coach_announces_mate_for_the_side_that_has_it(self):
+        # get_pos_analysis scores for the side to move, which is the user during Coach
+        for mate, expected in ((2, "USRMATE_2"), (-2, "PICMATE_2")):
+            with self.subTest(mate=mate):
+                self.show.reset_mock()
+                self.controller.state.coach_triggered = True
+                self.controller.state.picotutor.get_pos_analysis.return_value = (chess.Move.null(), 999, mate, [])
+
+                await self.controller.call_pico_coach()
+
+                eval_strs = [
+                    msg.eval_str for (msg,), _ in self.show.await_args_list if isinstance(msg, Message.PICOTUTOR_MSG)
+                ]
+                self.assertIn(expected, eval_strs)
+                self.assertFalse(any(s.startswith(("USRMATE", "PICMATE")) and s != expected for s in eval_strs))
+
+    async def test_coach_without_tutor_analysis_says_so_and_restarts_clock_at_once(self):
+        self.controller.state.picotutor.get_pos_analysis.return_value = None
+
+        await self.controller.call_pico_coach()
+
+        self.assertFalse(self.controller.state.position_mode)
+        self.assertFalse(self.controller.state.coach_triggered)
+        self.assertIsNone(self.controller.state.error_fen)
+        self.controller.state.start_clock.assert_awaited_once_with()
+        shown = [c.args[0] for c in self.show.await_args_list]
+        eval_strs = [msg.eval_str for msg in shown if isinstance(msg, Message.PICOTUTOR_MSG)]
+        self.assertEqual(["ANALYSIS", "NOEVAL"], eval_strs)
+        # no pause for the reply: the only delays are the ones before "Analysis"
+        self.assertEqual([call(0.5), call(0.5), call(2)], self.sleep.await_args_list)
 
     async def test_coach_does_not_claim_position_mode_during_engine_turn(self):
         self.controller.state.game.turn = chess.BLACK
@@ -2547,24 +2664,6 @@ class TestCoachPositionOwnership(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(self.controller.state.position_mode)
         self.assertFalse(self.controller.state.coach_triggered)
 
-        user_move = next(
-            node for node in self.main_loop.body
-            if getattr(node, "name", None) == "user_move"
-        )
-        release = next(
-            node for node in ast.walk(user_move)
-            if isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Attribute)
-            and node.func.attr == "_release_coach_position_mode_for_move"
-        )
-        invalidate = next(
-            node for node in ast.walk(user_move)
-            if isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Attribute)
-            and node.func.attr == "_invalidate_user_move_tasks"
-        )
-        self.assertLess(release.lineno, invalidate.lineno)
-
 
 class TestOnlineTimeControl(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
@@ -2594,27 +2693,69 @@ class TestOnlineTimeControl(unittest.IsolatedAsyncioTestCase):
         self.show.assert_awaited_once()
         self.state.stop_fen_timer.assert_called_once_with()
 
-    def test_switch_online_awaits_time_control_before_resetting_start_time(self):
-        source = ast.parse(Path(mainloop.__file__).read_text(encoding="utf-8"))
-        switch_online = next(
-            node for node in ast.walk(source)
-            if isinstance(node, ast.AsyncFunctionDef) and node.name == "switch_online"
-        )
-        set_tctrl_await = next(
-            node for node in ast.walk(switch_online)
-            if isinstance(node, ast.Await)
-            and isinstance(node.value, ast.Call)
-            and isinstance(node.value.func, ast.Attribute)
-            and node.value.func.attr == "set_online_tctrl"
-        )
-        reset_call = next(
-            node for node in ast.walk(switch_online)
-            if isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Attribute)
-            and node.func.attr == "reset_start_time"
-        )
+    async def test_switch_online_resets_start_time_of_the_new_time_control(self):
+        old_time_control = self.state.time_control
+        new_time_control = Mock()
 
-        self.assertLess(set_tctrl_await.lineno, reset_call.lineno)
+        async def set_online_tctrl(game_time, fischer_inc):
+            await asyncio.sleep(0)
+            self.state.time_control = new_time_control
+
+        self.state.set_online_tctrl = set_online_tctrl
+        self.state.game = chess.Board()
+        controller = object.__new__(mainloop.MainLoop)
+        controller.state = self.state
+        controller.online_mode = Mock(return_value=True)
+        controller.pgn_mode = Mock(return_value=False)
+        start_patch(
+            self, mainloop, "read_online_user_info",
+            Mock(return_value=("ok", "w", "me", "them", 5, 3)),
+        )
+        start_patch(self, mainloop, "ModeInfo", Mock(spec=mainloop.ModeInfo))
+
+        await controller.switch_online()
+
+        new_time_control.reset_start_time.assert_called_once_with()
+        old_time_control.reset_start_time.assert_not_called()
+
+    async def test_switch_online_publishes_online_user_names(self):
+        controller = object.__new__(mainloop.MainLoop)
+        controller.online_mode = Mock(return_value=True)
+        controller.state = SimpleNamespace(
+            set_online_tctrl=AsyncMock(),
+            time_control=Mock(),
+            game=chess.Board(),
+            play_mode=mainloop.PlayMode.USER_WHITE,
+            engine_file="",
+        )
+        user_info = ("ok", "w", "me", "them", 5, 3)
+        mode_info = mainloop.ModeInfo
+        saved = {
+            name: getattr(mode_info, name)
+            for name in ("online_mode", "online_own_user", "online_opponent", "pgn_mode", "emulation_mode")
+        }
+
+        with patch.multiple(mode_info, **saved), patch.object(
+            mainloop, "read_online_user_info", return_value=user_info
+        ):
+            await controller.switch_online()
+            own_user, opponent = mode_info.get_online_own_user(), mode_info.get_online_opponent()
+
+        self.assertEqual("me", own_user)
+        self.assertEqual("them", opponent)
+
+    def test_mainloop_has_no_self_self_attribute_access(self):
+        source = ast.parse(Path(mainloop.__file__).read_text(encoding="utf-8"))
+        damaged = [
+            node.lineno
+            for node in ast.walk(source)
+            if isinstance(node, ast.Attribute)
+            and node.attr == "self"
+            and isinstance(node.value, ast.Name)
+            and node.value.id == "self"
+        ]
+
+        self.assertEqual([], damaged)
 
 
 class TestAlternativeMovePendingState(unittest.TestCase):
@@ -2640,62 +2781,119 @@ class TestAlternativeMovePendingState(unittest.TestCase):
             )
         )
 
-    def test_both_alternative_move_paths_clear_pending_state(self):
-        source = ast.parse(Path(mainloop.__file__).read_text(encoding="utf-8"))
-        process_events = next(
-            node for node in ast.walk(source)
-            if isinstance(node, ast.AsyncFunctionDef) and node.name == "process_main_events"
+
+class TestAlternativeMoveRequests(unittest.IsolatedAsyncioTestCase):
+    """Both ways of asking for another engine move release the announced one first."""
+
+    def setUp(self):
+        start_patch(self, mainloop.DisplayMsg, "show", AsyncMock())
+        start_patch(self, mainloop.asyncio, "sleep", AsyncMock())
+        self.board = chess.Board()
+        self.board.push_uci("e2e4")
+        self.controller = object.__new__(mainloop.MainLoop)
+        self.controller.state = SimpleNamespace(
+            position_checkpoint_restore_pending=False,
+            game=self.board,
+            play_mode=PlayMode.USER_WHITE,
+            interaction_mode=Mode.NORMAL,
+            game_declared=False,
+            done_computer_fen="announced engine position",
+            done_move=chess.Move.from_uci("e7e5"),
+            is_not_user_turn=Mock(return_value=True),
+            check_game_state=Mock(return_value=False),
+            time_control=SimpleNamespace(mode=mainloop.TimeMode.BLITZ),
         )
-        clear_calls = [
-            node for node in ast.walk(process_events)
-            if isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Attribute)
-            and node.func.attr == "_clear_pending_engine_move"
-        ]
+        self.controller.engine = SimpleNamespace(is_thinking=Mock(return_value=False))
+        self.controller.pgn_mode = Mock(return_value=False)
+        self.controller.emulation_mode = Mock(return_value=False)
+        self.controller.picotutor_mode = Mock(return_value=False)
+        self.controller.eng_plays = Mock(return_value=True)
+        self.pending_at_search = []
 
-        self.assertEqual(2, len(clear_calls))
+        async def think(_message, searchlist=False):
+            state = self.controller.state
+            self.pending_at_search.append((state.done_computer_fen, state.done_move, searchlist))
+
+        self.controller.think = think
+
+    async def assert_replacement_search_starts_without_pending_move(self, event):
+        await self.controller.process_main_events(event)
+
+        self.assertEqual([(None, chess.Move.null(), True)], self.pending_at_search)
+
+    async def test_pause_resume_on_pending_engine_move(self):
+        await self.assert_replacement_search_starts_without_pending_move(Event.PAUSE_RESUME())
+
+    async def test_alternative_move_request(self):
+        await self.assert_replacement_search_starts_without_pending_move(Event.ALTERNATIVE_MOVE())
 
 
-class TestColdStartAllowsEngineAnalysis(unittest.TestCase):
+class CommentFileReached(Exception):
+    pass
+
+
+class TestColdStartAllowsEngineAnalysis(unittest.IsolatedAsyncioTestCase):
     """The cold start must complete the engine setup like an engine change does (#528)."""
 
-    def test_initialise_enables_engine_analysis_after_engine_startup(self):
-        source = ast.parse(Path(mainloop.__file__).read_text(encoding="utf-8"))
-        initialise = next(
-            node for node in ast.walk(source)
-            if isinstance(node, ast.AsyncFunctionDef) and node.name == "initialise"
+    async def test_initialise_enables_engine_analysis_after_engine_startup(self):
+        engine = Mock()
+        engine.open_engine = AsyncMock()
+        engine.startup = AsyncMock(return_value=True)
+        engine.newgame = AsyncMock()
+        engine.loaded_ok.return_value = True
+        start_patch(self, mainloop, "UciEngine", Mock(return_value=engine))
+        start_patch(self, mainloop, "ModeInfo", Mock(spec=mainloop.ModeInfo))
+        start_patch(self, mainloop.DisplayMsg, "show", AsyncMock())
+        start_patch(self, mainloop.asyncio, "sleep", AsyncMock())
+        controller = object.__new__(mainloop.MainLoop)
+        controller.state = SimpleNamespace(
+            engine_file="/opt/picochess/engines/x86_64/stockfish",
+            get_variant_board=Mock(return_value=None),
+            rating=None,
+            dgtmenu=SimpleNamespace(get_engine_rdisplay=Mock(return_value=False)),
+            dgttranslate=Mock(),
+            game_copy=Mock(),
+            interaction_mode=Mode.NORMAL,
+            play_mode=PlayMode.USER_WHITE,
+            time_control=Mock(),
+            engine_board_copy=Mock(),
         )
+        controller.args = SimpleNamespace(
+            pgn_elo="", rating_deviation="", engine_level=None, pgn_user="Player",
+            email="", rspeed=1.0, def_timectrl="5 0",
+        )
+        controller.get_last_update_status = Mock(return_value=None)
+        controller.get_git_status = Mock(return_value=None)
+        controller.remote_engine_mode = Mock(return_value=False)
+        controller.uci_local_shell = None
+        controller.calc_engine_mame_par = Mock(return_value="")
+        controller.loop = None
+        controller.display_ip_info = AsyncMock()
+        controller.get_engine_level_dict = AsyncMock(return_value=({}, None))
+        controller._init_variant_from_engine = Mock()
+        controller.emulation_mode = Mock(return_value=False)
+        controller.pgn_mode = Mock(return_value=False)
+        controller.online_mode = Mock(return_value=False)
+        controller.all_books = []
+        controller.book_index = 0
+        controller.show_loaded_mame_capabilities = AsyncMock()
+        controller.update_elo_display = AsyncMock()
+        # The engine is set up before the comment file is read for PicoTutor.
+        controller.get_comment_file = Mock(side_effect=CommentFileReached)
 
-        def engine_calls(method):
-            return [
-                node for node in ast.walk(initialise)
-                if isinstance(node, ast.Call)
-                and isinstance(node.func, ast.Attribute)
-                and node.func.attr == method
-                and isinstance(node.func.value, ast.Attribute)
-                and node.func.value.attr == "engine"
-            ]
+        with self.assertRaises(CommentFileReached):
+            await controller.initialise("5 min")
 
-        startups = engine_calls("startup")
-        set_modes = engine_calls("set_mode")
-
-        self.assertEqual(1, len(startups))
-        self.assertEqual(1, len(set_modes))
-        set_mode = set_modes[0]
-        self.assertGreater(set_mode.lineno, startups[0].lineno)
-        ponder = {keyword.arg: keyword.value for keyword in set_mode.keywords}.get("ponder")
-        self.assertIsInstance(ponder, ast.Constant)
-        self.assertIs(False, ponder.value)
+        engine_setup = [
+            name for name, _args, _kwargs in engine.mock_calls
+            if name in ("startup", "set_mode")
+        ]
+        self.assertEqual(["startup", "set_mode"], engine_setup)
+        engine.set_mode.assert_called_once_with(ponder=False)
 
 
 class TestUserMoveLegalFenPublication(unittest.TestCase):
     def setUp(self):
-        self.source_text = Path(mainloop.__file__).read_text(encoding="utf-8")
-        source = ast.parse(self.source_text)
-        self.main_loop = next(
-            node for node in ast.walk(source)
-            if isinstance(node, ast.ClassDef) and node.name == "MainLoop"
-        )
         self.controller = object.__new__(mainloop.MainLoop)
         self.controller.state = SimpleNamespace(
             interaction_mode=Mode.NORMAL,
@@ -2725,30 +2923,6 @@ class TestUserMoveLegalFenPublication(unittest.TestCase):
             self.controller.state.legal_fens,
         )
 
-    def test_publication_occurs_after_push_and_before_tutor_await(self):
-        user_move = next(
-            node for node in self.main_loop.body
-            if getattr(node, "name", None) == "user_move"
-        )
-        calls = [node for node in ast.walk(user_move) if isinstance(node, ast.Call)]
-        state_push = next(
-            node for node in calls
-            if ast.get_source_segment(self.source_text, node.func) == "self.state.push_move"
-        )
-        publication = next(
-            node for node in calls
-            if ast.get_source_segment(self.source_text, node.func)
-            == "self._publish_user_move_legal_fens"
-        )
-        tutor_push = next(
-            node for node in calls
-            if ast.get_source_segment(self.source_text, node.func)
-            == "self.state.picotutor.push_move"
-        )
-
-        self.assertLess(state_push.lineno, publication.lineno)
-        self.assertLess(publication.lineno, tutor_push.lineno)
-
 
 class TestPonderHitContinuationClockEvents(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
@@ -2762,6 +2936,7 @@ class TestPonderHitContinuationClockEvents(unittest.IsolatedAsyncioTestCase):
         self.controller.state = SimpleNamespace(
             game=self.board,
             get_fen=self.board.fen,
+            get_move_check_board=lambda: self.board,
             best_sent_depth=SimpleNamespace(set_best=Mock()),
             pb_move=chess.Move.null(),
         )
@@ -2808,34 +2983,155 @@ class TestPonderHitContinuationClockEvents(unittest.IsolatedAsyncioTestCase):
             with self.subTest(event=event):
                 self.assertFalse(analysis_event_matches_position(event.fen, self.board.fen()))
 
-    def test_user_move_publishes_continuation_after_push(self):
-        source_text = Path(mainloop.__file__).read_text(encoding="utf-8")
-        source = ast.parse(source_text)
-        user_move = next(
-            node for node in ast.walk(source)
-            if isinstance(node, ast.AsyncFunctionDef) and node.name == "user_move"
-        )
-        calls = [
-            node for node in ast.walk(user_move)
-            if isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Attribute)
-            and node.func.attr == "send_analyse"
-        ]
 
-        self.assertEqual(1, len(calls))
-        keywords = {keyword.arg: keyword.value for keyword in calls[0].keywords}
-        self.assertIs(True, keywords["defer_events"].value)
-        # user_move also calls self.state.picotutor.push_move, so match the game push exactly.
-        push = next(
-            node for node in ast.walk(user_move)
-            if isinstance(node, ast.Call)
-            and ast.get_source_segment(source_text, node.func) == "self.state.push_move"
+class _StopAfterEngineSwitch(Exception):
+    pass
+
+
+class TestTutorFollowsVariantSwitch(unittest.IsolatedAsyncioTestCase):
+    """Tutor analyses standard chess only: a switch to a variant engine stops it, the switch back resyncs it."""
+
+    def setUp(self):
+        self.tutor = PicoTutor(
+            i_ucishell=UciShell(hostname="", username="", key_file="", password=""),
+            i_engine_path="engines/x86_64/a-stock8",
         )
-        publish = next(
-            node for node in ast.walk(user_move)
-            if isinstance(node, ast.Call)
-            and isinstance(node.func, ast.Attribute)
-            and node.func.attr == "_publish_analysis_events_for_position"
+        for name in ("best_engine", "obvious_engine"):
+            tutor_engine = Mock(start_analysis=AsyncMock(), stop=AsyncMock())
+            tutor_engine.loaded_ok.return_value = True
+            setattr(self.tutor, name, tutor_engine)
+        dgtmenu = SimpleNamespace(
+            get_picowatcher=Mock(return_value=True),
+            get_picocoach=Mock(return_value=PicoCoach.COACH_OFF),
+            get_picoexplorer=Mock(return_value=False),
+            get_picocomment=Mock(return_value=PicoComment.COM_OFF),
+            get_engine_rspeed=Mock(return_value=1.0),
+            get_engine_rdisplay=Mock(return_value=False),
         )
-        self.assertLess(calls[0].lineno, push.lineno)
-        self.assertLess(push.lineno, publish.lineno)
+        self.state = SimpleNamespace(
+            position_checkpoint_restore_pending=False,
+            interaction_mode=Mode.ANALYSIS,
+            play_mode=PlayMode.USER_WHITE,
+            variant="chess",
+            game=chess.Board(),
+            _threecheck_board=None,
+            _atomic_board=None,
+            _racingkings_board=None,
+            _antichess_board=None,
+            picotutor=self.tutor,
+            flag_picotutor=True,
+            dgtmenu=dgtmenu,
+            engine_file="engines/x86_64/stockfish",
+            artwork_in_use=False,
+            rating=None,
+            game_declared=False,
+            loaded_pgn_finished=False,
+            best_sent_depth=SimpleNamespace(reset=Mock()),
+            engine_board_copy=Mock(),
+            new_game_msg=Mock(return_value="new game"),
+            is_user_turn=Mock(return_value=True),
+        )
+        self.controller = object.__new__(mainloop.MainLoop)
+        self.controller.state = self.state
+        self.controller.engine = self.fake_engine("chess")
+        self.controller.shared = None
+        self.controller.loop = None
+        self.controller.uci_local_shell = None
+        self.controller._clear_set_position_ack = Mock()
+        self.controller._clear_position_checkpoint = Mock()
+        self.controller.get_rid_of_engine_move = AsyncMock()
+        self.controller.stop_search = AsyncMock()
+        self.controller._start_or_stop_analysis_as_needed = AsyncMock()
+        self.controller.emulation_mode = Mock(return_value=False)
+        self.controller.remote_engine_mode = Mock(return_value=False)
+        self.controller.pgn_mode = Mock(return_value=False)
+        self.controller.calc_engine_mame_par = Mock(return_value="")
+        for target, attribute in (
+            (mainloop.DisplayMsg, "show"),
+            (mainloop.ModeInfo, "set_variant"),
+            (mainloop.ModeInfo, "set_retro_features"),
+        ):
+            start_patch(self, target, attribute, AsyncMock() if attribute == "show" else Mock())
+        # stop the handler once the engine switch has reached Tutor and analysis routing
+        start_patch(self, mainloop, "clear_preserved_mame_history", Mock(side_effect=_StopAfterEngineSwitch))
+
+    def fake_engine(self, variant):
+        return SimpleNamespace(
+            variant=variant,
+            get_name=Mock(return_value="Engine"),
+            get_pgn_options=Mock(return_value={}),
+            open_engine=AsyncMock(),
+            loaded_ok=Mock(return_value=True),
+            startup=AsyncMock(return_value=True),
+            newgame=AsyncMock(),
+            quit=AsyncMock(),
+            set_mode=Mock(),
+            should_skip_engine_analyser=Mock(return_value=False),
+            is_thinking=Mock(return_value=False),
+            get_mame_capabilities=Mock(return_value=SimpleNamespace(retro_info=Mock(return_value=""))),
+        )
+
+    async def select_engine(self, variant):
+        start_patch(self, mainloop, "UciEngine", Mock(return_value=self.fake_engine(variant)))
+        with self.assertRaises(_StopAfterEngineSwitch):
+            await self.controller.process_main_events(
+                Event.NEW_ENGINE(eng={"file": f"engines/x86_64/{variant}"}, eng_text={}, options={}, show_ok=False)
+            )
+
+    def tutor_owns_analysis(self):
+        return self.controller.is_coach_analyser() and self.tutor.can_use_coach_analyser()
+
+    async def test_engine_selections_run_in_order_without_blocking_clock_events(self):
+        queue = asyncio.Queue()
+        release = asyncio.Event()
+        seen = []
+        first, level, second, clock = Event.NEW_ENGINE(), Event.LEVEL(), Event.NEW_ENGINE(), Event.CLOCK_TIME()
+
+        async def handle(event):
+            seen.append(event)
+            if event is first:
+                await release.wait()
+
+        self.controller.event_tasks = set()
+        self.controller.process_main_events = handle
+        for event in (first, level, second, clock, None):
+            queue.put_nowait(event)
+        with patch.object(mainloop, "evt_queue", queue):
+            await asyncio.wait_for(self.controller.event_consumer(), 2)
+            release.set()
+            await asyncio.wait_for(queue.join(), 2)
+        self.assertEqual([first, clock, level, second], seen)
+
+    async def test_leaving_pgn_engine_retires_headers_at_move_zero(self):
+        self.state.engine_file = "engines/x86_64/extra/pgn_engine"
+        self.controller.pgn_mode = mainloop.MainLoop.pgn_mode.__get__(self.controller)
+        self.controller.shared = {"headers": {"Event": "Replay", "Result": "1/2-1/2"}}
+        with patch.object(mainloop.ModeInfo, "pgn_mode", True):
+            await self.select_engine("chess")
+            self.assertFalse(mainloop.ModeInfo.get_pgn_mode())
+            self.assertNotIn("headers", self.controller.shared)
+
+    async def test_variant_engine_stops_tutor_and_standard_engine_resyncs_it(self):
+        self.state.game.push_san("e4")
+        await self.controller.set_picotutor_position(new_game=True)
+        await self.controller.engine_mode()
+        self.assertTrue(self.tutor_owns_analysis())
+
+        await self.select_engine("atomic")
+        self.assertEqual("atomic", self.state.variant)
+        self.assertFalse(self.controller.picotutor_mode())
+        self.assertFalse(self.tutor_owns_analysis())  # the selected engine drives the clock
+        self.tutor.best_engine.stop.assert_awaited()
+        self.state.game.push_san("e5")  # Tutor no longer follows the game
+
+        self.tutor.best_engine.start_analysis.reset_mock()
+        await self.select_engine("chess")
+        self.assertEqual("chess", self.state.variant)
+        self.assertTrue(self.state.dgtmenu.get_picowatcher())
+        # leaving atomic resets the game, and Tutor follows it before it analyses again
+        self.assertEqual(self.state.game.fen(), self.tutor.board.fen())
+        self.assertEqual(self.state.game.move_stack, self.tutor.board.move_stack)
+        self.assertTrue(self.tutor.analyse_both_sides)
+        self.assertTrue(self.tutor_owns_analysis())
+        analysed_board = self.tutor.best_engine.start_analysis.await_args.args[0]
+        self.assertEqual(self.state.game.fen(), analysed_board.fen())

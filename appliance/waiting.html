@@ -24,6 +24,14 @@
     button { font: inherit; padding: .7rem 1.2rem; border-radius: .5rem; border: 1px solid #5a6066; background: transparent;
              color: inherit; }
     .hidden { visibility: hidden; }
+    /* the look "Ivory and Black", see ivory-base.css of PicoChess, which cannot be asked for it here */
+    .ivory body { background: #151412; color: #ece5d3; }
+    .ivory p { color: #b9b1a0; }
+    .ivory .board i { background: #4a463f; }
+    .ivory .board i.light { background: #ece5d3; }
+    .ivory h1 { font-size: 2rem; font-weight: 700; }
+    .ivory button { min-width: 12rem; min-height: 64px; border: 0; border-radius: 0; background: #ece5d3; color: #151412; font-weight: 600; }
+    .ivory button:active { background: #1f4fc0; color: #fff; }
 </style>
 </head>
 <body>
@@ -46,14 +54,17 @@
         square.style.animationDelay = (i * 0.15) + 's';
         board.appendChild(square);
     }
-    function t(de, en) { return german ? de : en; }
+    // fork: PicoChess may not run here, so the other languages stand in the page itself (as in web/words)
+    var lang = document.documentElement.lang;
+    var WORDS = {"nl": {"Updating the operating system": "Besturingssysteem wordt bijgewerkt", "Updating PicoChess": "PicoChess wordt bijgewerkt", "The new version does not start. The previous one comes back.": "De nieuwe versie start niet. De vorige komt terug.", "This can take a quarter of an hour or longer. The computer starts anew afterwards. Please do not switch it off.": "Dit kan een kwartier of langer duren. Daarna start de computer opnieuw op. Niet uitschakelen, alsjeblieft.", "This takes a few minutes. Please do not switch it off.": "Dit duurt een paar minuten. Niet uitschakelen, alsjeblieft.", "PicoChess does not answer": "PicoChess reageert niet", "Still trying. Starting anew often helps.": "Er wordt nog steeds geprobeerd. Opnieuw opstarten helpt vaak.", "PicoChess is starting": "PicoChess start op", "Shut down": "Uitschakelen", "Restart": "Opnieuw starten", "Shut the computer down?": "Computer uitschakelen?", "Restart the computer?": "Computer opnieuw starten?", "That did not work.": "Dat is niet gelukt."}, "fr": {"Updating the operating system": "Mise à jour du système d'exploitation", "Updating PicoChess": "Mise à jour de PicoChess", "The new version does not start. The previous one comes back.": "La nouvelle version ne démarre pas. La précédente revient.", "This can take a quarter of an hour or longer. The computer starts anew afterwards. Please do not switch it off.": "Cela peut prendre un quart d'heure ou plus. Ensuite, l'ordinateur redémarre. Ne l'éteins pas, s'il te plaît.", "This takes a few minutes. Please do not switch it off.": "Cela prend quelques minutes. N'éteins pas, s'il te plaît.", "PicoChess does not answer": "PicoChess ne répond pas", "Still trying. Starting anew often helps.": "Nouvelles tentatives en cours. Un redémarrage aide souvent.", "PicoChess is starting": "PicoChess démarre", "Shut down": "Éteindre", "Restart": "Redémarrer", "Shut the computer down?": "Éteindre l'ordinateur ?", "Restart the computer?": "Redémarrer l'ordinateur ?", "That did not work.": "Ça n'a pas marché."}, "es": {"Updating the operating system": "Actualizando el sistema operativo", "Updating PicoChess": "Actualizando PicoChess", "The new version does not start. The previous one comes back.": "La versión nueva no arranca. Vuelve la anterior.", "This can take a quarter of an hour or longer. The computer starts anew afterwards. Please do not switch it off.": "Esto puede tardar un cuarto de hora o más. Después el ordenador se reinicia. No lo apagues, por favor.", "This takes a few minutes. Please do not switch it off.": "Esto tarda unos minutos. No lo apagues, por favor.", "PicoChess does not answer": "PicoChess no responde", "Still trying. Starting anew often helps.": "Se sigue intentando. A menudo ayuda reiniciar.", "PicoChess is starting": "PicoChess se inicia", "Shut down": "Apagar", "Restart": "Reiniciar", "Shut the computer down?": "¿Apagar el ordenador?", "Restart the computer?": "¿Reiniciar el ordenador?", "That did not work.": "No ha funcionado."}, "it": {"Updating the operating system": "Aggiornamento del sistema operativo", "Updating PicoChess": "Aggiornamento di PicoChess", "The new version does not start. The previous one comes back.": "La nuova versione non si avvia. Ritorna quella precedente.", "This can take a quarter of an hour or longer. The computer starts anew afterwards. Please do not switch it off.": "Può volerci un quarto d'ora o anche di più. Poi il computer si riavvia. Non spegnerlo, per favore.", "This takes a few minutes. Please do not switch it off.": "Ci vogliono alcuni minuti. Non spegnere, per favore.", "PicoChess does not answer": "PicoChess non risponde", "Still trying. Starting anew often helps.": "Si continua a provare. Spesso un riavvio aiuta.", "PicoChess is starting": "PicoChess si avvia", "Shut down": "Spegni", "Restart": "Riavvia", "Shut the computer down?": "Spegnere il computer?", "Restart the computer?": "Riavviare il computer?", "That did not work.": "Non ha funzionato."}};
+    function t(de, en) { return german ? de : (WORDS[lang] && WORDS[lang][en]) || en; }
     function show(id, text) { document.getElementById(id).textContent = text; }
 
     function draw(state) {
         var update = state.update || {};
         var busy = update.state === 'switching';
-        if (state.language) { german = state.language === 'de'; }
-        document.documentElement.lang = german ? 'de' : 'en';
+        if (state.language) { german = state.language === 'de'; lang = WORDS[state.language] ? state.language : german ? 'de' : 'en'; }
+        document.documentElement.lang = german ? 'de' : lang === 'de' ? 'en' : lang;
         if (busy) {
             show('title', update.kind === 'system' ? t('Das Betriebssystem wird aktualisiert', 'Updating the operating system')
                 : t('PicoChess wird aktualisiert', 'Updating PicoChess'));

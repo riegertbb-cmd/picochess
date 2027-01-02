@@ -341,7 +341,7 @@ class ControllerTest(unittest.IsolatedAsyncioTestCase):
         controller.command({"cmd": "sound", "mode": "dgt"})
         controller.command({"cmd": "volume", "level": 3})
         await controller.close()
-        again = ClockController.create(self.folder.name, "fr")
+        again = ClockController.create(self.folder.name, "xx")
         self.assertEqual(again.language, "en")
         self.assertEqual(again.preferences.to_dict(), {"white_left": False, "sound": "dgt", "volume": 3, **FACE})
         self.assertEqual(again.service.snapshot().phase, Phase.PAUSED)
@@ -760,6 +760,22 @@ class TickFileTest(unittest.TestCase):
             loud.append(max(map(abs, left)))
         self.assertEqual(loud, sorted(set(loud)))  # the volume setting reaches the tick
 
+    def test_the_files_are_those_of_the_script(self):
+        names = []
+        for number in range(1, len(make_sounds.STROKES) + 1):
+            values = make_sounds.stroke(number)
+            for name, channel in make_sounds.TICK_NAMES.items():
+                for level, factor in enumerate(sounds.VOLUMES, start=1):
+                    names.append(f"{name}-{number}-{level}")
+                    made = make_sounds.clock_tick(values, channel, factor)
+                    made = struct.unpack(f"<{len(made) // 2}h", made)
+                    _, (left, right) = self._channels(names[-1])
+                    self.assertEqual((len(left), len(right)), (len(made) // 2,) * 2)
+                    for file, script in ((left, made[::2]), (right, made[1::2])):
+                        # Another computer may round the last digit in another way.
+                        self.assertLessEqual(max(abs(a - b) for a, b in zip(file, script)), 1, names[-1])
+        self.assertEqual(sorted(names), sorted(path.stem for path in sounds.FOLDER.glob("tick-*.wav")))
+
     def test_the_strokes_differ_and_are_short(self):
         strokes = [make_sounds.stroke(number) for number in (1, 2, 3, 4)]
         self.assertEqual(len({tuple(values) for values in strokes}), 4)
@@ -772,7 +788,9 @@ class TickerTest(unittest.TestCase):
     def test_the_file_of_the_chosen_volume_is_played_unchanged(self):
         with patch.object(Player, "play") as play:
             for volume in (0, 1, 2, 3):
-                Ticker().play("tick-left", volume)
+                ticker = Ticker()
+                ticker._running.add("the tick before")  # type: ignore  # its program still runs
+                ticker.play("tick-left", volume)
         self.assertEqual([call.args for call in play.call_args_list],
                          [("tick-left-1", 3), ("tick-left-1", 3), ("tick-left-2", 3), ("tick-left-3", 3)])  # fmt: skip
 
@@ -797,8 +815,9 @@ class AnalogPageTest(unittest.TestCase):
     def test_the_script_of_the_clock_with_hands(self):
         folder = Path(__file__).parent
         page = folder.parent / "clockview" / "analog.html"
+        dial = folder.parent / "web" / "picoweb" / "static" / "js" / "clock-dial.js"
         run = subprocess.run(
-            ["node", str(folder / "analog_page_test.js"), str(page)], capture_output=True, text=True, timeout=60
+            ["node", str(folder / "analog_page_test.js"), str(page), str(dial)], capture_output=True, text=True, timeout=60
         )
         self.assertEqual(run.returncode, 0, run.stderr)
 
@@ -1108,6 +1127,15 @@ class AnalogControllerTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(ticker.played, ["tick-left-2", "tick-right-2"])
         sides = controller.service.snapshot().sides
         self.assertEqual([side.main_ns for side in sides], [59 * S, 59 * S])  # nothing was rounded away
+        # A tap counts from the moment of the touch: that fills the second of the other side at once.
+        self._to(controller, 0.99)  # black has 10 ms left of this second
+        press("right")
+        self.assertEqual(len(ticker.played), 2)
+        self.now += 50 * S // 1000
+        controller.command({"cmd": "tap", "at": "left", "age_ms": 20})
+        self._to(controller, 0)
+        self.assertEqual(ticker.played[2:], ["tick-right-3"])
+        del ticker.played[2:]
         # Away and back again before the clock was looked at: no tick for a second of before.
         self._to(controller, 0.5)
         controller.command({"cmd": "tap", "at": "right"})
@@ -1263,6 +1291,28 @@ class PageTest(tornado.testing.AsyncHTTPTestCase):
         self.assertIn(b'"dgt-10"', answer.body)
         self.assertIn(b"function AnalogClock(", answer.body)  # the included part
 
+    def test_the_look_adds_one_style_sheet_after_the_own_rules(self):
+        self._add_clock()
+        self.shared["web-look"] = "classic"
+        self.assertNotIn(b"ivory-", self.fetch("/chessclock").body)
+        for look in (None, "", "ivory", "old"):
+            self.shared["web-look"] = look
+            page = self.fetch("/chessclock").body.decode()
+            head = page[: page.index("</head>")]
+            self.assertGreater(head.index("/static/css/ivory-clock.css?v="), head.rindex("</style>"))
+
+    def test_the_edge_of_a_field_stays_a_press_of_the_clock(self):
+        # Without a rule for being pressed, browsers move a touch at the edge onto the key beside it: "Pause".
+        page = (ROOT / "clockview/chessclock.html").read_text(encoding="utf-8")
+        self.assertRegex(page, r"\.field:active, #wood \.half:active \{ [^ }]")
+
+    def test_the_sheets_end_above_the_keyboard_of_the_appliance(self):
+        page = (ROOT / "clockview/chessclock.html").read_text(encoding="utf-8")
+        self.assertRegex(page, r"\.sheet \{ position: fixed; inset: 0 0 var\(--pa-keys, 0px\);")
+        script = (ROOT / "appliance/appliance.js").read_text(encoding="utf-8")
+        self.assertIn("setProperty('--pa-keys', keys.offsetHeight + 'px')", script)
+        self.assertIn("removeProperty('--pa-keys')", script)
+
     def _connect(self, origin=None):
         url = f"ws://127.0.0.1:{self.get_http_port()}/chessclock/ws"
         headers = {"Origin": origin} if origin else {}
@@ -1360,6 +1410,10 @@ class PageTest(tornado.testing.AsyncHTTPTestCase):
             self.assertEqual(await socket.read_message(), first)
             clock.rocker("left", clock.service.now_ns())
             self.assertEqual(clock.view()["phase"], phase)
+            if setting:  # the page says why nothing happened, until the hands are set
+                self.assertTrue(json.loads(await socket.read_message())["lever_waits"])
+                clock.hands_being_set(next(iter(clock._setting)), False)
+                self.assertEqual(await socket.read_message(), first)
         socket.close()
         await clock.close()
 

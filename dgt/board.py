@@ -44,6 +44,7 @@ logger = logging.getLogger(__name__)
 BATTERY_STATUS_INTERVAL = 60
 BOARD_SILENCE_TIMEOUT = 5.0
 BOARD_WRITE_TIMEOUT = 2.0
+SAME_CLOCK_ANSWER = 2.0  # a second answer of the clock within this time belongs to the same setup (fork)
 
 
 class Rev2Info:
@@ -127,6 +128,7 @@ class DgtBoard(EBoard):
         self.enable_ser_clock: Optional[bool] = (
             None  # None = "unknown status" False="only board found" True="clock also found"
         )
+        self.clock_found_at = -SAME_CLOCK_ANSWER  # when the serial clock last told its version (fork)
         self.watchdog_timer = AsyncRepeatingTimer(1, self._watchdog, self.loop)
         self.last_battery_request = 0.0
         self.last_board_message = 0.0
@@ -164,11 +166,12 @@ class DgtBoard(EBoard):
         """Schedule a DisplayMsg.show call on the shared asyncio loop."""
         asyncio.run_coroutine_threadsafe(DisplayMsg.show(message), self.loop)
 
-    def expired_field_timer(self):
+    async def expired_field_timer(self):
         """Board position hasnt changed for some time."""
         logger.debug("board position now stable => ask for complete board")
         self.field_timer_running = False
-        self.write_command([DgtCmd.DGT_SEND_BRD])  # Ask for the board when a piece moved
+        # Ask for the board when a piece moved; the serial write blocks, so keep it off the loop
+        await asyncio.to_thread(self.write_command, [DgtCmd.DGT_SEND_BRD])
 
     def stop_field_timer(self):
         """Stop the field timer cause another field change been send."""
@@ -255,8 +258,8 @@ class DgtBoard(EBoard):
                 array.append(item.value)
             elif isinstance(item, str):
                 for character in item:
-                    if character in char_to_xl:
-                        array.append(char_to_xl[character.lower()])
+                    # unmapped characters become a blank so the packet keeps its declared length
+                    array.append(char_to_xl.get(character.lower(), 0x00))
             else:
                 logger.error("type not supported [%s]", type(item))
                 return False
@@ -337,6 +340,13 @@ class DgtBoard(EBoard):
                 maxtime=1.1,
                 devs={"i2c", "web"},
             )  # serial clock lateron
+            # Fork: a retry that crosses the first answer makes the board tell its version twice. The clock
+            # that has just been set up must not be asked again, or it would be set up a second time.
+            clock_is_set_up = (
+                self.connected
+                and self.enable_ser_clock
+                and time.monotonic() - self.clock_found_at < SAME_CLOCK_ANSWER
+            )
             self.connected = True
             self.last_board_message = time.monotonic()
             self.keepalive_sent_at = 0.0
@@ -347,7 +357,8 @@ class DgtBoard(EBoard):
                 asyncio.run_coroutine_threadsafe(
                     Observable.fire(PicoEvent.BOARD_CONNECTION_RESTORED()), self.loop
                 )
-            self.startup_serial_clock()  # now ask the serial clock to answer
+            if not clock_is_set_up:
+                self.startup_serial_clock()  # now ask the serial clock to answer
             if not self.connected or self.serial is None or self.stop_requested.is_set():
                 return
             if self.watchdog_timer.is_running():
@@ -377,11 +388,11 @@ class DgtBoard(EBoard):
                         self.last_clock_command = []  # only resend once
                     return
                 else:
-                    logger.debug("(ser) clock ACK okay [%s]", DgtAck(ack1))
+                    logger.debug("(ser) clock ACK okay [0x%x]", ack1)
                     if self.last_clock_command:
                         cmd = self.last_clock_command[3]  # type: DgtClk
                         if cmd.value != ack1 and ack1 < 0x80:
-                            logger.warning("(ser) clock ACK [%s] out of sync - last: [%s]", DgtAck(ack1), cmd)
+                            logger.warning("(ser) clock ACK [0x%x] out of sync - last: [%s]", ack1, cmd)
                 # @todo these lines are better as what is done on DgtHw but it doesnt work
                 # if ack1 == DgtAck.DGT_ACK_CLOCK_SETNRUN.value:
                 #     logger.info('(ser) clock out of set time now')
@@ -413,7 +424,14 @@ class DgtBoard(EBoard):
                             logger.debug("(ser) clock button 4 pressed - ack2: %i", ack2)
                             self._queue_display(Message.DGT_BUTTON(button=4, dev="ser"))
                 if ack1 == DgtAck.DGT_ACK_CLOCK_VERSION.value:
+                    # Fork: a running clock that tells its time before its version is asked twice and
+                    # answers twice. Setting it up twice would keep it from starting for ten seconds.
+                    now = time.monotonic()
+                    again = self.enable_ser_clock and now - self.clock_found_at < SAME_CLOCK_ANSWER
                     self.enable_ser_clock = True
+                    self.clock_found_at = now
+                    if self.connected:
+                        self.handshake_pending = False  # else the board would be asked for everything anew
                     main = ack2 >> 4
                     sub = ack2 & 0x0F
                     logger.debug("(ser) clock version %0.2f", float(str(main) + "." + str(sub)))
@@ -422,7 +440,12 @@ class DgtBoard(EBoard):
                         dev = "ser"
                     else:
                         dev = "err"
-                    self._queue_display(Message.DGT_CLOCK_VERSION(main=main, sub=sub, dev=dev, text=self.bconn_text))
+                    if again:
+                        logger.debug("(%s) clock has answered twice, it is set up already", dev)
+                    else:
+                        self._queue_display(
+                            Message.DGT_CLOCK_VERSION(main=main, sub=sub, dev=dev, text=self.bconn_text)
+                        )
             elif any(message[:7]):
                 r_hours = message[0] & 0x0F
                 r_mins = (message[1] >> 4) * 10 + (message[1] & 0x0F)
@@ -645,7 +668,10 @@ class DgtBoard(EBoard):
 
         if not self.stop_requested.is_set():
             self.last_board_message = time.monotonic()
-            self._process_board_message(message_id, message, message_length)
+            try:
+                self._process_board_message(message_id, message, message_length)
+            except Exception:  # one malformed packet must not end the reader thread
+                logger.exception("cannot process board message 0x%x %s", message_id, message)
         return message
 
     def _process_incoming_board_forever(self):
@@ -842,7 +868,7 @@ class DgtBoard(EBoard):
                     # try the next
                     self.bt_state = 4
                     logger.debug("BT pairing failed")
-                elif "not available" in self.bt_line:
+                elif "not available" in self.bt_line and self.bt_current_device >= 0:
                     # remove and try the next
                     self.bt_state = 4
                     logger.debug("BT pairing failed - not available")
@@ -984,6 +1010,18 @@ class DgtBoard(EBoard):
         self.clock_lock = 0.0
         self.last_clock_command = []
         self.clock_resend_attempts = 0
+
+    def connect_anew(self):
+        """Close the port and begin from scratch (fork: asked for on the page). May wait for the port.
+
+        A port that is open but silent is otherwise asked only now and then.
+        """
+        if self.connected or self.stop_requested.is_set():
+            return
+        with self.lock:
+            self._close_serial_for_shutdown()
+        self.bt_retry_after = 0.0
+        self._on_disconnect()
 
     async def _retry_handshake(self):
         """Keep requesting version info without blocking the shared event loop."""

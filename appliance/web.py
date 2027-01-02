@@ -15,7 +15,7 @@
 
 """What the web server of PicoChess adds when PicoChess runs as an appliance.
 
-``/update`` shows and installs updates. ``appliance.js`` is put into every page: it tells
+``/update`` shows and installs updates, ``/network`` is in network.py. ``appliance.js`` is put into every page: it tells
 of updates when nobody plays, and makes the pages usable on a display without keyboard
 and browser buttons. ``server.py`` hands in its own checks of who asks.
 """
@@ -31,12 +31,12 @@ from typing import Any, Callable, Optional, Sequence
 
 import tornado.web  # type: ignore
 
-from appliance import common
+from appliance import common, health, network
+from web import words
 
 logger = logging.getLogger(__name__)
 
 FOLDER = Path(__file__).parent
-LOCAL = ("127.0.0.1", "::1")
 ACTIONS = {"check": common.START_CHECK, "pico": common.START_UPDATE, "system": common.START_SYSTEM_UPDATE}
 
 
@@ -46,6 +46,8 @@ def game_running(main: Any) -> bool:
     from pgn import ModeInfo
 
     if lichess_online(main) or app_board_on(main.shared) or chess_clock_in_use(main.shared):
+        return True
+    if trainer_in_use(main.shared):
         return True
     state = main.state
     if state.game_declared or ModeInfo.get_game_ending() != "*" or state.game.is_game_over():
@@ -63,6 +65,12 @@ def chess_clock_in_use(shared: Optional[dict]) -> bool:
     """Return whether two players have a game on the chess clock of the display (docs/chessclock.md)."""
     clock = (shared or {}).get("chess_clock")
     return clock is not None and clock.in_use()
+
+
+def trainer_in_use(shared: Optional[dict]) -> bool:
+    """Return whether somebody practises with the chess trainer just now (docs/trainer.md)."""
+    trainer = (shared or {}).get("trainer")
+    return trainer is not None and trainer.in_use()
 
 
 def play_goes_on(shared: Optional[dict]) -> bool:
@@ -114,12 +122,15 @@ def update_status(shared: Optional[dict]) -> dict[str, Any]:
 def handlers(base: Any, shared: Optional[dict], allowed: Callable, foreign: Callable) -> list[tuple]:
     """Return the pages of the appliance. ``allowed`` asks others for a password, ``foreign`` finds other sites."""
 
+    computer = health.Health()
+
     class UpdatePageHandler(base):
         def get(self):
             if allowed(self, "Settings"):
                 self.render(
                     str(FOLDER / "update.html"),
                     theme=(shared or {}).get("theme", "dark"),
+                    look=common.web_look((shared or {}).get("web-look")),
                     language=common.ini_setting(repository(), "language", "en"),
                 )
 
@@ -127,11 +138,13 @@ def handlers(base: Any, shared: Optional[dict], allowed: Callable, foreign: Call
         page_seen = 0.0  # when the page on the display last said that it is there
 
         def get(self):
-            if self.get_argument("kiosk", "") and self.request.remote_ip in LOCAL:
+            if self.get_argument("kiosk", "") and common.is_here(self.request):
                 UpdateStatusHandler.page_seen = time.monotonic()
             silent = time.monotonic() - self.page_seen if self.page_seen else None
             self.set_header("Cache-Control", "no-store")
-            self.write({**update_status(shared), "page_silent": silent})
+            computer.look()
+            status = update_status(shared)
+            self.write({**status, "page_silent": silent, "health": [] if status["game"] else computer.notices()})
 
     class UpdateActionHandler(base):
         async def post(self):
@@ -160,6 +173,8 @@ def handlers(base: Any, shared: Optional[dict], allowed: Callable, foreign: Call
             self.write((FOLDER / "appliance.js").read_bytes())
 
     return [
+        *health.handlers(base, shared, allowed, computer),
+        *network.handlers(base, shared, allowed, foreign, lambda: common.ini_setting(FOLDER.parent, "language", "en")),
         (r"/update", UpdatePageHandler),
         (r"/update/status", UpdateStatusHandler),
         (r"/update/action", UpdateActionHandler),
@@ -171,7 +186,7 @@ class ApplianceTransform(tornado.web.OutputTransform):
     """Put appliance.js into every page, those of later additions included."""
 
     def __init__(self, request: Any):
-        self.kiosk = request.remote_ip in LOCAL
+        self.kiosk = common.is_here(request)
         self.active = request.method == "GET" and common.installed()
 
     def transform_first_chunk(self, status_code, headers, chunk, finishing):
@@ -180,8 +195,19 @@ class ApplianceTransform(tornado.web.OutputTransform):
             self.active and finishing and end >= 0 and status_code < 400
             and headers.get("Content-Type", "").startswith("text/html")
         ):
-            settings = json.dumps({"kiosk": self.kiosk, "language": common.ini_setting(repository(), "language", "en")})
-            tag = f'<script src="/update/appliance.js" data-settings="{html.escape(settings)}" defer></script>'
+            folder = repository()
+            settings = json.dumps(
+                {
+                    "kiosk": self.kiosk,
+                    "language": common.ini_setting(folder, "language", "en"),
+                    "look": common.web_look(common.ini_setting(folder, "web-look")),
+                }
+            )
+            language = words.language(common.ini_setting(folder, "language", "en"))
+            tag = (
+                f'<script src="/words.js?lang={language}" defer></script>'
+                f'<script src="/update/appliance.js" data-settings="{html.escape(settings)}" defer></script>'
+            )
             chunk = chunk[:end] + tag.encode() + chunk[end:]
             if "Content-Length" in headers:
                 headers["Content-Length"] = str(len(chunk))

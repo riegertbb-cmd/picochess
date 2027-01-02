@@ -1,0 +1,636 @@
+<!doctype html>
+<!--
+  The network and the system of the PicoChess appliance, see appliance/network.py and appliance/health.py.
+  Copyright (C) 2026 riegertbb-cmd and PicoChess contributors.
+  This file is part of PicoChess and is licensed under the GNU General Public
+  License, version 3 or (at your option) any later version. See LICENSE.
+
+  Names of networks are written by strangers: they get into the page with textContent only.
+-->
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>PicoChess</title>
+    <link rel="shortcut icon" type="image/x-icon" href="/static/img/favicon.ico">
+    <style>
+        :root {
+            --bg: {% if theme == 'light' %}#f4f4f1{% else %}#1d1f21{% end %};
+            --card: {% if theme == 'light' %}#ffffff{% else %}#2a2d30{% end %};
+            --text: {% if theme == 'light' %}#1d1f21{% else %}#e8e6e3{% end %};
+            --muted: {% if theme == 'light' %}#5f6368{% else %}#a0a4a8{% end %};
+            --line: {% if theme == 'light' %}#d5d5d0{% else %}#44484c{% end %};
+            --accent: #3692e7; --danger: #d9574e;
+        }
+        * { box-sizing: border-box; }
+        body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.45 system-ui, "Segoe UI", Roboto, sans-serif; }
+        main { max-width: 42rem; margin: 0 auto; padding: 1rem 1rem 5rem; }
+        h1 { font-size: 1.35rem; margin: .2rem 0 1rem; display: flex; justify-content: space-between; align-items: baseline; }
+        h1 a { font-size: .95rem; color: var(--accent); text-decoration: none; }
+        h2 { font-size: 1.1rem; margin: 0 0 .3rem; }
+        section { background: var(--card); border: 1px solid var(--line); border-radius: .6rem; padding: .9rem 1rem; margin-bottom: .9rem; }
+        .state { font-size: 1.3rem; font-weight: 600; overflow-wrap: anywhere; }
+        .muted { color: var(--muted); }
+        .error { color: var(--danger); margin-top: .5rem; }
+        .row { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: .8rem; }
+        .top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+        button, input, select { font: inherit; }
+        button { padding: .7rem 1rem; min-height: 52px; border-radius: .5rem; border: 1px solid var(--line); background: transparent; color: var(--text); }
+        button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+        button.danger { border-color: var(--danger); color: var(--danger); }
+        button:disabled { opacity: .45; }
+        label { display: block; margin-top: .6rem; }
+        .fields { display: flex; flex-wrap: wrap; gap: 0 .8rem; }  /* side by side, or the keyboard covers the second one */
+        .fields label { flex: 1 1 200px; }
+        input, select { width: 100%; min-height: 52px; padding: .5rem .8rem; border: 1px solid var(--line); border-radius: .5rem; background: #fff; color: #111; }
+        .networks { list-style: none; margin: .4rem 0 0; padding: 0; }
+        .networks li { border-top: 1px solid var(--line); }
+        .networks li:first-child { border-top: 0; }
+        button.network { display: flex; align-items: center; gap: .9rem; width: 100%; min-height: 70px; padding: .4rem 0; border: 0; border-radius: 0; text-align: left; }
+        .network b { flex: 1 1 0; min-width: 0; font-weight: 600; overflow-wrap: anywhere; line-height: 1.2; }
+        .network small { max-width: 45%; color: var(--muted); font-size: .9em; text-align: right; }
+        .bars { display: flex; align-items: flex-end; gap: 3px; flex: none; height: 24px; }
+        .bars i { width: 6px; background: currentColor; opacity: .25; }
+        .bars i.on { opacity: 1; }
+        .bars i:nth-child(1) { height: 25%; } .bars i:nth-child(2) { height: 50%; }
+        .bars i:nth-child(3) { height: 75%; } .bars i:nth-child(4) { height: 100%; }
+        .facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .25rem 1.2rem; margin: .7rem 0 0; }
+        .facts dt { color: var(--muted); }
+        .facts dd { margin: 0; overflow-wrap: anywhere; }
+        .pair { display: grid; grid-template-columns: minmax(0, 1fr) 7rem; gap: .8rem; }
+        .pair.even { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+        #computer { margin-top: 1.2rem; }
+        .warning { margin: 0 0 .8rem; padding: .6rem .8rem; border-left: .4rem solid var(--danger); }
+        .warning b { display: block; }
+        .joining > .iv-black-side { display: none; }  /* room for the keyboard */
+        progress { width: 100%; height: .7rem; margin-top: .8rem; accent-color: var(--accent); }
+        .hidden { display: none !important; }
+    </style>
+    {% if look == 'ivory' %}
+    <link rel="stylesheet" href="/static/css/ivory-pages.css?v=4">
+    {% end %}
+</head>
+<body>
+<main class="network-page">
+    <h1><span id="title"></span> <a href="/" id="board"></a></h1>
+    <section class="iv-black-side">
+        <div id="warnings" role="status"></div>
+        <div class="state" id="state">…</div>
+        <div class="muted" id="about"></div>
+        <div class="muted" id="cable"></div>
+        <dl class="facts" id="net-facts"></dl>
+        <progress id="work" class="hidden"></progress>
+        <div class="error hidden" id="problem" role="alert"></div>
+        <div class="row"><button id="leave" class="hidden"></button></div>
+        <p class="muted hidden" id="remote"></p>
+        <div id="computer" class="hidden">
+            <h2 id="computer-title"></h2>
+            <dl class="facts" id="facts"></dl>
+        </div>
+    </section>
+
+    <section id="join" class="hidden">
+        <form id="form" autocomplete="off">
+            <h2 id="join-title"></h2>
+            <div class="muted" id="join-text"></div>
+            <div class="error hidden" id="form-problem" role="alert"></div>
+            <div class="fields">
+            <label id="name-row"><span id="name-label"></span><input id="name" maxlength="32" autocapitalize="none" spellcheck="false"></label>
+            <label id="password-row"><span id="password-label"></span><input id="password" type="password" maxlength="64" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+            </div>
+            <div class="row">
+                <button class="primary" id="go"></button>
+                <button type="button" id="see"></button>
+                <button type="button" id="again"></button>
+                <button type="button" id="forget"></button>
+                <button type="button" id="cancel"></button>
+            </div>
+        </form>
+    </section>
+
+    <section id="off" class="hidden">
+        <h2 id="off-title"></h2>
+        <label id="country-row"><span id="country-label"></span><select id="country"></select></label>
+        <div class="row"><button class="primary" id="switch-on"></button></div>
+    </section>
+
+    <section id="reach" class="hidden">
+        <div class="top"><h2 id="reach-title"></h2><button id="scan"></button></div>
+        <ul class="networks" id="networks"></ul>
+        <div class="row"><button id="other"></button></div>
+    </section>
+
+    <section id="known" class="hidden">
+        <h2 id="known-title"></h2>
+        <ul class="networks" id="saved"></ul>
+    </section>
+
+    <section id="proxy" class="hidden">
+        <div class="top"><h2 id="proxy-title"></h2><button id="proxy-open"></button></div>
+        <div class="muted" id="proxy-text"></div>
+    </section>
+
+    <section id="proxy-edit" class="hidden">
+        <form id="proxy-form" autocomplete="off">
+            <h2 id="proxy-form-title"></h2>
+            <div class="error hidden" id="proxy-problem" role="alert"></div>
+            <div class="pair">
+                <label><span id="host-label"></span><input id="proxy-host" maxlength="253" inputmode="url" autocapitalize="none" spellcheck="false"></label>
+                <label><span id="port-label"></span><input id="proxy-port" maxlength="5" inputmode="numeric"></label>
+            </div>
+            <div class="pair even">
+                <label><span id="user-label"></span><input id="proxy-user" maxlength="256" autocapitalize="none" spellcheck="false"></label>
+                <label><span id="proxy-password-label"></span><input id="proxy-password" type="password" maxlength="256" autocomplete="new-password" autocapitalize="none" spellcheck="false"></label>
+            </div>
+            <label><span id="exceptions-label"></span><input id="proxy-exceptions" autocapitalize="none" spellcheck="false"></label>
+            <div class="row">
+                <button class="primary" id="proxy-save"></button>
+                <button type="button" id="proxy-remove"></button>
+                <button type="button" id="proxy-cancel"></button>
+            </div>
+        </form>
+    </section>
+</main>
+<script src="/words.js?lang={{ language }}"></script>
+<script>
+(function () {
+    'use strict';
+    var german = {{ "true" if language == "de" else "false" }};
+    // fork: German and English stand here, the other languages in web/words
+    var LANG = window.picoWords.lang;
+    function t(de, en) { return german ? de : window.picoWords.tr(en); }
+    document.documentElement.lang = LANG;
+
+    var PROBLEMS = {
+        password: t('Das Passwort stimmt nicht.', 'The password is wrong.'),
+        rejected: t('Das Netz hat die Anmeldung abgelehnt. Meist stimmt dann das Passwort nicht, manchmal ist das Signal zu schwach.', 'The network refused. Usually the password is wrong then, sometimes the signal is too weak.'),
+        password_form: t('Ein WLAN-Passwort hat 8 bis 63 Zeichen.', 'A Wi-Fi password has 8 to 63 characters.'),
+        name: t('Der Name eines Netzes hat 1 bis 32 Zeichen.', 'The name of a network has 1 to 32 characters.'),
+        not_found: t('Das Netz antwortet nicht. Ist es in Reichweite und richtig geschrieben?', 'The network does not answer. Is it in reach, and is the name right?'),
+        no_address: t('Das Netz hat keine Adresse vergeben.', 'The network gave out no address.'),
+        timeout: t('Das hat zu lange gedauert.', 'This took too long.'),
+        failed: t('Das hat nicht geklappt.', 'This did not work.'),
+        security: t('Diese Art der Anmeldung geht hier nicht.', 'This way of signing in does not work here.'),
+        unknown: t('Dieses Netz ist nicht mehr gespeichert.', 'This network is not saved any more.'),
+        in_use: t('Dieses Netz ist gerade verbunden. Verbinde zuerst ein anderes, oder vergiss es am Display des Schachcomputers.', 'This network is in use. Join another one first, or forget it on the display of the chess computer.'),
+        country: t('Dieses Land ist nicht bekannt.', 'This country is not known.'),
+        no_device: t('Hier ist kein WLAN-Gerät.', 'There is no Wi-Fi device here.'),
+        missing: t('Der NetworkManager fehlt auf diesem Computer.', 'NetworkManager is missing on this computer.'),
+        busy: t('Es läuft schon eine andere Änderung. Bitte einen Moment warten.', 'Another change is under way. Please wait a moment.'),
+        proxy_host: t('Die Adresse des Proxys ist ein Name wie proxy.firma.de oder eine IP-Adresse, ohne http:// davor.', 'The address of the proxy is a name like proxy.company.com or an IP address, without http:// in front.'),
+        proxy_port: t('Der Port ist eine Zahl von 1 bis 65535, oft 3128 oder 8080.', 'The port is a number from 1 to 65535, often 3128 or 8080.'),
+        proxy_user: t('Der Benutzername darf keinen Doppelpunkt haben, und ein Passwort braucht einen Benutzernamen.', 'The user name must not contain a colon, and a password needs a user name.'),
+        proxy_password: t('Der Proxy oder der Benutzer ist ein anderer. Bitte gib auch das Passwort neu ein.', 'The proxy or the user is another one. Please enter the password again, too.'),
+        proxy_exceptions: t('Ausnahmen sind Namen oder IP-Adressen, mit Komma getrennt.', 'Exceptions are names or IP addresses, separated by commas.'),
+        update: t('Gerade läuft ein Update. Bitte warte, bis es fertig ist.', 'An update is running. Please wait until it is done.'),
+        request: t('Das geht auf diesem Computer nicht.', 'This is not possible on this computer.'),
+        refused: t('PicoChess darf das WLAN nicht ändern. Bitte install-appliance.sh noch einmal ausführen.', 'PicoChess is not allowed to change the Wi-Fi. Please run install-appliance.sh again.')
+    };
+    var KINDS = {
+        open: t('offen', 'open'), owe: t('offen', 'open'), wpa: '', sae: '',
+        enterprise: t('Firmennetz, geht hier nicht', 'company network, does not work here'),
+        old: t('veraltet, geht hier nicht', 'outdated, does not work here')
+    };
+    var element = function (id) { return document.getElementById(id); };
+    var show = function (id, visible) { element(id).classList.toggle('hidden', !visible); };
+    var last = null;      // what the computer said last
+    var chosen = null;    // the network in the form
+    var tried = null;     // the network that this page has asked to join
+    var trouble = '';     // a problem of this page itself
+    var searched = false;
+    var timer = 0;
+
+    function quoted(name) { return german ? '„' + name + '“' : /fr|es|it/.test(LANG) ? '«' + name + '»' : '“' + name + '”'; }
+
+    function make(tag, className, text) {
+        var node = document.createElement(tag);
+        if (className) { node.className = className; }
+        if (text !== undefined) { node.textContent = text; }
+        return node;
+    }
+
+    function bars(signal) {
+        var node = make('span', 'bars');
+        [1, 30, 55, 75].forEach(function (least) { node.appendChild(make('i', signal >= least ? 'on' : '')); });
+        return node;
+    }
+
+    function row(network, note, usable) {
+        var item = make('li');
+        var button = make('button', 'network');
+        if (network.signal !== undefined) { button.appendChild(bars(network.signal)); }
+        button.append(make('b', '', network.name), make('small', '', note));
+        button.disabled = !usable;
+        button.addEventListener('click', function () { choose(network, false); });
+        item.appendChild(button);
+        return item;
+    }
+
+    function hex(text) {
+        return Array.from(new TextEncoder().encode(text), function (byte) { return byte.toString(16).padStart(2, '0'); }).join('');
+    }
+
+    /* -- the form ------------------------------------------------------------ */
+
+    function choose(network, newPassword) {
+        chosen = network;
+        trouble = '';
+        var other = !network.ssid && !network.uuid;
+        var known = Boolean(network.uuid) && !newPassword;
+        var secret = !known && (other || network.security === 'wpa' || network.security === 'sae');
+        chosen.known = known;
+        element('join-title').textContent = other ? t('Anderes Netz', 'Other network') : network.name;
+        element('join-text').textContent = known ? t('Das Passwort ist gespeichert.', 'The password is saved.')
+            : other ? t('Für ein Netz, das seinen Namen nicht zeigt. Ohne Passwort bleibt das Feld leer.', 'For a network that hides its name. Leave the password empty if there is none.')
+            : secret ? '' : t('Dieses Netz ist offen: Es fragt nach keinem Passwort, und was darin übertragen wird, können andere vielleicht mitlesen.', 'This network is open: it asks for no password, and others may be able to read what is sent.');
+        show('name-row', other);
+        show('password-row', secret);
+        show('see', secret);
+        show('again', known && Boolean(network.ssid) && (network.security === 'wpa' || network.security === 'sae'));
+        show('forget', known);
+        show('go', !known || network.signal !== undefined);
+        element('name').value = '';
+        element('password').value = '';
+        see(false);
+        element('forget').textContent = t('Vergessen', 'Forget');
+        element('forget').classList.remove('danger');
+        draw();
+        window.scrollTo(0, 0);
+        if (other || secret) { element(other ? 'name' : 'password').focus(); }
+    }
+
+    function see(visible) {
+        element('password').type = visible ? 'text' : 'password';
+        element('see').textContent = visible ? t('Verbergen', 'Hide') : t('Anzeigen', 'Show');
+    }
+
+    function close() {
+        chosen = null;
+        element('password').value = '';
+        draw();
+    }
+
+    function submit(event) {
+        event.preventDefault();
+        if (!chosen || element('go').disabled) { return; }
+        var network = chosen;
+        if (network.known) {
+            tried = network;
+            send({ action: 'saved', uuid: network.uuid });
+            close();
+            return;
+        }
+        var other = !network.ssid;
+        var password = element('password').value;
+        var request = {
+            action: 'connect', ssid: other ? hex(element('name').value) : network.ssid,
+            security: other ? (password ? 'wpa' : 'open') : network.security, password: password, hidden: other
+        };
+        var length = new TextEncoder().encode(password).length;
+        if (!request.ssid || request.ssid.length > 64) { trouble = PROBLEMS.name; draw(); return; }
+        if (request.security !== 'open' && request.security !== 'owe' && (length < 8 || length > 64)) {
+            trouble = PROBLEMS.password_form;
+            draw();
+            return;
+        }
+        tried = other ? { name: element('name').value } : network;
+        send(request);
+        close();
+        element('name').blur();
+        element('password').blur();
+    }
+
+    function forget() {
+        var button = element('forget');
+        if (!button.classList.contains('danger')) {  // the second tap counts
+            button.classList.add('danger');
+            button.textContent = t('Wirklich vergessen', 'Really forget');
+            return;
+        }
+        send({ action: 'forget', uuid: chosen.uuid });
+        close();
+    }
+
+    function leave() {
+        var button = element('leave');
+        if (!button.classList.contains('danger')) {
+            button.classList.add('danger');
+            button.textContent = t('Wirklich trennen und vergessen', 'Really leave and forget');
+            return;
+        }
+        button.classList.remove('danger');
+        send({ action: 'forget', uuid: button.dataset.uuid, in_use: true });
+    }
+
+    /* -- talking to the computer --------------------------------------------- */
+
+    function send(request, done) {
+        trouble = '';
+        fetch('/network/action', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(request) })
+            .then(function (answer) { return answer.json(); })
+            .then(function (answer) { if (!answer.error && done) { done(); } return answer; })
+            .then(function (answer) { if (answer.error && request.action !== 'scan') { trouble = PROBLEMS[answer.error] || PROBLEMS.failed; } })
+            .catch(function () { trouble = PROBLEMS.failed; })
+            .finally(ask);
+    }
+
+    function ask() {
+        clearTimeout(timer);
+        fetch('/network/status').then(function (answer) {
+            if (!answer.ok) { throw new Error(String(answer.status)); }
+            return answer.json();
+        }).then(function (state) {
+            last = state;
+            if (!searched && state.may_change && state.device && state.on && !state.work) {
+                searched = true;
+                send({ action: 'scan' });
+            }
+            var result = state.result;
+            if (tried && !state.work && result.action && result.action !== 'scan') {
+                var again = tried;
+                tried = null;
+                if ((result.error === 'password' || result.error === 'rejected') && !chosen && again.ssid) {
+                    choose(again, true);
+                    trouble = PROBLEMS[result.error];
+                }
+            }
+            draw();
+        }).catch(function () {
+            if (!last) { element('state').textContent = t('PicoChess antwortet nicht', 'PicoChess does not answer'); return; }
+            element('state').textContent = t('Keine Verbindung zum Schachcomputer', 'No connection to the chess computer');
+            element('about').textContent = tried && !last.here
+                ? t('Wenn er das Netz gewechselt hat, verbinde auch dieses Gerät mit ', 'If it has changed the network, connect this device to ') + quoted(tried.name) + '.' : '';
+        }).finally(function () { timer = setTimeout(ask, last && last.work ? 1500 : 8000); });
+    }
+
+    /* -- drawing ------------------------------------------------------------- */
+
+    function draw() {
+        var state = last;
+        if (!state) { return; }
+        var working = Boolean(state.work) && state.work !== 'scan';
+        var active = state.networks.filter(function (network) { return network.active; })[0];
+        element('state').textContent = working
+            ? (state.work === 'forget' ? t('Einen Moment bitte', 'One moment please')
+                : state.work === 'on' ? t('WLAN wird eingeschaltet', 'Switching the Wi-Fi on')
+                : t('Verbindung wird aufgebaut', 'Connecting') + (state.work_name ? ': ' + state.work_name : ''))
+            : !state.manager ? state.host
+            : active ? active.name
+            : state.connected ? t('Verbunden', 'Connected')
+            : state.cable ? t('Verbunden über Kabel', 'Connected by cable')
+            : t('Nicht verbunden', 'Not connected');
+        element('net-facts').replaceChildren.apply(element('net-facts'), working ? [] : facts([
+            [t('Internet', 'Internet'), internet(state)],
+            [t('Adresse', 'Address'), state.connected || !state.manager ? state.address : ''],
+            [t('Adresse (Kabel)', 'Address (cable)'), state.cable_address],
+            [t('Router', 'Router'), state.gateway],
+            [t('Namensauflösung', 'Name server'), state.dns.join(', ')],
+            [t('Gerätename', 'Device name'), state.manager ? state.host : '']
+        ]));
+        element('about').textContent = working ? (state.work === 'saved' || state.work === 'connect'
+                ? t('Das kann eine Minute dauern. Klappt es nicht, kommt das bisherige Netz zurück.', 'This may take a minute. If it does not work, the present network comes back.') : '')
+            : state.connected ? (active ? t('WLAN, Signal ', 'Wi-Fi, signal ') + active.signal + ' %' : t('WLAN', 'Wi-Fi'))
+            : state.device ? '' : state.manager ? PROBLEMS.no_device
+            : t('Ohne den NetworkManager lässt sich das WLAN hier weder anzeigen noch einstellen.', 'Without NetworkManager the Wi-Fi can neither be shown nor set up here.');
+        element('cable').textContent = state.cable ? t('Das Netzwerkkabel ist eingesteckt.', 'The network cable is plugged in.') : '';
+        show('work', working);
+
+        var result = state.result;
+        var failure = !working && result.error && result.action !== 'scan'
+            ? (result.name ? quoted(result.name) + ': ' : '') + (PROBLEMS[result.error] || PROBLEMS.failed) +
+                (active && active.name !== result.name && (result.action === 'connect' || result.action === 'saved')
+                    ? ' ' + t('Verbunden ist weiter ', 'Still connected: ') + quoted(active.name) + '.' : '')
+            : '';
+        element('problem').textContent = chosen || editing ? '' : trouble || failure;
+        show('problem', !chosen && !editing && Boolean(trouble || failure));
+        element('form-problem').textContent = trouble;
+        show('form-problem', Boolean(trouble));
+        document.querySelector('main').classList.toggle('joining', (Boolean(chosen) && !working) || editing);
+        drawProxy(state);
+        show('leave', Boolean(active && active.uuid && state.here && state.may_change && !working));
+        if (active) {
+            element('leave').dataset.uuid = active.uuid;
+            if (!element('leave').classList.contains('danger')) { element('leave').textContent = t('Dieses Netz vergessen', 'Forget this network'); }
+        }
+        element('remote').textContent = !state.may_change
+            ? t('Ändern lässt sich das WLAN hier nur auf einem Schachcomputer, der mit install-appliance.sh eingerichtet ist.', 'The Wi-Fi can be changed here only on a chess computer that was set up with install-appliance.sh.')
+            : t('Wechselt der Schachcomputer das Netz, ist er nur noch dort erreichbar. Ein Passwort, das du hier eingibst, geht unverschlüsselt durch das Heimnetz; am Display des Schachcomputers nicht.', 'When the chess computer changes the network, it can only be reached there. A password that you enter here goes through the home network without encryption; on the display of the chess computer it does not.');
+        show('remote', Boolean(state.device) && (!state.here || !state.may_change));
+
+        var usable = state.may_change && !working;
+        show('join', Boolean(chosen) && !working);
+        show('off', Boolean(state.device) && !state.on && state.may_change && !editing);
+        show('country-row', state.countries.length > 0);
+        if (state.countries.length && !element('country').options.length) { listCountries(state.countries); }
+        show('reach', Boolean(state.device) && state.on && !chosen && !editing);
+        show('known', state.saved.length > 0 && !chosen && state.on && !editing);
+        ['go', 'scan', 'other', 'switch-on'].forEach(function (id) { element(id).disabled = !usable; });
+        element('scan').disabled = !usable || state.work === 'scan';
+        element('scan').textContent = state.work === 'scan' ? t('Sucht …', 'Searching …') : t('Neu suchen', 'Search again');
+        element('networks').replaceChildren.apply(element('networks'), state.networks.filter(function (network) { return !network.active; }).map(function (network) {
+            return row(network, network.uuid ? t('gespeichert', 'saved') : KINDS[network.security], usable && network.security !== 'enterprise' && network.security !== 'old' || usable && Boolean(network.uuid));
+        }));
+        element('saved').replaceChildren.apply(element('saved'), state.saved.map(function (network) {
+            return row(network, network.active ? t('verbunden', 'connected') : t('nicht in Reichweite', 'not in reach'), usable && !network.active);
+        }));
+    }
+
+    function internet(state) {
+        var reached = state.internet, code = reached.updates || reached.lichess;
+        if (reached.updates === undefined) { return t('wird geprüft …', 'checking …'); }
+        if (!code) { return state.proxy.host ? t('erreichbar über den Proxy', 'can be reached through the proxy') : t('erreichbar', 'can be reached'); }
+        if (reached.updates && reached.lichess) {
+            return code === 'proxy_login' ? t('Der Proxy nimmt Benutzer und Passwort nicht an', 'The proxy does not accept user and password')
+                : code === 'proxy_refused' ? t('Der Proxy lässt die Verbindung nicht zu', 'The proxy does not permit the connection')
+                : state.proxy.host ? t('Der Proxy antwortet nicht', 'The proxy does not answer') : t('nicht erreichbar', 'cannot be reached');
+        }
+        return !reached.updates ? t('erreichbar, Lichess antwortet nicht', 'can be reached, Lichess does not answer')
+            : t('erreichbar, GitHub (Updates) antwortet nicht', 'can be reached, GitHub (updates) does not answer');
+    }
+
+    /* -- the computer itself ------------------------------------------------- */
+
+    var WARNINGS = {
+        power: [t('Zu wenig Spannung', 'Not enough voltage'),
+            t('Das Netzteil oder das Kabel ist zu schwach. Der Computer wird langsamer und kann abstürzen. Am sichersten ist das originale Netzteil von Raspberry Pi.', 'The power supply or its cable is too weak. The computer slows down and may crash. The original power supply of Raspberry Pi is the safest choice.')],
+        heat: [t('Zu heiß', 'Too hot'),
+            t('Der Computer rechnet langsamer, um sich zu schützen. Prüfe den Lüfter und die Lüftungsschlitze.', 'The computer works more slowly to protect itself. Check the fan and the air vents.')],
+        disk: [t('Speicherkarte fast voll', 'Card almost full'),
+            t('Updates und das Speichern von Partien können fehlschlagen.', 'Updates and saving games may fail.')]
+    };
+
+    function size(bytes) {
+        var big = bytes >= 1e9;
+        return (bytes / (big ? 1e9 : 1e6)).toLocaleString(LANG, { maximumFractionDigits: big ? 1 : 0 }) + (big ? ' GB' : ' MB');
+    }
+
+    function space(value) { return value.total ? size(value.free) + t(' frei von ', ' free of ') + size(value.total) : ''; }
+
+    function duration(seconds) {
+        var minutes = Math.floor(seconds / 60), hours = Math.floor(minutes / 60), days = Math.floor(hours / 24);
+        if (days) { return days + (days === 1 ? t(' Tag', ' day') : t(' Tagen', ' days')); }
+        return hours ? hours + t(' Std. ', ' h ') + minutes % 60 + ' min' : Math.max(minutes, 1) + ' min';
+    }
+
+    function fan(value) {
+        var words = [];
+        if (value.steps) { words.push(!value.step ? t('aus', 'off') : value.steps === 1 ? t('an', 'on') : t('Stufe ', 'step ') + value.step + t(' von ', ' of ') + value.steps); }
+        if (value.speed !== undefined) { words.push(value.speed + t(' U/min', ' rpm')); }
+        return words.join(', ');
+    }
+
+    function facts(rows) {  // a value that this computer does not tell is left out
+        return rows.filter(function (entry) { return entry[1]; }).reduce(function (nodes, entry) {
+            return nodes.concat(make('dt', '', entry[0]), make('dd', '', entry[1]));
+        }, []);
+    }
+
+    function warnings(system) {
+        var past = Object.keys(system.ago).map(function (problem) { return [problem, t('zuletzt vor ', 'last seen ') + duration(system.ago[problem]) + t('', ' ago')]; });
+        var known = system.now.concat(Object.keys(system.ago));
+        system.before.forEach(function (problem) {
+            if (known.indexOf(problem) < 0) { past.push([problem, t('seit dem Einschalten schon einmal', 'once since the computer was switched on')]); }
+        });
+        return system.now.map(function (problem) { return [problem, '']; }).concat(past).map(function (entry) {
+            var node = make('div', 'warning');
+            node.append(make('b', '', WARNINGS[entry[0]][0] + (entry[1] ? ' (' + entry[1] + ')' : '')), WARNINGS[entry[0]][1]);
+            return node;
+        });
+    }
+
+    function askComputer() {
+        if (document.hidden) { return; }
+        fetch('/network/system').then(function (answer) {
+            if (!answer.ok) { throw new Error(String(answer.status)); }
+            return answer.json();
+        }).then(function (system) {
+            element('warnings').replaceChildren.apply(element('warnings'), warnings(system));
+            element('facts').replaceChildren.apply(element('facts'), facts([
+                [t('Temperatur', 'Temperature'), system.temperature === null ? '' : Math.round(system.temperature) + ' °C'],
+                [t('Lüfter', 'Fan'), fan(system.fan)],
+                [t('Auslastung', 'Load'), system.load === null ? '…' : system.load + ' %'],
+                [t('Takt', 'Clock rate'), system.clock.now ? system.clock.now + t(' von ', ' of ') + system.clock.most + ' MHz' : ''],
+                [t('Arbeitsspeicher', 'Memory'), space(system.memory)],
+                [t('Speicherkarte', 'Card'), space(system.disk)],
+                [t('Eingeschaltet seit', 'Switched on for'), system.uptime === null ? '' : duration(system.uptime)],
+                ['PicoChess', system.versions.program],
+                [t('Betriebssystem', 'Operating system'), system.versions.system],
+                [t('Kern', 'Kernel'), system.versions.kernel],
+                [t('Computer', 'Computer'), system.versions.model]
+            ]));
+            show('computer', true);
+        }).catch(function () { show('computer', false); });
+    }
+
+    /* -- the proxy ----------------------------------------------------------- */
+
+    var editing = false;
+
+    function editProxy(open) {
+        var old = last.proxy;
+        editing = open;
+        trouble = '';
+        if (open) {
+            close();
+            element('proxy-host').value = old.host || '';
+            element('proxy-port').value = old.port || '';
+            element('proxy-user').value = old.user || '';
+            element('proxy-exceptions').value = old.exceptions || '';
+            element('proxy-password').placeholder = old.has_password ? t('gespeichert', 'saved') : '';
+        }
+        element('proxy-password').value = '';
+        draw();
+        if (open) { window.scrollTo(0, 0); }
+    }
+
+    function saveProxy(remove) {
+        var password = element('proxy-password').value;
+        var request = { action: 'proxy' };
+        if (!remove) {
+            request.host = element('proxy-host').value.trim();
+            request.port = element('proxy-port').value.trim();
+            request.user = element('proxy-user').value;
+            request.exceptions = element('proxy-exceptions').value;
+            if (!request.host) { trouble = PROBLEMS.proxy_host; draw(); return; }
+            if (password || !last.proxy.has_password || !request.user) { request.password = password; }  // else the saved one stays
+        }
+        if (document.activeElement) { document.activeElement.blur(); }
+        send(request, function () { editProxy(false); });
+    }
+
+    function drawProxy(state) {
+        var proxy = state.proxy;
+        show('proxy', state.may_change && !chosen && !editing);
+        show('proxy-edit', editing);
+        show('proxy-remove', Boolean(proxy.host));
+        element('proxy-open').textContent = proxy.host ? t('Ändern', 'Change') : t('Einrichten', 'Set up');
+        element('proxy-text').textContent = proxy.host
+            ? proxy.host + ':' + proxy.port + (proxy.user ? t(', Benutzer ', ', user ') + proxy.user : '')
+            : t('Kein Proxy. Zu Hause braucht man keinen.', 'No proxy. At home there is no need for one.');
+        element('proxy-problem').textContent = trouble;
+        show('proxy-problem', Boolean(trouble));
+    }
+
+    function listCountries(codes) {
+        var names = window.Intl && Intl.DisplayNames ? new Intl.DisplayNames([LANG], { type: 'region' }) : null;
+        var list = codes.map(function (code) { return { code: code, name: names ? names.of(code) : code }; });
+        list.sort(function (a, b) { return a.name.localeCompare(b.name); });
+        element('country').replaceChildren.apply(element('country'), list.map(function (country) {
+            var option = make('option', '', country.name);
+            option.value = country.code;
+            return option;
+        }));
+        element('country').value = { de: 'DE', nl: 'NL', fr: 'FR', es: 'ES', it: 'IT' }[LANG] || 'GB';
+    }
+
+    element('title').textContent = document.title = t('Netzwerk und System', 'Network and system');
+    element('computer-title').textContent = t('Schachcomputer', 'Chess computer');
+    element('board').textContent = t('Brett', 'Board');
+    element('name-label').textContent = t('Name des Netzes', 'Name of the network');
+    element('password-label').textContent = t('Passwort', 'Password');
+    element('go').textContent = t('Verbinden', 'Connect');
+    element('again').textContent = t('Neues Passwort', 'New password');
+    element('cancel').textContent = t('Abbrechen', 'Cancel');
+    element('reach-title').textContent = t('WLAN in Reichweite', 'Wi-Fi in reach');
+    element('known-title').textContent = t('Weitere gespeicherte Netze', 'Other saved networks');
+    element('other').textContent = t('Anderes Netz …', 'Other network …');
+    element('off-title').textContent = t('Das WLAN ist ausgeschaltet', 'The Wi-Fi is switched off');
+    element('country-label').textContent = t('In welchem Land steht der Schachcomputer? Danach richten sich die erlaubten Funkkanäle.', 'In which country is the chess computer? The permitted radio channels depend on it.');
+    element('switch-on').textContent = t('WLAN einschalten', 'Switch the Wi-Fi on');
+    element('proxy-title').textContent = 'Proxy';
+    element('proxy-form-title').textContent = t('Proxy für Updates und Lichess', 'Proxy for updates and Lichess');
+    element('host-label').textContent = t('Adresse', 'Address');
+    element('port-label').textContent = 'Port';
+    element('user-label').textContent = t('Benutzer (falls nötig)', 'User (if needed)');
+    element('proxy-password-label').textContent = t('Passwort', 'Password');
+    element('exceptions-label').textContent = t('Ohne Proxy erreichen (mit Komma getrennt)', 'Reach without the proxy (separated by commas)');
+    element('proxy-save').textContent = t('Speichern', 'Save');
+    element('proxy-remove').textContent = t('Keinen Proxy verwenden', 'Use no proxy');
+    element('proxy-cancel').textContent = t('Abbrechen', 'Cancel');
+    element('proxy-open').addEventListener('click', function () { editProxy(true); });
+    element('proxy-cancel').addEventListener('click', function () { editProxy(false); });
+    element('proxy-remove').addEventListener('click', function () { saveProxy(true); });
+    element('proxy-form').addEventListener('submit', function (event) { event.preventDefault(); saveProxy(false); });
+    element('form').addEventListener('submit', submit);
+    element('see').addEventListener('mousedown', function (event) { event.preventDefault(); });  // the field and its keyboard stay
+    element('see').addEventListener('click', function () { see(element('password').type === 'password'); });
+    element('again').addEventListener('click', function () { choose(chosen, true); });
+    element('forget').addEventListener('click', forget);
+    element('cancel').addEventListener('click', close);
+    element('leave').addEventListener('click', leave);
+    element('scan').addEventListener('click', function () { send({ action: 'scan' }); });
+    element('other').addEventListener('click', function () { choose({ name: '' }, false); });
+    element('switch-on').addEventListener('click', function () {
+        var request = { action: 'on' };
+        if (last && last.countries.length) { request.country = element('country').value; }
+        send(request);
+        searched = false;
+    });
+    ask();
+    askComputer();
+    setTimeout(askComputer, 1500);  // the load needs two looks
+    setInterval(askComputer, 5000);
+})();
+</script>
+</body>
+</html>

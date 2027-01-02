@@ -16,6 +16,9 @@
 # along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 
+from time import monotonic
+
+
 class BaseClass(object):
     """Used for creating event, message, dgt classes."""
 
@@ -27,6 +30,14 @@ class BaseClass(object):
 
     def __hash__(self):
         return hash(str(self.__class__) + ": " + str(self.__dict__))
+
+
+class _TimestampedMessage(BaseClass):
+    """Record local monotonic seconds at message creation, before display queueing."""
+
+    def __init__(self, classtype):
+        super().__init__(classtype)
+        self.timestamp = monotonic()
 
 
 def ClassFactory(name, argnames, BaseClass=BaseClass):
@@ -52,6 +63,7 @@ class EventApi:
     LEVEL = "EVT_LEVEL"  # User sets engine level
     NEW_GAME = "EVT_NEW_GAME"  # User starts a new game
     DRAWRESIGN = "EVT_DRAWRESIGN"  # User declares a resignation or draw
+    OFFER_DRAW = "EVT_OFFER_DRAW"  # fork: user offers a draw on the main page, the opponent decides
     KEYBOARD_MOVE = "EVT_KEYBOARD_MOVE"  # Keyboard sends a move (to be transfered to a fen)
     REMOTE_MOVE = "EVT_REMOTE_MOVE"  # Remote player move
     LICHESS = "EVT_LICHESS"  # Lichess command from the web page (on, off, seek, resign, draw...)
@@ -70,6 +82,7 @@ class EventApi:
     SET_TIME_CONTROL = "EVT_SET_TIME_CONTROL"  # User sets time control
     SHUTDOWN = "EVT_SHUTDOWN"  # User wants to shutdown the machine
     REBOOT = "EVT_REBOOT"  # User wants to reboot the machine
+    RESTART = "EVT_RESTART"  # PicoChess must start again, e.g. for a new eboard type
     EXIT = "EVT_EXIT"  # User wants to exit picochess
     ALTERNATIVE_MOVE = "EVT_ALTERNATIVE_MOVE"  # User wants engine to recalculate the position
     EMAIL_LOG = "EVT_EMAIL_LOG"  # User want to send the log file by eMail
@@ -82,6 +95,8 @@ class EventApi:
     RSPEED = "EVT_RSPEED"
     RETRO_RESTART = "EVT_RETRO_RESTART"  # restart a retro engine for a sound or display change
     SET_RETRO_WINDOW = "EVT_SET_RETRO_WINDOW"
+    SHOW_ARTWORK = "EVT_SHOW_ARTWORK"
+    NEXT_RETRO_VIEW = "EVT_NEXT_RETRO_VIEW"  # show the next artwork view of a retro engine
     TAKE_BACK = "EVT_TAKE_BACK"
     READ_GAME = "EVT_READ_GAME"
     SAVE_GAME = "EVT_SAVE_GAME"
@@ -128,6 +143,8 @@ class MessageApi:
     OPENING_BOOK = "MSG_OPENING_BOOK"  # User chooses an opening book
     PROMOTION_DIALOG = "MSG_PROMOTION_DIALOG"  # Request promotion dialog on web display
     PROMOTION_DONE = "MSG_PROMOTION_DONE"  # User has selected piece for promotion
+    RESIGN_SQUARE = "MSG_RESIGN_SQUARE"  # The square on which the own king resigns
+    PLAYER_NAME = "MSG_PLAYER_NAME"  # Who has signed in stands in the game now
     APPBOARD = "MSG_APPBOARD"  # A chess app uses the board: its move, or how things stand
 
     DGT_BUTTON = "MSG_DGT_BUTTON"  # Clock button pressed
@@ -188,6 +205,7 @@ class MessageApi:
     ENGINE_RETRO_INFO = "MSG_ENGINE_RETRO_INFO"
     MOVE_RETRY = "MSG_MOVE_RETRY"
     MOVE_WRONG = "MSG_MOVE_WRONG"
+    ILLEGAL_MOVE = "MSG_ILLEGAL_MOVE"  # fork: a move on the board that is not allowed, for the voice and the pages
     RESTORE_GAME = "MSG_RESTORE_GAME"
     ENGINE_NAME = "MSG_ENGINE_NAME"
     SHOW_TEXT = "MSG_SHOW_TEXT"
@@ -281,7 +299,7 @@ class Message:
     PROMOTION_DIALOG = ClassFactory(MessageApi.PROMOTION_DIALOG, ["move"])
 
     DGT_BUTTON = ClassFactory(MessageApi.DGT_BUTTON, ["button", "dev"])
-    DGT_FEN = ClassFactory(MessageApi.DGT_FEN, ["fen", "raw"])
+    DGT_FEN = ClassFactory(MessageApi.DGT_FEN, ["fen", "raw"], _TimestampedMessage)
     DGT_CLOCK_VERSION = ClassFactory(MessageApi.DGT_CLOCK_VERSION, ["main", "sub", "dev", "text"])
     DGT_CLOCK_TIME = ClassFactory(MessageApi.DGT_CLOCK_TIME, ["time_left", "time_right", "connect", "dev"])
     DGT_SERIAL_NR = ClassFactory(MessageApi.DGT_SERIAL_NR, ["number"])
@@ -328,16 +346,17 @@ class Message:
     CONTLAST = ClassFactory(MessageApi.CONTLAST, ["contlast"])
     ALTMOVES = ClassFactory(MessageApi.ALTMOVES, ["altmoves"])
 
-    EXIT_MENU = ClassFactory(MessageApi.EXIT_MENU, [])
+    EXIT_MENU = ClassFactory(MessageApi.EXIT_MENU, ["restore_pending_move"])
     WRONG_FEN = ClassFactory(MessageApi.WRONG_FEN, [])
     BATTERY = ClassFactory(MessageApi.BATTERY, ["percent"])
     UPDATE_PICO = ClassFactory(MessageApi.UPDATE_PICO, [])
     REMOTE_ROOM = ClassFactory(MessageApi.REMOTE_ROOM, ["inside"])
     SEEKING = ClassFactory(MessageApi.SEEKING, [])
     PGN_GAME_END = ClassFactory(MessageApi.PGN_GAME_END, ["result"])
-    ENGINE_SETUP = ClassFactory(MessageApi.ENGINE_SETUP, [])
+    ENGINE_SETUP = ClassFactory(MessageApi.ENGINE_SETUP, ["preserve_pending_move"])
     MOVE_RETRY = ClassFactory(MessageApi.MOVE_RETRY, [])
     MOVE_WRONG = ClassFactory(MessageApi.MOVE_WRONG, [])
+    ILLEGAL_MOVE = ClassFactory(MessageApi.ILLEGAL_MOVE, [])
     RESTORE_GAME = ClassFactory(MessageApi.RESTORE_GAME, [])
     ENGINE_NAME = ClassFactory(MessageApi.ENGINE_NAME, ["engine_name"])
     SHOW_TEXT = ClassFactory(MessageApi.SHOW_TEXT, ["text_string"])
@@ -355,6 +374,8 @@ class Message:
     POSITION_FAIL = ClassFactory(MessageApi.POSITION_FAIL, ["fen_result"])
     TIMECONTROL_CHECK = ClassFactory(MessageApi.TIMECONTROL_CHECK, ["player", "movestogo", "time1", "time2"])
     PROMOTION_DONE = ClassFactory(MessageApi.PROMOTION_DONE, ["move"])
+    RESIGN_SQUARE = ClassFactory(MessageApi.RESIGN_SQUARE, ["square"])  # kingsign.py names it
+    PLAYER_NAME = ClassFactory(MessageApi.PLAYER_NAME, ["player"])  # presence.py; empty: the one of picochess.ini
     # either a move in a position (game) or a text; clock and voice: whether they announce it
     # by_app: the move of the app, to be made on the board; instead: made there, but the app has shown another one
     APPBOARD = ClassFactory(
@@ -366,12 +387,13 @@ class Event:
     """Event used to send towards picochess."""
 
     # User events
-    FEN = ClassFactory(EventApi.FEN, ["fen"])
-    # fork: "save" asks for picochess.ini to keep the level (chosen with a queen on the board)
-    LEVEL = ClassFactory(EventApi.LEVEL, ["options", "level_text", "level_name", "save"])
-    NEW_GAME = ClassFactory(EventApi.NEW_GAME, ["pos960"])
+    FEN = ClassFactory(EventApi.FEN, ["fen", "retry", "source_fen", "artwork_lift_return"])
+    # fork: "save" asks for picochess.ini to keep the level (chosen with a queen on the board), "engine_file" is whose it is
+    LEVEL = ClassFactory(EventApi.LEVEL, ["options", "level_text", "level_name", "save", "engine_file"])
+    NEW_GAME = ClassFactory(EventApi.NEW_GAME, ["pos960", "side", "player", "guest"])  # fork: the colour the player wants, and who that is
+    OFFER_DRAW = ClassFactory(EventApi.OFFER_DRAW, [])
     DRAWRESIGN = ClassFactory(EventApi.DRAWRESIGN, ["result"])
-    LICHESS = ClassFactory(EventApi.LICHESS, ["action", "minutes", "increment", "rated", "from_clock"])
+    LICHESS = ClassFactory(EventApi.LICHESS, ["action", "minutes", "increment", "rated", "from_clock", "player", "at_start", "screen", "resume", "how", "why"])
     APPBOARD = ClassFactory(EventApi.APPBOARD, ["action", "value", "from_clock"])
     KEYBOARD_MOVE = ClassFactory(EventApi.KEYBOARD_MOVE, ["move"])
     REMOTE_MOVE = ClassFactory(EventApi.REMOTE_MOVE, ["move", "fen"])
@@ -395,6 +417,7 @@ class Event:
     SET_TIME_CONTROL = ClassFactory(EventApi.SET_TIME_CONTROL, ["tc_init", "time_text", "show_ok"])
     SHUTDOWN = ClassFactory(EventApi.SHUTDOWN, ["dev"])
     REBOOT = ClassFactory(EventApi.REBOOT, ["dev"])
+    RESTART = ClassFactory(EventApi.RESTART, ["dev"])
     EXIT = ClassFactory(EventApi.EXIT, ["dev"])
     ALTERNATIVE_MOVE = ClassFactory(EventApi.ALTERNATIVE_MOVE, [])
     EMAIL_LOG = ClassFactory(EventApi.EMAIL_LOG, [])
@@ -408,7 +431,9 @@ class Event:
     RSPEED = ClassFactory(EventApi.RSPEED, ["rspeed"])
     RETRO_RESTART = ClassFactory(EventApi.RETRO_RESTART, [])
     SET_RETRO_WINDOW = ClassFactory(EventApi.SET_RETRO_WINDOW, ["windowed"])
-    READ_GAME = ClassFactory(EventApi.READ_GAME, ["pgn_filename", "show_headers"])
+    SHOW_ARTWORK = ClassFactory(EventApi.SHOW_ARTWORK, [])
+    NEXT_RETRO_VIEW = ClassFactory(EventApi.NEXT_RETRO_VIEW, [])
+    READ_GAME = ClassFactory(EventApi.READ_GAME, ["pgn_filename", "show_headers", "on_complete"])
     SAVE_GAME = ClassFactory(EventApi.SAVE_GAME, ["pgn_filename"])
     CONTLAST = ClassFactory(EventApi.CONTLAST, ["contlast"])
     ALTMOVES = ClassFactory(EventApi.ALTMOVES, ["altmoves"])
@@ -438,5 +463,5 @@ class Event:
     # special events
     EXIT_MENU = ClassFactory(EventApi.EXIT_MENU, [])
     UPDATE_PICO = ClassFactory(EventApi.UPDATE_PICO, ["tag"])
-    UPDATE_ENGINES = ClassFactory(EventApi.UPDATE_ENGINES, [])
+    UPDATE_ENGINES = ClassFactory(EventApi.UPDATE_ENGINES, ["dev"])
     REMOTE_ROOM = ClassFactory(EventApi.REMOTE_ROOM, ["inside"])

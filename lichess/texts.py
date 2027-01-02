@@ -22,7 +22,10 @@ asks this module for every text id that starts with ``lichess_``.
 """
 
 import time
+from typing import Any
 
+from dgt.api import Message
+from dgt.util import flip_board_fen
 from lichess.session import SEEK_PRESETS
 
 # text id -> (English, German), each (web, 11 characters, 8 characters, 6 characters);
@@ -138,6 +141,14 @@ CLOCK_TEXTS: dict[str, tuple[tuple[str, str, str, str], tuple[str, str, str, str
         ("Not possible right now", "not now", "not now", "notnow"),
         ("Geht gerade nicht", "geht nicht", "gehtnich", "nein"),
     ),
+    "lichess_gameon": (
+        ("Your Lichess game is still running", "game runs", "game on", "gameon"),
+        ("Die Lichess-Partie läuft noch", "Partie an", "Part. an", "partie"),
+    ),
+    "lichess_noboard": (
+        ("No electronic board connected", "no board", "no board", "no brd"),
+        ("Kein elektronisches Brett verbunden", "kein Brett", "k. Brett", "kbrett"),
+    ),
 }
 
 # what the session and the host call a notice -> text id
@@ -156,52 +167,8 @@ NOTICE_TEXT_IDS = {
     "draw err": "lichess_error",
     "error": "lichess_error",
     "refused": "lichess_refused",
-}
-
-# Why a command did not work, as the Lichess page shows it to a German reader. The
-# keys are the reasons that lichess/host.py and lichess/session.py give; a test
-# keeps the two in step. Answers of the Lichess server itself stay as they come,
-# except for the last two: {n} stands for the number in them.
-PAGE_MESSAGES_DE = {
-    "switch the app board off first": "Erst das App-Brett ausschalten: Beides zusammen geht nicht.",
-    "Lichess needs the normal playing mode": "Lichess braucht den normalen Spielmodus.",
-    "Lichess needs standard chess": "Lichess braucht Standardschach.",
-    "select a normal chess engine first": "Wähle zuerst eine gewöhnliche Schach-Engine.",
-    "two players use the board beside the chess clock": (
-        "Zwei Spieler benutzen gerade das Brett mit der Schachuhr. Beende dort zuerst die Partie."
-    ),
-    "no Lichess token found": "Auf dem PicoChess-Rechner ist kein Lichess-Token hinterlegt.",
-    "the Lichess token file cannot be read": (
-        "PicoChess darf die Datei mit dem Lichess-Token nicht lesen. "
-        "Sie muss dem Benutzer gehören, unter dem PicoChess läuft."
-    ),
-    "the Lichess token file holds no valid token": (
-        "In der Datei mit dem Lichess-Token steht kein gültiges Token. "
-        "Sie darf nur das Token enthalten, als einfachen Text."
-    ),
-    "finish the Lichess game first": "Ausschalten geht erst, wenn die Lichess-Partie beendet ist.",
-    "Lichess is switched off": "Lichess ist ausgeschaltet.",
-    "unknown command": "Unbekannter Befehl.",
-    "not connected": "Keine Verbindung zu Lichess.",
-    "game in progress": "Es läuft schon eine Partie.",
-    "too fast for the Board API": "Lichess erlaubt Brettern nur Rapid und langsamer.",
-    "this game is too fast for the board": "Diese Partie ist zu schnell für das Brett.",
-    "the board plays only standard chess with a clock": "Am Brett geht nur Standardschach mit Uhr.",
-    "no challenge": "Die Herausforderung gibt es nicht mehr.",
-    "no game": "Es läuft keine Partie.",
-    "Lichess does not pass a draw offer on right now": (
-        "Lichess gibt gerade kein Remisangebot weiter: zu früh in der Partie, "
-        "zu bald nach dem letzten Angebot oder gegen den Lichess-Computer."
-    ),
-    "bot account": "Das ist ein Bot-Konto. Die Brett-Schnittstelle braucht ein normales Konto.",
-    "token rejected": "Lichess lehnt das Token ab. Es braucht das Recht board:play.",
-    "nobody answered the search": "Es hat sich kein Gegner gefunden.",
-    "This game can no longer be aborted": "Abbrechen geht nicht mehr, weil beide schon gezogen haben.",
-    "Too many requests. Try again later.": "Das waren zu viele Anfragen an Lichess. Bitte warte eine Minute.",
-    "Banned from playing for {n} minutes. Reason: Too many aborts, unplayed games, or rage quits.": (
-        "Lichess lässt dich noch {n} Minuten lang nicht spielen: Zu viele Partien wurden abgebrochen, "
-        "nicht begonnen oder verlassen."
-    ),
+    "no board": "lichess_noboard",
+    "game on": "lichess_gameon",
 }
 
 # The Lichess submenu of the clock: (action, text id, text argument, minutes, increment).
@@ -223,13 +190,14 @@ CLOCK_MENU_ITEMS: list[tuple[str, str, str, int, int]] = (
 
 
 # What the clock menu should offer first; the host keeps it up to date.
-_menu_context = {"state": "off", "challenge": False, "takeback": False}
+_menu_context = {"state": "off", "challenge": False, "takeback": False, "screen": False}
 
 
 def set_menu_context(status: dict) -> None:
     """Remember the parts of the Lichess status that decide the first menu entry."""
     game = status.get("game") or {}
     _menu_context["state"] = str(status.get("state") or "off")
+    _menu_context["screen"] = bool(status.get("screen"))
     _menu_context["challenge"] = bool(status.get("challenge"))
     _menu_context["takeback"] = bool(game.get("opponent_proposes_takeback"))
 
@@ -237,6 +205,21 @@ def set_menu_context(status: dict) -> None:
 def lichess_is_on() -> bool:
     """Return whether Lichess is switched on. For the clock, which asks before it acts on a button."""
     return _menu_context["state"] != "off"
+
+
+def take_position(message: Any, display: Any) -> bool:
+    """The gate of the clock display for positions of the board. True: noted, and nothing moves.
+
+    While Lichess is played on the screen the board is only looked at: whether its pieces stand as
+    in the game, before the player changes to it. See screen.py.
+    """
+    if not _menu_context["screen"] or not isinstance(message, Message.DGT_FEN):
+        return False
+    if message.raw and not display.dgtmenu.inside_updt_menu():
+        pieces = str(message.fen).split(" ")[0]
+        display.dgtmenu.set_dgt_fen(flip_board_fen(pieces) if display.dgtmenu.get_flip_board() else pieces)
+        display.have_seen_a_fen = True
+    return True
 
 
 def waiting_text_id() -> str:

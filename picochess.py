@@ -40,12 +40,25 @@ from uci.engine_provider import EngineProvider
 
 from theme import ThemeResolver
 from utilities import update_pico_v4
+from artwork_overlay import overlay_backend, overlay_supported, restore_xwayland_authority
 from utilities import AsyncRepeatingTimer, DisplayMsg, Observable, version, set_window_control_backend_preference
+from utilities import drop_inherited_capabilities
 from pgn import Emailer, PgnDisplay, ModeInfo
 from server import WebDisplay, WebServer, WebVr, EventHandler
 from clockview.controller import ClockController  # fork: chess clock, see docs/chessclock.md
+from boardview.host import install as install_board_help  # fork: shows which pieces stand wrong
+from kingsign import install as install_king_signs  # fork: resigning with the kings on the board
+from gamecontrol import install as install_control  # fork: who may control the game, see docs/accounts.md
+from presence import install as install_presence  # fork: the name of who has signed in, see docs/accounts.md
+from screenplay import install as install_screen_play, player_is_below  # fork: playing without a board, docs/look.md
 from twoplayers.host import install as install_two_players  # fork: the board works the chess clock
+from lichess.links import install as install_lichess_links  # fork: the Lichess account of each user
+from lichess.screen import start_event as lichess_start_event
+from accounts.service import install as install_accounts  # fork: who may sign in on other devices, see docs/accounts.md
+from trainer.host import install as install_trainer  # fork: the chess trainer, see docs/trainer.md
 from picotalker import PicoTalkerDisplay
+from announcements import Announcements, from_settings as announcement_settings  # fork: the menu Sound > Announcements
+from clockhands import ClockHands  # fork: the clock with hands on the main page
 from dispatcher import Dispatcher
 
 from dgt.api import Event, Message
@@ -61,6 +74,7 @@ from eboard.chesslink.board import ChessLinkBoard
 from eboard.chessnut.board import ChessnutBoard
 from eboard.ichessone.board import IChessOneBoard
 from eboard.certabo.board import CertaboBoard, CertaboDisplay
+from appliance import proxy
 from appliance.web import game_running as appliance_game_running
 import pairing_ipc
 from mainloop import MainLoop
@@ -128,6 +142,7 @@ def _warn_unknown_parameters(unknown: list[str]) -> None:
 
 async def main() -> None:
     """Main function."""
+    drop_inherited_capabilities()  # before any engine or script is started
     # Use asyncio's event loop as the Tornado IOLoop
     AsyncIOMainLoop().install()
     main_loop = asyncio.get_event_loop()
@@ -138,6 +153,7 @@ async def main() -> None:
     fischer_inc = 0
     login = ""
 
+    proxy.apply()  # fork: before anything asks for the internet
     config = Configuration()
     args, unknown = config._args, config.unknown
     set_window_control_backend_preference(args.window_control_backend)
@@ -165,7 +181,7 @@ async def main() -> None:
     logger.debug("startup parameters: %s", a_copy)
     _warn_unknown_parameters(unknown)
 
-    EngineProvider.init(args.engine_menu_sort)
+    EngineProvider.init(args.engine_menu_sort, args.engine_favorites)
 
     Rev2Info.set_dgtpi(args.dgtpi)
     try:
@@ -359,6 +375,8 @@ async def main() -> None:
         sample_beeper = False
 
     shared: dict = {
+        # PGN save and replay read the headers even when no web server creates them
+        "headers": {},
         "web_speech_local": args.web_speech_local,
         "web_speech_remote": args.web_speech_remote,
         "web_audio_backend_remote": bool(args.web_audio_backend_remote),
@@ -368,11 +386,24 @@ async def main() -> None:
         },
     }
 
-    def _emit_web_audio(audio_data: dict):
-        EventHandler.write_to_clients({"event": "WebAudio", "audio": audio_data})
+    announcements = Announcements(shared, **announcement_settings(args))  # fork
+    announcements.tell = lambda news: EventHandler.write_to_clients({"event": "SystemInfo", "msg": news})
+    announcements.on_needed = lambda news: EventHandler.write_to_clients({"event": "Needed", **news})
+    shared["announcements"] = announcements
 
-    def _should_emit_web_audio() -> bool:
-        return bool(shared.get("web_audio_backend_remote", False)) and EventHandler.has_remote_clients()
+    def _emit_web_audio(audio_data: dict):
+        EventHandler.write_sound({"event": "WebAudio", "audio": audio_data})  # fork: to pages with sound on
+
+    def _speak_here_too() -> bool:
+        return not shared.get("web_audio_backend_remote", False) and not EventHandler.page_speaks_by_itself()
+
+    def _publish_recorded_voice():
+        """Fork: a page speaks with a voice of its browser only when PicoChess has none."""
+        recorded = pico_talker.has_voice()
+        if shared["system_info"].get("recorded_voice") != recorded:
+            shared["system_info"]["recorded_voice"] = recorded
+            EventHandler.write_to_clients({"event": "SystemInfo", "msg": {"recorded_voice": recorded}})
+        announcements.set_offered(pico_talker.offered_choices())
 
     def _voice_volume_factor() -> int:
         return state.dgtmenu.get_voice_volume()
@@ -385,15 +416,25 @@ async def main() -> None:
         _voice_volume_factor,
         bool(args.web_server_port),
         _emit_web_audio,
-        _should_emit_web_audio,
+        EventHandler.has_sound_clients,
         args.enable_setpieces_voice,
         args.comment_factor,
         sample_beeper,
         sample_beeper_level,
         board_type,
         main_loop,
-        args.castling_voice,
+        announcements,
+        _speak_here_too,
+        _publish_recorded_voice,
     )
+    _publish_recorded_voice()
+
+    def _announcement_changed(name: str):
+        task = asyncio.create_task(pico_talker.say_example(name))  # let hear what was chosen
+        non_main_tasks.add(task)
+        task.add_done_callback(non_main_tasks.discard)
+
+    announcements.on_change = _announcement_changed
 
     non_main_tasks.add(asyncio.create_task(pico_talker.message_consumer()))
 
@@ -407,7 +448,14 @@ async def main() -> None:
             shared["chess_clock"] = chess_clock
         except Exception:  # PicoChess plays without it
             logger.exception("the chess clock cannot be used")
+        clock_hands = ClockHands(shared, args.web_clock, args.web_clock_sounds)  # fork: see docs/look.md
+        clock_hands.tell = announcements.tell
+        shared["clock_hands"] = clock_hands
         my_web_server = WebServer()
+        if getattr(args, "event_api", False):
+            from event_api import EventFeed
+
+            shared["event_api"] = EventFeed()
         shared["dgtmenu"] = state.dgtmenu
         shared["tutor_watch_active"] = bool(
             state.dgtmenu.get_picowatcher() or state.dgtmenu.get_picocoach() != PicoCoach.COACH_OFF
@@ -453,7 +501,14 @@ async def main() -> None:
             theme = theme_resolver.resolve(args.theme)
         shared["theme"] = args.theme
         shared["pieces"] = args.pieces
+        if not args.web_look and args.web_board_theme == "natural_wood":
+            # fork: nobody has chosen the look, so its own board comes with it
+            args.web_board_theme = "ivory"
         shared["web-board-theme"] = args.web_board_theme
+        shared["web-look"] = args.web_look
+        shared["board-hints"] = args.board_hints
+        shared["system_info"]["player_below"] = player_is_below(args.player_below)
+        shared["web-system-login"] = args.web_system_login
         shared["dgttranslate"] = state.dgttranslate
         web_app = my_web_server.make_app(
             theme, args.pieces, args.web_board_theme, shared, theme_resolver=theme_resolver
@@ -480,12 +535,12 @@ async def main() -> None:
         logger.debug("starting PicoChess in board mode")
         if eboard_connect_coro is not None:
             non_main_tasks.add(asyncio.create_task(eboard_connect_coro()))
-        elif args.dgtpi:
+        if args.dgtpi:
             my_dgtpi = DgtPi(dgtboard, main_loop)
             dgtdispatcher.register("i2c")
             non_main_tasks.add(asyncio.create_task(my_dgtpi.dgt_consumer()))
             non_main_tasks.add(asyncio.create_task(my_dgtpi.process_incoming_clock_forever()))
-        else:
+        elif eboard_connect_coro is None:
             logger.debug("(ser) starting the board connection")
             dgtboard.run()  # a clock can only be online together with the board, so we must start it infront
         my_dgthw = DgtHw(dgtboard, main_loop)
@@ -540,12 +595,35 @@ async def main() -> None:
         shutdown_complete,
     )
 
+    if sys.platform.startswith("linux"):
+        backend = overlay_backend(args.window_control_backend)
+        restored = False
+        if backend == "x11":
+            restored = await restore_xwayland_authority()
+        if backend and await overlay_supported(backend):
+            if backend == "wayland" or restored or os.getenv("WAYLAND_DISPLAY"):
+                my_main.artwork_overlay.desktop_backend = backend
+            overlay_task = my_main.artwork_overlay.supervise(state, backend, my_main.next_artwork_view)
+            non_main_tasks.add(main_loop.create_task(overlay_task))
+
     await my_main.initialise(time_text)
     shared["game_running"] = functools.partial(appliance_game_running, my_main)  # fork: no word of updates then
     install_two_players(my_main, chess_clock)
-    my_main.lichess_status_changed()  # tell the web page whether a Lichess token is installed
-    if getattr(args, "lichess", False):
-        await Observable.fire(Event.LICHESS(action="on"))
+    install_board_help(my_main)
+    install_king_signs(my_main)
+    install_screen_play(my_main)
+    trainer = install_trainer(my_main)
+    trainer.grenze = args.trainer_max_players  # before the players are read
+    accounts = install_accounts(my_main)
+    install_lichess_links(my_main)
+    install_presence(my_main)
+    install_control(my_main)
+    non_main_tasks.add(main_loop.create_task(trainer.pflege()))  # fork: reads the players, empties their bin
+    non_main_tasks.add(main_loop.create_task(accounts.prepare()))  # fork: a setup code if nobody can sign in yet
+    my_main.lichess_status_changed()  # tell the web pages that Lichess is off
+    lichess_start = lichess_start_event(my_main, bool(getattr(args, "lichess", False)))
+    if lichess_start is not None:
+        await Observable.fire(lichess_start)
     my_main.appboard_status_changed()
     if getattr(args, "app_board", ""):
         await Observable.fire(Event.APPBOARD(action="on", value=args.app_board, from_clock=False))
@@ -560,7 +638,14 @@ async def main() -> None:
     finally:
         if chess_clock is not None:
             await chess_clock.close()  # fork: saves the times
+        if "clock_hands" in shared:
+            await shared["clock_hands"].close()
     logger.debug("all tasks done, exiting main loop and picochess program")
+    if my_main.exit_status:
+        # A board search thread can keep the interpreter alive after the cleanup,
+        # and systemd restarts PicoChess only once the process has ended.
+        logging.shutdown()
+        os._exit(my_main.exit_status)
     # await asyncio.Event().wait()  # wait forever
 
 

@@ -155,6 +155,8 @@ rlogs/
 # personal Lichess API token: a secret, never commit it
 lichess.token
 *.token
+# proxy with its password, see appliance/proxy.py
+proxy.env
 
 # saved state of the chess clock
 chessclock.json

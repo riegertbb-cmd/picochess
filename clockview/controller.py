@@ -211,11 +211,13 @@ class ClockController:
         self.preferences = preferences or Preferences()
         self.player = player or Player()
         self.ticker = ticker or Ticker()
-        self._ticked: Optional[tuple] = None  # whose second the hands showed last
+        self._ticked: Optional[tuple] = None  # which second of each side the hands showed last
         self.set_language(language)
         self._views: List[View] = []
         #: The pages on which the hands are being set, and until when to believe it.
         self._setting: Dict[View, int] = {}
+        #: The lever was pressed to start the game while that held it back.
+        self._held_back = False
         self._warnings = Warnings()
         self._generation = 0
         self._last_command_ns = 0
@@ -245,15 +247,18 @@ class ClockController:
         return controller
 
     def set_language(self, language: str) -> None:
-        self.language = "de" if language == "de" else "en"
+        self.language = language if language in GROUP_NAMES else "en"
 
     # ------------------------------------------------------------------- views
 
     def view(self) -> Dict[str, Any]:
-        state = view_of(self.service.snapshot(), self.preferences.white_left, self.language)
+        snapshot = self.service.snapshot()
+        state = view_of(snapshot, self.preferences.white_left, self.language)
         state["sound"] = self.preferences.sound
         state["volume"] = self.preferences.volume
         state["lever"] = self.lever_pins.state
+        # The lever did nothing because the hands are being set, on this page or on another one.
+        state["lever_waits"] = self._held_back and snapshot.phase is Phase.IDLE and self._hands_are_set()
         state["face_chosen"] = self.preferences.face
         state["face"] = self.preferences.face if state["suits_analog"] else "digital"
         state["gong"] = self.preferences.gong
@@ -293,6 +298,7 @@ class ClockController:
         if view in self._views:
             self._views.remove(view)
         self._setting.pop(view, None)
+        self._let_lever_go()
 
     def hands_being_set(self, view: View, on: bool) -> None:
         """A page says, and repeats every second, whether the hands are being
@@ -303,6 +309,17 @@ class ClockController:
             self._setting[view] = self.service.now_ns() + SETTING_NS
         else:
             self._setting.pop(view, None)
+        self._let_lever_go()
+
+    def _hands_are_set(self) -> bool:
+        """Whether somebody is setting the hands just now, on any page."""
+        return any(until > self.service.now_ns() for until in self._setting.values())
+
+    def _let_lever_go(self) -> None:
+        """Take the notice off the pages once the lever may start the game again."""
+        if self._held_back and not self._hands_are_set():
+            self._held_back = False
+            self._publish()
 
     def in_use(self) -> bool:
         """Whether a game is under way on this clock. A clock that was brought
@@ -399,13 +416,17 @@ class ClockController:
 
         In both cases only while a page shows the clock, so that a lever moved
         in passing does not start a clock that nobody sees. Nor does it start a
-        game while the hands are being set."""
+        game while the hands are being set; the pages then say why."""
         side = side_at(position, self.preferences.white_left)
         snapshot = self.service.snapshot()
         if snapshot.phase in (Phase.IDLE, Phase.PAUSED) and not self._views:
             return
-        if snapshot.phase is Phase.IDLE and any(until > self.service.now_ns() for until in self._setting.values()):
+        if snapshot.phase is Phase.IDLE and self._hands_are_set():
+            self._held_back = True  # say why nothing happens
+            self._publish()
+            self._wake.set()
             return
+        self._held_back = False
         self._last_command_ns = now = self.service.now_ns()
         if snapshot.phase is Phase.IDLE:
             if side is Side.WHITE:
@@ -678,13 +699,14 @@ class ClockController:
             self._ticked = None
             return
         turn = snapshot.turn
-        second = dial_seconds(snapshot.settings, turn, snapshot.side(turn))
-        move = (self._generation, turn, snapshot.side(turn).moves)
-        before, self._ticked = self._ticked, (move, second)
+        seconds = {side: dial_seconds(snapshot.settings, side, snapshot.side(side)) for side in Side}
+        second = seconds[turn]
+        before, self._ticked = self._ticked, (self._generation, seconds)
         # A press and a start begin no new second: the side goes on with what was
-        # left of the one it was in, and ticks when that is full. The gong has
-        # the sound to itself.
-        if before is None or before[0] != move or before[1] == second or self.player.busy:
+        # left of the one it was in, and ticks when that is full. That can be at
+        # once, because a press counts from the moment of the touch. The gong
+        # has the sound to itself.
+        if before is None or before[0] != self._generation or before[1][turn] == second or self.player.busy:
             return
         seat = "left" if side_at(LEFT, self.preferences.white_left) is turn else "right"
         # Tick and tock take turns, each a little different.
@@ -730,6 +752,11 @@ class ClockController:
                 held = self.service.held_ns()
                 if held is not None:
                     waits = [held]  # it stands right before a flag: nothing changes until then
+                if self._held_back:  # a page that fell silent no longer sets the hands
+                    self._let_lever_go()
+                if self._held_back:
+                    left = [until - self.service.now_ns() for until in self._setting.values()]
+                    waits += [wait for wait in left if wait > 0]
                 due = [wait for wait in waits if wait is not None]
                 # A millisecond late, so that the moment has passed for sure.
                 alarm = loop.call_later(min(due) / NS_PER_SECOND + 0.001, self._wake.set) if due else None

@@ -171,6 +171,7 @@
             }
         }
     </style>
+    <script src="/words.js" data-dom></script>  <!-- fork: web/words -->
 </head>
 
 <body class="{% if theme == 'dark' %}theme-dark{% else %}theme-light{% end %}">
@@ -213,6 +214,10 @@
 
     <div id="wifi-panel" class="tab-panel">
         <h2>Connect Pi to Wi-Fi</h2>
+        {% if appliance %}
+        <p><a href="/network">Networks in reach, join and forget: page "Network"</a></p>
+        {% end %}
+        <div{% if appliance %} hidden{% end %}>
         <p class="help-row">Enter the phone hotspot or Wi-Fi credentials. The Pi will connect and keep the network for future use.</p>
         <p class="help-row">If you see a permissions error, run <code>sudo ./enable-wifi-setup.sh</code> on the Pi once.</p>
         <p class="help-row">If your phone hotspot credentials are saved in picochess.ini, you can also use the Quick connect button.</p>
@@ -236,6 +241,7 @@
             <button type="button" id="wifi-connect-btn">Connect</button>
             <a href="/" class="back-link" style="margin-left: 8px;">Back to game</a>
         </div>
+        </div>
     </div>
 
     <div id="bluetooth-panel" class="tab-panel">
@@ -248,10 +254,9 @@
         <h2 style="margin-top: 18px;">Web client audio</h2>
         <div style="margin-top: 8px;">
             <input type="checkbox" id="web-audio-backend-remote-toggle">
-            <label for="web-audio-backend-remote-toggle">Play sound on your phone from the Picochess web page</label>
+            <label for="web-audio-backend-remote-toggle">Only phone/PC speaks</label>
         </div>
-        <p class="help-row">Enable this to use your phone web browser as the picochess speaker.</p>
-        <p class="help-row">After changing and saving this setting, restart picochess.</p>
+        <p class="help-row">While a phone or computer has its sound on, the speaker of the chess computer stays silent. The sound itself is switched on with the loudspeaker key on the game page.</p>
         <div style="margin-top: 10px;">
             <button type="button" id="web-audio-backend-save-btn">Save web audio setting</button>
             <a href="/" class="back-link" style="margin-left: 8px;">Back to game</a>
@@ -300,6 +305,9 @@
             if (normalized === "beep-config") {
                 return ["none", "some", "all", "sample"];
             }
+            if (normalized === "beep-sound") {
+                return ["wood", "marimba", "bell", "simple"];
+            }
             if (normalized === "theme") {
                 return ["", "auto", "light", "dark", "time"];
             }
@@ -307,7 +315,19 @@
                 return ["cburnett", "chessnut", "fantasy", "merida"];
             }
             if (normalized === "web-board-theme") {
-                return ["natural_wood", "blue", "green", "metal", "newspaper", "soft", "wood"];
+                return ["natural_wood", "blue", "green", "metal", "newspaper", "soft", "wood", "ivory"];
+            }
+            if (normalized === "web-look") {
+                return ["ivory", "classic"];
+            }
+            if (normalized === "web-clock") {
+                return ["digits", "hands", "hands-only"];
+            }
+            if (normalized === "web-clock-sounds") {
+                return ["gong", "tick", "both", "off"];
+            }
+            if (normalized === "board-hints") {
+                return ["blink", "steady", "off"];
             }
             return null;
         }
@@ -368,7 +388,7 @@
                     return response.json();
                 })
                 .then(function () {
-                    setStatus("Saved. Restart Picochess, then open the phone web page and tap Unmute.", false);
+                    setStatus("Saved.", false);
                     loadSettings();
                 })
                 .catch(function (error) {

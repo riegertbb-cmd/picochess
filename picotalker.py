@@ -49,12 +49,16 @@ except Exception as exc:  # pragma: no cover - missing native deps
     NATIVE_AUDIO_IMPORT_ERROR = exc
 
 import chess  # type: ignore
+import speakers
 from utilities import DisplayMsg
 from audio_volume import set_system_volume
 from dgt.api import Message
 from dgt.util import GameResult, PlayMode, Voice, EBoard
+from announcements import NEEDED, Announcements
 from appboard.texts import CLIPS as APPBOARD_CLIPS
 from lichess.texts import is_correction as lichess_correction
+from movespeech import EXAMPLES, SAMPLES, MoveWord, Style, as_move, clips  # fork: a move as people say it
+from takes import Takes, is_further_take  # fork: several recordings of the same words
 
 logger = logging.getLogger(__name__)
 SOUND_CACHE_LIMIT = 128
@@ -84,16 +88,22 @@ BLACK_WIN_RESULTS = frozenset(
 )
 
 
+FORK_VOICES = "talker/fork-voices"  # fork: what this fork says, for speakers who have no clip for it
+
+
 class PicoTalker(object):
     """Handle the human speaking of events."""
 
-    variant = ""  # fork: chosen pronunciation variant of all speakers, see with_variant()
+    variant = ""  # fork: chosen variants of all speakers, joined with "_", see with_variant()
+    tones = ""  # fork: the sound of the tones, a variant of the speaker "beeper"
+    style = Style()  # fork: how all speakers word a move, see movespeech.py
+    takes = Takes()  # fork: one for all speakers, for both may be the same one
 
     def __init__(
         self,
         localisation_id_voice,
         speed_factor: float,
-        common_queue: asyncio.Queue[str | None],
+        common_queue: asyncio.Queue[Any],
     ):
         self.voice_path = None
         self.speed_factor = 1.0
@@ -101,12 +111,16 @@ class PicoTalker(object):
         logger.debug("molli voice pfad calc.")
         try:
             (localisation_id, voice_name) = localisation_id_voice.split(":")
-            voice_path = "talker/voices/" + localisation_id + "/" + voice_name
-            if Path(voice_path).exists():
-                self.voice_path = voice_path
-            else:
-                logger.warning("voice path [%s] doesnt exist", voice_path)
+            # fork: a speaker who is gone is replaced, so that PicoChess does not fall silent
+            speaker = speakers.choose(localisation_id, voice_name)
+            if speaker:
+                self.voice_path = "talker/voices/" + speaker
+            if speaker != localisation_id + "/" + voice_name and voice_name != speakers.MUTE:
+                logger.warning("no voice %s, taking %s", localisation_id_voice, speaker or "none")
         except ValueError:
+            stand_in = speakers.resolve(localisation_id_voice)  # unchanged if it means "nobody"
+            if stand_in != localisation_id_voice:
+                self.voice_path = "talker/voices/" + str(stand_in).replace(":", "/")
             logger.warning("not valid voice parameter: %s", localisation_id_voice)
         logger.debug("voice pfad: [%s]", self.voice_path)
         self.joined_clips = self._find_joined_clips()
@@ -119,12 +133,23 @@ class PicoTalker(object):
         except OSError:
             return set()
 
-    def join_parts(self, sounds):
-        """Replace runs of parts by one joined clip where the speaker has it."""
+    def join_parts(self, sounds) -> list[str | tuple[str, ...]]:
+        """Replace runs of parts by one joined clip where the speaker has it.
+
+        A move becomes the clips of its sentence (fork, see movespeech.py), which are played in one go.
+        """
         if not getattr(self, "joined_clips", None):
             return sounds
-        joined, index = [], 0
+        joined: list[str | tuple[str, ...]] = []
+        index = 0
         while index < len(sounds):
+            first = sounds[index]
+            if isinstance(first, MoveWord):
+                sentence = tuple(f"{name}.ogg" for name in clips(first.board, first.move, self.style))
+                if sentence and self.joined_clips.issuperset(sentence):
+                    joined.append(sentence if len(sentence) > 1 else sentence[0])
+                    index += first.replaces
+                    continue
             for end in range(len(sounds), index + 1, -1):
                 name = "-".join(Path(part).stem.removeprefix("t_") for part in sounds[index:end]) + ".ogg"
                 if name in self.joined_clips:
@@ -132,7 +157,7 @@ class PicoTalker(object):
                     index = end
                     break
             else:
-                joined.append(sounds[index])
+                joined.append(first)
                 index += 1
         return joined
 
@@ -146,14 +171,35 @@ class PicoTalker(object):
         Added in the fork riegertbb-cmd/picochess: with the variant "roschade"
         a speaker that has ``castlekingside_roschade.ogg`` speaks that clip
         instead of ``castlekingside.ogg``. Speakers without it are not affected.
+        Of "small_roschade" a speaker may know both words or only one.
         """
-        if not self.variant or not self.voice_path:
+        if not self.voice_path:
             return list(sounds)
-        chosen = []
-        for part in sounds:
-            clip = f"{Path(part).stem}_{self.variant}.ogg"
-            chosen.append(clip if Path(self.voice_path, clip).is_file() else part)
-        return chosen
+        variant = self.tones if Path(self.voice_path).name == speakers.NO_SPEECH else self.variant
+        if not variant:
+            return list(sounds)
+        wanted = [variant, *variant.split("_")]
+        return [
+            next((f"{Path(part).stem}_{word}.ogg" for word in wanted if self.has_variant(part, word)), part)
+            for part in sounds
+        ]
+
+    def has_variant(self, part: str, variant: str) -> bool:
+        """Fork: does the speaker have a second clip for this pronunciation?"""
+        if not self.voice_path:
+            return False
+        return Path(self.voice_path, f"{Path(part).stem}_{variant}.ogg").is_file()
+
+    def _folder_for(self, parts, folder: str) -> str:
+        """Fork: the speaker's folder, or that of the free speaker if the speaker has nothing of this to say."""
+        own = Path(folder)
+        # a tuple is a sentence made of the speaker's own clips
+        if own.name == speakers.NO_SPEECH or not parts or any(
+            isinstance(part, tuple) or (own / part).is_file() for part in parts
+        ):
+            return folder
+        free = speakers.free_folder(own.parent.name)
+        return free.as_posix() if free and any((free / part).is_file() for part in parts) else folder
 
     async def talk(self, sounds) -> bool:
         """Speak out the sound part - return True if at least one voice file found"""
@@ -162,11 +208,17 @@ class PicoTalker(object):
             return False
 
         result = False
-        for part in self.join_parts(self.with_variant(sounds)):
-            voice_file = self.voice_path + "/" + part
+        parts = self.join_parts(self.with_variant(sounds))
+        folder = self._folder_for(parts, self.voice_path)
+        for part in parts:
+            if isinstance(part, tuple):  # fork: a sentence made of several clips, they are there
+                await self.sound_queue.put(tuple(self.takes.pick(f"{self.voice_path}/{clip}") for clip in part))
+                result = True
+                continue
+            voice_file = folder + "/" + part
             if Path(voice_file).is_file():
                 # put in common queue in PicoTalkerDisplay to play one sound at a time
-                await self.sound_queue.put(voice_file)
+                await self.sound_queue.put(self.takes.pick(voice_file))
                 result = True
             else:
                 logger.warning("voice file not found %s", voice_file)
@@ -211,7 +263,9 @@ class PicoTalkerDisplay(DisplayMsg):
         sample_beeper_level: int,
         eboard_type: EBoard,
         loop: asyncio.AbstractEventLoop,
-        castling_voice: str = "",
+        announcements: Optional[Announcements] = None,
+        speak_here_too: Optional[Callable[[], bool]] = None,
+        on_voices: Optional[Callable[[], None]] = None,
     ):
         """
         Initialize a PicoTalkerDisplay with voices for the user and/or computer players.
@@ -223,7 +277,7 @@ class PicoTalkerDisplay(DisplayMsg):
         if not NATIVE_AUDIO_AVAILABLE:
             logger.warning("native audio unavailable: %s", NATIVE_AUDIO_IMPORT_ERROR)
         self.sound_cache: OrderedDict[tuple[str, float], tuple[Any, int]] = OrderedDict()
-        self.common_queue: asyncio.Queue[str | None] = asyncio.Queue()  # queue for sound_player
+        self.common_queue: asyncio.Queue[Any] = asyncio.Queue()  # queue for sound_player: a file, or several as a tuple
         asyncio.create_task(self.sound_player())  # background sound player
 
         self.user_picotalker: PicoTalker | None = None
@@ -235,7 +289,8 @@ class PicoTalkerDisplay(DisplayMsg):
         self.low_time = False
         self.play_game = None
         self.setpieces_voice = setpieces_voice
-        PicoTalker.variant = castling_voice  # fork: "roschade" instead of "rochade"
+        self.announcements = announcements or Announcements({"system_info": {}})  # fork: see announcements.py
+        self._take_choices()
         if computer_voice:
             self.pico_voice_active = True
         else:
@@ -280,6 +335,8 @@ class PicoTalkerDisplay(DisplayMsg):
         self.web_audio_backend_remote = bool(web_audio_backend_remote)
         self.web_audio_emitter = web_audio_emitter
         self.web_audio_should_emit = web_audio_should_emit
+        self.speak_here_too = speak_here_too  # fork: also while a web page speaks
+        self.on_voices = on_voices  # fork: told after another speaker was chosen
         if self.audio_backend == "native" and NATIVE_AUDIO_AVAILABLE:
             self.use_native_audio = True
         else:
@@ -325,27 +382,27 @@ class PicoTalkerDisplay(DisplayMsg):
         Both user, computer and beeper talker will use this queue to play sounds."""
         try:
             while True:
-                voice_file = await self.common_queue.get()
-                if voice_file is None:
+                sound = await self.common_queue.get()
+                if sound is None:
                     # stop sound player
                     logger.debug("picotalker sound player stopping")
                     break  # exit the loop
                 # Audio routing scenarios:
-                # 1) web-audio-backend-remote disabled: local native/sox playback only.
-                # 2) web-audio-backend-remote enabled, but no remote client connected:
-                #    local native/sox playback only.
-                # 3) web-audio-backend-remote enabled and remote client connected:
-                #    emit to web client only (skip local playback).
+                # 1) no page with its sound on: local native/sox playback only.
+                # 2) web-audio-backend-remote disabled and a page with its sound on:
+                #    the page and the local playback speak.
+                # 3) web-audio-backend-remote enabled and a page with its sound on:
+                #    only the page speaks (skip local playback).
+                files = sound if isinstance(sound, tuple) else (sound,)  # fork: the parts of one sentence
                 if self._should_emit_web_audio():
-                    # Scenario 3: when remote web audio is active, emit only to web client.
-                    # Keep this awaited to preserve clip order and avoid dual local+web playback.
-                    await self._emit_web_audio(voice_file)
-                    continue
-                played = False
-                if self.use_native_audio:
-                    played = await asyncio.to_thread(self.native_sound_player, voice_file)
-                if not played:
-                    await asyncio.to_thread(self.pico3_sound_player, voice_file)
+                    # Keep this awaited to preserve clip order.
+                    await self._emit_web_audio(*files)
+                    if not self.speak_here_too or not self.speak_here_too():
+                        continue
+                while files and self.use_native_audio and await asyncio.to_thread(self.native_sound_player, files[0]):
+                    files = files[1:]
+                if files:
+                    await asyncio.to_thread(self.pico3_sound_player, *files)
         except asyncio.CancelledError:
             logger.debug("picotalker sound player cancelled")
 
@@ -360,13 +417,30 @@ class PicoTalkerDisplay(DisplayMsg):
             logger.debug("web audio should_emit check failed: %s", exc)
             return False
 
-    async def _emit_web_audio(self, voice_file: str):
+    async def _emit_web_audio(self, *voice_files: str):
         try:
-            audio_data = await asyncio.to_thread(self._encode_voice_file_for_web, voice_file, self.speed_factor)
-            if audio_data and self.web_audio_emitter:
-                self.web_audio_emitter(audio_data)
+            joined = await asyncio.to_thread(self._join_for_web, voice_files) if len(voice_files) > 1 else None
+            for voice_file in voice_files:
+                audio_data = joined or await asyncio.to_thread(
+                    self._encode_voice_file_for_web, voice_file, self.speed_factor
+                )
+                if audio_data and self.web_audio_emitter:
+                    self.web_audio_emitter(audio_data)
+                if joined:
+                    break
         except Exception as exc:
             logger.debug("web audio emit failed: %s", exc)
+
+    def _join_for_web(self, voice_files: tuple[str, ...]):
+        """Fork: one clip of several, because a browser pauses between two clips. None without SoX."""
+        command = ["sox", *voice_files, "-t", "ogg", "-"]
+        try:
+            done = subprocess.run(command, stdin=subprocess.DEVNULL, capture_output=True, timeout=5, check=True)
+        except (OSError, subprocess.SubprocessError) as exc:
+            logger.debug("clips not joined for the web: %s", exc)
+            return None
+        encoded = base64.b64encode(done.stdout).decode("ascii")
+        return {"mime_type": "audio/ogg", "base64": encoded, "rate": self.speed_factor}
 
     @staticmethod
     def _encode_voice_file_for_web(voice_file: str, speed_factor: float):
@@ -537,11 +611,12 @@ class PicoTalkerDisplay(DisplayMsg):
             self._close_native_stream()
             return False
 
-    def pico3_sound_player(self, voice_file) -> bool:
-        """Speak out the sound part by using sox play.
+    def pico3_sound_player(self, *voice_files) -> bool:
+        """Speak out the sound part by using sox play, several files without a pause between them.
         return True if sound was played, False if not."""
         self._apply_playback_volume("sox")
-        command = ["play", voice_file, "tempo", str(self.speed_factor)]
+        voice_file = " ".join(voice_files)
+        command = ["play", *voice_files, "tempo", str(self.speed_factor)]
         process = None
         try:
             process = subprocess.Popen(
@@ -643,7 +718,7 @@ class PicoTalkerDisplay(DisplayMsg):
         if self.computer_picotalker is not None:
             path = self.computer_picotalker.voice_path
             for file in os.listdir(path):
-                if file.startswith(filestring):
+                if file.startswith(filestring) and not is_further_take(file):
                     c_group_no += 1
 
         return c_group_no
@@ -685,6 +760,10 @@ class PicoTalkerDisplay(DisplayMsg):
         """Set the user talker."""
         self.user_picotalker = picotalker
 
+    def has_voice(self) -> bool:
+        """Fork: is there a speaker with clips, for the player or for the computer?"""
+        return any(talker and talker.voice_path for talker in (self.user_picotalker, self.computer_picotalker))
+
     def set_beeper(self, picotalker: PicoTalker):
         """Set the beeper talker."""
         self.beeper_picotalker = picotalker
@@ -698,30 +777,123 @@ class PicoTalkerDisplay(DisplayMsg):
         if self.beeper_picotalker:
             self.beeper_picotalker.set_speed_factor(speed_factor)
 
-    async def talk(self, sounds, dev=SYSTEM):
-        if self.low_time:
+    def _take_choices(self):
+        """Fork: the choices of the menu Sound > Announcements count at once."""
+        PicoTalker.variant = self.announcements.variant
+        PicoTalker.style = self.announcements.style
+        PicoTalker.tones = self.announcements.tones
+
+    @staticmethod
+    def _offers(talker) -> list[str]:
+        """Fork: which of these choices make a difference for this speaker?"""
+        if not talker or not talker.voice_path:
+            return []
+        names = []
+        if talker.joined_clips.issuperset(f"{name}.ogg" for name in SAMPLES):
+            names += ["pawn", "captures", "origin"]
+        names += ["castling_name"] if talker.has_variant("castlekingside.ogg", "small") else []
+        names += ["castling"] if talker.has_variant("castlekingside.ogg", "roschade") else []
+        return names
+
+    def offered_choices(self) -> list[str]:
+        """Fork: the same for both speakers. The voice of a browser, which speaks without them, knows the wording."""
+        if not self.has_voice():
+            return ["pawn", "captures", "origin", "castling_name"]
+        both = self._offers(self.computer_picotalker) + self._offers(self.user_picotalker)
+        return list(dict.fromkeys(both))
+
+    async def say_example(self, name: str):
+        """Fork: let hear what was just chosen."""
+        if name == "tones":
+            await self.talk(["new_game.ogg"], self.BEEPER)
             return
+        for talker in (self.computer_picotalker, self.user_picotalker):
+            if talker and name in self._offers(talker):
+                self._take_choices()
+                if name in EXAMPLES:
+                    fen, move = EXAMPLES[name]
+                    game = chess.Board(fen)
+                    game.push_uci(move)
+                    await talker.talk(self.say_last_move(game))
+                else:
+                    await talker.talk(["castlekingside.ogg"])
+                return
+
+    async def say_resign_square(self, square: str):
+        """Fork: where the own king resigns, see kingsign.py. Only some speakers can say it."""
+        talker = self.computer_picotalker or self.user_picotalker
+        sentence = ("resign-king.ogg", f"on-{square[0]}-{square[1]}.ogg")
+        if talker and not self.low_time and talker.joined_clips.issuperset(sentence):
+            await self.common_queue.put(tuple(talker.takes.pick(f"{talker.voice_path}/{clip}") for clip in sentence))
+
+    async def say_move(self, game: chess.Board, dev: str, own: bool = False):
+        """Fork: say the last move of the game, or only check, mate or draw after it."""
+        move, state = self.say_last_move(game), self.say_state(game)
+        await self.say_needed(state, dev, move if self.announcements.move_is_spoken(own) else None)
+
+    async def say_needed(self, needed: list, dev: str = SYSTEM, sentence: Optional[list] = None):
+        """Fork: say what everybody has to know, maybe within a longer sentence. The pages show it when it is not heard."""
+        sentence = needed if sentence is None else sentence
+        if self._lacks_one(needed, dev):  # one by one, for then the free speaker says what is missing
+            await self.talk([part for part in sentence if part not in needed], dev)
+            spoken = all([await self.talk([part], dev) for part in needed])
+        else:
+            spoken = await self.talk(sentence, dev)
+        self._tell_needed([NEEDED[part] for part in needed if part in NEEDED], spoken)
+
+    def _lacks_one(self, needed: list, dev: str) -> bool:
+        talker = self.user_picotalker if dev == self.USER else self.computer_picotalker
+        if dev == self.SYSTEM:
+            talker = talker or self.user_picotalker
+        if not talker or not talker.voice_path or Path(talker.voice_path).name == self.BEEPER:
+            return False
+        return not all(Path(talker.voice_path, part).is_file() for part in needed)
+
+    def _tell_needed(self, what: list[str], spoken: bool):
+        if what:
+            silent = not spoken or (self.volume_factor_getter() == 0 and not self._should_emit_web_audio())
+            self.announcements.needed(what, spoken, silent)
+
+    async def talk(self, sounds, dev=SYSTEM) -> bool:
+        """Return True if a speaker says it (fork)."""
+        if self.low_time:
+            return False
+        self._take_choices()  # fork: they may have been changed
         if dev == self.USER:  # switch-case
             if self.user_picotalker:
-                await self.user_picotalker.talk(sounds)
+                return await self.user_picotalker.talk(sounds)
         elif dev == self.COMPUTER:
             if self.computer_picotalker:
-                await self.computer_picotalker.talk(sounds)
+                return await self.computer_picotalker.talk(sounds)
         elif dev == self.BEEPER:
             if self.beeper_picotalker:
-                await self.beeper_picotalker.talk(sounds)
+                return await self.beeper_picotalker.talk(sounds)
         elif dev == self.SYSTEM:
             if self.computer_picotalker:
-                await self.computer_picotalker.talk(sounds)
-                return
+                return await self.computer_picotalker.talk(sounds)
             if self.user_picotalker:
-                await self.user_picotalker.talk(sounds)
+                return await self.user_picotalker.talk(sounds)
+        return False
 
-    async def talk_if_recorded(self, clip: str):
-        """Speak a clip that only some speakers have; the others stay silent."""
+    async def talk_if_recorded(self, clip: str) -> bool:
+        """Speak a clip that only some speakers have. Return True if it is spoken.
+
+        The others get it in the computer voice of their language (fork:
+        talker/fork-voices), where there is one, and stay silent otherwise.
+        """
         talker = self.computer_picotalker or self.user_picotalker
-        if talker and talker.voice_path and Path(talker.voice_path, clip).is_file():
-            await self.talk([clip])
+        if not talker or not talker.voice_path:
+            return False
+        speaker = Path(talker.voice_path)
+        if (speaker / clip).is_file():
+            return await self.talk([clip])
+        if speaker.name == self.BEEPER:  # chosen by somebody who wants signals, no speech
+            return False
+        fallback = Path(FORK_VOICES, speaker.parent.name, clip)
+        if fallback.is_file() and not self.low_time:
+            await talker.sound_queue.put(PicoTalker.takes.pick(fallback.as_posix()))
+            return True
+        return False
 
     def get_total_cgroup(self, c_group: str):
         # molli: define number of possible comments in differrent event groups
@@ -883,6 +1055,8 @@ class PicoTalkerDisplay(DisplayMsg):
         # get total numbers of possible comments for this event group in dependence of
         # selected comment speech and lanuage
 
+        if self.announcements.only_needed:  # fork
+            return
         talkfile = self.calc_comment(c_group)
 
         if talkfile != "":
@@ -890,6 +1064,8 @@ class PicoTalkerDisplay(DisplayMsg):
 
     async def move_comment(self):
         talkfile = ""
+        if self.announcements.only_needed:  # fork
+            return
 
         if PicoTalkerDisplay.c_taken:
             talkfile = self.calc_comment("taken")
@@ -1072,7 +1248,7 @@ class PicoTalkerDisplay(DisplayMsg):
                     if self.eboard_type == EBoard.NOEBOARD:
                         await self.talk(["player_move.ogg"], self.BEEPER)
                     await self.comment("beforecmove")
-                    await self.talk(self.say_last_move(game_copy), self.COMPUTER)
+                    await self.say_move(game_copy, self.COMPUTER)
                     await self.move_comment()
                     await self.comment("cmove")
                     previous_move = message.move
@@ -1089,7 +1265,7 @@ class PicoTalkerDisplay(DisplayMsg):
                 logger.debug("announcing USER_MOVE_DONE [%s]", message.move)
                 await self.talk(["player_move.ogg"], self.BEEPER)
                 await self.comment("beforeumove")
-                await self.talk(self.say_last_move(message.game), self.USER)
+                await self.say_move(message.game, self.USER, own=True)
                 previous_move = message.move
                 self.play_game = None
                 await self.comment("umove")
@@ -1099,7 +1275,7 @@ class PicoTalkerDisplay(DisplayMsg):
             if message.move and message.game and message.move != previous_move:
                 logger.debug("announcing REVIEW_MOVE_DONE [%s]", message.move)
                 await self.talk(["player_move.ogg"], self.BEEPER)
-                await self.talk(self.say_last_move(message.game), self.USER)
+                await self.say_move(message.game, self.USER, own=True)
                 previous_move = message.move
                 self.play_game = None  # @todo why thats not set in dgtdisplay?
 
@@ -1109,7 +1285,7 @@ class PicoTalkerDisplay(DisplayMsg):
             if message.result == GameResult.OUT_OF_TIME:
                 logger.debug("announcing GAME_ENDS/TIME_CONTROL")
                 wins = "whitewins.ogg" if message.game.turn == chess.BLACK else "blackwins.ogg"
-                await self.talk(["timelost.ogg", wins])
+                await self.say_needed(["timelost.ogg", wins])
                 if wins == "whitewins.ogg":
                     if self.play_mode == PlayMode.USER_WHITE:
                         await self.comment("uwin")
@@ -1122,7 +1298,7 @@ class PicoTalkerDisplay(DisplayMsg):
                         await self.comment("uloose")
             elif message.result == GameResult.INSUFFICIENT_MATERIAL:
                 logger.debug("announcing GAME_ENDS/INSUFFICIENT_MATERIAL")
-                await self.talk(["material.ogg", "draw.ogg"])
+                await self.say_needed(["material.ogg", "draw.ogg"])
                 await self.comment("draw")
             elif message.result == GameResult.MATE:
                 logger.debug("announcing GAME_ENDS/MATE")
@@ -1130,47 +1306,45 @@ class PicoTalkerDisplay(DisplayMsg):
                 if message.game.turn == chess.BLACK:
                     # white wins
                     if self.play_mode == PlayMode.USER_WHITE:
-                        await self.talk(["checkmate.ogg"])
-                        await self.talk(["whitewins.ogg"])
+                        await self.say_needed(["checkmate.ogg", "whitewins.ogg"])
                         await self.comment("uwin")
                     else:
                         await self.comment("uloose")
                 else:
                     # black wins
                     if self.play_mode == PlayMode.USER_BLACK:
-                        await self.talk(["checkmate.ogg"])
-                        await self.talk(["blackwins.ogg"])
+                        await self.say_needed(["checkmate.ogg", "blackwins.ogg"])
                         await self.comment("uwin")
                     else:
                         await self.comment("uloose")
             elif message.result == GameResult.STALEMATE:
                 logger.debug("announcing GAME_ENDS/STALEMATE")
-                await self.talk(["stalemate.ogg"])
+                await self.say_needed(["stalemate.ogg"])
                 await self.comment("stalemate")
             elif message.result == GameResult.ABORT:
                 logger.debug("announcing GAME_ENDS/ABORT")
                 await self.talk(["abort.ogg"])
             elif message.result == GameResult.DRAW:
                 logger.debug("announcing GAME_ENDS/DRAW")
-                await self.talk(["draw.ogg"])
+                await self.say_needed(["draw.ogg"])
                 await self.comment("draw")
             elif message.result in WHITE_WIN_RESULTS:
                 logger.debug("announcing GAME_ENDS/WHITE_WIN")
-                await self.talk(["whitewins.ogg"])
+                await self.say_needed(["whitewins.ogg"])
                 if self.play_mode == PlayMode.USER_WHITE:
                     await self.comment("uwin")
                 else:
                     await self.comment("uloose")
             elif message.result in BLACK_WIN_RESULTS:
                 logger.debug("announcing GAME_ENDS/BLACK_WIN")
-                await self.talk(["blackwins.ogg"])
+                await self.say_needed(["blackwins.ogg"])
                 if self.play_mode == PlayMode.USER_BLACK:
                     await self.comment("uwin")
                 else:
                     await self.comment("uloose")
             elif message.result == GameResult.FIVEFOLD_REPETITION:
                 logger.debug("announcing GAME_ENDS/FIVEFOLD_REPETITION")
-                await self.talk(["repetition.ogg", "draw.ogg"])
+                await self.say_needed(["repetition.ogg", "draw.ogg"])
                 await self.comment("draw")
 
         elif isinstance(message, Message.TAKE_BACK):
@@ -1255,7 +1429,10 @@ class PicoTalkerDisplay(DisplayMsg):
 
         elif isinstance(message, Message.MOVE_WRONG):
             logger.debug("announcing MOVE_WRONG")
-            await self.talk(["wrong_move.ogg"])
+            await self.say_needed(["wrong_move.ogg"])
+
+        elif isinstance(message, Message.ILLEGAL_MOVE):  # fork: made on the electronic board
+            await self.say_needed(["wrong_move.ogg"])
 
         elif isinstance(message, Message.ONLINE_LOGIN):
             logger.debug("announcing ONLINE_LOGIN")
@@ -1287,7 +1464,7 @@ class PicoTalkerDisplay(DisplayMsg):
             await self.talk(["no_opponent.ogg"])
 
         elif isinstance(message, Message.LOST_ON_TIME):
-            await self.talk(["timelost.ogg"])
+            await self.say_needed(["timelost.ogg"])
 
         elif isinstance(message, Message.POSITION_FAIL):
             logger.debug("molli: talker orig. fen_result = %s", message.fen_result)
@@ -1425,8 +1602,12 @@ class PicoTalkerDisplay(DisplayMsg):
                 await self.talk(["set_pieces_sound.ogg"], self.BEEPER)
                 if not self.sample_beeper or self.sample_beeper_level == 0:
                     await self.talk(["set_pieces_sound.ogg"])
-            elif str(message.text_string).startswith("K20_lichess_"):
-                await self.talk_if_recorded(message.text_string[4:] + ".ogg")
+            elif str(message.text_string).startswith(("K20_lichess_", "K20_control_")):
+                spoken = await self.talk_if_recorded(message.text_string[4:] + ".ogg")
+                self._tell_needed(["draw_offer"] if message.text_string == "K20_lichess_drawoffer" else [], spoken)
+
+        elif isinstance(message, Message.RESIGN_SQUARE):  # fork: see kingsign.py
+            await self.say_resign_square(message.square)
 
         elif isinstance(message, Message.APPBOARD):  # fork: a chess app uses the board
             if message.voice and getattr(message, "text_id", ""):
@@ -1435,7 +1616,10 @@ class PicoTalkerDisplay(DisplayMsg):
                 game_copy = message.game.copy()
                 game_copy.push(message.move)
                 await self.talk(["computer_move.ogg"], self.BEEPER)
-                await self.talk(self.say_last_move(game_copy), self.COMPUTER)
+                if message.clock:
+                    await self.say_move(game_copy, self.COMPUTER)
+                else:  # only the voice was chosen for the moves of the app: without it nobody would know them
+                    await self.say_needed(self.say_state(game_copy), self.COMPUTER, self.say_last_move(game_copy))
 
         elif isinstance(message, Message.PICOWATCHER):
             if message.picowatcher:
@@ -1494,6 +1678,8 @@ class PicoTalkerDisplay(DisplayMsg):
                     self.sample_beeper = False
                 else:
                     self.sample_beeper = True
+            if self.on_voices:
+                self.on_voices()
             await self.talk(["confirm.ogg"], self.BEEPER)
             await self.talk(["ok.ogg"])
 
@@ -1504,7 +1690,7 @@ class PicoTalkerDisplay(DisplayMsg):
             else:
                 if not self.sample_beeper or self.sample_beeper_level == 0:
                     await self.talk(["set_pieces_sound.ogg"])
-            if self.play_game:
+            if self.play_game and not self.announcements.only_needed:
                 await self.talk(self.say_last_move(self.play_game), self.COMPUTER)
 
         elif isinstance(message, Message.DGT_BUTTON):
@@ -1591,32 +1777,40 @@ class PicoTalkerDisplay(DisplayMsg):
                     elif sound_file == "queen.ogg":
                         PicoTalkerDisplay.c_queen = True
 
-        if game.is_game_over():
-            if game.is_checkmate():
-                wins = "whitewins.ogg" if game.turn == chess.BLACK else "blackwins.ogg"
-                voice_parts += ["checkmate.ogg", wins]
-                PicoTalkerDisplay.c_mate = True
-            elif game.is_stalemate():
-                voice_parts += ["stalemate.ogg"]
-                PicoTalkerDisplay.c_stalemate = True
-            else:
-                PicoTalkerDisplay.c_draw = True
-                if game.is_seventyfive_moves():
-                    voice_parts += ["75moves.ogg", "draw.ogg"]
-                elif game.is_insufficient_material():
-                    voice_parts += ["material.ogg", "draw.ogg"]
-                elif game.is_fivefold_repetition():
-                    voice_parts += ["repetition.ogg", "draw.ogg"]
-                else:
-                    voice_parts += ["draw.ogg"]
-        elif game.is_check():
-            voice_parts += ["check.ogg"]
-            PicoTalkerDisplay.c_check = True
+            end = voice_parts.index("promote.ogg") if "promote.ogg" in voice_parts else len(voice_parts)
+            voice_parts = as_move(voice_parts[:end], bit_board, move) + voice_parts[end:]  # fork
 
         if bit_board.is_en_passant(move):
             voice_parts += ["enpassant.ogg"]
 
-        return voice_parts
+        return voice_parts + PicoTalkerDisplay.say_state(game)
+
+    @staticmethod
+    def say_state(game: chess.Board) -> list:
+        """Check, mate or draw after the last move."""
+        parts = []
+        if game.is_game_over():
+            if game.is_checkmate():
+                wins = "whitewins.ogg" if game.turn == chess.BLACK else "blackwins.ogg"
+                parts += ["checkmate.ogg", wins]
+                PicoTalkerDisplay.c_mate = True
+            elif game.is_stalemate():
+                parts += ["stalemate.ogg"]
+                PicoTalkerDisplay.c_stalemate = True
+            else:
+                PicoTalkerDisplay.c_draw = True
+                if game.is_seventyfive_moves():
+                    parts += ["75moves.ogg", "draw.ogg"]
+                elif game.is_insufficient_material():
+                    parts += ["material.ogg", "draw.ogg"]
+                elif game.is_fivefold_repetition():
+                    parts += ["repetition.ogg", "draw.ogg"]
+                else:
+                    parts += ["draw.ogg"]
+        elif game.is_check():
+            parts += ["check.ogg"]
+            PicoTalkerDisplay.c_check = True
+        return parts
 
     @staticmethod
     def say_tutor_move(game: chess.Board):
@@ -1670,10 +1864,13 @@ class PicoTalkerDisplay(DisplayMsg):
                 if sound_file:
                     voice_parts += [sound_file]
 
-        if game.is_check():
-            voice_parts += ["t_check.ogg"]
+            end = voice_parts.index("t_promote.ogg") if "t_promote.ogg" in voice_parts else len(voice_parts)
+            voice_parts = as_move(voice_parts[:end], bit_board, move) + voice_parts[end:]  # fork
 
         if bit_board.is_en_passant(move):
             voice_parts += ["t_enpassant.ogg"]
+
+        if game.is_check():
+            voice_parts += ["t_check.ogg"]
 
         return voice_parts

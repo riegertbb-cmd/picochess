@@ -27,7 +27,9 @@ import os
 from pathlib import Path
 import re
 import ipaddress
+import stat
 import subprocess
+import tempfile
 from collections import OrderedDict
 from typing import Any, Set, TypedDict
 from urllib.parse import urlsplit
@@ -42,24 +44,38 @@ import chess.variant  # type: ignore
 
 import tornado.web  # type: ignore
 import tornado.wsgi  # type: ignore
-from tornado.websocket import WebSocketHandler  # type: ignore
+from tornado.websocket import WebSocketClosedError, WebSocketHandler  # type: ignore
 
 from utilities import (
     Observable,
+    DispatchDgt,
     DisplayMsg,
     hms_time,
     AsyncRepeatingTimer,
     keep_essential_headers,
     ensure_important_headers,
     get_opening_books,
+    eboard_change_requires_manual_restart,
+    is_latest_eboard_selection,
+    new_eboard_selection,
     write_picochess_ini,
     version as pico_version,
 )
 from audio_volume import set_system_volume
+from lichess.web import handlers as lichess_handlers, may_play as may_play_on_lichess  # fork: see docs/lichess.md
+from accounts.web import Guard, LoginTransform, handlers as account_handlers  # fork: see docs/accounts.md
+from announcements import CHOICES as ANNOUNCEMENTS, OLD_OWN_MOVES, moves_from_own  # fork: the menu Sound > Announcements
 from appliance import common as appliance
 import licenses
+import pairing_ipc
+import speakers  # fork: which speakers there are
+import playername  # fork: whose name stands in the game
 from appliance.web import ApplianceTransform, handlers as appliance_handlers, start_update as start_appliance_update
+from boardview.picture import way_of_hints  # fork: which pieces stand wrong
 from clockview.web import handlers as chess_clock_handlers  # fork: chess clock, see docs/chessclock.md
+from gamecontrol import handlers as control_handlers, may_control, may_start, remember_device  # fork: docs/accounts.md
+from screenplay import ACTIONS as SCREEN_ACTIONS, board_counts, player_is_below  # fork: the board or the screen, docs/look.md
+from trainer.web import handlers as trainer_handlers, holds as trainer_holds  # fork: see docs/trainer.md
 from web.picoweb import picoweb as pw
 from web.menu_translate import get_menu_catalog, get_menu_source_map, get_menu_text
 
@@ -80,10 +96,19 @@ from dgt.util import (
 )
 from dgt.util import EBoard as EBoardType
 from timecontrol import TimeControl
+from dgt.board import Rev2Info
 from dgt.iface import DgtIface
 from eboard.eboard import EBoard as EBoardProtocol
-from pgn import ModeInfo, add_picotutor_variations_to_game, game_with_legal_pending_move, replay_variant_board
+from pgn import (
+    VARIANT_BOARD_TYPES,
+    ModeInfo,
+    add_picotutor_variations_to_game,
+    game_with_legal_pending_move,
+    replay_variant_board,
+)
 import picotutor_constants as picotutor_c
+from web import words as page_words
+from web import settings_help
 
 
 def _supports_linux_host_integration(system_name: str | None = None) -> bool:
@@ -198,6 +223,8 @@ INI_COMMENT_RE = re.compile(r"^\s*#\s*(.+)$")
 CHANNEL_REMOTE_AUTH_ACTIONS = frozenset(
     {
         "new_engine",
+        "set_engine_favorite",
+        "engine_menu_sort",
         "new_engine_book",
         "new_time",
         "picotutor",
@@ -222,10 +249,20 @@ CHANNEL_REMOTE_AUTH_ACTIONS = frozenset(
         "rsound",
         "rdisplay",
         "rwindow",
+        "rview",
         "phone_speaker",
+        "announcements",
+        "clock_hands",
         "audio_backend",
     }
 )
+
+# fork: these a device may also change without an administrator while it plays, see docs/accounts.md. Nothing else belongs here
+# without the consent of the owner of the project.
+PLAYER_SETS = frozenset({"set_voice", "voice_speed", "voice_volume"})
+
+# fork: what the clock is for while playing: last move, evaluation, pause, hint and the lever
+CLOCK_BUTTONS_OF_THE_GAME = frozenset({0, 1, 2, 3, 0x40, -0x40})
 
 LINUX_ONLY_CHANNEL_ACTIONS = frozenset(
     {
@@ -367,7 +404,48 @@ def _get_ini_path() -> str:
 def _get_picochess_config():
     from configobj import ConfigObj  # type: ignore[import-untyped]
 
-    return ConfigObj("picochess.ini", default_encoding="utf8")
+    return ConfigObj(_get_ini_path(), default_encoding="utf8")
+
+
+_favorite_save_lock = asyncio.Lock()
+
+
+def _save_engine_favorite(profile_id: str, favorite: bool) -> list[str]:
+    from configobj import ConfigObj  # type: ignore[import-untyped]
+    from uci.engine_provider import EngineProvider
+
+    ini_path = os.path.realpath(_get_ini_path())
+    original = os.stat(ini_path)
+    config = ConfigObj(ini_path, encoding="utf-8", file_error=True, raise_errors=True)
+    saved = EngineProvider.parse_starred_ids(config.get("engine-favorites", EngineProvider.starred_profile_ids))
+    if favorite and profile_id not in saved:
+        saved.append(profile_id)
+    elif not favorite and profile_id in saved:
+        saved.remove(profile_id)
+    value = json.dumps(saved, separators=(",", ":"))
+    if config.get("engine-favorites") == value:
+        return saved
+
+    config["engine-favorites"] = value
+    mode = stat.S_IMODE(original.st_mode)
+    temporary_path = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=os.path.dirname(ini_path), delete=False) as temporary:
+            temporary_path = temporary.name
+            config.write(temporary)
+            temporary.flush()
+            os.chmod(temporary_path, mode)
+            os.fsync(temporary.fileno())
+        # Other settings may have been saved while the worker flushed the file.
+        current = os.stat(ini_path)
+        if current.st_mtime_ns != original.st_mtime_ns or not os.path.samestat(original, current):
+            raise OSError("picochess.ini changed while saving favorites")
+        os.replace(temporary_path, ini_path)
+        temporary_path = None
+    finally:
+        if temporary_path is not None:
+            os.unlink(temporary_path)
+    return saved
 
 
 def _bounded_voice_speed(value) -> int:
@@ -399,6 +477,11 @@ def _voice_parts_from_config(config, key: str) -> tuple[str, str]:
     return "", raw
 
 
+def _speaking_voice(config, key: str) -> tuple[str, str]:
+    """Fork: like _voice_parts_from_config(), with the speaker who stands in when the chosen one is gone."""
+    return _voice_parts_from_config({key: speakers.resolve(str(config.get(key, "")))}, key)
+
+
 def _voice_type_and_ini_key(value: str):
     voice_type_name = (value or "comp").strip().lower()
     voice_map = {
@@ -414,6 +497,30 @@ def _get_remote_ip(request) -> str:
 
 def _is_local_request(request) -> bool:
     return _get_remote_ip(request) in ("127.0.0.1", "::1")
+
+
+_DEFAULT_PORTS = {"http": 80, "https": 443}
+
+
+def _origin_key(scheme: str, netloc: str) -> tuple:
+    """Scheme, hostname and effective port; raises ValueError for an invalid port."""
+    parts = urlsplit("//" + netloc)
+    return scheme, parts.hostname or "", parts.port or _DEFAULT_PORTS.get(scheme)
+
+
+def _is_cross_origin_request(request) -> bool:
+    """True when a browser reports that the request was sent by a page of another origin."""
+    origin = request.headers.get("Origin")
+    if origin is None:
+        return False  # non-browser clients (relay, MCP server, curl) send no Origin
+    # A reverse proxy must pass Host unchanged; X-Forwarded-Proto gives the scheme of a TLS-terminating
+    # proxy. A cross-origin page cannot set that header without a CORS preflight, which Tornado refuses.
+    scheme = request.headers.get("X-Forwarded-Proto", request.protocol).split(",")[0].strip().lower()
+    try:
+        parsed = urlsplit(origin)
+        return _origin_key(parsed.scheme.lower(), parsed.netloc) != _origin_key(scheme, request.host)
+    except ValueError:
+        return True
 
 
 def _is_private_request(request) -> bool:
@@ -529,12 +636,14 @@ def _engine_menu_payload() -> dict:
 
     def _entry(engine, category, manufacturer=""):
         return {
+            "profile_id": engine.get("profile_id", ""),
             "name": engine.get("name", ""),
             "file": engine.get("file", ""),
             "elo": engine.get("elo", ""),
             "levels": list(engine.get("level_dict", {}).keys()),
             "category": category,
             "manufacturer": manufacturer,
+            "is_favorite": engine.get("profile_id", "") in EngineProvider.starred_profile_ids,
         }
 
     def _extend_category(catalog, category):
@@ -553,7 +662,8 @@ def _engine_menu_payload() -> dict:
 
     _extend_category(EngineProvider.modern_engines, "modern")
     _extend_category(EngineProvider.retro_engines, "retro")
-    _extend_category(EngineProvider.favorite_engines, "favorites")
+    _extend_category(EngineProvider.favorite_engines, "special")
+    engines.extend(_entry(engine, "favorites") for engine in EngineProvider.starred_engines)
     return {"engines": engines, "engine_menu_sort": EngineProvider.engine_menu_sort}
 
 
@@ -587,7 +697,7 @@ def _current_engine_menu_settings(shared: dict) -> dict:
     for category, catalog in (
         ("modern", EngineProvider.modern_engines),
         ("retro", EngineProvider.retro_engines),
-        ("favorites", EngineProvider.favorite_engines),
+        ("special", EngineProvider.favorite_engines),
     ):
         for engine in catalog:
             same_file = bool(engine_file) and engine.get("file", "") == engine_file
@@ -648,7 +758,8 @@ def _engine_menu_labels(dgttranslate) -> dict:
         "categories": {
             "modern": get_menu_text(language, "engine.modern"),
             "retro": get_menu_text(language, "engine.retro"),
-            "favorites": get_menu_text(language, "engine.special"),
+            "special": get_menu_text(language, "engine.special"),
+            "favorites": get_menu_text(language, "engine.favorites"),
             "sort": get_menu_text(language, "engine.sort_order"),
             "info": get_menu_text(language, "engine.info"),
         },
@@ -856,6 +967,21 @@ def _clock_event(shared: dict, text, running: bool = False, game_result: bool = 
     }
 
 
+def _active_eboard_name() -> str:
+    """Display name of the board interface selected at startup."""
+    labels = {
+        EBoardType.DGT: "DGT",
+        EBoardType.CERTABO: "Certabo",
+        EBoardType.CHESSLINK: "ChessLink",
+        EBoardType.CHESSNUT: "Chessnut",
+        EBoardType.ICHESSONE: "iChessOne",
+        EBoardType.CITRINE: "Novag Citrine",
+        EBoardType.OSA: "Saitek OSA",
+        EBoardType.NOEBOARD: "No e-board",
+    }
+    return labels.get(ModeInfo.get_eboard_type(), "DGT")
+
+
 def _eboard_status_event(shared: dict, eboard: str, msg: str | None = None):
     """Cache the physical-board status so reconnecting clients can recover it."""
     payload = {"event": "Status", "eboard": eboard}
@@ -989,39 +1115,72 @@ def _board_from_web_pgn_prefix(
     return board, bool(board.chess960)
 
 
+def _reject_history_illegal_in_variant(board: chess.Board, variant: str) -> None:
+    """Raise ValueError when a Set Pos move history cannot be replayed under the active variant's rules."""
+    board_type = VARIANT_BOARD_TYPES.get(variant)
+    if board_type is None:
+        return
+    # The PGN prefix is parsed with standard rules; the live variant board must replay the same moves.
+    standard_board = board.root()
+    variant_board = board_type(standard_board.fen())
+    for move in board.move_stack:
+        if not variant_board.is_legal(move):
+            move_number = f"{standard_board.fullmove_number}{'.' if standard_board.turn else '...'}"
+            raise ValueError(f"Move {move_number} {standard_board.san(move)} is illegal in {variant}")
+        variant_board.push(move)
+        standard_board.push(move)
+
+
 def _channel_action_requires_remote_auth(action: str) -> bool:
     """Require remote auth for settings/admin actions exposed through /channel."""
     return action in CHANNEL_REMOTE_AUTH_ACTIONS
 
 
+def _player_sets_it(handler, action: str) -> bool:
+    """Fork: return whether who plays changes the voice. Whatever is not certain here is left to the administrator."""
+    control = (handler.shared or {}).get("control")
+    return action in PLAYER_SETS and control is not None and control.sets_voice(handler.request)
+
+
 def _require_auth_if_remote(handler, realm: str) -> bool:
-    if _is_local_request(handler.request):
+    """
+    Fork: another device needs an administrator of PicoChess, see docs/accounts.md.
+
+    Not a coroutine as in the original: the guard never waits, and a forgotten "await" would let everybody in.
+    """
+    if appliance.is_here(handler.request):
         return True
+    return handler.application.settings["guard"].admin(handler, realm)
+
+
+def _leads_beyond_the_game(handler, action: str) -> bool:
+    """Fork: a clock button or command that anybody may send, except where it opens settings or switches the computer off.
+
+    The menu of the clock leads everywhere, the buttons 0x11 and 0x20 restart and switch off, and a
+    position can be a command as well (two queens on an empty board switch the computer off).
+    """
+    if action == "clockbutton":
+        try:
+            button = int(handler.get_argument("button"))
+        except ValueError:
+            return True
+        if pairing_ipc.is_active() or button not in CLOCK_BUTTONS_OF_THE_GAME:
+            return True
+        dgtmenu = handler.shared.get("dgtmenu") if handler.shared else None
+        in_menu = dgtmenu and (_clock_menu_active(handler.shared) or dgtmenu.inside_picochess_time("web"))
+        return bool(in_menu) and abs(button) != 0x40  # the lever only leaves the menu
+    return action == "command" and handler.get_argument("command").lower().startswith(("fen:", "go"))
+
+
+def _system_login(auth_header: str) -> bool:
+    """Return whether an Authorization header names a user of the operating system, as the original program asks for."""
     if pam is None:
-        handler.set_status(503)
-        handler.finish("Remote authentication is unavailable on this platform")
-        return False
-    auth_header = handler.request.headers.get("Authorization")
-    if not auth_header or not auth_header.startswith("Basic "):
-        handler.set_status(401)
-        handler.set_header("WWW-Authenticate", f'Basic realm="{realm}"')
-        handler.finish("Authentication required")
         return False
     try:
-        auth_decoded = base64.b64decode(auth_header[6:]).decode("utf-8")
-        username, password = auth_decoded.split(":", 1)
-    except Exception:
-        handler.set_status(401)
-        handler.set_header("WWW-Authenticate", f'Basic realm="{realm}"')
-        handler.finish("Authentication required")
+        username, password = base64.b64decode(auth_header[6:]).decode("utf-8").split(":", 1)
+    except ValueError:
         return False
-    if not pam.pam().authenticate(username, password):
-        handler.set_status(401)
-        handler.set_header("WWW-Authenticate", f'Basic realm="{realm}"')
-        handler.finish("Authentication required")
-        return False
-    handler.current_user = username
-    return True
+    return bool(pam.pam().authenticate(username, password))
 
 
 def _parse_ini_entries(lines):
@@ -1035,7 +1194,7 @@ def _parse_ini_entries(lines):
         if not match:
             comment_match = INI_COMMENT_RE.match(line)
             if comment_match:
-                pending_help.append(comment_match.group(1).strip())
+                pending_help.append(comment_match.group(1).lstrip("#").strip())  # fork: "## text"
             else:
                 pending_help = []
             continue
@@ -1053,8 +1212,12 @@ def _parse_ini_entries(lines):
         if key not in entries:
             entries[key] = data
         else:
+            # fork: a setting often stands twice, explained and commented out, then set without a word
+            data["help"] = help_text or entries[key]["help"]
             if enabled or not entries[key]["enabled"]:
                 entries[key] = data
+            else:
+                entries[key]["help"] = data["help"]
         pending_help = []
     return entries
 
@@ -1068,7 +1231,18 @@ def _load_ini_entries():
     return ini_path, lines, entries, entries_map
 
 
+def _onboard_is_open(handler) -> bool:
+    """Fork: only until somebody can sign in, a device in the home network may set up the Wi-Fi without that."""
+    return (
+        _allow_onboard_without_auth()
+        and _is_private_request(handler.request)
+        and handler.application.settings["guard"].nobody_yet
+    )
+
+
 def _allow_onboard_without_auth() -> bool:
+    if appliance.installed():  # fork: it has the page /network, and no guest changes its Wi-Fi without a password
+        return False
     try:
         _, _, _, entries_map = _load_ini_entries()
     except OSError:
@@ -1083,6 +1257,12 @@ def _allow_onboard_without_auth() -> bool:
 class ServerRequestHandler(tornado.web.RequestHandler):
     def initialize(self, shared=None):
         self.shared = shared
+
+    def prepare(self):
+        # CSRF guard: localhost skips auth and browsers resend cached Basic auth to cross-site POSTs.
+        if self.request.method == "POST" and _is_cross_origin_request(self.request):
+            raise tornado.web.HTTPError(403)
+        remember_device(self)  # fork: see gamecontrol.py
 
     def data_received(self, chunk):
         pass
@@ -1179,9 +1359,13 @@ class ChannelHandler(ServerRequestHandler):
         logger.info(f"POST recibido con action: {action}")
         dgttranslate = self.shared.get("dgttranslate") if self.shared else None
         dgtmenu = self.shared.get("dgtmenu") if self.shared else None
-        if _channel_action_requires_remote_auth(action):
-            if not _require_auth_if_remote(self, "Control"):
+        if _channel_action_requires_remote_auth(action) or _leads_beyond_the_game(self, action):
+            if not _player_sets_it(self, action) and not _require_auth_if_remote(self, "Control"):
                 return
+        if action in LICHESS_PLAYERS_ONLY and not may_play_on_lichess(self, self.shared):  # fork
+            return
+        if action in LICHESS_PLAYERS_ONLY and not may_control(self, self.shared, action):  # fork: somebody else plays
+            return
         if action in LINUX_ONLY_CHANNEL_ACTIONS and not _supports_linux_host_integration():
             self.set_status(501)
             self.write({"success": False, "error": "This system action is available only on Linux"})
@@ -1190,6 +1374,10 @@ class ChannelHandler(ServerRequestHandler):
             self.set_status(409)
             self.write({"success": False, "error": "A chess app uses the board"})
             await DisplayMsg.show(Message.APPBOARD(text_id="appboard_refused", clock=True, voice=False))
+            return
+        if action in APPBOARD_REFUSES and trainer_holds(self.shared):  # fork: the game rests for a lesson
+            self.set_status(409)
+            self.write({"success": False, "error": "The chess trainer uses the board"})
             return
 
         if action == "broadcast":
@@ -1241,7 +1429,14 @@ class ChannelHandler(ServerRequestHandler):
                 pos960 = int(self.get_argument("pos960", "518"))
             except (TypeError, ValueError):
                 pos960 = 518
-            await Observable.fire(Event.NEW_GAME(pos960=pos960))
+            side = self.get_argument("side", "")
+            # fork: the player has chosen a side, and the game gets the name of who has signed in, see gamekeys.py
+            player = await self.application.settings["guard"].name(self)
+            guest = not player and not appliance.is_here(self.request)  # no name of somebody else, see presence.py
+            if side in ("white", "black"):
+                await Observable.fire(Event.NEW_GAME(pos960=pos960, side=side, player=player, guest=guest))
+            else:
+                await Observable.fire(Event.NEW_GAME(pos960=pos960, player=player, guest=guest))
         elif action == "tutor_watch":
             active = self.get_argument("active", "false").lower() == "true"
             current = _tutor_settings_from_shared(self.shared)
@@ -1284,6 +1479,18 @@ class ChannelHandler(ServerRequestHandler):
             else:
                 result = GameResult.WIN_BLACK
             await Observable.fire(Event.DRAWRESIGN(result=result))
+        elif action == "offer_draw":  # fork
+            await Observable.fire(Event.OFFER_DRAW())
+        elif action == "screen_play":  # fork: the board or the screen, see screenplay.py
+            screen, wanted = self.shared.get("screen_play"), self.get_argument("do", "")
+            if screen is None or wanted not in SCREEN_ACTIONS:
+                self.set_status(400)
+                return
+            reason = await screen.command(wanted)
+            info = self.shared["system_info"]
+            self.write(
+                {"success": not reason, "error": reason, "screen_play": screen.status(), "has_board": info["has_board"]}
+            )
         elif action == "set_position":
             if mame_set_position_is_engine_turn(self.shared):
                 pending_engine_move = bool(
@@ -1303,6 +1510,7 @@ class ChannelHandler(ServerRequestHandler):
                 uci960_hint = _truthy_web_arg(self.get_argument("uci960", "false"))
                 if pgn_prefix:
                     bit_board, uci960_enabled = _board_from_web_pgn_prefix(pgn_prefix, fen, uci960_hint)
+                    _reject_history_illegal_in_variant(bit_board, self.shared.get("variant", "chess"))
                     event_game = bit_board
                 else:
                     bit_board, uci960_enabled = _validate_setup_position_fen(fen, uci960_hint)
@@ -1358,7 +1566,28 @@ class ChannelHandler(ServerRequestHandler):
                 pgn_fn = "last_replay.pgn"
             else:
                 pgn_fn = f"picochess_game_{slot}.pgn"
-            await Observable.fire(Event.READ_GAME(pgn_filename=pgn_fn, show_headers=False))
+            if self.get_argument("wait", "0") != "1":
+                await Observable.fire(Event.READ_GAME(pgn_filename=pgn_fn, show_headers=False))
+                return
+
+            # Observable copies events. A closure keeps the future local to
+            # this request and ignores late completion after a timeout.
+            completion = asyncio.get_running_loop().create_future()
+
+            def on_complete(game_id):
+                if not completion.done():
+                    completion.set_result(game_id)
+
+            await Observable.fire(Event.READ_GAME(pgn_filename=pgn_fn, show_headers=False, on_complete=on_complete))
+            try:
+                game_id = await asyncio.wait_for(completion, timeout=30)
+            except asyncio.TimeoutError:
+                self.write({"error": "Load timed out. The game may still change."})
+                return
+            if not game_id:
+                self.write({"error": "Could not load the game. Check that the slot contains a valid PGN."})
+                return
+            self.write({"gameid": game_id})
         elif action == "game_end":
             _result_map = {
                 "white": GameResult.WIN_WHITE,
@@ -1377,6 +1606,41 @@ class ChannelHandler(ServerRequestHandler):
             if eng:
                 for event in _engine_change_events(eng, level, dgttranslate):
                     await Observable.fire(event)
+        elif action == "set_engine_favorite":
+            from configobj import ConfigObjError  # type: ignore[import-untyped]
+            from uci.engine_provider import EngineProvider
+
+            profile_id = self.get_argument("profile_id", "")
+            value = self.get_argument("favorite", "").strip().lower()
+            self.set_header("Content-Type", "application/json")
+            if profile_id not in EngineProvider.profiles_by_id:
+                self.set_status(400)
+                self.write({"success": False, "error": "Unknown engine profile"})
+            elif value not in ("1", "true", "yes", "on", "0", "false", "no", "off"):
+                self.set_status(400)
+                self.write({"success": False, "error": "Invalid favorite state"})
+            else:
+                try:
+                    async with _favorite_save_lock:
+                        saved = await asyncio.to_thread(
+                            _save_engine_favorite, profile_id, value in ("1", "true", "yes", "on")
+                        )
+                except (ConfigObjError, OSError, UnicodeError):
+                    logger.exception("Could not save engine favorites")
+                    self.set_status(500)
+                    self.write({"success": False, "error": "Could not save engine favorites"})
+                    return
+                favorite_ids = EngineProvider.set_starred_ids(saved)
+                self.shared.setdefault("system_info", {})["engine_favorites"] = favorite_ids
+                EventHandler.write_to_clients(
+                    {"event": "SystemInfo", "msg": {"engine_favorites": favorite_ids}}
+                )
+                dgtmenu = self.shared.get("dgtmenu")
+                if dgtmenu is not None:
+                    refresh_text = dgtmenu.sync_starred_engines()
+                    if refresh_text is not None:
+                        await DispatchDgt.fire(refresh_text)
+                self.write({"success": True, "engine_favorites": favorite_ids})
         elif action == "engine_menu_sort":
             selected_sort = _apply_engine_menu_sort(self.shared, self.get_argument("val", ""))
             self.set_header("Content-Type", "application/json")
@@ -1452,7 +1716,8 @@ class ChannelHandler(ServerRequestHandler):
                 _blitz2 = int(parts[2]) if len(parts) > 2 else 0
                 _fisc = int(parts[3]) if len(parts) > 3 else 0
                 tc_init = {
-                    "mode": TimeMode.TOURN,
+                    # TimeControl runs tournaments as BLITZ/FISCHER with moves_to_go, like the DGT menu
+                    "mode": TimeMode.FISCHER if _fisc > 0 else TimeMode.BLITZ,
                     "fixed": 0,
                     "blitz": _blitz,
                     "fischer": _fisc,
@@ -1656,12 +1921,24 @@ class ChannelHandler(ServerRequestHandler):
             else:
                 dgttranslate = self.shared.get("dgttranslate")
                 if dgttranslate:
+                    # fork: the sound of the tones comes with them, and both count at once
+                    choices = self.shared.get("announcements")
+                    line = choices and choices.set("tones", self.get_argument("tones", ""))
+                    if line:
+                        write_picochess_ini(*line)
+                    switched = (dgttranslate.beep == Beep.SAMPLE) != (beep_val == Beep.SAMPLE)
                     beep_config = dgttranslate.beep_to_config(beep_val)
                     if dgtmenu:
                         dgtmenu.set_beep(beep_val)
                     else:
                         dgttranslate.set_beep(beep_val)
                     write_picochess_ini("beep-config", beep_config)
+                    if switched:
+                        speed_factor = _bounded_voice_speed(_get_picochess_config().get("speed-voice", "2"))
+                        beeper = "beeper" if beep_val == Beep.SAMPLE else "mute"
+                        await Observable.fire(
+                            Event.SET_VOICE(type=Voice.BEEPER, lang="en", speaker=beeper, speed=speed_factor)
+                        )
                     logger.info("web beep: beep set to %r", beep_val_str)
                 else:
                     logger.warning("web beep: dgttranslate not available in shared")
@@ -1671,6 +1948,11 @@ class ChannelHandler(ServerRequestHandler):
             voice_type, ini_key = _voice_type_and_ini_key(voice_type_name)
             dgttranslate = self.shared.get("dgttranslate")
             lang = getattr(dgttranslate, "language", "en") if dgttranslate else "en"
+            if speaker and speaker != speakers.MUTE and speaker not in speakers.names(lang):  # fork
+                # The name goes into picochess.ini and into a path, and no administrator may have sent it
+                self.set_status(400)
+                self.write({"success": False, "error": "There is no such speaker"})
+                return
             if speaker:
                 config = _get_picochess_config()
                 speed_factor = _bounded_voice_speed(config.get("speed-voice", "2"))
@@ -1686,9 +1968,6 @@ class ChannelHandler(ServerRequestHandler):
             name = self.get_argument("name", "").strip()
             elo = self.get_argument("elo", "").strip()
             if name:
-                if "system_info" not in self.shared:
-                    self.shared["system_info"] = {}
-                self.shared["system_info"]["user_name"] = name
                 write_picochess_ini("pgn-user", name)
                 logger.info("web set_player: name=%r", name)
             if elo:
@@ -1698,9 +1977,6 @@ class ChannelHandler(ServerRequestHandler):
                         elo_int = 1500
                 except (TypeError, ValueError):
                     elo_int = 1500
-                if "system_info" not in self.shared:
-                    self.shared["system_info"] = {}
-                self.shared["system_info"]["user_elo"] = str(elo_int)
                 write_picochess_ini("pgn-elo", str(elo_int))
                 logger.info("web set_player: elo=%r", elo_int)
             # Broadcast the updated values to all connected webclient tabs so
@@ -1711,6 +1987,7 @@ class ChannelHandler(ServerRequestHandler):
             if elo:
                 update["user_elo"] = str(elo_int)
             if update:
+                update = playername.set_own(self.shared, update)  # fork: the game may have the name of a user
                 EventHandler.write_to_clients({"event": "SystemInfo", "msg": update})
         elif action == "phone_speaker":
             enabled = self.get_argument("enabled", "false").lower() in ("1", "true", "yes", "on")
@@ -1719,6 +1996,18 @@ class ChannelHandler(ServerRequestHandler):
             write_picochess_ini("web-audio-backend-remote", "true" if enabled else "false")
             EventHandler.write_to_clients({"event": "SystemInfo", "msg": {"web_audio_backend_remote": enabled}})
             logger.info("web phone_speaker: backend stream %s", "enabled" if enabled else "disabled")
+        elif action == "announcements":  # fork: Sound > Announcements, see announcements.py
+            choices = self.shared.get("announcements")
+            line = choices and choices.set(self.get_argument("name", ""), self.get_argument("value", ""))
+            if line:
+                write_picochess_ini(*line)
+                logger.info("web announcements: %s = %s", *line)
+        elif action == "clock_hands":  # fork: Display > Clock with hands, see clockhands.py
+            hands = self.shared.get("clock_hands")
+            line = hands and hands.set(self.get_argument("name", ""), self.get_argument("value", ""))
+            if line:
+                write_picochess_ini(*line)
+                logger.info("web clock with hands: %s = %s", *line)
         elif action == "audio_backend":
             backend = self.get_argument("backend", "").strip().lower()
             if backend in ("sox", "native"):
@@ -1761,9 +2050,7 @@ class ChannelHandler(ServerRequestHandler):
         elif action == "sys_update_engines" and appliance.installed():
             logger.info("web sys_update_engines: an appliance keeps its engines")  # fork, see docs/appliance.md
         elif action == "sys_update_engines":
-            await Observable.fire(Event.UPDATE_ENGINES())
-            await asyncio.sleep(1)
-            await Observable.fire(Event.REBOOT(dev="web"))
+            await Observable.fire(Event.UPDATE_ENGINES(dev="web"))
         elif action == "display":
             side = self.get_argument("side", "")
             notation = self.get_argument("notation", "")
@@ -1828,19 +2115,31 @@ class ChannelHandler(ServerRequestHandler):
                 await Observable.fire(Event.SHOW_ENGINENAME(show_enginename=False))
                 logger.info("web display: engine name hidden")
         elif action == "eboard":
-            eboard_type = self.get_argument("type", "").strip()
-            _valid_eboards = {"dgt", "certabo", "chesslink", "chessnut", "ichessone", "citrine", "osa", "none"}
-            if eboard_type in _valid_eboards:
-                # "none" means no board; write "noeboard" so EBoard['NOEBOARD'] resolves correctly
-                # on next startup (EBoard has no 'NONE' member).
-                ini_value = "noeboard" if eboard_type == "none" else eboard_type
-                if dgtmenu:
-                    dgtmenu.set_board_type(EBoardType[ini_value.upper()])
-                write_picochess_ini("board-type", ini_value)
-                # Only reboot when the board type actually changes (mirrors DGT menu behaviour).
-                current = ModeInfo.get_eboard_type()
-                if current is None or current.name.lower() != ini_value:
-                    await Observable.fire(Event.REBOOT(dev="web"))
+            board_name = self.get_argument("type", "").strip()
+            board = EBoardType.__members__.get("NOEBOARD" if board_name == "none" else board_name.upper())
+            if board is None:
+                self.set_status(400)
+                self.write({"error": "Invalid eboard type"})
+                return
+            ini_value = board.name.lower()
+            if not write_picochess_ini("board-type", ini_value):
+                self.set_status(500)
+                self.write({"error": "Could not save the eboard setting"})
+                return
+            selection = new_eboard_selection()
+            if dgtmenu:
+                dgtmenu.set_board_type(board)
+            response = {"board_type": ini_value}
+            if board != ModeInfo.get_eboard_type():
+                manual = await eboard_change_requires_manual_restart(Rev2Info.is_dgtpi)
+                if not is_latest_eboard_selection(selection):
+                    logger.info("web eboard: a later selection replaced %s", ini_value)
+                elif manual:
+                    language = dgttranslate.language if dgttranslate else "en"
+                    response["restart_message"] = get_menu_text(language, "system.eboard_restart")
+                else:
+                    await Observable.fire(Event.RESTART(dev="web"))
+            self.write(response)
         elif action == "wifi_hotspot":
             try:
                 subprocess.Popen(
@@ -1862,7 +2161,7 @@ class ChannelHandler(ServerRequestHandler):
         elif action == "bt_fix":
             try:
                 subprocess.Popen(
-                    ["sudo", "-n", "/opt/picochess/Fix_bluetooth.sh"],
+                    ["sudo", "-n", "/usr/local/libexec/picochess/Fix_bluetooth.sh"],
                     stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
                 )
@@ -1937,18 +2236,42 @@ class ChannelHandler(ServerRequestHandler):
                 await Observable.fire(Event.SET_RETRO_WINDOW(windowed=rwindow))
             await Observable.fire(Event.PICOCOMMENT(picocomment="ok"))
             logger.info("web rwindow setting saved: %s", rwindow)
+        elif action == "show_artwork":
+            if not _is_local_request(self.request):
+                self.set_status(403)
+                return
+            await Observable.fire(Event.SHOW_ARTWORK())
+        elif action == "rview":
+            await Observable.fire(Event.NEXT_RETRO_VIEW())
+
+
+#: Fork: a page that speaks by itself says so every five seconds (page-sound.js). After this time without a word
+#: it is taken to be asleep or gone, and the chess computer speaks again.
+SPEAKS_BY_ITSELF_FOR = 15.0
 
 
 class EventHandler(WebSocketHandler):
     """Started by /event HTTP call - Clients are WebDisplay and WebVr classes"""
 
-    clients: Set[WebSocketHandler] = set()
+    clients: "Set[EventHandler]" = set()
 
     def initialize(self, shared=None):
         self.shared = shared
+        self.sound = False  # fork: this page speaks, see static/js/page-sound.js
+        self.sound_by_itself = False  # fork: nobody has chosen that, the game is played on it
+        self.sound_told = float("-inf")  # fork: when the page has said so the last time
+        self.just_opened = True  # fork: until presence.py has seen it
 
     def on_message(self, message):
-        logger.debug("WebSocket message " + message)
+        logger.debug("WebSocket message %.200s", message)
+        try:
+            wish = json.loads(message)
+        except ValueError:
+            return
+        if isinstance(wish, dict) and isinstance(wish.get("sound"), bool):
+            self.sound = wish["sound"]
+            self.sound_by_itself = self.sound and wish.get("by_itself") is True
+            self.sound_told = time.monotonic()
 
     def data_received(self, chunk):
         pass
@@ -1956,12 +2279,38 @@ class EventHandler(WebSocketHandler):
     def real_ip(self):
         return self.request.remote_ip or ""
 
+    def speaks(self) -> bool:
+        """Fork: whether this page speaks. What came on by itself counts only while the page says so again and again."""
+        return self.sound and (not self.sound_by_itself or time.monotonic() - self.sound_told <= SPEAKS_BY_ITSELF_FOR)
+
     @classmethod
-    def has_remote_clients(cls) -> bool:
+    def has_sound_clients(cls) -> bool:
+        """Fork: is there a page in the network that speaks?"""
+        return any(client.speaks() for client in cls.clients)
+
+    @classmethod
+    def page_speaks_by_itself(cls) -> bool:
+        """Fork: then the chess computer is silent, or everything would be said twice without anybody asking for it.
+
+        What a page has said once is not enough for that. A phone that was put away says nothing more and keeps its
+        connection, and any page in the network could say it. So the page has to say it again and again, and the
+        game has to be played on its device (gamecontrol.py)."""
         for client in cls.clients:
-            if (client.request.remote_ip or "") not in ("127.0.0.1", "::1"):
-                return True
+            if client.sound_by_itself and client.speaks():
+                control = (client.shared or {}).get("control")
+                if control is not None and control.page_speaks(client):
+                    return True
         return False
+
+    @classmethod
+    def write_sound(cls, msg):
+        """Fork: send a clip to the pages that speak, and to no other."""
+        for client in cls.clients:
+            if client.speaks():
+                try:
+                    client.write_message(msg)
+                except WebSocketClosedError:
+                    logger.debug("a web client has gone")
 
     def open(self, *args: str, **kwargs: str):
         EventHandler.clients.add(self)
@@ -1975,11 +2324,17 @@ class EventHandler(WebSocketHandler):
         # The cached board message may contain PGN headers from before an engine
         # change.  Send the authoritative current headers afterwards so a client
         # that connected after the change cannot restore the stale engine name.
-        if self.shared and "headers" in self.shared:
+        if self.shared and self.shared.get("headers"):
             try:
                 self.write_message({"event": "Header", "headers": dict(self.shared["headers"])})
             except Exception as exc:  # pragma: no cover - websocket errors
                 logger.warning("failed to sync headers to client: %s", exc)
+        # Fork: the pieces that stand wrong, or nothing, so that a page that was away forgets old ones.
+        if self.shared and "board_view" in self.shared:
+            try:
+                self.write_message({"event": "BoardView", "msg": self.shared["board_view"]})
+            except Exception as exc:  # pragma: no cover - websocket errors
+                logger.warning("failed to sync board view to client: %s", exc)
         # If the engine has suggested a move not yet confirmed on the board, send the
         # arrow so this new client shows the same hint as already-connected clients.
         if self.shared and "pending_computer_move" in self.shared:
@@ -2003,7 +2358,7 @@ class EventHandler(WebSocketHandler):
                 _si = {
                     k: v
                     for k, v in self.shared["system_info"].items()
-                    if isinstance(v, (str, int, float, bool, type(None)))
+                    if isinstance(v, (str, int, float, bool, type(None))) or k in ("clock_hands", "clock_times")  # fork
                 }
                 if _si:
                     self.write_message({"event": "SystemInfo", "msg": _si})
@@ -2041,7 +2396,10 @@ class EventHandler(WebSocketHandler):
     def write_to_clients(cls, msg):
         """This is the main event loop message producer for WebDisplay and WebVR"""
         for client in cls.clients:
-            client.write_message(project_message(client.shared or {}, msg))
+            try:
+                client.write_message(project_message(client.shared or {}, msg))
+            except WebSocketClosedError:  # fork: on_close() comes a moment later; the others still get the message
+                logger.debug("a web client has gone")
 
 
 class DGTHandler(ServerRequestHandler):
@@ -2063,8 +2421,19 @@ class DGTHandler(ServerRequestHandler):
 
 
 class InfoHandler(ServerRequestHandler):
+    def initialize(self, shared=None, theme="dark", theme_resolver=None):
+        super().initialize(shared)
+        self.theme = theme
+        self.theme_resolver = theme_resolver
+
     async def get(self, *args, **kwargs):
         action = self.get_argument("action")
+        if action == "get_web_theme":
+            self.set_header("Cache-Control", "no-store")
+            theme_setting = (self.shared or {}).get("theme", self.theme)
+            theme = await _resolve_web_theme(theme_setting, self.theme, self.theme_resolver)
+            self.write({"theme": theme})
+            return
         if action == "get_system_info":
             if "system_info" in self.shared:
                 self.write(self.shared["system_info"])
@@ -2072,7 +2441,7 @@ class InfoHandler(ServerRequestHandler):
             if "ip_info" in self.shared:
                 self.write(self.shared["ip_info"])
         if action == "get_headers":
-            if "headers" in self.shared:
+            if self.shared.get("headers"):
                 self.write(dict(self.shared["headers"]))
         if action == "get_clock_text":
             if "clock_text" in self.shared:
@@ -2093,20 +2462,13 @@ class InfoHandler(ServerRequestHandler):
         if action == "get_voices":
             # Return available speakers for the current language.
             # Speakers are sub-directories of talker/voices/{lang}/.
-            voices_base = os.path.join(os.path.dirname(__file__), "talker", "voices")
             dgttranslate = self.shared.get("dgttranslate")
             if dgttranslate:
                 lang = getattr(dgttranslate, "language", "en")
             else:
                 lang = str(_get_picochess_config().get("language", "en")).lower()
-            lang_dir = os.path.join(voices_base, lang)
-            speakers = []
-            if os.path.isdir(lang_dir):
-                for entry in sorted(os.listdir(lang_dir)):
-                    if os.path.isdir(os.path.join(lang_dir, entry)) and not entry.startswith("."):
-                        speakers.append(entry)
             self.set_header("Content-Type", "application/json")
-            self.write(json.dumps({"lang": lang, "speakers": speakers}))
+            self.write(json.dumps({"lang": lang, "speakers": speakers.names(lang), "added": speakers.added(lang)}))
         if action == "get_current_settings":
             # Return current picker values so the overlay can pre-mark selections.
             settings = {}
@@ -2143,6 +2505,7 @@ class InfoHandler(ServerRequestHandler):
                 from uci.engine_provider import EngineProvider
 
                 settings["engine_menu_sort"] = EngineProvider.engine_menu_sort
+                settings["engine_favorites"] = list(EngineProvider.starred_profile_ids)
                 settings["engine_menu_labels"] = _engine_menu_labels(dgttranslate)
                 # Retro speed (stored as float 0.0–10.0; UI shows as % strings)
                 try:
@@ -2189,8 +2552,8 @@ class InfoHandler(ServerRequestHandler):
                     "on",
                 )
                 # Current voice speakers (stored as "lang:speaker"; missing/None means muted)
-                comp_voice_lang, comp_voice = _voice_parts_from_config(config, "computer-voice")
-                user_voice_lang, user_voice = _voice_parts_from_config(config, "user-voice")
+                comp_voice_lang, comp_voice = _speaking_voice(config, "computer-voice")
+                user_voice_lang, user_voice = _speaking_voice(config, "user-voice")
                 settings["comp_voice"] = comp_voice
                 settings["comp_voice_lang"] = comp_voice_lang
                 settings["user_voice"] = user_voice
@@ -2415,15 +2778,21 @@ class BookHandler(ServerRequestHandler):
 # fork: the piece sets that the web page can draw, see images/pieces
 WEB_PIECE_SETS = ("cburnett", "chessnut", "fantasy", "merida")
 # fork: the boards that the web page can draw, see theme_<name>.css
-WEB_BOARD_THEMES = ("blue", "green", "metal", "natural_wood", "newspaper", "soft", "wood")
+WEB_BOARD_THEMES = ("blue", "green", "metal", "natural_wood", "newspaper", "soft", "wood", "ivory")
+# fork: how the main page looks; "ivory" lies over the page, see static/js/ivory.js
+WEB_LOOKS = ("ivory", "classic")
+
+
+def _web_look(shared) -> str:
+    return appliance.web_look((shared or {}).get("web-look"))
 
 
 async def _resolve_web_theme(theme_setting, fallback_theme, theme_resolver):
     if theme_resolver is None:
         return fallback_theme
-    if theme_resolver.needs_location_lookup(theme_setting):
-        # Location discovery can use blocking network APIs. Keep the first Auto
-        # lookup off the main loop; later page loads are local calculations.
+    if theme_setting == "auto":
+        # A retry can become due during this request. Keep Auto's location I/O
+        # off the main loop even when recent requests used cached coordinates.
         return await asyncio.to_thread(theme_resolver.resolve, theme_setting)
     return theme_resolver.resolve(theme_setting)
 
@@ -2459,23 +2828,15 @@ class ChessBoardHandler(ServerRequestHandler):
         board = self.shared.get("web-board-theme", self.board) if self.shared else self.board
         if board not in WEB_BOARD_THEMES:  # fork: without its style sheet the pieces stand on nothing
             board = "natural_wood"
+        look = _web_look(self.shared)  # fork
+        if self.get_query_argument("look", "") == "classic":  # a browser that is too old for the other one asks for it
+            look = "classic"
         theme_setting = self.shared.get("theme", self.theme) if self.shared else self.theme
         theme = await _resolve_web_theme(theme_setting, self.theme, self.theme_resolver)
         theme_menu_setting = theme_setting if theme_setting in ("auto", "dark", "light", "time") else theme
-        from pgn import ModeInfo
-        import dgt.util as _dgt_util
-
-        _eboard_labels = {
-            _dgt_util.EBoard.DGT: "DGT",
-            _dgt_util.EBoard.CERTABO: "Certabo",
-            _dgt_util.EBoard.CHESSLINK: "ChessLink",
-            _dgt_util.EBoard.CHESSNUT: "Chessnut",
-            _dgt_util.EBoard.ICHESSONE: "iChessOne",
-            _dgt_util.EBoard.CITRINE: "Novag Citrine",
-            _dgt_util.EBoard.OSA: "Saitek OSA",
-            _dgt_util.EBoard.NOEBOARD: "No e-board",
-        }
-        eboard_name = _eboard_labels.get(ModeInfo.get_eboard_type(), "DGT")
+        if look == "ivory":  # it has its own colours, made for the light style sheets
+            theme = "light"
+        eboard_name = _active_eboard_name()
         variant = self.shared.get("variant", "chess") if self.shared else "chess"
         self.render(
             "web/picoweb/templates/clock.html",
@@ -2483,6 +2844,9 @@ class ChessBoardHandler(ServerRequestHandler):
             theme_setting_json=json.dumps(theme_menu_setting),
             pieces=pieces,
             board=board,
+            look=look,
+            saved_look=_web_look(self.shared),
+            board_hints=way_of_hints(self.shared or {}),
             web_speech=web_speech,
             web_speech_fallback=web_speech_fallback,
             web_audio_backend=web_audio_backend,
@@ -2517,10 +2881,8 @@ class RetroClockHandler(ServerRequestHandler):
 
     def get(self):
         self.set_header("Cache-Control", "no-store")
-        artwork = self.get_query_argument("artwork", "")
-        if artwork not in ("original", "limited"):
-            artwork = ""
-        self.render("web/picoweb/templates/retro_clock.html", theme=self.theme, artwork=artwork)
+        # Fork: the photos of the DGT 3000 are gone; an old address with ?artwork= shows the drawn clock.
+        self.render("web/picoweb/templates/retro_clock.html", theme=self.theme)
 
 
 class HelpHandler(ServerRequestHandler):
@@ -2531,24 +2893,55 @@ class HelpHandler(ServerRequestHandler):
         self.render("web/picoweb/templates/help.html", theme=self.theme)
 
 
-class _LicensesHandler(ServerRequestHandler):
-    """What the pages about licences share: the theme and the language."""
+def _pick(pair, language: str) -> str:
+    """A (German, English) pair of the licence pages in the language of the page."""
+    return page_words.say(pair[0], pair[1], language)
 
-    def initialize(self, theme="dark"):
+
+def _note(note: dict, language: str) -> str:
+    return page_words.say(note["de"], note["en"], language)
+
+
+def _notice(language: str) -> str:
+    if language in ("de", "en"):
+        return licenses.notice(language)
+    return page_words.say(licenses.notice("de"), licenses.notice("en"), language)
+
+
+class _LicensesHandler(ServerRequestHandler):
+    """What the pages about licences share: the theme, the look and the language."""
+
+    def initialize(self, theme="dark", shared=None):
         self.theme = theme
+        self.shared = shared
 
     def language(self) -> str:
         language = self.get_query_argument("lang", "") or appliance.ini_setting(Path(__file__).parent, "language", "en")
-        return "de" if language == "de" else "en"
+        return page_words.language(language)
 
     def words(self, language: str) -> dict:
-        return dict(theme=self.theme, language=language, text=lambda key: licenses.pick(licenses.PAGE[key], language))
+        return dict(
+            theme=self.theme,
+            look=_web_look(self.shared),
+            language=language,
+            text=lambda key: _pick(licenses.PAGE[key], language),
+        )
 
     def render_plain(self, language: str, heading: str, content: str) -> None:
         """One text with the ways back; the display of the appliance has no other."""
         self.render(
             "web/picoweb/templates/licenses_text.html", heading=heading, content=content, **self.words(language)
         )
+
+
+class WordsHandler(tornado.web.RequestHandler):
+    """The words of the sub pages in the language of PicoChess, see web/words."""
+
+    def get(self):
+        setting = self.get_query_argument("lang", "") or appliance.ini_setting(Path(__file__).parent, "language", "en")
+        self.set_header("Content-Type", "text/javascript; charset=utf-8")
+        self.set_header("Cache-Control", "no-cache")
+        self.write(page_words.script(page_words.language(setting)))
 
 
 class LicensesPageHandler(_LicensesHandler):
@@ -2559,18 +2952,19 @@ class LicensesPageHandler(_LicensesHandler):
         try:
             page = self.render_string(
                 "web/picoweb/templates/licenses.html",
-                pick=licenses.pick,
+                pick=_pick,
+                note=_note,
                 names=licenses.SECTIONS,
                 statuses=licenses.STATUS,
                 sections=licenses.sections(),
-                notice=licenses.notice(language),
+                notice=_notice(language),
                 all_texts=licenses.text_names(),
                 **self.words(language),
             )
         except (OSError, ValueError, KeyError, TypeError) as error:  # a damaged or missing list
             logger.warning("the list of licences cannot be shown: %r", error)
-            broken = licenses.pick(licenses.PAGE["broken"], language)
-            self.render_plain(language, licenses.pick(licenses.PAGE["title"], language), broken)
+            broken = _pick(licenses.PAGE["broken"], language)
+            self.render_plain(language, _pick(licenses.PAGE["title"], language), broken)
             return
         self.finish(page)
 
@@ -2587,6 +2981,7 @@ class LicenseTextHandler(_LicensesHandler):
 
 def _render_manual_inline(text: str) -> str:
     escaped = html_lib.escape(text)
+    escaped = re.sub(r"\*\*([^*]+)\*\*", r"<strong>\1</strong>", escaped)  # fork: bold, else the stars show
     return re.sub(r"`([^`]+)`", r"<code>\1</code>", escaped)
 
 
@@ -2664,8 +3059,17 @@ def _render_manual_markdown(markdown_text: str) -> str:
 
 
 class ManualHandler(ServerRequestHandler):
+    def initialize(self, name: str = "user-manual", fallback: str = "en-GB"):  # fork: the short manual too
+        self.manual, self.fallback = name, fallback
+
     def get(self):
-        manual_path = os.path.join(os.path.dirname(__file__), "manual", "user-manual-en-GB.md")
+        # fork: the manual in the language of PicoChess, where there is one; English otherwise
+        setting = appliance.ini_setting(Path(__file__).parent, "language", "en")
+        language = page_words.language(setting)
+        manual_path = os.path.join(os.path.dirname(__file__), "manual", f"{self.manual}-{language}.md")
+        if not os.path.isfile(manual_path):
+            language = self.fallback
+            manual_path = os.path.join(os.path.dirname(__file__), "manual", f"{self.manual}-{language}.md")
         try:
             with open(manual_path, "r", encoding="utf-8") as manual_file:
                 manual_markdown = manual_file.read()
@@ -2676,12 +3080,13 @@ class ManualHandler(ServerRequestHandler):
 
         self.set_header("Content-Type", "text/html; charset=utf-8")
         self.write(
-            """<!doctype html>
-<html lang="en-GB">
+            f"""<!doctype html>
+<html lang="{language}">"""
+            """
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PicoChess Web Client User Manual</title>
+""" + f"<title>{html_lib.escape(manual_markdown.splitlines()[0].lstrip('# '))}</title>" + """
 <style>
 :root { color-scheme: light; }
 body {
@@ -2694,7 +3099,7 @@ body {
   margin: 0 auto;
   padding: 40px 28px 72px;
 }
-h1 { font-size: 2.25rem; line-height: 1.15; margin: 0 0 0.4em; }
+h1 { font-size: 2.25rem; line-height: 1.15; margin: 0 0 0.4em; overflow-wrap: break-word; hyphens: auto; }
 h2 { font-size: 1.55rem; margin: 2.2em 0 0.55em; border-top: 1px solid #ddd; padding-top: 0.9em; }
 h3 { font-size: 1.15rem; margin: 1.55em 0 0.25em; }
 p { margin: 0.55em 0 0.9em; }
@@ -2747,7 +3152,9 @@ function closeManual() {
 </head>
 <body>
 <div class="manual-topbar">
-<button class="manual-close" type="button" onclick="closeManual()">Close manual</button>
+<button class="manual-close" type="button" onclick="closeManual()">"""
+            + page_words.say("Anleitung schließen", "Close manual", setting)
+            + """</button>
 </div>
 """
             + _render_manual_markdown(manual_markdown)
@@ -2769,49 +3176,6 @@ def _lichess_fair_play_lock(shared: dict | None) -> bool:
     return bool(_lichess_status(shared).get("enabled") or _appboard_status(shared).get("enabled"))
 
 
-LICHESS_ACTIONS = (
-    "on",
-    "off",
-    "seek",
-    "cancel_seek",
-    "resign",
-    "abort",
-    "draw",
-    "draw_no",
-    "takeback_yes",
-    "takeback_no",
-    "challenge_yes",
-    "challenge_no",
-)
-
-
-class LichessPageHandler(ServerRequestHandler):
-    """The Lichess control page for the phone browser."""
-
-    def initialize(self, theme="dark", shared=None):
-        self.theme = theme
-        self.shared = shared
-
-    def get(self):
-        from lichess import SEEK_PRESETS
-        from lichess.texts import PAGE_MESSAGES_DE
-
-        self.render(
-            "web/picoweb/templates/lichess.html",
-            theme=self.theme,
-            presets=[{"label": label, "minutes": minutes, "increment": increment} for label, minutes, increment in SEEK_PRESETS],
-            # as a script value: nothing in it may end the script element
-            messages_de=json.dumps(PAGE_MESSAGES_DE, ensure_ascii=False).replace("<", "\\u003c"),
-        )
-
-
-class LichessStatusHandler(ServerRequestHandler):
-    def get(self):
-        self.set_header("Content-Type", "application/json")
-        self.set_header("Cache-Control", "no-store")
-        self.write(_lichess_status(self.shared))
-
-
 def _request_from_another_site(request) -> bool:
     """Return whether a browser sent this request from a page of another web site.
 
@@ -2824,29 +3188,6 @@ def _request_from_another_site(request) -> bool:
         return False
     host = str(request.headers.get("Host") or "").strip().lower()
     return urlsplit(origin).netloc.lower() != host or not host
-
-
-class LichessActionHandler(ServerRequestHandler):
-    async def post(self):
-        if _request_from_another_site(self.request):
-            self.set_status(403)
-            self.write({"success": False, "error": "request from another web site"})
-            return
-        action = self.get_argument("action", "")
-        if action not in LICHESS_ACTIONS:
-            self.set_status(400)
-            self.write({"success": False, "error": "unknown action"})
-            return
-        try:
-            minutes = int(self.get_argument("minutes", "0"))
-            increment = int(self.get_argument("increment", "0"))
-        except ValueError:
-            self.set_status(400)
-            self.write({"success": False, "error": "invalid clock"})
-            return
-        rated = _truthy_web_arg(self.get_argument("rated", "false"))
-        await Observable.fire(Event.LICHESS(action=action, minutes=minutes, increment=increment, rated=rated))
-        self.write({"success": True})
 
 
 def _appboard_status(shared: dict | None) -> dict:
@@ -2866,6 +3207,8 @@ APPBOARD_REFUSES = frozenset(
         "pause_resume",
         "restore_position_checkpoint",
         "resign_game",
+        "offer_draw",
+        "screen_play",
         "set_position",
         "pgn_replay",
         "save_game",
@@ -2885,8 +3228,14 @@ APPBOARD_REFUSES = frozenset(
         "rsound",
         "rdisplay",
         "rwindow",
+        "rview",
+        "show_artwork",
     }
 )
+
+
+# Fork: on Lichess these belong to the user whose account plays, see lichess/web.py
+LICHESS_PLAYERS_ONLY = APPBOARD_REFUSES | {"promotion", "clockbutton", "command"}
 
 
 class AppBoardPageHandler(ServerRequestHandler):
@@ -2903,9 +3252,12 @@ class AppBoardPageHandler(ServerRequestHandler):
         messages = {message: (message, german) for message, german in PAGE_MESSAGES_DE.items()} | REASONS
         if appliance.installed():
             messages["no helper"] = NO_HELPER_YET
+        setting = appliance.ini_setting(Path(__file__).parent, "language", "en")
         self.render(
             "web/picoweb/templates/appboard.html",
+            language=page_words.language(setting),
             theme=self.theme,
+            look=_web_look(self.shared),
             boards=[{"key": key, "label": board.label} for key, board in BOARDS.items()],
             # as a script value: nothing in it may end the script element
             messages=json.dumps(messages, ensure_ascii=False).replace("<", "\\u003c"),
@@ -2935,12 +3287,16 @@ class AppBoardActionHandler(ServerRequestHandler):
             self.set_status(400)
             self.write({"success": False, "error": "unknown action"})
             return
+        if action == "on" and not may_start(self, self.shared):
+            return
         await Observable.fire(Event.APPBOARD(action=action, value=self.get_argument("value", "")[:20], from_clock=False))
         self.write({"success": True})
 
 
 class UploadPageHandler(tornado.web.RequestHandler):
     def get(self):
+        if not _require_auth_if_remote(self, "Upload Area"):  # fork: before a file is chosen, not after
+            return
         self.render("web/picoweb/templates/upload.html")
 
 
@@ -2948,23 +3304,25 @@ class SettingsPageHandler(tornado.web.RequestHandler):
     def initialize(self, theme="dark"):
         self.theme = theme
 
-    def get(self):
+    async def get(self):
         if not _require_auth_if_remote(self, "Settings"):
             return
-        self.render("web/picoweb/templates/settings.html", theme=self.theme)
+        self.render("web/picoweb/templates/settings.html", theme=self.theme, appliance=appliance.installed())
 
 
 class SettingsDataHandler(ServerRequestHandler):
-    def get(self):
+    async def get(self):
         if not _require_auth_if_remote(self, "Settings"):
             return
         _, _, entries, _ = _load_ini_entries()
+        language = appliance.ini_setting(Path(__file__).parent, "language", "en")
+        translated = settings_help.explanations(language)  # fork: English is what the ini file says itself
         payload = [
             {
                 "key": item["key"],
                 "value": item["value"],
                 "enabled": item["enabled"],
-                "help": item.get("help", ""),
+                "help": translated.get(item["key"], item.get("help", "")),
             }
             for item in entries
         ]
@@ -2976,7 +3334,7 @@ class SettingsSaveHandler(ServerRequestHandler):
     def initialize(self, shared=None):
         self.shared = shared
 
-    def post(self):
+    async def post(self):
         if not _require_auth_if_remote(self, "Settings"):
             return
         try:
@@ -3065,6 +3423,20 @@ class SettingsSaveHandler(ServerRequestHandler):
             if web_board_theme_entry and web_board_theme_entry["enabled"]:
                 self.shared["web-board-theme"] = web_board_theme_entry["value"]
 
+            look_entry = entries_by_key.get("web-look")  # fork
+            if look_entry:
+                self.shared["web-look"] = look_entry["value"] if look_entry["enabled"] else ""
+
+            hints_entry = entries_by_key.get("board-hints")  # fork
+            if hints_entry and hints_entry["enabled"]:
+                self.shared["board-hints"] = hints_entry["value"]
+
+            below_entry = entries_by_key.get("player-below")  # fork
+            if below_entry:
+                below = player_is_below(below_entry["value"] if below_entry["enabled"] else True)
+                self.shared.setdefault("system_info", {})["player_below"] = below
+                EventHandler.write_to_clients({"event": "SystemInfo", "msg": {"player_below": below}})
+
             theme_entry = entries_by_key.get("theme")
             if theme_entry and theme_entry["enabled"]:
                 self.shared["theme"] = theme_entry["value"]
@@ -3088,14 +3460,33 @@ class SettingsSaveHandler(ServerRequestHandler):
                 self.shared.setdefault("system_info", {})["web_audio_backend_remote"] = enabled
                 EventHandler.write_to_clients({"event": "SystemInfo", "msg": {"web_audio_backend_remote": enabled}})
 
+            choices = self.shared.get("announcements")  # fork
+            for name, (key, values) in ANNOUNCEMENTS.items():
+                if choices and key in entries_by_key:
+                    entry = entries_by_key[key]
+                    value = str(entry["value"]).strip().lower() if entry["enabled"] else values[0]
+                    words = {"yes": "true", "1": "true", "on": "true", "no": "false", "0": "false", "off": "false"}
+                    choices.set(name, words.get(value, value))
+            new, old = (entries_by_key.get(key) for key in (ANNOUNCEMENTS["moves"][0], OLD_OWN_MOVES))
+            if choices and old and old["enabled"] and not (new and new["enabled"]):
+                choices.set("moves", moves_from_own(old["value"]))  # a file from before "announce-moves"
+
+            hands = self.shared.get("clock_hands")  # fork
+            for key, name, unset in (("web-clock", "face", "digits"), ("web-clock-sounds", "sounds", "gong")):
+                if hands and key in entries_by_key:
+                    entry = entries_by_key[key]
+                    hands.set(name, entry["value"] if entry["enabled"] else unset)
+
         self.set_header("Content-Type", "application/json")
         self.write({"status": "ok"})
 
 
 class WifiSetupPageHandler(tornado.web.RequestHandler):
     def get(self):
-        allow_unauth = _allow_onboard_without_auth()
-        if not allow_unauth or not _is_private_request(self.request):
+        if appliance.installed():
+            self.redirect("/network")  # fork, see appliance/network.py
+            return
+        if not _onboard_is_open(self):
             if not _require_auth_if_remote(self, "WiFi Setup"):
                 return
         self.render("web/picoweb/templates/onboard.html")
@@ -3103,8 +3494,11 @@ class WifiSetupPageHandler(tornado.web.RequestHandler):
 
 class WifiSetupHandler(ServerRequestHandler):
     async def post(self):
-        allow_unauth = _allow_onboard_without_auth()
-        if not allow_unauth or not _is_private_request(self.request):
+        if appliance.installed():  # fork: /network does it, without a password in the list of processes
+            self.set_status(403)
+            self.write({"error": "Please use the page /network"})
+            return
+        if not _onboard_is_open(self):
             if not _require_auth_if_remote(self, "WiFi Setup"):
                 return
         try:
@@ -3168,12 +3562,11 @@ class WifiSetupHandler(ServerRequestHandler):
 
 class SettingsActionHandler(ServerRequestHandler):
     async def post(self, action: str):
-        allow_unauth = _allow_onboard_without_auth()
-        if action == "wifi-hotspot":
-            if not allow_unauth or not _is_private_request(self.request):
-                if not _require_auth_if_remote(self, "Settings"):
-                    return
-        else:
+        if action == "wifi-hotspot" and appliance.installed():  # fork, see WifiSetupHandler
+            self.set_status(403)
+            self.write({"error": "Please use the page /network"})
+            return
+        if action != "wifi-hotspot" or not _onboard_is_open(self):
             if not _require_auth_if_remote(self, "Settings"):
                 return
         if action not in ("wifi-hotspot", "bt-pair", "bt-fix", "bt-reconnect"):
@@ -3187,10 +3580,10 @@ class SettingsActionHandler(ServerRequestHandler):
             cmd = ["sudo", "-n", "/opt/picochess/pair-phone"]
             timeout = 50
         elif action == "bt-fix":
-            cmd = ["sudo", "-n", "/opt/picochess/Fix_bluetooth.sh"]
+            cmd = ["sudo", "-n", "/usr/local/libexec/picochess/Fix_bluetooth.sh"]
             timeout = 60
         else:  # bt-reconnect
-            cmd = ["sudo", "-n", "/opt/picochess/reconnect-dgt-bt.sh"]
+            cmd = ["sudo", "-n", "/usr/local/libexec/picochess/reconnect-dgt-bt.sh"]
             timeout = 30
         loop = asyncio.get_event_loop()
         try:
@@ -3218,6 +3611,8 @@ class WebServer:
     ) -> tornado.web.Application:
         """define web pages and their handlers"""
         wsgi_app = tornado.wsgi.WSGIContainer(pw)
+        system_login = _system_login if (shared or {}).get("web-system-login") else None
+        guard = Guard(shared, _request_from_another_site, system_login)  # fork: who may do what, see docs/accounts.md
         handlers: list[Any] = [
             (
                 r"/",
@@ -3233,25 +3628,28 @@ class WebServer:
             (r"/clock", RetroClockHandler, dict(theme=theme, shared=shared)),
             (r"/event", EventHandler, dict(shared=shared)),
             (r"/dgt", DGTHandler, dict(shared=shared)),
-            (r"/info", InfoHandler, dict(shared=shared)),
+            (r"/info", InfoHandler, dict(shared=shared, theme=theme, theme_resolver=theme_resolver)),
             (r"/book", BookHandler, dict(shared=shared)),
+            (r"/words.js", WordsHandler),
             (r"/help", HelpHandler, dict(theme=theme)),
-            (r"/licenses", LicensesPageHandler, dict(theme=theme)),
-            (r"/licenses/text/([A-Za-z0-9._-]+)", LicenseTextHandler, dict(theme=theme)),
+            (r"/licenses", LicensesPageHandler, dict(theme=theme, shared=shared)),
+            (r"/licenses/text/([A-Za-z0-9._-]+)", LicenseTextHandler, dict(theme=theme, shared=shared)),
+            (r"/manual/short", ManualHandler, dict(name="short-manual", fallback="en")),  # fork
             (r"/manual/?", ManualHandler),
             (r"/manual/user-manual-en-GB.html", ManualHandler),
             (r"/channel", ChannelHandler, dict(shared=shared)),
             (r"/appboard", AppBoardPageHandler, dict(theme=theme, shared=shared)),
             (r"/appboard/status", AppBoardStatusHandler, dict(shared=shared)),
             (r"/appboard/action", AppBoardActionHandler, dict(shared=shared)),
-            (r"/lichess", LichessPageHandler, dict(theme=theme, shared=shared)),
-            (r"/lichess/status", LichessStatusHandler, dict(shared=shared)),
-            (r"/lichess/action", LichessActionHandler, dict(shared=shared)),
         ]
+        if "event_api" in shared:
+            from event_api import ObserverSocket
+
+            handlers.append((r"/api/v1/events", ObserverSocket, dict(feed=shared["event_api"])))
         if UploadHandler is not None:
             handlers.extend(
                 [
-                    (r"/upload-pgn", UploadHandler),
+                    (r"/upload-pgn", UploadHandler, {"shared": shared}),
                     (r"/upload", UploadPageHandler),
                 ]
             )
@@ -3276,12 +3674,22 @@ class WebServer:
         handlers.extend(
             chess_clock_handlers(ServerRequestHandler, shared, _require_auth_if_remote, _request_from_another_site)
         )
+        handlers.extend(
+            trainer_handlers(ServerRequestHandler, shared, guard.user, _request_from_another_site, guard.only, guard.me, guard)
+        )
+        handlers.extend(account_handlers(ServerRequestHandler, shared, guard, _request_from_another_site))
+        handlers.extend(
+            lichess_handlers(ServerRequestHandler, shared, guard, _request_from_another_site, _web_look, theme)
+        )
+        handlers.extend(control_handlers(ServerRequestHandler, shared, _request_from_another_site))
         handlers.append((r".*", tornado.web.FallbackHandler, {"fallback": wsgi_app}))
-        return tornado.web.Application(handlers, transforms=[ApplianceTransform])
+        return tornado.web.Application(handlers, transforms=[ApplianceTransform, LoginTransform], guard=guard)
 
 
 class WebVr(DgtIface):
     """Handle the web (clock) communication."""
+
+    black_left = False  # fork: with the board turned round ("B" in front) the left time of a clock is that of Black
 
     def __init__(self, shared, dgtboard: EBoardProtocol, loop: asyncio.AbstractEventLoop):
         super(WebVr, self).__init__(dgtboard, loop)
@@ -3345,8 +3753,26 @@ class WebVr(DgtIface):
             Message.DGT_CLOCK_TIME(time_left=self.l_time, time_right=self.r_time, connect=True, dev="web")
         )
         self._display_time(self.l_time, self.r_time)
+        hands = self.shared.get("clock_hands")  # fork: the clock with hands ticks
+        if hands and elapsed and self.side_running != ClockSide.NONE:
+            left = self.side_running == ClockSide.LEFT
+            time_left = self.l_time if left else self.r_time
+            if time_left:
+                hands.tick(left != self.black_left, time_left)
+
+    def _note_times(self):
+        """Fork: a page that is opened while the clock shows a text learns the times from the system info."""
+        sides = {"white": self.l_time, "black": self.r_time}
+        if self.black_left:
+            sides = {"white": self.r_time, "black": self.l_time}
+        if max(sides.values()) >= 3600 * 10:
+            return  # not known yet, see _display_time()
+        self.shared.setdefault("system_info", {})["clock_times"] = {
+            side: "{}:{:02d}.{:02d}".format(*hms_time(left)) for side, left in sides.items()
+        }
 
     def _display_time(self, time_left: int, time_right: int):
+        self._note_times()  # fork
         if time_left >= 3600 * 10 or time_right >= 3600 * 10:
             logger.debug("time values not set - abort function")
             return False
@@ -3358,11 +3784,15 @@ class WebVr(DgtIface):
                 text_r = "{}:{:02d}.{:02d}".format(r_hms[0], r_hms[1], r_hms[2])
                 icon_d = "fa-caret-right" if self.side_running == ClockSide.RIGHT else "fa-caret-left"
                 left_running = self.side_running == ClockSide.LEFT
+                l_colour, r_colour = "ctime-white", "ctime-black"  # fork: whose time it is, for web-look = ivory
             else:
                 text_r = "{}:{:02d}.{:02d}".format(l_hms[0], l_hms[1], l_hms[2])
                 text_l = "{}:{:02d}.{:02d}".format(r_hms[0], r_hms[1], r_hms[2])
                 icon_d = "fa-caret-right" if self.side_running == ClockSide.LEFT else "fa-caret-left"
                 left_running = self.side_running == ClockSide.RIGHT
+                l_colour, r_colour = "ctime-black", "ctime-white"
+            if self.black_left:
+                l_colour, r_colour = r_colour, l_colour
             if self.side_running == ClockSide.NONE:
                 icon_d = "fa-sort"
                 l_cls, r_cls = "ctime-l", "ctime-r"
@@ -3370,9 +3800,9 @@ class WebVr(DgtIface):
                 l_cls = "ctime-l ctime-active" if left_running else "ctime-l ctime-inactive"
                 r_cls = "ctime-r ctime-active" if not left_running else "ctime-r ctime-inactive"
             text = (
-                f'<span class="{l_cls}">{text_l}</span>'
+                f'<span class="{l_cls} {l_colour}">{text_l}</span>'
                 f'<i class="fa {icon_d}"></i>'
-                f'<span class="{r_cls}">{text_r}</span>'
+                f'<span class="{r_cls} {r_colour}">{text_r}</span>'
             )
             EventHandler.write_to_clients(self._clock_event(text))
             return True
@@ -3416,6 +3846,9 @@ class WebVr(DgtIface):
             return True
         self.clock_show_time = False
         logger.debug("[%s]", text)
+        # fork: the page reads the clock as HTML (the times are markup). A text is not: it can
+        # hold a player or game name from a PGN file.
+        text = html_lib.escape(str(text), quote=False)
         EventHandler.write_to_clients(self._clock_event(text, game_result=bool(getattr(message, "game_result", False))))
         return True
 
@@ -3480,6 +3913,12 @@ class WebVr(DgtIface):
             return True
         self.l_time = time_left
         self.r_time = time_right
+        dgtmenu = self.shared.get("dgtmenu")  # fork
+        self.black_left = bool(dgtmenu and dgtmenu.get_flip_board())
+        self._note_times()
+        hands = self.shared.get("clock_hands")
+        if hands:
+            hands.set_anew(*(reversed if self.black_left else tuple)((time_left, time_right)))
         # CLOCK_SET and CLOCK_START are separate dispatch commands.  During
         # engine/menu setup the latter may be delayed or superseded by a timed
         # text message, leaving the browser on stale unequal values.  A stopped
@@ -3592,6 +4031,8 @@ class WebDisplay(DisplayMsg):
         if "system_info" not in self.shared:
             self.shared["system_info"] = {}
         self.shared["system_info"]["version"] = pico_version
+        self.shared["system_info"]["eboard_name"] = _active_eboard_name()
+        self.shared["system_info"].setdefault("engine_ready_revision", 0)
         self.shared["system_info"].setdefault("position_checkpoint_available", False)
         self.shared["system_info"].setdefault("position_checkpoint_return_mode", None)
 
@@ -3603,6 +4044,20 @@ class WebDisplay(DisplayMsg):
             return
         self.shared["system_info"]["pending_engine_move"] = pending
         EventHandler.write_to_clients({"event": "SystemInfo", "msg": {"pending_engine_move": pending}})
+
+    def _forget_black(self):
+        """Fork: the pages need not wait for the player to get Black any more, see gamekeys.py."""
+        if self.shared.get("system_info", {}).get("black_comes"):
+            self.shared["system_info"]["black_comes"] = False
+            EventHandler.write_to_clients({"event": "SystemInfo", "msg": {"black_comes": False}})
+
+    def _publish_game_over(self):
+        """Fork: tell the pages whether the game has a result, so that they offer nothing that needs a running game."""
+        over = ModeInfo.get_game_ending() != "*"
+        if bool(self.shared.get("system_info", {}).get("game_over")) != over:
+            self._create_system_info()
+            self.shared["system_info"]["game_over"] = over
+            EventHandler.write_to_clients({"event": "SystemInfo", "msg": {"game_over": over}})
 
     def _set_game_started(self, started: bool, force: bool = False):
         """Publish the active-game lifecycle state used by the web client."""
@@ -3950,8 +4405,25 @@ class WebDisplay(DisplayMsg):
             except IndexError:
                 return chess.Move.null().uci()
 
+        def _give_name() -> bool:
+            """Fork: show who plays now; returns whether it is somebody else."""
+            renamed = playername.give_name(self.shared, message)
+            if renamed:
+                WebDisplay.user_elo_sav = renamed["user_elo"]
+                now = {key: self.shared["system_info"].get(key) for key in renamed}  # in OBSERVE two others play
+                EventHandler.write_to_clients({"event": "SystemInfo", "msg": now})
+            return bool(renamed)
+
         # switch-case
-        if isinstance(message, Message.START_NEW_GAME):
+        if isinstance(message, Message.PLAYER_NAME):  # fork: who has signed in, see presence.py
+            if _give_name():
+                _build_headers()
+                _send_headers()
+
+        elif isinstance(message, Message.START_NEW_GAME):
+            renamed = _give_name()  # fork: somebody else plays now
+            if message.game.ply():
+                self._forget_black()  # fork: a game was loaded instead of beginning one with Black
             # Clear stale analysis so clients don't keep showing the previous
             # position's engine lines while waiting for fresh analysis output.
             self.analysis_state = {"depth": None, "score": None, "mate": None, "pv": None, "fen": None}
@@ -3962,11 +4434,11 @@ class WebDisplay(DisplayMsg):
             self.starttime = datetime.datetime.now().strftime("%H:%M:%S")
             if ModeInfo.get_pgn_mode():
                 keep_these_headers = self.shared["headers"]
-            elif message.newgame:
+            elif message.newgame or renamed:
                 keep_these_headers = None
             else:
                 # #78 and #55 just a new position, keep headers
-                keep_these_headers = self.shared["headers"]
+                keep_these_headers = self.shared.get("headers")
             pgn_str = _transfer(message.game, keep_these_headers)
             fen = _oldstyle_fen(message.game) if message.game.move_stack else message.game.fen()
             result = {
@@ -3982,7 +4454,7 @@ class WebDisplay(DisplayMsg):
             self._set_pending_engine_move(False)
             self.shared["last_dgt_move_msg"] = result
             EventHandler.write_to_clients(result)
-            if message.newgame:
+            if message.newgame or renamed:
                 # issue #55 - dont reset headers if its not a real new game
                 _build_headers()
                 _send_headers()
@@ -4019,13 +4491,20 @@ class WebDisplay(DisplayMsg):
                 "rspeed" in message.info and message.info["rspeed"] != self.shared["system_info"].get("rspeed")
             )
             self.shared["system_info"].update(message.info)
+            playername.note_news(self.shared, message.info)  # fork
             # Let the web client know whether a physical board is connected so it
             # can make the diagram read-only when appropriate.
-            self.shared["system_info"]["has_board"] = ModeInfo.get_eboard_type() != EBoardType.NOEBOARD
+            self.shared["system_info"]["has_board"] = board_counts(self.shared)  # fork: or the moves are made on the page
+            if "rdisplay" in message.info:
+                EventHandler.write_to_clients({"event": "SystemInfo", "msg": {"rdisplay": message.info["rdisplay"]}})
+            if "language" in message.info:  # fork: chosen in the menu of the clock
+                EventHandler.write_to_clients({"event": "SystemInfo", "msg": {"language": message.info["language"]}})
+                if len(message.info) == 1:
+                    return  # the names below may be those of the players of an observed game, not to be kept
             # store old/original values of everything from start
-            if "engine_name" in self.shared["system_info"]:
-                WebDisplay.engine_name = self.shared["system_info"]["engine_name"]
-                self.shared["system_info"]["old_engine"] = self.shared["system_info"]["engine_name"]
+            if "engine_name" in message.info:
+                WebDisplay.engine_name = message.info["engine_name"]
+                self.shared["system_info"]["old_engine"] = WebDisplay.engine_name
             if "engine_elo" in self.shared["system_info"]:
                 WebDisplay.engine_elo_sav = self.shared["system_info"]["engine_elo"]
             if "rspeed" in self.shared["system_info"]:
@@ -4052,6 +4531,7 @@ class WebDisplay(DisplayMsg):
 
         elif isinstance(message, Message.ENGINE_READY):
             self._create_system_info()
+            self.shared["system_info"]["engine_ready_revision"] += 1
             WebDisplay.engine_name = message.engine_name
             self.shared["system_info"]["old_engine"] = self.shared["system_info"]["engine_name"] = message.engine_name
             WebDisplay.engine_elo_sav = self.shared["system_info"]["engine_elo"] = message.eng["elo"]
@@ -4072,11 +4552,16 @@ class WebDisplay(DisplayMsg):
                     "event": "SystemInfo",
                     "msg": {
                         **_current_engine_metadata(self.shared),
+                        "engine_ready": True,  # fork: a new game may wait for it, see game-keys.js
                         "is_mame": message.is_mame,
                         "mame_capabilities": dict(message.mame_capabilities),
                     },
                 }
             )
+
+        elif isinstance(message, Message.ENGINE_FAIL):  # fork: the engine of before goes on
+            metadata = _current_engine_metadata(self.shared)
+            EventHandler.write_to_clients({"event": "SystemInfo", "msg": {**metadata, "engine_ready": False}})
 
         elif isinstance(message, Message.STARTUP_INFO):
             self.shared["game_info"] = message.info.copy()
@@ -4235,6 +4720,8 @@ class WebDisplay(DisplayMsg):
             _pm_str = "user_white" if message.play_mode == PlayMode.USER_WHITE else "user_black"
             self.shared["system_info"]["play_mode"] = _pm_str
             EventHandler.write_to_clients({"event": "SystemInfo", "msg": {"play_mode": _pm_str}})
+            if _pm_str == "user_black":
+                self._forget_black()  # fork: it has come
 
         elif isinstance(message, Message.TIME_CONTROL):
             self._create_game_info()
@@ -4269,13 +4756,15 @@ class WebDisplay(DisplayMsg):
                     if ModeInfo.get_clock_side() == "left":
                         _tl_str = "{}:{:02d}.{:02d}".format(_l[0], _l[1], _l[2])
                         _tr_str = "{}:{:02d}.{:02d}".format(_r[0], _r[1], _r[2])
+                        _l_colour, _r_colour = "ctime-white", "ctime-black"  # fork
                     else:
                         _tr_str = "{}:{:02d}.{:02d}".format(_l[0], _l[1], _l[2])
                         _tl_str = "{}:{:02d}.{:02d}".format(_r[0], _r[1], _r[2])
+                        _l_colour, _r_colour = "ctime-black", "ctime-white"
                     _text = (
-                        f'<span class="ctime-l">{_tl_str}</span>'
+                        f'<span class="ctime-l {_l_colour}">{_tl_str}</span>'
                         f'<i class="fa fa-sort"></i>'
-                        f'<span class="ctime-r">{_tr_str}</span>'
+                        f'<span class="ctime-r {_r_colour}">{_tr_str}</span>'
                     )
                     EventHandler.write_to_clients(_clock_event(self.shared, _text, running=False))
             except Exception:
@@ -4638,11 +5127,15 @@ class WebDisplay(DisplayMsg):
                 # asyncio.create_task(self.task(message))
                 try:
                     await self.task(message)
+                    if "event_api" in self.shared:
+                        self.shared["event_api"].publish(message, self.shared.get("picotutor"))
                 except asyncio.CancelledError:
                     raise
                 except Exception:
                     logger.exception("WebDisplay: unhandled exception processing %s", message)
+                self._publish_game_over()  # fork
                 self.msg_queue.task_done()
-                await asyncio.sleep(0.05)  # balancing message queues
+                # balancing message queues; a backlog only yields, so bursts do not lag 50 ms per message
+                await asyncio.sleep(0.05 if self.msg_queue.empty() else 0)
         except asyncio.CancelledError:
             logger.debug("WebDisplay msg_queue cancelled")

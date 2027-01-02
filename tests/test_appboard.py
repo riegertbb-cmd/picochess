@@ -37,6 +37,7 @@ import tornado.testing
 
 import tests.test_dgt_display as display_tests
 import tests.test_menu as menu_tests
+from announcements import Announcements
 from appboard.boards import BOARDS
 from appboard.clock import MENU_ITEMS, NOTICES
 from appboard.host import ANNOUNCE, NO_PIECES, STATE_TEXTS, AppBoardHostMixin, appboard_on
@@ -343,6 +344,56 @@ class SessionTest(unittest.IsolatedAsyncioTestCase):
         self.helper.hang_up()
         await until(lambda: ("state", "error", "helper gone") in self.listener.news)
 
+    async def test_a_helper_that_died_is_started_again(self):
+        with patch("appboard.session.RETRY_AFTER", (0.01, 0.01)):
+            await self.board.start("pegasus", START, "My board", False)
+            await until(lambda: len(self.helper.requests) == 1)
+            self.board.set_placement(AFTER_E4)
+            await until(lambda: len(self.helper.requests) == 2)
+            self.helper.hang_up()
+            await until(lambda: len(self.helper.requests) == 3)
+            again = {"do": "start", "board": "pegasus", "placement": AFTER_E4, "name": "My board", "classic": False}
+            self.assertEqual(self.helper.requests[-1], again)
+            self.helper.state("waiting")
+            await until(lambda: self.board.state == "waiting")
+            self.helper.hang_up()
+            await until(lambda: len(self.helper.requests) == 4)
+            with self.assertLogs("appboard.session", "WARNING"):  # the tries are used up
+                self.helper.hang_up()
+                await until(lambda: self.board.state == "error" and not self.board._gone.is_set())
+                await asyncio.sleep(0.05)
+            self.assertEqual((len(self.helper.requests), self.board.reason), (4, "helper gone"))
+
+    async def test_a_helper_that_ran_for_long_gets_all_tries_again(self):
+        with patch("appboard.session.RETRY_AFTER", (0.01,)), patch("appboard.session.STEADY_TIME", -1):
+            await self.board.start("pegasus", START)
+            for number in range(1, 4):
+                await until(lambda: len(self.helper.requests) == number)
+                self.helper.hang_up()
+            await until(lambda: len(self.helper.requests) == 4)
+
+    async def test_a_helper_that_ran_for_long_and_cannot_be_reached_any_more_is_given_up(self):
+        with patch("appboard.session.RETRY_AFTER", (0.001, 0.001)), patch("appboard.session.STEADY_TIME", 0.2):
+            await self.board.start("pegasus", START)
+            await until(lambda: self.helper.requests)
+            await asyncio.sleep(0.25)
+            with patch.object(self.board._link, "open", AsyncMock(side_effect=OSError("no socket"))) as opened:
+                with self.assertLogs("appboard.session", "WARNING"):
+                    self.helper.hang_up()
+                    await until(lambda: opened.await_count >= 2 and not self.board._gone.is_set())
+                await asyncio.sleep(0.05)
+                self.assertEqual((2, "error"), (opened.await_count, self.board.state))
+
+    async def test_no_try_after_switching_off(self):
+        with patch("appboard.session.RETRY_AFTER", (0.05,)):
+            await self.board.start("pegasus", START)
+            await until(lambda: self.helper.requests)
+            self.helper.hang_up()
+            await until(lambda: self.board.state == "error")
+            await self.board.stop()
+            await asyncio.sleep(0.1)
+        self.assertEqual((self.board.state, len(self.helper.requests)), ("off", 1))
+
     async def test_nonsense_from_the_helper_does_no_harm(self):
         await self.board.start("pegasus", START)
         await until(lambda: self.helper.requests)
@@ -499,6 +550,15 @@ class HostTest(unittest.IsolatedAsyncioTestCase):
         await until(lambda: self.helper.requests)
         self.helper.state("connected")
         await until(lambda: "appboard_connected" in self.texts())
+
+    async def test_a_retro_computer_that_waits_for_its_starting_position_waits_no_longer(self):
+        cleared = []
+        self.host._clear_set_position_ack = lambda: cleared.append(True)
+        await self.host._appboard_suspend_game()
+        self.assertEqual(cleared, [])
+        self.host.state.set_position_ack_mame_start = True
+        await self.host._appboard_suspend_game()
+        self.assertEqual(cleared, [True])  # process_fen() would wait for the starting position for ever
 
     async def test_switching_on_puts_the_game_to_rest(self):
         self.host.placement = AFTER_E4
@@ -1076,7 +1136,7 @@ class ClockTest(unittest.IsolatedAsyncioTestCase):
         await self.show("appboard_connected")
         for placement in (START, "8/8/8/8/3K4/4k3/8/8", "rnbqkbnr/pppppppp/8/q7/8/8/PPPPPPPP/RNBQKBNR"):
             self.fired.clear()
-            await self.display._process_fen(placement, False)
+            await self.display._process_fen(Message.DGT_FEN(fen=placement, raw=False))
             self.assertEqual([type(event) for event in self.fired], [Event.FEN])
             self.assertEqual(self.fired[0].fen, placement)
             self.assertTrue(self.display.have_seen_a_fen)  # commands are only taken after a first position
@@ -1175,6 +1235,11 @@ class VoiceTest(unittest.TestCase):
         talker.talk = AsyncMock()
         talker.talk_if_recorded = lambda clip: talker.talk([clip])
         talker.say_last_move = lambda game: [game.peek().uci()]
+        talker.say_state = lambda game: []
+        talker._lacks_one = lambda needed, dev: False
+        talker.announcements = Announcements({"system_info": {}})
+        for name in "say_move", "say_needed", "_tell_needed":
+            setattr(talker, name, getattr(PicoTalkerDisplay, name).__get__(talker))
         asyncio.run(PicoTalkerDisplay.process_picotalker_messages(talker, Message.APPBOARD(**fields)))
         return [call.args[0] for call in talker.talk.await_args_list]
 
@@ -1224,7 +1289,7 @@ class WebTest(unittest.IsolatedAsyncioTestCase):
     async def _post(self, handler_class, arguments: dict, headers: dict | None = None, shared: dict | None = None):
         handler = Mock()
         handler.request.headers = headers or {"Host": "picochess.local", "Origin": "http://picochess.local"}
-        handler.request.remote_ip = "127.0.0.1"
+        handler.request.remote_ip = handler.request.host_name = "127.0.0.1"
         handler.get_argument.side_effect = lambda name, default="": arguments.get(name, default)
         handler.shared = shared or {}
         with patch("server.Observable.fire", new_callable=AsyncMock) as fire, patch(
@@ -1419,7 +1484,7 @@ class TextTest(unittest.TestCase):
         self.assertEqual(set(CLOCK_TEXTS) - used - {"appboard_menu"}, set())
 
     def test_the_language_of_the_clock(self):
-        for language, text in (("de", "dein Zug"), ("en", "yourmove"), ("nl", "yourmove")):
+        for language, text in (("de", "dein Zug"), ("en", "yourmove"), ("nl", "jouw zet")):
             shown = DgtTranslate("none", 0, language, "version").text("N00_appboard_your_move")
             self.assertEqual(shown.medium_text, text)
 

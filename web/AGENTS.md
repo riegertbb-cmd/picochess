@@ -30,6 +30,33 @@ explicitly requires it.
 - `dgt/display.py`
   - only for DGT board FEN-to-event mapping and clock display behavior
 
+## Text From Outside (Fork)
+
+PGN headers, comments, the games database and player names are written by other people.
+Put them into the page with `textContent`, `.text()` or through `escapeHtml()` in `app.js`,
+never as part of an HTML string. DataTables reads a cell without `render` as HTML. The
+web clock text is HTML (the times are markup): `server.py` escapes texts before they are
+sent (`display_text_on_clock`). `tests/test_web_escape.py` checks these places.
+
+## Language (Fork)
+
+The words that PicoChess itself writes into the PGN stay English there. The page shows them in the chosen
+language with `shownName()` and `headerWord()` in `app.js` (keys `header.*` in `web/game_texts.py`); a new such
+word needs both. The server announces a new language with `SystemInfo`; `picolanguage` and then `picowords`
+tell `clock.html` and `ivory.js` to load their words anew. `tests/test_web_language.py` checks this.
+
+## Words of the Sub Pages (Fork)
+
+The pages beside the main page take their words from `web/words/` (`ui.json`, `trainer.json`, `lektionen.json`,
+served as `/words.js`). Every new or changed sentence needs a row in all six languages there;
+`tests/test_web_words.py` names what is missing. `{n}` and `{all}` stand for numbers only; any other part in braces
+takes every text. What the trainer or `trainer/spieler.py` says in German needs a row as well, also the parts that are
+filled in ("3 Zügen"). The main page is not loaded anew when the language changes: a script on it asks
+`window.picoWords` at the moment it writes, and `picopagewords` tells it to write again.
+The user manual is `manual/user-manual-<language>.md`, English where there is none.
+The explanations of the settings page are in `web/settings_help/<language>.txt`, one line for a setting; English is the
+comment in the ini file itself. A new or changed comment needs its lines there (`tests/test_settings_help.py`).
+
 ## Menu Model
 
 - The new overlay menu replaces the old web clock menu.
@@ -101,6 +128,12 @@ explicitly requires it.
   to `Other`.
 - If a category has no manufacturer metadata, preserve the previous flat list.
   Under engine or manufacturer sorting, that fallback list is alphabetical.
+- Keep the legacy `favorites.ini` category exposed as Special. The separate
+  Favorites category is built from the ordered `engine-favorites` profile IDs.
+- A web favorite star is a separate touch target of at least 44px. Toggling it
+  must only persist and synchronize favorites; it must not select the engine or
+  restart the game. Update stars in place after the atomic INI save succeeds.
+  Retain unavailable profile IDs on disk and ignore them in the running menu.
 
 ## MAME Capability Visibility
 
@@ -145,12 +178,11 @@ explicitly requires it.
 
 ## Clock Controls
 
-- Display > Clock Only offers the existing retro touch clock and two DGT 3000
-  photo clocks (Original and Limited Edition). The web menu selects a `/clock`
-  variant by URL; this is a view choice, not a persistent clock setting.
-- The photo clocks reuse the same `/channel` clock-button actions and websocket
-  clock text as the retro touch clock. Keep the URL artwork value allowlisted
-  and leave the ordinary `/clock` view available.
+- Fork: Display > Clock Only offers the drawn retro touch clock and the chess clock for two players. The
+  two photos of the DGT 3000 of the original program and everything that showed them (`clock-photo.css`,
+  `clock-photo.js`, `?artwork=`) are removed, because nobody has permission to pass them on. A merge from
+  upstream must not bring them back (`tests/test_removed_files.py`). An old address with `?artwork=`
+  shows the drawn clock.
 - The web client needs quick clock-like controls outside the overlay menu.
 - Keep switch-sides and pause/resume controls visually attached to the clock,
   not buried only inside the menu.
@@ -247,22 +279,16 @@ explicitly requires it.
 
 ## System Audio Design
 
-- There are two web audio sources:
-  - backend PicoTalker audio streamed from the Pi to a remote browser
-  - browser synthesized speech fallback
-- The backend PicoTalker stream is the primary "phone as speaker" feature.
-- Backend stream ownership is in `PicoTalkerDisplay`; the web client only
-  receives `WebAudio` events and queues playback.
-- The System menu `Phone Speaker` setting toggles
-  `web-audio-backend-remote` globally and persistently. It may update live via
-  shared state.
-- Backend audio is remote-only. Localhost must not enable the backend stream.
-- When backend audio is active, it takes priority over browser speech synthesis.
-- Remote clients have one per-client mute button. It mutes whichever source is
-  currently active: backend stream when available, otherwise browser speech.
-- Do not add a localhost mute for the Pi's local PicoTalker voice. Local voice
-  output should be controlled by the existing user/computer voice settings and
-  volume settings.
+The full routing rules are in the top-level `AGENTS.md`, "PicoTalker Web Audio Routing".
+
+- A page on another device speaks when its sound key is on (`static/js/page-sound.js`). It gets the recorded
+  clips of the chosen speaker; only without a speaker does the browser speak with a voice of its own.
+  Without a choice it is on where a game against the engine is played on the screen of that device.
+- Pages on localhost never speak: the display leaves that to the loudspeaker of the computer, which is set with
+  the voice and volume settings. Do not add a localhost mute for it.
+- Sound menu: `Sound on this device` is the same switch as the sound key. `Only phone/PC speaks`
+  (`web-audio-backend-remote`, global and persistent) only decides whether the chess computer stays silent
+  while a page speaks. Neither may turn the other off.
 - `audio-backend` is a technical restart-required setting:
   - `native` is intended for Wayland/PipeWire and requires `pipewire-alsa`.
   - `sox` is the older X11/legacy path.
@@ -323,12 +349,21 @@ explicitly requires it.
   according to NOEBOARD/REMOTE/eboard rules.
 - When the user explicitly turns Explore OFF, the web client must perform a
   full live-position sync, equivalent to the Sync button, including restoring
-  the last real move highlight/arrow and discarding explorer-only highlights.
+  the last real move highlight and discarding explorer-only highlights.
+- A confirmed engine move keeps its square highlights. Clear its yellow arrow
+  immediately on physical confirmation, or after at least 400 ms of visibility
+  in NOEBOARD. Sync and reconnect must not replay a confirmed arrow.
 - Avoid rebuilding a complex Explore state machine. Prefer preserving current
   user intent, explicit user toggles, and the small set of defensive OFF resets.
+- Mark browser-created Explore moves in the HTML move list. A confirmed move or takeback
+  on a physical eboard syncs the live tree immediately, discarding the local
+  line while preserving Explore ON. Repeated positions and background refreshes
+  preserve the line. Keep the labels out of PGN exports and Set Pos prefixes.
 - Pos-without-edit MAME history is composed on the server for every browser
   position transport, including Sync and reconnect. Keep the backend cache raw
   and project only copies; never feed the composed PGN to Tutor or the engine.
+  `history_prefix_plies` counts preserved half-moves from the displayed root
+  to the live root, independent of the FEN's fullmove number.
 - Require all projection guards together: the selected engine is MAME with
   `pos` and without `edit`, a preserved snapshot exists, and its game identity
   and rebase revision match the current history scope. Otherwise deliver the
@@ -391,6 +426,96 @@ do not create a separate checkpoint or restore implementation for the shortcut.
 PGN navigation alone remains browser review. `Position -> Set Pos` explicitly
 promotes the selected node's PGN prefix to the backend live game; it is not a
 checkpoint operation.
+
+## Look "Ivory and Black" (Fork Feature)
+
+The main page has a look of its own (`web-look = ivory`, the default; user guide
+`docs/look.md`). `classic` is the page of the original program and must not change through
+work on the other one.
+
+- The code is `static/js/ivory.js`, `static/css/ivory.css` and the words in
+  `web/ivory_texts.py`. `clock.html` loads the two files only when the look is
+  chosen; everything else in the files of the original program is a small hook.
+- `ivory-base.css` has the font and the colours; the other sheets import it. The
+  pages for Lichess, chess apps, licences, updates and the network get `ivory-pages.css`, the
+  chess clock `ivory-clock.css`, each by one `<link>` after the page's own rules
+  and only when `look` is `ivory`. These sheets change nothing but the look: no
+  other texts, no other scripts. A new page of the fork passes `look` and does the
+  same. `appliance.js` and `waiting.html` (shown while PicoChess is not running)
+  cannot load the sheets and hold the few colours themselves.
+- Raise the number behind `?v=` of a sheet with every change, that of
+  `ivory-base.css` in all three sheets.
+- The letters and numbers on the board lie over the pieces. A rim in the colour of their square keeps them
+  readable there; a board with other colours needs its line in `ivory.css` (`tests/test_web_pieces.py`).
+- `analog.html` has its rules inside the page, hence `#app #wood` in
+  `ivory-clock.css`.
+- On the clock, look at both faces: idle, running, paused, the last seconds, time
+  up, the sheets, and the hands being set.
+- `ivory.js` lies over the page. It moves the board and the lists into its own
+  layout; the original clock, buttons and menu stay in the document. Its keys
+  press the original buttons and its clocks read the original clock text. Keep it
+  so: rules about what a button may do, the fair-play lock and the Explore state
+  live in one place only. Do not copy logic of `app.js`.
+- It is loaded right before `app.js`, because the board has to stand in its place
+  when `app.js` draws it, and wraps functions of `app.js` later (`after()`). When a merge from upstream renames a
+  function, an id or a word that it uses, `HooksTest` in `tests/test_ivory.py`
+  names it: change `ivory.js` then, not the test.
+- The span of a time says whose it is (`ctime-white`, `ctime-black`, set in
+  `server.py`). Do not work it out from the setting `clockside`: it can change on
+  another device or in the clock menu while the page is open.
+- The page may show something else than the running game. Clocks, names, result and
+  announced move come from `liveNode()` and `runningGame()`, never from
+  `currentPosition` or `gameHistory`. Moves pass `complete()`, because those of
+  variants come without piece and colour.
+- A move counts as announced only while the server says `pending_engine_move`;
+  app.js lights squares and clears them for other reasons as well.
+- `#ivory` scrolls in place of the window, which chessground does not notice: hence
+  the `scroll` events for the window.
+- `tests/ivory_page_test.js` runs the script with a made-up page.
+- The clocks with hands (`showHands()`, guide in `docs/look.md`) turn to the times that the original clock shows; the
+  page counts nothing. A flag falls when the server says so (`fallen`), not at 0:00 of that clock (`leftForHands()`).
+  `handsAreShown()` and `ClockHands.shown()` in `clockhands.py` decide alike when there are hands.
+  The digits stay in the page for screen readers when only the hands are seen. `iv-hands` on `#ivory` changes the layout, and the
+  board changes its size with it: `fitBoard()` has to run then.
+- `clock-dial.js` and `clock-dial.css` belong to the chess clock too. Look at `/chessclock` after a change, and raise
+  their numbers in `clock.html` and `clockview/analog.html`.
+- `ivory.css` overrides the original style sheets from outside. Take colours from
+  its variables. No blur, shadows or gradients (Raspberry Pi 4). Keys on the
+  7-inch display are at least 60 px high.
+- The look is drawn with the light style sheets, whatever `theme` says; the
+  setting is kept for the classic look. The board `ivory` comes and goes with it.
+- A new menu entry gets here by itself. A new tile of the first menu page needs a
+  drawing in `TILES` and a place in `MENU`; the page is a board of four times four squares
+  and full. The menu at the side (`buildRail()`) is made from the same list. The
+  manual is a key in the header of the menu; its tile is hidden so that the trainer
+  has a place.
+- There are two layouts for a wide screen: for fingers, and `iv-desk` for a PC with a mouse,
+  where the menu and the lists are always there. `chooseLayout()` decides; the display of an
+  appliance always gets the one for fingers.
+- A sub page with more than nine entries has four in a row and no "More" (`iv-many`).
+  An entry of the system page that names a `tile` is hidden when the look has that tile.
+- `clock.html` sends a browser that is too old for this look to `/?look=classic`.
+- The view that shows where pieces have to go (`static/js/board-hints.js`, see "Board
+  View" in the top-level `AGENTS.md`) lies in `.iv-board` over the board and under
+  `.iv-coordinates`; its words go to `.iv-say` through `whatToSay()`. In the classic
+  look it lies in `.board-container`, and its words stand under the board buttons.
+  Look at the page without hints as well: the view covers a board that is broken.
+- Look at a change on 1280x720, 1024x600, a phone in both directions and a PC, in
+  German and French (long words), and once at the classic look.
+
+## Keys That Start And End A Game (Fork Feature)
+
+`game-keys.js` belongs to both looks: `PicoAsk()` is the dialog, `PicoGame` the commands.
+`newGameBtn`, `drawBtn` and `resignBtn` are in `clock.html`; "Ivory and Black" presses them.
+See the top-level `AGENTS.md`, "Starting And Ending A Game On The Page". The words are in
+`web/game_texts.py`, `tests/game_keys_test.js` runs the script with a made-up page.
+
+## Screen Stays On (Fork Feature)
+
+`stay-awake.js` keeps the screen of a phone or a PC on while a game is running (`PicoGame.canEnd()`), chosen per device.
+With HTTPS it takes the Screen Wake Lock, without it a tiny video from a canvas **stream**: Chromium and Firefox hold the
+screen for a playing media stream, not for an ordinary silent video. WebKit does for neither, so Safari is told that it is
+not possible. An hour without a move or a touch ends it, or a phone that was left alone would be empty in the morning.
 
 ## Merge And Risk Guidance
 

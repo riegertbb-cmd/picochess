@@ -11,6 +11,8 @@ python3-dev
 # for the Bluetooth service that shows the board to chess apps
 python3-venv
 rfkill
+# translates picochess-fan.dts, for a fan with four wires
+device-tree-compiler
 
 # only when PicoChess has a display of its own
 [display]

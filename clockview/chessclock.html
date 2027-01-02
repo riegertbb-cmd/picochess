@@ -48,6 +48,9 @@ main { flex: 1; display: flex; gap: 1.5vmin; padding: 0 1.5vmin 1.5vmin; min-hei
 .delay { font-size: 8vmin; font-variant-numeric: tabular-nums; min-height: 1.2em; opacity: .85; }
 .flag { min-height: 1.3em; font-size: 7vmin; font-weight: 700; }
 .info { position: absolute; bottom: 2vmin; font-size: 3.5vmin; opacity: .85; white-space: nowrap; }
+/* Browsers move a touch near a key onto it, but not away from something that has a rule for being pressed itself:
+   a press at the edge of a field stays a press of the clock and does not hit "Pause". */
+.field:active, #wood .half:active { -webkit-tap-highlight-color: transparent; }
 nav { display: flex; gap: 1.5vmin; justify-content: center; padding: 0 1.5vmin 1.5vmin; flex-wrap: wrap; }
 button, a.button { font: inherit; font-size: 3.6vmin; min-height: 10vmin; min-width: 14vmin; padding: 1vmin 3vmin;
          border-radius: 2vmin; border: .35vmin solid var(--line); background: var(--card); color: var(--text);
@@ -85,7 +88,8 @@ nav.behind { visibility: hidden; }
 #offline { z-index: 40; }  /* above everything */
 .row { display: flex; gap: 1.5vmin; flex-wrap: wrap; justify-content: center; align-items: center; }
 .note { font-size: 3.2vmin; color: #c5cad0; max-width: 90vmin; }
-.sheet { position: fixed; inset: 0; z-index: 20; background: var(--bg); display: flex; flex-direction: column; }
+.sheet { position: fixed; inset: 0 0 var(--pa-keys, 0px); z-index: 20;  /* above the keyboard of the appliance */
+         background: var(--bg); display: flex; flex-direction: column; }
 .sheet .head { display: flex; gap: 1.5vmin; padding: 1.5vmin; align-items: center; flex-wrap: wrap; }
 .name.full { white-space: normal; }
 .sheet .head h2 { flex: 1; margin: 0; font-size: 5vmin; }
@@ -107,6 +111,9 @@ nav.behind { visibility: hidden; }
     .time.long { font-size: min(13vh, 18vw); }
 }
 </style>
+{% if look == 'ivory' %}
+<link rel="stylesheet" href="/static/css/ivory-clock.css?v=2">
+{% end %}
 </head>
 <body>
 <div id="app">
@@ -314,10 +321,11 @@ nav.behind { visibility: hidden; }
 </div>
 
 {% include analog.html %}
+<script src="/words.js?lang={{ language }}"></script>
 <script>
 (function () {
     'use strict';
-    var LANG = '{{ language }}' === 'de' ? 'de' : 'en';
+    var LANG = '{{ language }}';
     var CHOICES = {% raw choices %};
     var TEXT = {
         en: { back: '\u265f Board', choose: 'Time control', swap: 'Swap sides', sound: 'Sound & look', start: 'Start', pause: 'Pause',
@@ -336,8 +344,10 @@ nav.behind { visibility: hidden; }
               l_no_pins: 'This computer has no pins for it.', l_no_library: 'The program "gpiod" is missing.',
               l_denied: 'PicoChess may not use the pins (group "gpio").', l_busy: 'Another program uses the pins.',
               l_noise: 'A fast signal at the pins: switched off. Check the wiring.',
+              l_shaky: 'The signal does not come to rest. Check the wiring and the distance of the magnets.',
+              n_lever_waits: 'The hands are being set. The lever starts the game only after \u201cDone\u201d.',
               l_failed: 'The pins cannot be read. The log says why.',
-              password: 'From another device this needs the password of the computer.',
+              password: 'On another device only an administrator who has signed in may do this.',
               hands: 'Set hands', remaining: 'remaining', equal: 'Both like', oneperiod: 'Set by hand there is one time only, without further periods.',
               setask: 'Change the hands of the game in progress?', look: 'Look', f_digital: 'Digital', f_analog: 'Classic clock with hands',
               analognote: 'The clock with hands is chosen: here are the times without bonus or delay. For the others choose Digital under "Sound & look".',
@@ -353,6 +363,7 @@ nav.behind { visibility: hidden; }
               show: 'Look at it in PicoChess', shownote: 'You can look at it once the result is entered. All games are kept in the folder "games" in the file clock_games.pgn.',
               n_not_set_up: 'The pieces are not set up for a new game. Set them up now, or press the clock by hand.',
               n_online: 'The board is in use for Lichess or an app. The clock is pressed by hand.',
+              n_taken: 'Somebody is playing against PicoChess. The clock is pressed by hand.',
               n_not_pressed: 'The clock was not pressed.', remind: 'Remind after 10 s when the clock was not pressed',
               n_other_position: 'The board shows another position than this game. The clock is pressed by hand.',
               n_unknown: 'The board shows no legal move. Check', n_no_move: 'The board shows no move. Press once more to go on without the board.',
@@ -366,7 +377,7 @@ nav.behind { visibility: hidden; }
               sure: 'Diese Partie verwerfen und die Uhr neu stellen?', yes: 'Ja', no: 'Nein',
               offline: 'Keine Verbindung', offlinenote: 'Die Uhr l\u00e4uft in PicoChess weiter. Die Seite versucht es von selbst wieder.',
               hint: 'Schwarz tippt auf seine Seite und startet damit die Uhr von Wei\u00df', white: 'Wei\u00df', black: 'Schwarz',
-              moves: 'Zug', period: 'Phase', tomove: 'Am Zug', setmove: 'Ist am Zug', freeze: 'Freeze',
+              moves: 'Zug', period: 'Phase', tomove: 'Am Zug', setmove: 'Ist am Zug', freeze: 'Stopp bei 0:00',
               own: 'Eigene Zeiten', ownwhite: 'Wei\u00df: Minuten', ownblack: 'Schwarz: Minuten', ownbonus: 'Zuschlag oder Aufschub: Sekunden',
               take: 'Diese Zeiten nehmen', m_time: 'Zeit', m_fischer: 'Fischer', m_delay: 'Aufschub', m_us: 'US-Aufschub',
               when: 'Wann gibt die Uhr Ton?', s_off: 'Nie', s_flag: 'Bei Zeitablauf', s_dgt: 'Wie DGT 3000',
@@ -375,9 +386,11 @@ nav.behind { visibility: hidden; }
               l_middle: 'Keine Seite ist unten, oder das Kabel ist ab', l_fault: 'Fehler: beide Seiten zugleich. Verdrahtung pr\u00fcfen.',
               l_no_pins: 'Dieser Computer hat keine Anschl\u00fcsse daf\u00fcr.', l_no_library: 'Das Programm \u201egpiod\u201c fehlt.',
               l_denied: 'PicoChess darf die Anschl\u00fcsse nicht benutzen (Gruppe \u201egpio\u201c).', l_busy: 'Ein anderes Programm benutzt die Anschl\u00fcsse.',
+              l_shaky: 'Das Signal kommt nicht zur Ruhe. Verdrahtung und Abstand der Magnete pr\u00fcfen.',
+              n_lever_waits: 'Die Zeiger werden gerade gestellt. Die Wippe startet die Partie erst nach \u201eFertig\u201c.',
               l_noise: 'Dauersignal an den Anschl\u00fcssen: abgeschaltet. Verdrahtung pr\u00fcfen.',
               l_failed: 'Die Anschl\u00fcsse lassen sich nicht lesen. Der Grund steht im Protokoll.',
-              password: 'Von einem anderen Ger\u00e4t aus braucht das die Anmeldung am Schachcomputer.',
+              password: 'Auf einem anderen Ger\u00e4t darf das nur ein angemeldeter Verwalter.',
               hands: 'Zeiger stellen', remaining: 'noch', equal: 'Beide wie', oneperiod: 'Von Hand gestellt gilt eine Bedenkzeit ohne weitere Phasen.',
               setask: 'Die Zeiger der laufenden Partie verstellen?', look: 'Aussehen', f_digital: 'Digital', f_analog: 'Klassische Analoguhr',
               analognote: 'Die Analoguhr ist gew\u00e4hlt: Hier stehen die Bedenkzeiten ohne Zuschlag und Aufschub. F\u00fcr die anderen unter \u201eTon & Aussehen\u201c auf Digital wechseln.',
@@ -393,6 +406,7 @@ nav.behind { visibility: hidden; }
               show: 'In PicoChess ansehen', shownote: 'Ansehen geht, sobald das Ergebnis eingetragen ist. Alle Partien stehen im Ordner \u201egames\u201c in der Datei clock_games.pgn.',
               n_not_set_up: 'Die Figuren stehen nicht in der Grundstellung. Stelle sie jetzt auf, oder dr\u00fccke die Uhr von Hand.',
               n_online: 'Das Brett wird f\u00fcr Lichess oder eine App gebraucht. Die Uhr wird von Hand gedr\u00fcckt.',
+              n_taken: 'Gerade spielt jemand gegen PicoChess. Die Uhr wird von Hand gedr\u00fcckt.',
               n_not_pressed: 'Uhr nicht gedr\u00fcckt.', remind: 'Nach 10 s erinnern, wenn die Uhr nicht gedr\u00fcckt wurde',
               n_other_position: 'Das Brett zeigt eine andere Stellung als diese Partie. Die Uhr wird von Hand gedr\u00fcckt.',
               n_unknown: 'Das Brett zeigt keinen erlaubten Zug. Pr\u00fcfe', n_no_move: 'Das Brett zeigt keinen Zug. Noch einmal dr\u00fccken: weiter ohne Brett.',
@@ -401,7 +415,8 @@ nav.behind { visibility: hidden; }
               n_stalemate: 'Patt. Ergebnis eintragen?', n_no_material: 'Niemand kann mehr mattsetzen. Ergebnis eintragen?',
               n_promotion: 'Was wird aus dem Bauern?', p_q: 'Dame', p_r: 'Turm', p_b: 'L\u00e4ufer', p_n: 'Springer', pieces: 'KDTLS' }
     };
-    function t(key) { return TEXT[LANG][key] || TEXT.en[key] || key; }
+    if (!TEXT[LANG] && typeof window !== 'undefined' && window.picoWords) { TEXT[LANG] = window.picoWords.dict(TEXT.en); }  // web/words
+    function t(key) { return (TEXT[LANG] || TEXT.en)[key] || TEXT.en[key] || key; }
     function byId(id) { return document.getElementById(id); }
     function all(selector) { return Array.prototype.slice.call(document.querySelectorAll(selector)); }
     function show(id, on) { byId(id).classList.toggle('hidden', !on); }
@@ -428,7 +443,7 @@ nav.behind { visibility: hidden; }
             return;
         }
         fetch('/chessclock/command', { method: 'POST', body: JSON.stringify(message) }).then(function (answer) {
-            if (answer.status === 401 || answer.status === 503) { tell(t('password')); }
+            if (answer.status === 401 || answer.status === 403 || answer.status === 503) { tell(t('password')); }
             else if (answer.ok && then) { then(); }
         }).catch(function () {});  // "No connection" shows by itself
     }
@@ -517,6 +532,14 @@ nav.behind { visibility: hidden; }
     }
 
     function drawNote() {
+        if (state.lever_waits) {  // only before the start
+            byId('boardnote-text').textContent = t('n_lever_waits');
+            show('boardnote', true);
+            show('promotion', false);
+            show('ask-result', false);
+            byId('paused').classList.remove('asks');
+            return;
+        }
         var game = state.game, text = game.promotion ? t('n_promotion') : (game.notice ? t('n_' + game.notice) : '');
         if (!game.promotion && game.squares) { text += ': ' + game.squares; }
         byId('boardnote-text').textContent = text;

@@ -24,11 +24,15 @@
 
 ## beep-config enables or disables the internal DGTPi beeper sounds or allows sound samples to be used instead. The options
 ## are 'none', 'some', 'all' or 'sample'. 'none' disables all beeps. 'all' enables all beeps. 'some' enables
-## beeps depending on the level set by the beep-some-level setting below. 'sample' is used to select audio samples for specific
-## actions and requires correctly named sound samples (in ogg format) to be installed in the talker/voices/en/beeper folder.
+## beeps depending on the level set by the beep-some-level setting below. 'sample' plays the tones of the folder
+## talker/voices/en/beeper instead (see beep-sound).
 ## These samples can be used with or without a DGTPi/DGT3000 but only support two settings of beep-some-level.
 #beep-config = ('none', 'some', 'all', or 'sample')
 beep-config = none
+
+## The sound of the tones that are played with beep-config = sample: wooden blocks, a marimba, bells or simple tones
+#beep-sound = ('wood', 'marimba', 'bell', or 'simple')
+beep-sound = wood
 
 ## When beep-config is set to 'some', beep-some-level changes the frequency of occurrence of beeps. Minimum value is 0 (no beeps),
 ## maximum is 15 (all beeps). Please keep in mind: values 0 and 15 make no sense (but are allowed) since they are the same as 
@@ -72,7 +76,7 @@ beep-some-level = 2
 ## Sets the UCI engine used at startup
 ## handle with care. If you setup this section wrong, picochess won't start
 ## Path to the engine
-engine = engines\AMD64\a-stockf.exe
+engine = engines\AMD64\stockfish-windows-x86-64-universal.exe
 
 ## What level the engine should have at startup?
 ## For a (correct) value please take a look at 'engines/<your_platform>/<engine_name>.uci'
@@ -101,6 +105,10 @@ engine-level = Elo@2200
 ## Your private key for the remote SSH server if using SSH key-based
 ## authentication. Server must already have your public key.
 #engine-remote-key = your_private_key
+## The host key of the remote-engine server is verified against ~/.ssh/known_hosts
+## of the user running picochess (connect once with ssh to add it), or against
+## this file. 'none' disables the check and allows a man-in-the-middle.
+#engine-remote-known-hosts = /home/pi/.ssh/known_hosts
 
 ## Optional Picochess peer used when Remote mode is selected on a physical eboard
 #remote-picochess-url = http://pico-remote:8080
@@ -176,7 +184,7 @@ smtp-port = 587
 ## Optional hotspot credentials to auto-connect after PAN failure.
 #hotspot-ssid = YourPhoneHotspot
 #hotspot-pass = yourpassword
-## Allow Wi-Fi onboarding without auth on private IPs.
+## Allow Wi-Fi onboarding without auth on private IPs, until PicoChess has an administrator (docs/accounts.md).
 allow-onboard-without-auth = true
 
 ## log-file points to a file that is used to write the log information.
@@ -192,10 +200,10 @@ log-level = warning
 ## Valid voice names are formed from 'talker/voices' folder structure. Please take a look there.
 ## If you want voice output, please uncomment these settings
 ## user-voice used for user moves announcement
-#user-voice = en:al
+#user-voice = en:clara
 ## computer-voice for computer moves announcement
-#computer-voice = en:christina
-computer-voice = en:christina
+#computer-voice = en:clara
+computer-voice = en:clara
 ## Increase, decrease the voice volume. Must be between 0 to 20. Default is 14 (70%)
 ## Each step is 5% starting from 0 towards 100%. Sets factor for both voices (user/computer)
 #volume-voice = 14
@@ -214,6 +222,21 @@ enable-setpieces-voice = True
 ## Fork: how castling is spoken by a speaker that has both clips (de:thorsten):
 ## rochade (default, "ch" as in "Dach") or roschade
 #castling-voice = roschade
+## Fork: the names of castling for a speaker that has both: short (default) or small. de:thorsten says "kurze" and
+## "lange Rochade" or "kleine" and "große Rochade", en:clara and en:kristin "castles king side" and "queen side" or
+## "castles short" and "castles long".
+#castling-name = small
+## Fork: how a speaker that has the clips (de:thorsten, en:clara, en:kristin) or the voice of the browser words a move.
+## announce-pawn: "pawn, e 4" (default) or only "e 4"
+#announce-pawn = False
+## announce-captures: natural (default, "queen takes the rook on f 3") or brief ("queen takes rook, f 3")
+#announce-captures = brief
+## announce-origin: say with every move where the piece comes from, "knight from g 1 to f 3". Without it only when
+## two pieces of a kind can go there. Default is False.
+#announce-origin = True
+## Fork: which moves are said: none, opponent (only those of the opponent, default) or both. Check, mate, draw, the end
+## of the time and moves that are not allowed are said in any case. Replaces announce-own-moves.
+announce-moves = opponent
 
 ## PicoChess writes PGN files at end of game. This file is created in the 'games' folder
 # pgn-file = games.pgn
@@ -234,9 +257,9 @@ pgn-elo = 1500
 web-server = 8080
 ## Enable speech synthesis in the web client when accessed from localhost
 web-speech-local = False
-## Enable speech synthesis in the web client when accessed remotely
+## Let the browser speak in the web client when accessed remotely and no user-voice or computer-voice is chosen
 web-speech-remote = True
-## Stream backend picotalker audio to remote web clients (takes priority over web-speech-remote)
+## Keep the speaker of this computer silent while a web client in the network has its sound on
 web-audio-backend-remote = False
 
 ## When in ponder mode decides how long each info is displayed. Default is 3 secs.
@@ -395,8 +418,8 @@ countdown-during-brain-display = False
 #tutor-brain-reveal-display = 3
 tutor-brain-reveal-display = 3
 
-## Engine used for PicoTutor analysis. Default is /opt/picochess/engines/aarch64/a-stockf.
-tutor-engine = engines\AMD64\a-stockf.exe
+## Engine used for PicoTutor analysis. Default is engines\AMD64\stockfish-windows-x86-64-universal.exe.
+tutor-engine = engines\AMD64\stockfish-windows-x86-64-universal.exe
 ## Optional: use a tutor engine on a remote machine; falls back to tutor-engine if not found
 #tutor-remote-engine = remote_stockfish
 
@@ -419,10 +442,37 @@ theme = dark
 #pieces = merida
 pieces = merida
 
-## Web board theme: 'blue', 'green', 'metal', 'natural_wood', 'newspaper', 'soft' or 'wood'.
+## Web board theme: 'blue', 'green', 'metal', 'natural_wood', 'newspaper', 'soft', 'wood' or 'ivory'.
 ## Default is 'natural_wood'.
 #web-board-theme = natural_wood
 web-board-theme = natural_wood
+
+## Look of the web pages: 'ivory' with big clocks and large keys ("Ivory and Black"), or 'classic'.
+## Default is 'ivory'. As long as this line is not set, a board in 'natural_wood' is drawn in 'ivory' as well.
+#web-look = ivory
+
+## The clocks of the look 'ivory' in a game with one fixed time, such as 15 minutes: 'digits', 'hands' (a dial with
+## digits below it) or 'hands-only'. With any other time the digits stay. Default is 'digits'.
+#web-clock = digits
+
+## Sounds of the clock with hands, played on the chess computer: 'gong' (when a time is up), 'tick', 'both' or 'off'.
+## Default is 'gong'.
+#web-clock-sounds = gong
+
+## Show on the web page which pieces stand wrong on the electronic board, and where they belong:
+## 'blink', 'steady' (without blinking) or 'off'. Default is 'blink'.
+#board-hints = blink
+
+## The pieces of the player stand below on the web page, also with Black. With False White stands below.
+## Turning the board by hand works either way. Default is True.
+#player-below = True
+
+## How many players the chess trainer keeps, 1 to 1024 (docs/trainer.md)
+#trainer-max-players = 256
+
+## Let programs on other devices also sign in with a user of the operating system (HTTP Basic). Leave it off unless you
+## have such a program: whoever guesses there guesses the password for SSH as well (docs/accounts.md). Default is False.
+#web-system-login = False
 
 ## Retro-Artwork setting for MAME engines: default artwork display is off. If you want to enable it, set rdisplay = True.
 ## Only use with a Raspberry Pi 4B hardware or better. NOTE: PicoChess will crash if no desktop GUI is installed and this setting
@@ -435,7 +485,8 @@ rdisplay = False
 #rwindow = False
 rwindow = True
 ## Runtime window-control backend for switching or toggling windows after startup. Use auto, xdotool, ydotool, swaymsg or none.
-## On Wayland, rdisplay and rwindow are reliable at startup; runtime menu changes may only take effect after restarting PicoChess.
+## On Wayland, the runtime fullscreen/window toggle needs wlrctl (installed by install-picochess.sh) to bring MAME to the front;
+## without it the toggle only works while the kiosk is in front, otherwise restart the retro engine to apply the change.
 window-control-backend = auto
 
 ## Retro-Speed setting for MAME engines: rspeed defines the speed-up factor. Valid options are numbers of type float 0 to 10.0

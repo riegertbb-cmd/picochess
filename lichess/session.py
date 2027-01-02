@@ -70,6 +70,7 @@ NO_GAME_AFTER = 5.0  # seconds after the end of a search in which its game must 
 # grows with every failed attempt, but time goes on at the server: the opponent's
 # move must not wait much longer than the network was away.
 GAME_RETRY_MAX = 4.0
+DECLINE_WITHIN = 2.0  # switching off does not wait longer for that
 DRAW_ANSWER_WAIT = 1.5  # how long the game stream may take to show an own draw offer
 OPPONENT_GONE_FOR = 15.0  # Lichess repeats every five seconds that the opponent is away
 RUNNING_GAMES_WITHIN = 3.0  # Lichess reports the games that are running already at once after the connection
@@ -79,7 +80,7 @@ GAME_LEFT_TO_THE_APP = {
     "variant": "the board plays only standard chess with a clock",
     "unsupported": "the board plays only standard chess with a clock",
 }
-_TOKEN_RE = re.compile(r"^[A-Za-z0-9_\-]{8,200}$")
+TOKEN_RE = re.compile(r"^[A-Za-z0-9_\-]{8,200}$")
 
 
 def board_api_allows(initial_seconds: int, increment_seconds: int) -> bool:
@@ -110,7 +111,7 @@ def read_token_file(path: str) -> tuple[str, str]:
         return "", "the Lichess token file cannot be read"
     if mode & (stat.S_IRGRP | stat.S_IROTH):
         logger.warning("%s is readable by other users; run: chmod 600 %s", path, path)
-    if not _TOKEN_RE.match(token):
+    if not TOKEN_RE.match(token):
         logger.error("%s does not contain a valid Lichess token", path)
         return "", "the Lichess token file holds no valid token"
     return token, ""
@@ -260,6 +261,8 @@ class LichessSession:
         self._event_due: asyncio.Timeout | None = None  # ends the present event stream, see _expect_game()
         self._news_due: asyncio.Timeout | None = None  # ends the present game stream, see _expect_news()
         self._answer_due: asyncio.Timeout | None = None  # ends the sending of a move, see _answer_not_needed()
+        self._game_open = False  # the present game stream was accepted
+        self._anew = False  # see take_over_anew()
         self._clock_dirty = False
         self._soon = False  # the next round comes early: PicoChess was busy
         self._send_after = 0.0
@@ -278,6 +281,13 @@ class LichessSession:
     @property
     def game_in_progress(self) -> bool:
         return self.game is not None and not self.game.finished
+
+    @property
+    def unreachable(self) -> bool:
+        """Lichess was reached before and is not at this moment: of a running game nothing is heard."""
+        if not self.enabled or self.error or not self._account_id:
+            return False
+        return not (self._game_open if self.game_in_progress else self.connected)
 
     def status(self) -> dict[str, Any]:
         """Return a JSON-safe description for the web page. Never contains the token."""
@@ -382,6 +392,11 @@ class LichessSession:
     def clock_stopped(self) -> None:
         """PicoChess stops the clock for something of its own; the clock has to follow the server again."""
         self._clock_dirty = True
+
+    def take_over_anew(self) -> None:
+        """Set the position of the server up again: what waited to be made on the board will not be made there."""
+        self._anew = True
+        self._wake.set()
 
     def local_position_changed(self) -> None:
         """PicoChess made or executed a move; compare with the server soon."""
@@ -572,7 +587,10 @@ class LichessSession:
             try:
                 async with asyncio.timeout(None) as self._news_due:
                     async for item in self._http.stream(
-                        "GET", f"/api/board/game/stream/{game_id}", idle_timeout=STREAM_IDLE_TIMEOUT
+                        "GET",
+                        f"/api/board/game/stream/{game_id}",
+                        idle_timeout=STREAM_IDLE_TIMEOUT,
+                        on_open=self._game_stream_opened,
                     ):
                         if item is None:
                             backoff = 1.0
@@ -612,10 +630,14 @@ class LichessSession:
                     return
             finally:
                 self._news_due = None
+                self._game_open = False
             if self.game is not None and self.game.game_id == game_id and self.game.finished:
                 return
             await asyncio.sleep(backoff)
             backoff = min(backoff * 2, GAME_RETRY_MAX) if backoff < 60.0 else 60.0
+
+    def _game_stream_opened(self) -> None:
+        self._game_open = True
 
     async def _give_game_up(self, notice: str) -> None:
         """Follow the present game no longer. With it Lichess could never be switched off again."""
@@ -791,6 +813,11 @@ class LichessSession:
         local, pending = self._host.lichess_local_position()
         effective = local + ([pending] if pending else [])
         server = game.moves
+        if self._anew:
+            self._anew = False
+            if not game.finished and server[: len(local)] == local:  # else an own move is on its way
+                await self._install(game, effective)
+                return
         now = time.monotonic()
         if server[: len(effective)] == effective:
             self._server_went_back = False  # PicoChess has followed the takeback
@@ -979,6 +1006,17 @@ class LichessSession:
         self._expect_game()
         self._changed()
         return ""
+
+    async def decline_before_leaving(self) -> None:
+        """Decline an open challenge when the player switches Lichess off: somebody waits for the answer."""
+        challenge, self.challenge = self.challenge, None
+        if challenge is None or not self.connected:
+            return
+        try:
+            async with asyncio.timeout(DECLINE_WITHIN):
+                await self._http.request("POST", f"/api/challenge/{challenge['id']}/decline")
+        except (LichessHttpError, asyncio.TimeoutError):
+            logger.info("the open lichess challenge could not be declined; Lichess lets it expire")
 
     async def _drop_challenge(self) -> None:
         """The challenge can no longer be accepted; nothing may go on offering it."""

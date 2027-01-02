@@ -31,6 +31,7 @@ import chess
 
 from dgt.api import Dgt, Event, Message
 from dgt.util import EBoard, Mode
+from screenplay import leave_screen, set_board
 from twoplayers.feed import Feed, feed
 from twoplayers.table import Host, Stage, Table
 from uci.engine import FairPlayLock
@@ -66,6 +67,7 @@ PASSED_ON = (
     Event.BOARD_CONNECTION_RESTORED,
     Event.SHUTDOWN,
     Event.REBOOT,
+    Event.RESTART,
     Event.EXIT,
 )
 # These come by themselves, or only prepare something that is refused right after. Nobody waits for an answer.
@@ -111,17 +113,20 @@ class TwoPlayersHost(Host):
     @property
     def _reports_moves(self) -> bool:
         """This board tells moves, not positions."""
-        return self.main.board_type == EBoard.CITRINE
+        return set_board(self.main) == EBoard.CITRINE
 
     # ------------------------------------------------- what the table asks for
 
     def why_not(self) -> str:
-        if self.main.board_type == EBoard.NOEBOARD:
+        if set_board(self.main) == EBoard.NOEBOARD:
             return "no_board"
         if FairPlayLock.active() and not self.holds():
             return "online"  # Lichess, or a chess app that uses the board
         if self.main.state.interaction_mode in OTHER_MODES:
             return "online"
+        control = self.main.shared.get("control")
+        if control is not None and control.runs():
+            return "taken"  # somebody has a game against the engine, see gamecontrol.py
         return ""
 
     def placement(self) -> Optional[str]:
@@ -139,6 +144,7 @@ class TwoPlayersHost(Host):
 
     def hold(self) -> None:
         FairPlayLock.set_active(True)
+        leave_screen(self.main)
         self._do(self._follow())
 
     def release(self) -> None:
@@ -171,6 +177,9 @@ class TwoPlayersHost(Host):
         main._invalidate_engine_search_results()
         await main.stop_search_and_clock()
         state.stop_fen_timer()
+        if getattr(state, "set_position_ack_mame_start", False):
+            # A retro computer was chosen and waits for its starting position. Its timer is gone, nothing would ask again.
+            main._clear_set_position_ack()
         state.clock_paused_by_board_loss = False
         main.cancel_brain_hint_timer(resume_paused_clock=False)
         if state.picotutor is not None:
@@ -258,11 +267,48 @@ def install(main: Any, chess_clock: Any) -> None:
 
     feed.heard = heard
     table.arrive()
+    position = two_players_position()
+    expect = getattr(getattr(main, "dgtboard", None), "expect_position", None)
+    if position is not None and expect is not None:
+        expect(position)  # PicoChess may have told such a board its own position already
+
+
+def two_players_position() -> Optional[chess.Board]:
+    """Return the position of the game of two players that the pieces show, or None.
+
+    For a board that only knows occupied squares (Sentio): it has to be told which pieces stand there.
+    """
+    table = None if _host is None else _host.table
+    if table is None or table.stage is Stage.OFF or table.game is None or table.game.by_hand:
+        return None
+    return table.game.board.copy()
 
 
 def two_players_hold(main: Any) -> bool:
     """Whether two players have the board of this main loop, so that no engine may work."""
     return _host is not None and _host.main is main and _host.holds()
+
+
+def two_players_have_pieces(main: Any) -> bool:
+    """Whether the pieces show a game of two players, running or just over, and not the one of PicoChess."""
+    if _host is None or _host.main is not main or _host.table is None:
+        return False
+    return _host.table.stage is not Stage.OFF
+
+
+def two_players_let_go(main: Any) -> Optional[str]:
+    """Something else takes the pieces of a game that is over, as an event for PicoChess does.
+
+    Returns what the board shows, as the board reported it, when the pieces were those of the two
+    players, else None. Without this every position would still be kept from PicoChess, and from
+    whoever comes after the two players in the display.
+    """
+    if not two_players_have_pieces(main) or two_players_hold(main):
+        return None
+    assert _host is not None and _host.table is not None
+    _host.table.taken_over()
+    last = _host.feed.last()
+    return None if last is None else last[0]
 
 
 async def two_players_take_event(main: Any, event: Any) -> bool:

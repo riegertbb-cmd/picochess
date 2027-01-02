@@ -48,7 +48,8 @@ is safe: it goes on where it stopped, and changes only the options that are name
   rotate=auto       turn the picture: auto, 0, 90, 180, 270
   zoom=1            size of the picture, 0.5 to 3
   sound=keep        wm8960: set up a WM8960 audio HAT; keep: leave the sound as it is
-  fan=off           fan with its control wire at GPIO 14: steps (four speeds), switch (on or off), off
+  fan=off           pwm: fan with four wires, PWM wire at GPIO 12 (Raspberry Pi 4 only);
+                    fan with its control wire at GPIO 14: steps (four speeds), switch (on or off)
   quiet=off         on: no text on the display while the computer starts
 
 Shown are the values of a new installation. An option that is not named keeps what is set up.
@@ -115,7 +116,7 @@ for word in "$@"; do
         display=*) one_of display "${word#*=}" on off; APPLIANCE_OPTIONS+=("$word") ;;
         rotate=*) one_of rotate "${word#*=}" auto 0 90 180 270; APPLIANCE_OPTIONS+=("$word") ;;
         sound=*) one_of sound "${word#*=}" keep wm8960; APPLIANCE_OPTIONS+=("$word") ;;
-        fan=*) one_of fan "${word#*=}" off steps switch; APPLIANCE_OPTIONS+=("$word") ;;
+        fan=*) one_of fan "${word#*=}" off steps switch pwm; APPLIANCE_OPTIONS+=("$word") ;;
         quiet=*) one_of quiet "${word#*=}" off on; APPLIANCE_OPTIONS+=("$word") ;;
         cursor=*) one_of cursor "${word#*=}" auto show hide; APPLIANCE_OPTIONS+=("$word") ;;
         zoom=*)
@@ -196,6 +197,13 @@ case "$model" in
     *) say "Achtung: $model ist für das Display knapp. Empfohlen ist ein Raspberry Pi 4 oder 5." \
             "Note: $model is slow for the display. A Raspberry Pi 4 or 5 is recommended." ;;
 esac
+if [[ " ${APPLIANCE_OPTIONS[*]} " == *" fan=pwm "* ]]; then
+    case "$model" in
+        *"Raspberry Pi 4"*|*"Compute Module 4"*|"") ;;
+        *) say "Achtung: fan=pwm ist für den Raspberry Pi 4 gemacht, hier läuft $model. Der Lüfter läuft dann womöglich immer voll." \
+                "Note: fan=pwm is made for the Raspberry Pi 4, this is $model. The fan may then run at full speed all the time." ;;
+    esac
+fi
 [ "$memory" -ge 1700 ] || say "Achtung: Für das Display sind 2 GB Speicher oder mehr empfohlen." \
     "Note: 2 GB of memory or more are recommended for the display."
 needed=3000
@@ -381,9 +389,9 @@ result() { # result "name" command...: report how a check ends
     if "$@" >/dev/null 2>&1; then printf '  ok      %s\n' "$name"; else printf '  FEHLER  %s\n' "$name"; problems+=("$name"); fi
 }
 if [ "$GERMAN" = true ]; then
-    names=("Programm und Python-Pakete" "Schachprogramme" "Dienst picochess" "Kiosk" "Updates" "Ausschalten ohne Passwort")
+    names=("Programm und Python-Pakete" "Schachprogramme" "Dienst picochess" "Kiosk" "Updates" "Ausschalten ohne Passwort" "WLAN einstellen")
 else
-    names=("program and Python packages" "chess engines" "service picochess" "kiosk" "updates" "switching off without a password")
+    names=("program and Python packages" "chess engines" "service picochess" "kiosk" "updates" "switching off without a password" "setting up the Wi-Fi")
 fi
 result "${names[0]}" test -z "$(missing_parts)"
 if [ "$ENGINES" != none ] || have_engines; then result "${names[1]}" have_engines; fi
@@ -391,6 +399,12 @@ result "${names[2]}" systemctl is-enabled picochess.service
 grep -q '^display = off' /etc/picochess-appliance.conf || result "${names[3]}" systemctl is-enabled picochess-kiosk.service
 result "${names[4]}" systemctl is-enabled picochess-appliance-autocheck.timer
 result "${names[5]}" as_user sudo -n -l /usr/sbin/shutdown -h now
+if [ -x /usr/bin/nmcli ]; then
+    result "${names[6]}" as_user sudo -n -l /usr/bin/python3 -I /usr/local/lib/picochess-appliance/appliance/wifi.py
+else
+    say "Achtung: Der NetworkManager fehlt. Das WLAN lässt sich deshalb nicht am Display einstellen." \
+        "Note: NetworkManager is missing, so the Wi-Fi cannot be set up on the display."
+fi
 [ "${#problems[@]}" -eq 0 ] || fail "Das stimmt noch nicht: $(printf '%s\n' "${problems[@]}" | in_one_line)" \
     "Not right yet: $(printf '%s\n' "${problems[@]}" | in_one_line)"
 
@@ -401,11 +415,20 @@ fi
 systemctl is-enabled --quiet ssh 2>/dev/null || systemctl is-enabled --quiet ssh.socket 2>/dev/null ||
     say "Achtung: SSH ist aus. Vom Display aus kommt man nicht mehr in das System (einschalten: sudo raspi-config)." \
         "Note: SSH is off. The display offers no way into the system any more (switch it on: sudo raspi-config)."
+if [ -f /etc/sudoers.d/picochess-nmcli ]; then
+    say "Hinweis: Die Freigabe aus enable-wifi-setup.sh wird hier nicht mehr gebraucht und erlaubt mehr als nötig. Entfernen: sudo rm /etc/sudoers.d/picochess-nmcli" \
+        "Note: The permission from enable-wifi-setup.sh is not needed here any more and allows more than necessary. Remove it: sudo rm /etc/sudoers.d/picochess-nmcli"
+fi
 # The narrow rights of the kiosk are a limit only when this user may not do everything anyway, as the
 # first user of a Raspberry Pi OS before version 6.2 may. -k: do not count the password just typed.
 if as_user sudo -k -n true 2>/dev/null; then
     say "Achtung: $INSTALL_USER darf mit sudo alles ohne Passwort. Die engen Rechte des Kiosks sind dann keine Grenze (docs/appliance.md, Abschnitt Rechte)." \
         "Note: $INSTALL_USER may do everything with sudo without a password. The narrow rights of the kiosk are no limit then (docs/appliance.md, section on rights)."
 fi
+# The code with which another device makes the first administrator, docs/accounts.md. It goes to the terminal
+# only: the log is no place for it. The display shows it as well.
+(cd / && as_user "$REPO_DIR/venv/bin/python3" -m accounts code --first > /dev/tty) 2>/dev/null ||
+    say "Für die Anmeldung auf anderen Geräten zeigt dieser Befehl einen Code: cd $REPO_DIR && venv/bin/python3 -m accounts code" \
+        "To sign in on other devices this command shows a code: cd $REPO_DIR && venv/bin/python3 -m accounts code"
 say "FERTIG. Nach einem Neustart erscheint PicoChess auf dem Display: sudo reboot" \
     "DONE. After a restart PicoChess appears on the display: sudo reboot"

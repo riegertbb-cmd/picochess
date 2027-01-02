@@ -24,6 +24,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import tempfile
 import time
@@ -38,6 +39,7 @@ import tornado.web
 from appliance import boot, common, kiosk, system, update, web
 from appliance.common import Config
 from appliance.update import Updater
+from web import words as page_words
 
 ROOT = Path(__file__).resolve().parents[1]
 USER = os.environ.get("USER") or "root"
@@ -319,6 +321,184 @@ class UpdaterTest(ApplianceTestCase):
     def test_an_index_that_was_cut_off_does_not_keep_the_old_version_away(self):
         self.power_cut_while_git_writes({"index": "DIRC"})
 
+    def full_card(self, full: list):
+        """Let Git and the exchange of Python fail while ``full`` is not empty, as on a card without room."""
+        real = self.updater.run
+
+        def run(command, **options):
+            words = [str(word) for word in command]
+            if full and ("reset" in words or words[0] == "cp"):
+                raise update.UpdateError("git", "No space left on device")
+            return real(command, **options)
+
+        return patch.object(self.updater, "run", run)
+
+    def fail_on_a_full_card(self, full: list) -> str:
+        new = self.publish("new", settings__txt="new\n", added__txt="new\n")
+        self.write("picochess/settings.txt", "changed here\n")
+
+        def start() -> None:
+            full.append(1)
+            self.fail_to_start()
+
+        self.updater.wait_until_healthy.side_effect = start
+        result = self.run_update()
+        self.assertEqual(("start", "halfway"), (result["code"], result["way_back"]))
+        self.assertEqual(new, self.installed())  # half a way back
+        self.assertEqual("start", self.services[-1])
+        return new
+
+    @staticmethod
+    def fail_to_start():
+        raise update.UpdateError("start")
+
+    def test_a_way_back_without_room_is_tried_again_at_the_next_start(self):
+        full: list = []
+        with self.full_card(full):
+            self.fail_on_a_full_card(full)
+            self.services.clear()
+            with self.updater.alone():
+                self.updater.recover(running=True)  # after the updater, and with every search
+            self.assertEqual([], self.services)  # PicoChess is not stopped for it
+            full.clear()
+            self.assertTrue(self.updater.journal.exists())
+            with self.updater.alone():
+                self.updater.recover(running=False, again=True)
+        self.assertEqual(self.old, self.installed())
+        self.assertEqual("changed here\n", (self.repo / "settings.txt").read_text())
+        self.assertFalse((self.repo / "added.txt").exists())
+        self.assertFalse(self.updater.journal.exists())
+        self.assertEqual([], self.services)
+
+    def test_the_way_back_makes_room_first(self):
+        new = self.publish("new", requirements__txt="chess\nmore\n")
+        for folder in (".update-stage", "venv.new", "venv.old/bin"):
+            self.write(f"picochess/{folder}/file", "")
+        self.write(f"state/releases/{new}/file", "")
+        common.write_file(self.updater.journal, json.dumps({"old": self.old, "new": new, "backup": ""}))
+
+        def look(commit):
+            self.assertEqual(self.old, commit)
+            left = [path for path in (self.updater.stage, self.updater.new_venv, self.updater.old_venv) if path.exists()]
+            self.assertEqual([], left)
+            self.assertFalse((self.updater.releases / new).exists())
+            self.assertTrue((self.updater.venv / "bin/file").exists())  # the old one is back
+
+        with patch.object(self.updater, "reset_after_a_break", Mock(side_effect=look)) as reset:
+            self.assertTrue(self.updater.take_back(restart=False))
+        reset.assert_called_once()
+
+    def test_the_way_back_is_given_up_in_the_end(self):
+        full: list = []
+        with self.full_card(full), self.updater.alone():
+            pass
+        with self.full_card(full):
+            self.fail_on_a_full_card(full)
+            for _ in range(update.WAYS_BACK - 1):
+                self.assertTrue(self.updater.journal.exists())
+                self.assertEqual("halfway", common.read_status()["result"]["way_back"])
+                with self.updater.alone():
+                    self.updater.recover(running=False, again=True)
+        self.assertFalse(self.updater.journal.exists())
+        self.assertEqual("given up", common.read_status()["result"]["way_back"])
+
+    def test_a_failed_way_back_is_noted_without_any_room(self):
+        """Not even root can write a new file: PicoChess must not be stopped again with every search."""
+        full: list = []
+        real = common.write_file
+
+        def write_file(*arguments, **options):
+            if full:
+                raise OSError(28, "No space left on device")
+            real(*arguments, **options)
+
+        with self.full_card(full), patch.object(common, "write_file", write_file):
+            self.publish("new", settings__txt="new\n")
+            self.updater.wait_until_healthy.side_effect = lambda: (full.append(1), self.fail_to_start())
+            with self.updater.alone(), self.assertRaises(OSError):
+                self.updater.update_pico()  # main() reports it
+            self.assertEqual(1, json.loads(self.updater.journal.read_text())["failed"])
+            self.services.clear()
+            for _ in range(3):
+                with self.updater.alone():
+                    try:
+                        self.updater.recover(running=True)
+                    except OSError:  # the state cannot be written either
+                        pass
+            self.assertNotIn("stop", self.services)
+            full.clear()
+            with self.updater.alone():
+                self.updater.recover(running=False, again=True)
+        self.assertEqual(self.old, self.installed())
+        self.assertFalse(self.updater.journal.exists())
+
+    def test_a_journal_that_cannot_be_read_does_not_keep_updates_away(self):
+        new = self.publish("new")
+        self.updater.state_dir.mkdir(parents=True, exist_ok=True)
+        for content in ("", '{"old": "', "[]", "{}", '"text"', "\udcff"):
+            with self.subTest(content):
+                self.updater.journal.write_bytes(content.encode("utf-8", "surrogateescape"))
+                with self.updater.alone():
+                    self.updater.recover(running=True)
+                self.assertFalse(self.updater.journal.exists())
+        self.assertEqual("updated", self.run_update()["code"])
+        self.assertEqual(new, self.installed())
+
+    def test_a_version_installed_by_hand_is_not_replaced_later(self):
+        full: list = []
+        with self.full_card(full):
+            self.fail_on_a_full_card(full)
+        git(self.repo, "checkout", "-q", "-f", "master")
+        git(self.repo, "commit", "-q", "--allow-empty", "-m", "by hand")
+        by_hand = self.installed()
+        with self.updater.alone():
+            self.updater.recover(running=False, again=True)
+        self.assertEqual(by_hand, self.installed())
+        self.assertFalse(self.updater.journal.exists())
+
+    def test_no_update_on_top_of_half_a_version(self):
+        full: list = []
+        with self.full_card(full):
+            self.fail_on_a_full_card(full)
+            self.services.clear()
+            result = self.run_update()
+            self.assertEqual(("halfway", "halfway"), (result["code"], result["way_back"]))
+        self.assertEqual([], self.services)
+        self.assertTrue(self.updater.journal.exists())
+        # Started again with room, it begins with the way back, except during a game.
+        self.updater.wait_until_healthy.side_effect = None
+        for game, code in ((True, "game"), (False, "updated")):
+            with (
+                patch.object(update.Config, "load", return_value=self.updater.config),
+                patch.object(update, "Updater", return_value=self.updater),
+                patch.object(update, "game_running", return_value=game),
+            ):
+                self.assertEqual(0, update.main(["pico"]))
+            self.assertEqual(code, common.read_status()["result"]["code"])
+            self.assertEqual(game, self.updater.journal.exists())
+
+    def test_files_of_a_version_that_was_cut_off_do_not_stay(self):
+        """Git writes the files first and its index at the end."""
+        self.publish("new", added__txt="new\n", **{"own__txt": "from the fork\n"})
+        self.write("picochess/own.txt", "own file of the same name\n")
+        self.write("picochess/mine.txt", "own file\n")
+
+        class PowerCut(BaseException):
+            pass
+
+        def cut_off(*_):
+            self.write("picochess/added.txt", "half")
+            self.write("picochess/own.txt", "from the fork\n")
+            raise PowerCut
+
+        with patch.object(self.updater, "switch", cut_off), self.assertRaises(PowerCut), self.updater.alone():
+            self.updater.update_pico()
+        with self.updater.alone():
+            self.updater.recover(running=False, again=True)
+        self.assertFalse((self.repo / "added.txt").exists())
+        self.assertEqual("own file of the same name\n", (self.repo / "own.txt").read_text())
+        self.assertEqual("own file\n", (self.repo / "mine.txt").read_text())
+
     def test_an_updater_that_was_killed_is_cleaned_up_without_a_restart_of_the_computer(self):
         self.publish("new")
 
@@ -466,6 +646,25 @@ class UpdaterTest(ApplianceTestCase):
         self.assertEqual([["setcap", "cap_net_bind_service=ep", "/usr/bin/python3.13"]], calls)
         self.assertFalse(marker.exists())
 
+    def test_python_loses_its_rights_when_the_service_has_them(self):
+        unit = "[Service]\nAmbientCapabilities=CAP_NET_BIND_SERVICE\n"
+        for text, settings, expected in (
+            (unit, "", [["setcap", "-r", "/usr/bin/python3.13"]]),
+            ("[Service]\n", "", []),  # of a version before 4.4.2
+            (unit, "dgtpi = True\n", []),
+        ):
+            calls = []
+            (self.folder / "units").mkdir(exist_ok=True)
+            (self.folder / "units/picochess.service").write_text(text)
+            (self.updater.repo / "picochess.ini").write_text(settings)
+            rights = {"/usr/bin/python3.13": "cap_net_bind_service=ep"}
+            with self.subTest(text=text, settings=settings), patch.object(update, "UNITS", self.folder / "units"):
+                with patch.object(self.updater, "python_rights", return_value=rights), patch.object(
+                    self.updater, "run", lambda command, **_: calls.append(list(command))
+                ):
+                    self.updater.drop_python_rights()
+                self.assertEqual(expected, calls)
+
     def test_a_new_version_that_ends_again_and_again_is_given_up_early(self):
         updater = update.Updater(self.updater.config)
         with patch.object(update, "service_state", return_value=update.GIVE_UP_AFTER):
@@ -520,7 +719,7 @@ class SystemTest(ApplianceTestCase):
     def read(self, name: str) -> str:
         return (self.root / name).read_text(encoding="utf-8")
 
-    def test_only_five_fixed_commands_are_allowed(self):
+    def test_only_six_fixed_commands_are_allowed(self):
         self.install()
         rules = [line for line in self.read(system.SUDOERS).splitlines() if not line.startswith("#")]
         self.assertEqual(
@@ -530,6 +729,7 @@ class SystemTest(ApplianceTestCase):
                 "tester ALL=(root) NOPASSWD: /usr/bin/systemctl start --no-block picochess-appliance-check.service",
                 "tester ALL=(root) NOPASSWD: /usr/bin/systemctl start --no-block picochess-appliance-update.service",
                 "tester ALL=(root) NOPASSWD: /usr/bin/systemctl start --no-block picochess-appliance-system-update.service",
+                "tester ALL=(root) NOPASSWD: /usr/bin/python3 -I /usr/local/lib/picochess-appliance/appliance/wifi.py",
             ],
             rules,
         )
@@ -540,8 +740,6 @@ class SystemTest(ApplianceTestCase):
         for path in (self.root / system.UNITS).glob("picochess-*.service"):
             text = path.read_text(encoding="utf-8")
             with self.subTest(unit=path.name):
-                if path.name in ("picochess-update.service",):
-                    continue  # of the original program; without its flag file it does nothing
                 if path.name in (system.APP_BOARD_SETUP, *system.APP_BOARD_UNITS):  # they run as the user
                     self.assertIn("\nUser=tester\n", text)
                     for command in re.findall(r"^Exec\w+=\W*\+.*", text, flags=re.MULTILINE):  # but not this
@@ -552,9 +750,63 @@ class SystemTest(ApplianceTestCase):
                 self.assertIn(f"PYTHONPATH=/{system.LIBRARY}\n", text)
                 self.assertNotIn("/opt/picochess", re.sub("^Documentation=.*$", "", text, flags=re.MULTILINE))
         kept = common.STATE_DIR / "releases" / ("a" * 40)
-        self.assertEqual({"appliance", "etc", "requirements.txt"}, {path.name for path in kept.iterdir()})
+        self.assertEqual(set(update.SYSTEM_PATHS), {path.name for path in kept.iterdir()})
         library = self.root / system.LIBRARY / "appliance"
         self.assertEqual((ROOT / "appliance/update.py").read_text(), (library / "update.py").read_text())
+
+    def test_the_boot_updater_of_the_original_program_goes_and_comes_back(self):
+        """It runs scripts from the PicoChess folder as root, and the appliance has an updater of its own."""
+        unit = self.root / system.UNITS / system.BOOT_UPDATER
+        script = self.root / system.BOOT_UPDATER_SCRIPT
+        flag = self.root / "home/tester/run_picochess_update.flag"
+        for refresh in (self.install, lambda: system.refresh(ROOT, Config.load())):  # install-picochess.sh may come between
+            for path in (unit, script, flag):
+                self.write(str(path.relative_to(self.folder)), "old\n")
+            self.calls.clear()
+            refresh()
+            self.assertEqual([], [path.name for path in (unit, script, flag) if path.exists()])
+            self.assertIn(("disable", system.BOOT_UPDATER), self.calls)
+        self.calls.clear()
+        system.refresh(ROOT, Config.load())  # nothing there any more
+        self.assertNotIn(("disable", system.BOOT_UPDATER), self.calls)
+        self.calls.clear()
+        system.remove()
+        self.assertEqual((ROOT / "etc" / system.BOOT_UPDATER).read_text(), unit.read_text())
+        self.assertEqual((ROOT / "etc" / script.name).read_text(), script.read_text())
+        self.assertEqual(0o755, script.stat().st_mode & 0o777)
+        self.assertLess(self.calls.index(("enable", system.BOOT_UPDATER)), self.calls.index(("daemon-reload",)))
+
+    def test_the_games_database_is_not_served_by_root(self):
+        self.write("root/opt/picochess/gamesdb/games.si4", "")
+        self.install()
+        self.assertIn("\nDynamicUser=yes\n", self.read(f"{system.UNITS}/gamesdb.service"))
+        folder = str(self.root / "opt/picochess/gamesdb")
+        command = ["runuser", "-u", "tester", "--", "chmod", "-R", "a+rX", folder]
+        self.assertIn(command, [call.args[0] for call in system.subprocess.run.call_args_list])
+
+    def test_the_bluetooth_scripts_run_from_where_only_root_can_change_them(self):
+        """Until PicoChess 4.4.2 the rules for sudo named the scripts in the PicoChess folder."""
+        folder = (self.root / system.SUDOERS).parent
+        self.install()
+        self.assertEqual(["picochess-appliance"], [path.name for path in folder.iterdir()])  # nothing new by itself
+        for rule, script in system.BLUETOOTH_SCRIPTS.items():
+            (folder / rule).write_text(f"tester ALL=NOPASSWD: /opt/picochess/{script}\n")
+        system.refresh(ROOT, Config.load())
+        for rule, script in system.BLUETOOTH_SCRIPTS.items():
+            self.assertEqual(f"tester ALL=NOPASSWD: /usr/local/libexec/picochess/{script}\n", (folder / rule).read_text())
+            copy = self.root / system.HELPERS / script
+            self.assertEqual((ROOT / script).read_text(), copy.read_text())
+            self.assertEqual(0o755, copy.stat().st_mode & 0o777)
+            self.assertIn(f"/{system.HELPERS}/{script}", (ROOT / "server.py").read_text())
+
+    def test_the_bluetooth_helper_of_root_makes_the_other_one_needless(self):
+        self.write("root/opt/picochess/venv/lib/python3.13/site-packages/bluepy/bluepy-helper", "")
+        config = Config(user="tester", repo="/opt/picochess")
+        system.allow_bluetooth_helper(config)
+        system.subprocess.run.assert_called_once()
+        self.write(f"root/{system.HELPERS}/bluepy-helper", "")
+        system.allow_bluetooth_helper(config)
+        system.subprocess.run.assert_called_once()
 
     def test_the_engines_get_their_source_notes_as_the_user_of_picochess(self):
         self.install()
@@ -620,7 +872,7 @@ class SystemTest(ApplianceTestCase):
         self.assertIn(start, self.calls)  # but other packages may be needed
 
     def test_the_user_may_read_the_lever_of_the_clock_and_boards_with_a_cable(self):
-        commands = [["usermod", "-aG", group, "tester"] for group in ("gpio", "dialout")]
+        commands = [["usermod", "-aG", group, "tester"] for group in ("gpio", "dialout", "video")]
         for members, wanted in ((["pi"], True), (["pi", "tester"], False), (None, False)):
             found = Mock(side_effect=KeyError) if members is None else Mock(return_value=Mock(gr_mem=members))
             system.subprocess.run.reset_mock()
@@ -668,6 +920,17 @@ class SystemTest(ApplianceTestCase):
         )
         self.assertIn(("set-default", "graphical.target"), self.calls)
 
+    def test_the_control_of_the_fan_comes_and_goes(self):
+        self.write("boot/config.txt", "arm_boost=1\n")
+        with patch.object(boot, "translate_overlay", lambda path: self.write(f"boot/overlays/{path.name}", "x")):
+            self.install("fan=pwm", "sound=wm8960")
+        settings = (self.folder / "boot/config.txt").read_text()
+        self.assertIn("gpio=12=op,dh\ndtoverlay=picochess-fan\n", settings)
+        self.assertTrue((self.root / system.LIBRARY / "appliance/picochess-fan.dts").is_file())
+        system.remove()
+        self.assertEqual("arm_boost=1\n", (self.folder / "boot/config.txt").read_text())
+        self.assertFalse((self.folder / "boot/overlays/picochess-fan.dtbo").exists())
+
     def test_a_unit_that_a_later_version_gives_up_disappears(self):
         self.write("root/" + system.UNITS + "/picochess-appliance-old.service", "[Unit]\n")
         self.install()
@@ -714,6 +977,56 @@ class BootTest(ApplianceTestCase):
         settings, _ = self.apply(fan="switch")
         self.assertIn("dtoverlay=gpio-fan,gpiopin=14,temp=60000\n", settings)
         self.assertNotIn("pwm-gpio-fan", settings)
+
+    @unittest.skipUnless(shutil.which("dtc"), "needs the device tree compiler")
+    def test_a_fan_with_four_wires(self):
+        overlay = self.folder / "boot/overlays/picochess-fan.dtbo"
+        boot.refresh_fan(Config(fan="pwm"))
+        self.assertEqual(b"\xd0\x0d\xfe\xed", overlay.read_bytes()[:4])
+        written = overlay.stat().st_ino
+        boot.refresh_fan(Config(fan="pwm"))
+        self.assertEqual(written, overlay.stat().st_ino)  # the same again is not written
+        settings, line = self.apply(fan="pwm")
+        self.assertTrue(settings.startswith(self.text))
+        self.assertIn("[all]\ngpio=12=op,dh\ndtoverlay=picochess-fan\n", settings)
+        self.assertNotIn("enable_uart", settings)
+        self.assertEqual("console=serial0,115200 console=tty1 root=X rootwait\n", line)  # the serial port stays
+        boot.refresh_fan(Config())
+        self.assertFalse(overlay.exists())
+        self.assertEqual(["pwm-gpio-fan"], [path.stem for path in overlay.parent.iterdir()])
+
+    def test_every_temperature_asks_for_one_level_of_the_fan(self):
+        text = (ROOT / "appliance/picochess-fan.dts").read_text(encoding="utf-8")
+        levels = re.findall(r"cooling-device = <&picochess_fan (\d) (\d)>", text)
+        self.assertEqual([("1", "1"), ("2", "2"), ("3", "3"), ("4", "4")], levels)
+
+    def test_from_the_old_fan_to_the_new_one(self):
+        self.write("boot/overlays/picochess-fan.dtbo", "")
+        never = self.apply(fan="pwm")
+        self.assertNotIn("serial0", self.apply(fan="steps")[1])
+        self.assertEqual(never, self.apply(fan="pwm"))
+
+    def test_without_its_control_the_fan_runs_at_full_speed(self):
+        for error in (FileNotFoundError("dtc"), subprocess.CalledProcessError(1, "dtc")):
+            with patch.object(boot.subprocess, "run", side_effect=error), patch("builtins.print") as said:
+                boot.refresh_fan(Config(fan="pwm"))
+            said.assert_called_once()
+        messages = boot.apply(Config(fan="pwm", sound="wm8960"))
+        self.assertIn("full speed", messages[0])
+        settings = (self.folder / "boot/config.txt").read_text()
+        self.assertIn("gpio=12=op,dh\n", settings)
+        self.assertNotIn("picochess-fan", settings)
+
+    def test_an_update_that_fails_keeps_the_control_of_the_fan(self):
+        overlay = self.write("boot/overlays/picochess-fan.dtbo", "old")
+        with patch.object(boot.subprocess, "run", side_effect=FileNotFoundError("dtc")), patch("builtins.print"):
+            boot.refresh_fan(Config(fan="pwm"))
+        self.assertEqual("old", overlay.read_text())
+
+    def test_the_jack_shares_its_clock_with_the_fan(self):
+        self.write("boot/overlays/picochess-fan.dtbo", "")
+        self.assertIn("headphone jack", boot.apply(Config(fan="pwm"))[0])
+        self.assertNotIn("headphone jack", " ".join(boot.apply(Config(fan="pwm", sound="wm8960"))))
 
     def test_an_older_firmware_without_the_overlay_switches_the_fan(self):
         (self.folder / "boot/overlays/pwm-gpio-fan.dtbo").unlink()
@@ -774,6 +1087,18 @@ class KioskTest(ApplianceTestCase):
             ask.return_value = (8080, {})
             self.assertEqual("http://127.0.0.1:8080/", made.state()["url"])
 
+    def test_the_own_page_has_the_look_of_picochess(self):
+        made = self.make_kiosk()
+        for setting, root in (
+            ("", '<html lang="en" class="ivory">'),
+            ("language = de\nweb-look = classic\n", '<html lang="de">'),
+            ("language = de\nweb-look = ivory\n", '<html lang="de" class="ivory">'),
+        ):
+            (self.folder / "picochess.ini").write_text(setting, encoding="utf-8")
+            handler = Mock(spec=kiosk.Handler, kiosk=made, path="/")
+            kiosk.Handler.do_GET(handler)
+            self.assertIn(root, handler.answer.call_args.args[1].decode())
+
     def test_the_result_of_an_update_is_shown_once(self):
         made = self.make_kiosk()
         common.write_file(
@@ -829,7 +1154,7 @@ class KioskTest(ApplianceTestCase):
         connection = common.http.client.HTTPConnection("127.0.0.1", port, timeout=5)
         self.addCleanup(connection.close)
         connection.request("GET", "/")
-        self.assertIn('<html lang="de">', connection.getresponse().read().decode())
+        self.assertIn('<html lang="de" class="ivory">', connection.getresponse().read().decode())
         with patch.object(kiosk.subprocess, "run", return_value=Mock(returncode=0)) as run:
             self.assertEqual(403, post("http://127.0.0.1"))
             self.assertEqual(404, post(made.own_url, "/format"))
@@ -967,11 +1292,23 @@ class WebTest(ApplianceTestCase, tornado.testing.AsyncHTTPTestCase):
         common.CONFIG_FILE.unlink()
         self.assertNotIn("appliance.js", self.fetch("/").body.decode())
 
+    def test_the_look_of_the_pages(self):
+        ini = self.folder / "picochess.ini"
+        for look in ("classic", "ivory"):
+            with self.subTest(look), patch.object(web, "repository", return_value=str(self.folder)):
+                ini.write_text(f"web-look = {look}\n", encoding="utf-8")
+                self.shared["web-look"] = look
+                self.assertIn(f"&quot;look&quot;: &quot;{look}&quot;", self.fetch("/").body.decode())
+                page = self.fetch("/update").body.decode()
+                head = page[: page.index("</head>")]
+                self.assertEqual(look == "ivory", "/static/css/ivory-pages.css?v=" in head[head.rindex("</style>"):])
+                self.assertEqual(look == "ivory", '<a href="/">Board</a>' in page)
+
     def test_the_update_page_knows_every_reason_and_step(self):
         page = self.fetch("/update").body.decode()
         source = (ROOT / "appliance/update.py").read_text(encoding="utf-8")
         reasons = set(re.findall(r'UpdateError\("(\w+)"', source)) | set(re.findall(r'code="(\w+)"', source))
-        reasons |= {"interrupted", "refused", "game"}
+        reasons |= {"interrupted", "refused", "game", "halfway"}
         known = page[page.index("var PROBLEMS"):page.index("var SAFE")]
         for reason in reasons - {"git"}:
             self.assertRegex(known, rf"\b{reason}: t\(", reason)
@@ -979,6 +1316,20 @@ class WebTest(ApplianceTestCase, tornado.testing.AsyncHTTPTestCase):
         known = page[page.index("var STEPS"):page.index("var PROBLEMS")]
         for step in steps:
             self.assertRegex(known, rf"\b{step}: t\(", step)
+
+
+class KeyboardTest(unittest.TestCase):
+    """The keyboard on the display has a layout for every language of PicoChess."""
+
+    def test_every_language_has_all_letters(self):
+        script = (Path(__file__).resolve().parents[1] / "appliance/appliance.js").read_text(encoding="utf-8")
+        block = re.search(r"var LETTERS = \{(.*?)\};", script, re.S).group(1)
+        layouts = {name: "".join(re.findall(r"'([^']*)'", rows)) for name, rows in re.findall(r"(\w\w): \[(.*?)\]", block)}
+        self.assertEqual(set(layouts), set(page_words.LANGUAGES))
+        for name, letters in layouts.items():
+            self.assertLessEqual(set("abcdefghijklmnopqrstuvwxyz"), set(letters), name)
+            self.assertEqual(len(letters), len(set(letters)), name)
+        self.assertLessEqual(set("éèêëàâîïôùûç"), set(layouts["fr"]))
 
 
 class HooksTest(unittest.TestCase):
@@ -993,7 +1344,7 @@ class HooksTest(unittest.TestCase):
         self.assert_in_file(
             "server.py",
             "appliance_handlers(ServerRequestHandler, shared, _require_auth_if_remote, _request_from_another_site)",
-            "transforms=[ApplianceTransform]",
+            "transforms=[ApplianceTransform, ",
             "appliance=appliance.installed()",
             'elif action == "sys_update" and appliance.installed():',
         )
@@ -1009,7 +1360,6 @@ class HooksTest(unittest.TestCase):
         self.assert_in_file(
             "dgt/menu.py",
             "if not appliance.installed():  # fork: an appliance updates without a restart of the computer",
-            "if not appliance.installed():  # fork: an appliance keeps its engines, there is nothing to restart for",
         )
         self.assert_in_file(
             "utilities.py",
@@ -1037,7 +1387,8 @@ class HooksTest(unittest.TestCase):
         for appliance_here, moved in ((True, False), (False, True)):
             with self.subTest(appliance=appliance_here), patch.object(common, "installed", return_value=appliance_here):
                 with patch.object(utilities.platform, "system", return_value="Linux"), patch.object(
-                    utilities.subprocess, "run"
+                    utilities.subprocess, "run",
+                    return_value=Mock(stdout="large\n")
                 ) as run, patch.object(utilities, "update_pico_v4") as flag_for_the_next_start:
                     utilities.update_pico_engines()
                 self.assertEqual(moved, run.called)
@@ -1108,6 +1459,14 @@ class InstallerTest(unittest.TestCase):
             for value in values or ():
                 result = self.run_script("check", f"{name}={value}")
                 self.assertEqual(0, result.returncode, f"{name}={value}: {result.stdout}{result.stderr}")
+
+    def test_the_fan_with_four_wires_is_for_the_raspberry_pi_4(self):
+        for model, fits in (("Raspberry Pi 4 Model B Rev 1.5", True), ("Raspberry Pi 5 Model B Rev 1.0", False)):
+            (self.folder / "model").write_text(model)
+            for fan in ("pwm", "steps"):
+                result = self.run_script("check", f"fan={fan}")
+                self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+                self.assertEqual(fan == "pwm" and not fits, "fan=pwm is made for" in result.stdout, (model, fan))
 
     def test_check_only_looks(self):
         result = self.run_script("check", "language=de")

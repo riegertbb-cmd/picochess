@@ -1,7 +1,7 @@
 # PicoChess MCP server (experimental)
 
 This folder contains a small [Model Context Protocol](https://modelcontextprotocol.io/) server
-that lets Claude Code, or another MCP client, play chess against a running PicoChess. It talks to
+that lets Codex, Claude Code, or another MCP client play chess against a running PicoChess. It talks to
 the PicoChess web server through the same HTTP endpoints as the browser client, so PicoChess itself
 needs no changes.
 
@@ -41,22 +41,31 @@ The server runs on the same machine as the MCP client and reaches PicoChess at
 `new_game`, `resign_game`, `end_game`, `load_game`, `set_position` and `scan_board` replace or end the game,
 and `save_game` replaces a saved game. They are marked destructive, so Claude Code asks before running them.
 
+With no level selected, PicoChess uses the final section of the engine’s
+`.uci` file when available. The reported Elo can differ from the catalog
+rating. Stockfish 16 reports 3190 at full strength (`UCI_LimitStrength = false`),
+while the catalog lists 3541. MCP waits for a new engine-ready notification
+even when selecting the same engine and level again.
+
+Run the MCP regression tests from this folder with
+`.venv/bin/python -m unittest test_picochess_mcp`.
+
 ## Requirements
 
-- PicoChess running on the same machine.
+- PicoChess running on this machine or reachable over the network.
 - To play moves through the MCP, `board-type = noeboard` in `picochess.ini`. With an e-board
   connected, moves are made on the board, as with the web client: `make_move` refuses, and the
   other tools work as a remote front end for information and game actions.
-- A 64-bit CPython 3.10 or newer. PicoChess uses 3.13.
-- [Claude Code](https://code.claude.com/), or another MCP client that can start a local stdio
-  server.
+- A 64-bit CPython 3.10 or newer. PicoChess on Windows supports 3.11 through 3.15.
+- Codex, [Claude Code](https://code.claude.com/), or another MCP client that can start a local
+  stdio server.
 
 The server uses its own virtual environment, `mcp-server/.venv`, which is ignored by Git. It does not
 change PicoChess's `venv`.
 
 ## Setup on Windows
 
-From the PicoChess folder:
+From the PicoChess folder, for Claude Code:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\mcp-server\setup-mcp-windows.ps1 -Register
@@ -67,6 +76,8 @@ and registers the server with Claude Code as `picochess`. Leave out `-Register` 
 the environment; the script then prints the registration command. Other options:
 
 - `-PicoChessUrl http://host:port` registers the server for a PicoChess at another address.
+- `-PicoChessUser <name>` prompts for the password of that administrator of PicoChess and registers it
+  for remote settings changes.
 - `-RecreateVenv` deletes `mcp-server\.venv` and creates it again.
 
 ## Setup on Linux and macOS
@@ -79,13 +90,45 @@ mcp-server/.venv/bin/python -m pip install -r mcp-server/requirements.txt
 claude mcp add picochess -- "$PWD/mcp-server/.venv/bin/python" "$PWD/mcp-server/picochess_mcp.py"
 ```
 
-## Registration
+## Claude Code registration
 
 `claude mcp add` uses local scope by default: the server is available to you when Claude Code
 runs in this PicoChess folder. Add `-s user` to make it available everywhere. Check it with
 `claude mcp get picochess`, and remove it with `claude mcp remove picochess -s local`.
 
 To reach PicoChess at another address, register it with `-e PICOCHESS_URL=http://host:port`.
+From another computer, PicoChess lets only an administrator change the engine, time control, mode and
+PicoTutor settings. These are the users of PicoChess ([`docs/accounts.md`](../docs/accounts.md)), not
+those of the Raspberry Pi. Best add a user for this purpose on the page `/users`, for example `mcp`, and make it an
+administrator; it can be removed again without touching anybody else. Add
+`-e PICOCHESS_USER=mcp -e PICOCHESS_PASSWORD=<password>` to the `claude mcp add` command. On Windows, `setup-mcp-windows.ps1 -Register -PicoChessUrl
+http://host:port -PicoChessUser mcp` prompts for the password instead. If `picochess` is already
+registered, run `claude mcp remove picochess -s local` from this folder before registering again.
+Claude stores the password in plain text in its configuration. It also crosses the network
+without encryption when `PICOCHESS_URL` starts with `http://`; use HTTPS or an SSH tunnel
+when the network is not trusted. On the chess computer itself, no login is needed. The server signs in
+when a setting is changed for the first time and signs out when it ends. With a PicoChess without users of
+its own (the original program), or with `web-system-login = True`, use the login of the Raspberry Pi instead.
+
+## Codex in VS Code or the CLI
+
+Codex uses the same MCP server and virtual environment. Prepare `mcp-server/.venv` with the
+first two Linux/macOS setup commands above. The Windows setup script's `-Register` option is
+for Claude Code.
+
+Register the server with Codex from the PicoChess folder:
+
+```bash
+codex mcp add picochess -- "$PWD/mcp-server/.venv/bin/python" "$PWD/mcp-server/picochess_mcp.py"
+```
+
+For a PicoChess on another host, add `--env PICOCHESS_URL=http://host:port` before `--`.
+Add `--env PICOCHESS_USER=mcp --env PICOCHESS_PASSWORD=<password>`, an administrator of PicoChess as above, for
+remote settings changes. Codex stores these values in its configuration, and a command containing the
+password may remain in shell history. The HTTP warning above also applies. Use `codex mcp list`
+to check registration. Codex CLI and the VS Code extension share this configuration. Start a new
+Codex session after registering or changing the server code. Ask "What engine is selected?" to
+verify the read-only `get_engine` tool before trying changes to a game.
 
 ## Claude Desktop
 
@@ -111,7 +154,8 @@ commands above. Then add the server to Claude Desktop's configuration:
    ```
 
    If the file already has an `mcpServers` section, add only the `picochess` entry to it. To reach
-   PicoChess at another address, add `"env": {"PICOCHESS_URL": "http://host:port"}` to the entry.
+   PicoChess at another address, add `"env": {"PICOCHESS_URL": "http://host:port",
+   "PICOCHESS_USER": "mcp", "PICOCHESS_PASSWORD": "<password>"}` to the entry for remote settings changes.
    On macOS, use `.../mcp-server/.venv/bin/python` as the command.
 3. Quit Claude Desktop completely, from the system tray on Windows or the menu bar on macOS, and
    start it again. The PicoChess tools then appear in the tools menu of a new chat.
@@ -128,6 +172,9 @@ Claude Code starts the server when the session begins. After changing `picochess
 
 ## Limitations
 
+- While somebody plays against the engine on a page, only their device controls the game, and everything that
+  concerns it is refused (HTTP 403). For PicoChess the MCP server is a device of its own, a guest: games that it begins are its own. See
+  [who controls a game](../docs/accounts.md#wer-die-partie-steuert).
 - Standard chess only. Variants are refused.
 - Losing on time does not end a local PicoChess game, so play can continue after the flag falls.
   After resignation, checkmate or a draw, `make_move` reports that the game is over.
@@ -150,7 +197,7 @@ Claude Code starts the server when the session begins. After changing `picochess
 | Change engine or level | `POST /channel` with `action=new_engine`, `file` and `level` |
 | Resign | `POST /channel` with `action=resign_game` |
 | Save to a slot | `POST /channel` with `action=save_game` and `slot` 1-3; PicoChess writes `games/picochess_game_<slot>.pgn` |
-| Load from a slot | `POST /channel` with `action=load_game` and `slot`: 0 last game, 1-3, 4 last replay |
+| Load from a slot | `POST /channel` with `action=load_game` and `wait=1`. Slots 0 and 4 select the last game and last replay. Slots 1–3 select user saves. PicoChess returns the loaded game ID. Older servers can start a load without confirming it, so MCP reports an unconfirmed load in that case. |
 | Set the result | `POST /channel` with `action=game_end` and `result=white`, `black` or `draw` |
 | Set a position | `POST /channel` with `action=set_position` and `fen` |
 | Switch mode | `POST /channel` with `action=set_mode` and `mode=normal` or `mode=ponder`. PicoChess's internal `Mode.PONDER` is the menu's Analysis mode; its `analysis` value is the menu's Move Hint mode. |

@@ -1,0 +1,27 @@
+/*
+  Signing in and the users, beside trainer.css, whose strip, keys and dialogs these pages use.
+  Copyright (C) 2026 Andreas Rieger and Claude (AI by Anthropic)
+  This file is part of PicoChess and is licensed under the GNU General Public
+  License, version 3 or (at your option) any later version. See LICENSE.
+*/
+.narrow { max-width: 34rem; margin: 0 auto; }
+.narrow .field, .dialog .field { margin-top: 12px; }
+.narrow .key.primary { width: 100%; margin-top: 16px; }
+.plain-key { min-height: 48px; margin-top: 12px; padding: 0; border: 0; background: none; color: var(--iv-blue); text-decoration: underline; }
+.show { display: flex; align-items: center; gap: 10px; min-height: 48px; font-weight: 500; }
+.show input { width: 24px; height: 24px; }
+.command { display: block; padding: 8px 10px; background: var(--iv-ivory-2); font: 500 .85em/1.4 ui-monospace, monospace; overflow-wrap: anywhere; user-select: all; }
+.note { padding: 10px 14px; border-left: 8px solid var(--warn); background: var(--iv-ivory-2); }
+.setup { margin: 0 0 16px; }
+.setup .row { margin: 8px 0 16px; }
+.setup .code { margin: 6px 0; font: 700 clamp(30px, 8dvh, 48px)/1.1 ui-monospace, monospace; letter-spacing: .06em; }
+.setup .address { font-weight: 700; overflow-wrap: anywhere; }
+.users { max-width: 60rem; margin: 0 auto; }
+.phone-title { display: none; }
+@media (max-width: 520px) { .phone-title { display: block; } }  /* the strip has no room for it, see trainer.css */
+.users ul { margin: 0; padding: 0; list-style: none; }
+.users li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 12px 0; border-top: 1px solid #b7ad95; }
+.users li > div:first-child { flex: 1 1 14rem; min-width: 0; }
+.users li b { font-size: 1.15em; overflow-wrap: anywhere; }
+.users li small { display: block; color: var(--iv-soft-on-ivory); font-size: 1em; }
+#toast { pointer-events: none; }  /* it may lie over the key that has to be tapped again */

@@ -207,6 +207,9 @@ die anderen noch nicht.
   sich App und Brett unterscheiden. Zeigt die Uhr danach statt eines Zuges nur zwei
   Felder, könnten sich dort zwei Figuren gegenseitig schlagen, und niemand hat
   PicoChess gesagt, wer am Zug ist: Schau dann aufs Handy.
+- **Auf dem Display** siehst du währenddessen die Figuren auf dem Brett und die Felder, die die App leuchten lässt. Steht
+  etwas falsch und kennt PicoChess die Stellung der App sicher, zeigt es auch, wohin es gehört, siehe
+  [Aufstellhilfe](board-hints.md).
 - **Zug verpasst?** Der letzte Zug bleibt auf der Uhr stehen. Zeigt sie etwas
   anderes, bringt die linke Taste ihn für drei Sekunden zurück.
 - **Den Zug des Gegners falsch ausgeführt?** Stell die Figur einfach auf das
@@ -233,8 +236,8 @@ Partie.
 
 Bluetooth des Pi gehört solange dem App-Brett. **Bluetooth-Lautsprecher und
 andere Bluetooth-Geräte des Pi machen Pause.** Willst du die Ansagen hören,
-nimm den Kopfhöreranschluss, einen USB-Lautsprecher oder die Weboberfläche
-(`web-audio-backend-remote = true`). Beim Ausschalten bekommt das System das
+nimm den Kopfhöreranschluss, einen USB-Lautsprecher oder ein Handy, auf dessen
+Partieseite der Ton eingeschaltet ist. Beim Ausschalten bekommt das System das
 Bluetooth zurück.
 
 Lichess und das App-Brett gehen nicht gleichzeitig, ebenso wenig das App-Brett und
@@ -335,7 +338,8 @@ sudo ./install-appboard.sh remove
   nimmt dem Bluetooth-Dienst des Systems den Adapter ab, solange das App-Brett
   an ist, und gibt ihn danach zurück. Dafür braucht er genau ein Sonderrecht
   (`CAP_NET_ADMIN`); systemd nimmt ihm alles andere. PicoChess selbst bekommt
-  keine neuen Rechte.
+  keine neuen Rechte. Stürzt er ab, startet PicoChess ihn nach einer, drei, zehn
+  und dreißig Sekunden neu; erst dann bleibt die Fehlermeldung stehen.
 - Der Umweg über den eigenen Prozess hat einen Grund: Mit BlueZ 5.82 und neueren
   Kernen, wie auf Raspberry Pi OS Trixie, lassen sich Bretter dieser Art über
   den Bluetooth-Dienst des Systems nicht zuverlässig sichtbar machen. Den

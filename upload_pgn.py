@@ -2,13 +2,12 @@
 
 import os
 import sys
-import base64
-import pam  # type: ignore[import-not-found, import-untyped]
 import tornado.web
 from tornado import escape
 
 from utilities import Observable
 from dgt.api import Event
+from gamecontrol import may_control
 
 UPLOAD_BASE_DIR = "/opt/picochess/games"
 UPLOAD_DIR = "uploads"
@@ -17,34 +16,14 @@ if "unittest" not in sys.modules:  # do not create directories while running tes
 
 
 class UploadHandler(tornado.web.RequestHandler):
+    def initialize(self, shared=None):
+        self.shared = shared
+
     def prepare(self):
-        auth_header = self.request.headers.get("Authorization")
-        if not auth_header or not auth_header.startswith("Basic "):
-            self.request_auth()
-            return
-
-        try:
-            auth_decoded = base64.b64decode(auth_header[6:]).decode("utf-8")
-            username, password = auth_decoded.split(":", 1)
-        except Exception:
-            self.request_auth()
-            return
-
-        if not pam.pam().authenticate(username, password):
-            self.request_auth()
-            return
-
-        self.current_user = username
-
-    def request_auth(self):
-        self.set_status(401)
-        self.set_header("WWW-Authenticate", 'Basic realm="Upload Area"')
-        self.finish("Authentication required")
+        # fork: an administrator of PicoChess, no longer a user of the operating system, see docs/accounts.md
+        self.settings["guard"].admin(self)
 
     async def post(self):
-        if not hasattr(self, "current_user"):
-            return  # Auth failed
-
         if "file" not in self.request.files:
             self.set_status(400)
             self.finish("No file uploaded")
@@ -70,6 +49,10 @@ class UploadHandler(tornado.web.RequestHandler):
 
         file_rel_path = os.path.join(UPLOAD_DIR, original_name)
 
+        # fork: the game would take the place of the one that somebody else plays, see docs/accounts.md
+        if not may_control(self, self.shared, "load_game"):
+            return
+
         try:
             with open(upload_file, "wb") as f:
                 f.write(fileinfo["body"])
@@ -80,12 +63,11 @@ class UploadHandler(tornado.web.RequestHandler):
             self.finish(f"Failed to save file: {str(e)}")
             return
 
-        user = escape.xhtml_escape(self.current_user)
         name = escape.xhtml_escape(original_name)
 
         self.write(
             f"<div style='font-family:sans-serif; padding:2em; font-size:1.2em;'>"
-            f"<h2>User '{user}' uploaded '{name}' to games/uploads/.</h2>"
+            f"<h2>'{name}' was uploaded to games/uploads/.</h2>"
             "<br><br>"
             "<form action='/' method='get'>"
             "<button type='submit' style='"

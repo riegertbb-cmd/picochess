@@ -39,18 +39,9 @@ var simpleNags = {
     '142': '&#8979',
     '146': 'N'
 };
-var webAudioMode = "off";
-if (typeof window !== "undefined" && window.picoWebConfig) {
-    if (window.picoWebConfig.webAudioBackend === true) {
-        webAudioMode = "backend";
-    } else if (window.picoWebConfig.webSpeech !== false) {
-        webAudioMode = "tts";
-    }
-}
-
 function isLocalWebClient() {
     const hostname = String(location.hostname || '').toLowerCase();
-    return hostname === '127.0.0.1' || hostname === 'localhost' || hostname === '::1';
+    return hostname === '127.0.0.1' || hostname === 'localhost' || hostname === '::1' || hostname === '[::1]';
 }
 
 function updateWebAudioMuteButtonVisibility() {
@@ -64,42 +55,7 @@ function updateWebAudioMuteButtonVisibility() {
         pgnActions.removeClass('is-visible').css('display', 'none');
     }
 
-    const muteButton = $('#btn-mute');
-    if (!isRemoteClient || webAudioMode === "off") {
-        muteButton.hide();
-    } else {
-        muteButton.addClass('is-muted is-visible').show();
-    }
-}
-
-function isBrowserSpeechAllowed() {
-    if (window.picoWebConfig && Object.prototype.hasOwnProperty.call(window.picoWebConfig, 'webSpeechFallback')) {
-        return window.picoWebConfig.webSpeechFallback !== false;
-    }
-    return !(window.picoWebConfig && window.picoWebConfig.webSpeech === false);
-}
-
-function applyWebAudioBackendRemote(enabled) {
-    window.picoWebConfig = window.picoWebConfig || {};
-    window.picoWebConfig.webAudioBackend = Boolean(enabled) && !isLocalWebClient();
-
-    if (window.picoWebConfig.webAudioBackend === true) {
-        webAudioMode = "backend";
-    } else if (isBrowserSpeechAllowed()) {
-        webAudioMode = "tts";
-    } else {
-        webAudioMode = "off";
-    }
-
-    if (webAudioMode !== "backend") {
-        stopBackendAudioPlayback();
-    }
-    setSpeechMuted(true);
-    updateWebAudioMuteButtonVisibility();
-
-    if (window.updatePicoSystemAudioState) {
-        window.updatePicoSystemAudioState();
-    }
+    $('#btn-mute').toggleClass('is-visible', isRemoteClient).toggle(isRemoteClient);  // fork: see page-sound.js
 }
 
 // 3check variant support
@@ -123,153 +79,9 @@ function updateCheckCounters(variant, checks) {
     }
 }
 
-// Speech/audio toggles for the web client.
-var speechMuted = true;
-var backendAudioMuted = true;
-var backendAudioQueue = [];
-var backendAudioPlaying = false;
-var backendAudioElement = null;
-
-function isCurrentAudioMuted() {
-    if (webAudioMode === "backend") {
-        return backendAudioMuted;
-    }
-    if (webAudioMode === "tts") {
-        return speechMuted;
-    }
-    return true;
-}
-
-var speechAvailable = true
-if (typeof speechSynthesis === "undefined") {
-    speechAvailable = false
-}
-if (speechAvailable) {
-    var myvoice = "";
-    var voices = speechSynthesis.getVoices();
-    // for Safari we need to pick an English voice explicitly, otherwise the system default is used
-    for (i = 0; i < voices.length; i++) {
-        if (voices[i].lang == "en-US") {
-            myvoice = voices[i];
-            break;
-        }
-    }
-}
-
-function talk(text) {
-    if (speechAvailable && !speechMuted) {
-        var msg = new SpeechSynthesisUtterance(text);
-        msg.lang = "en-US";
-        if (myvoice != "") {
-            msg.voice = myvoice;
-        }
-        window.speechSynthesis.speak(msg);
-    }
-}
-
-function stopBackendAudioPlayback() {
-    backendAudioQueue = [];
-    backendAudioPlaying = false;
-    if (backendAudioElement) {
-        backendAudioElement.pause();
-        backendAudioElement.src = "";
-        backendAudioElement = null;
-    }
-}
-
-function playNextBackendAudio() {
-    if (webAudioMode !== "backend" || backendAudioMuted || backendAudioPlaying || backendAudioQueue.length === 0) {
-        return;
-    }
-
-    var clip = backendAudioQueue.shift();
-    if (!clip || !clip.base64) {
-        return;
-    }
-
-    backendAudioPlaying = true;
-    backendAudioElement = new Audio("data:" + (clip.mime_type || "audio/ogg") + ";base64," + clip.base64);
-    if (clip.rate && clip.rate > 0) {
-        backendAudioElement.playbackRate = clip.rate;
-    }
-    backendAudioElement.onended = function () {
-        backendAudioPlaying = false;
-        backendAudioElement = null;
-        playNextBackendAudio();
-    };
-    backendAudioElement.onerror = function () {
-        backendAudioPlaying = false;
-        backendAudioElement = null;
-        playNextBackendAudio();
-    };
-    var playPromise = backendAudioElement.play();
-    if (playPromise && typeof playPromise.catch === "function") {
-        playPromise.catch(function () {
-            backendAudioPlaying = false;
-            backendAudioElement = null;
-        });
-    }
-}
-
-function queueBackendAudio(clip) {
-    if (webAudioMode !== "backend" || backendAudioMuted) {
-        return;
-    }
-    backendAudioQueue.push(clip);
-    playNextBackendAudio();
-}
-
-function setSpeechMuted(muted) {
-    var isMuted = !!muted;
-    if (webAudioMode === "backend") {
-        backendAudioMuted = isMuted;
-        if (backendAudioMuted) {
-            stopBackendAudioPlayback();
-        }
-    } else {
-        speechMuted = isMuted || webAudioMode !== "tts";
-        if (speechMuted && speechAvailable) {
-            speechSynthesis.cancel();
-        }
-    }
-    var muteButton = document.getElementById('btn-mute');
-    if (muteButton && webAudioMode !== "off") {
-        muteButton.classList.toggle('is-muted', isCurrentAudioMuted());
-    }
-}
-
-talk("Hello, welcome to Picochess!");
-
-function saymove(move, board) {
-    var pnames = {
-        "p": "pawn",
-        "n": "knight",
-        "b": "bishop",
-        "r": "rook",
-        "q": "queen",
-        "k": "king",
-    };
-    talk(pnames[move.piece] + " from " + move.from + " to " + move.to + ".");
-    if (move.color == "b") {
-        var sidm = "Black";
-    } else {
-        var sidm = "White";
-    }
-    if (move.flags.includes("e")) {
-        talk("Pawn takes pawn.");
-    } else if (move.flags.includes("c")) {
-        talk(pnames[move.piece] + " takes " + pnames[move.captured] + ".");
-    } else if (move.flags.includes("k")) {
-        talk(sidm + " castles kingside.");
-    } else if (move.flags.includes("q")) {
-        talk(sidm + " castles queenside.");
-    }
-
-    if (board.in_checkmate()) {
-        talk("Checkmate!");
-    } else if (board.in_check()) {
-        talk("Check!");
-    }
+// fork: the sound of the page is in page-sound.js
+function saymove(move, board, own) {
+    window.PicoSound.sayMove(move, board, own);
 }
 
 const NAG_FORCED_MOVE = 7;
@@ -360,6 +172,13 @@ function updateDgtBatteryStatus() {
         batteryEl.classList.add(presentation.className);
     }
 }
+
+function updateEboardName(info) {
+    var dgtEl = document.getElementById('picoFooterDgt');
+    if (dgtEl && typeof info.eboard_name === 'string') {
+        dgtEl.textContent = info.eboard_name;
+    }
+}
 var webAnalysisStopReasserted = false;
 var webAnalysisPendingRequest = null;
 
@@ -396,8 +215,49 @@ function highlightBoard(ucimove, play) {
     }
 }
 
+const WEB_ONLY_COMPUTER_ARROW_MS = 400;
+var computerMoveArrow = null;
+var computerMoveArrowShownAt = 0;
+var computerMoveArrowTimer = null;
+var lastConfirmedComputerMove = null;
+
 function removeArrow() {
     chessground1.setShapes([]);
+    computerMoveArrow = null;
+}
+
+function clearComputerMoveArrow() {
+    clearTimeout(computerMoveArrowTimer);
+    computerMoveArrowTimer = null;
+    if (computerMoveArrow !== null) removeArrow();
+}
+
+function showComputerMoveArrow(move) {
+    _brainHintActive = false;
+    highlightBoard(move, 'computer');
+    addArrow(move, 'computer');
+}
+
+function confirmComputerMoveArrow(move, isLiveUpdate) {
+    if (move === lastConfirmedComputerMove) return;
+    lastConfirmedComputerMove = move;
+    var visibleMs = 0;
+    var systemInfo = window._picoSystemInfo || {};
+    if (systemInfo.has_board === false && !(webExploreMode && webExploreMovesActive)) {
+        if (computerMoveArrow === move) {
+            visibleMs = WEB_ONLY_COMPUTER_ARROW_MS - (performance.now() - computerMoveArrowShownAt);
+        } else if (isLiveUpdate && !_tutorMoveActive && computerMoveArrowTimer === null) {
+            // A live move can be confirmed before its clock/LED notification.
+            visibleMs = WEB_ONLY_COMPUTER_ARROW_MS;
+        }
+    }
+    clearComputerMoveArrow();
+    if (visibleMs > 0) {
+        // The FEN update may have cleared Chessground's drawings. Reapply the
+        // arrow for the remaining time without delaying the board position.
+        addArrow(move, 'computer');
+        computerMoveArrowTimer = setTimeout(clearComputerMoveArrow, visibleMs);
+    }
 }
 
 var _brainHintActive = false;
@@ -410,6 +270,7 @@ function showBrainHint(squares) {
         return { orig: sq, brush: 'green' };
     });
     chessground1.setShapes(shapes);
+    computerMoveArrow = null;
     _brainHintActive = shapes.length > 0;
     _tutorMoveActive = false;
     _tutorMoveShownAt = 0;
@@ -430,6 +291,7 @@ function showTutorMove(ucimove, minSecs) {
         { orig: squares[0], brush: 'green' },
         { orig: squares[1], brush: 'green' }
     ]);
+    computerMoveArrow = null;
     _tutorMoveActive = true;
     _brainHintActive = false;
     _tutorMoveShownAt = Date.now();
@@ -447,6 +309,8 @@ function addArrow(ucimove, play) {
     }
     var shapes = { orig: move[0], dest: move[1], brush: brush };
     chessground1.setShapes([shapes]);
+    computerMoveArrow = play === 'computer' ? ucimove : null;
+    if (computerMoveArrow !== null) computerMoveArrowShownAt = performance.now();
 }
 
 function figurinizeMove(move) {
@@ -663,10 +527,11 @@ var gameDataTable = $('#GameTable').DataTable({
         }
     },
     'columns': [
-        { data: 'white' },
-        { data: 'black' },
-        { data: 'result', render: function (data, type, row) { return data.replace('1/2-1/2', '\u00BD'); } },
-        { data: 'event' }
+        // fork: the games database holds text from PGN files, DataTables would read it as HTML
+        { data: 'white', render: $.fn.dataTable.render.text() },
+        { data: 'black', render: $.fn.dataTable.render.text() },
+        { data: 'result', render: function (data, type, row) { return escapeHtml(data.replace('1/2-1/2', '\u00BD')); } },
+        { data: 'event', render: $.fn.dataTable.render.text() }
     ]
 });
 
@@ -726,6 +591,7 @@ function isWebBoardMoveEntryRelevant() {
 }
 
 function updateSyncButtonAttention() {
+    if (window.PicoBoardHints) { window.PicoBoardHints.refresh(); }  // fork: not over moves that are tried in the browser
     var btn = document.getElementById('DgtSyncBtn');
     if (!btn) {
         return;
@@ -758,6 +624,8 @@ function shouldAutoExploreWebClientAction() {
 
 function canSubmitWebBoardMove(movingColor) {
     var psi = window._picoSystemInfo || {};
+    if (window.PicoLichess.blocksMove(movingColor)) { return false; }  // fork: see lichess-view.js
+    if (window.PicoControl.watches()) { return false; }  // fork: somebody else plays, see control.js
     if (!isLiveMoveEntryPosition() || !Object.prototype.hasOwnProperty.call(psi, 'has_board')) {
         return false;
     }
@@ -934,6 +802,17 @@ String.prototype.trim = function () {
     return this.replace(/\s*$/g, '');
 };
 
+// fork: names, comments and results come from PGN files and other players. They are text,
+// whatever they look like, and must not turn into markup of the page.
+function escapeHtml(value) {
+    return String(value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 function WebExporter(columns) {
     this.lines = [];
     this.columns = columns;
@@ -982,7 +861,7 @@ function WebExporter(columns) {
     };
 
     this.put_comment = function (comment) {
-        this.write_token('<span class="gameComment"><a href="#" class="comment"> ' + comment + ' </a></span>');
+        this.write_token('<span class="gameComment"><a href="#" class="comment"> ' + escapeHtml(comment) + ' </a></span>');
     };
 
     this.put_nags = function (nags) {
@@ -1005,12 +884,16 @@ function WebExporter(columns) {
         }
     };
 
-    this.put_fullmove_number = function (turn, fullmove_number, variation_start, main_line_start) {
+    this.put_fullmove_number = function (turn, fullmove_number, variation_start, main_line_start, node) {
+        var startsExplore = node && node.explore && !node.previous.explore;
+        if (startsExplore) {
+            this.put_boundary('explore', 'Explore', 'Local browser moves');
+        }
         if (turn === 'w') {
             this.write_token(String(fullmove_number) + ". ");
         }
-        else if (main_line_start) {
-            // The game's first move by Black: always visible, also with sidelines hidden (#526).
+        else if (main_line_start || startsExplore || (node && node.previous.liveStart)) {
+            // Black's number at a boundary stays visible with sidelines hidden.
             this.write_token(String(fullmove_number) + "... ");
         }
         else if (variation_start) {
@@ -1018,10 +901,21 @@ function WebExporter(columns) {
         }
     };
 
-    this.put_move = function (board, m) {
+    this.put_live_start = function () {
+        this.put_boundary('live_start', 'Live start', 'Earlier moves are preserved MAME history');
+    };
+
+    // fork: in the language of the page
+    this.put_boundary = function (key, english, title) {
+        this.write_token('<span class="pgnBoundary" title="' + escapeHtml(headerWord(key + '_title', title)) + '">' +
+            escapeHtml(headerWord(key, english)) + '</span> ');
+    };
+
+    this.put_move = function (board, m, node) {
+        var moveClass = node && node.explore ? ' exploreMove' : '';
         if (m.variant_fen) {
             var variant_fen_id = stripFen(m.variant_fen);
-            this.write_token('<span class="gameMove' + m.variant_fullmove + '"><a href="#" class="fen" data-fen="' + m.variant_fen + '" id="' + variant_fen_id + '"> ' + figurinizeMove(m.san) + ' </a></span>');
+            this.write_token('<span class="gameMove' + m.variant_fullmove + moveClass + '"><a href="#" class="fen" data-fen="' + m.variant_fen + '" id="' + variant_fen_id + '"> ' + figurinizeMove(m.san) + ' </a></span>');
             return;
         }
         var old_fen = board.fen();
@@ -1040,7 +934,7 @@ function WebExporter(columns) {
         } else {
             display_move = formatPgnWindowMove(out_move, tmp_board);
         }
-        this.write_token('<span class="gameMove' + (board.fullmove_number) + '"><a href="#" class="fen" data-fen="' + fen + '" id="' + stripped_fen + '"> ' + figurinizeMove(display_move) + ' </a></span>');
+        this.write_token('<span class="gameMove' + (board.fullmove_number) + moveClass + '"><a href="#" class="fen" data-fen="' + fen + '" id="' + stripped_fen + '"> ' + figurinizeMove(display_move) + ' </a></span>');
     };
 
     this.put_result = function (result) {
@@ -1189,8 +1083,8 @@ function exportGame(root_node, exporter, include_comments, include_variations, _
         var move_turn = main_variation.move.variant_turn || _board.turn();
         var move_number = main_variation.move.variant_fullmove || _board.fullmove_number;
         var startsWithBlack = !root_node.previous && move_turn === 'b';
-        exporter.put_fullmove_number(move_turn, move_number, _after_variation || startsWithBlack, startsWithBlack);
-        exporter.put_move(_board, main_variation.move);
+        exporter.put_fullmove_number(move_turn, move_number, _after_variation || startsWithBlack, startsWithBlack, main_variation);
+        exporter.put_move(_board, main_variation.move, main_variation);
         if (include_comments) {
             exporter.put_nags(main_variation.nags);
             // append comment
@@ -1209,9 +1103,9 @@ function exportGame(root_node, exporter, include_comments, include_variations, _
             if (include_comments && variation.starting_comment) {
                 exporter.put_starting_comment(variation.starting_comment);
             }
-            exporter.put_fullmove_number(_board.turn(), _board.fullmove_number, true);
+            exporter.put_fullmove_number(_board.turn(), _board.fullmove_number, true, false, variation);
 
-            exporter.put_move(_board, variation.move);
+            exporter.put_move(_board, variation.move, variation);
 
             if (include_comments) {
                 // Append NAGs.
@@ -1235,6 +1129,9 @@ function exportGame(root_node, exporter, include_comments, include_variations, _
     // The mainline is continued last.
     if (root_node.variations && root_node.variations.length > 0) {
         main_variation = root_node.variations[0];
+        if (main_variation.liveStart && exporter.put_live_start) {
+            exporter.put_live_start();
+        }
 
         // Recursively append the next moves.
         var variant_move = Boolean(main_variation.move.variant_fen);
@@ -1306,7 +1203,7 @@ function buildPgnPrefixForNode(node) {
 }
 
 function writeVariationTree(dom, gameMoves, gameHistoryEl) {
-    $(dom).html(gameHistoryEl.gameHeader + '<div class="gameMoves">' + gameMoves + ' <span class="gameResult">' + gameHistoryEl.result + '</span></div>');
+    $(dom).html(gameHistoryEl.gameHeader + '<div class="gameMoves">' + gameMoves + ' <span class="gameResult">' + escapeHtml(gameHistoryEl.result || '') + '</span></div>');
     bindPgnFenLinks();
     applyPgnVariationVisibility();
 }
@@ -1345,15 +1242,18 @@ function updateCurrentPosition(move, tmpGame) {
             if (move.san === currentPosition.variations[i].move.san) {
                 currentPosition = currentPosition.variations[i];
                 foundMove = true;
+                break;
             }
         }
     }
     if (!foundMove) {
         var __ret = addNewMove({ 'move': move }, currentPosition, tmpGame.fen());
         currentPosition = __ret.node;
-        var exporter = new WebExporter();
-        exportGame(gameHistory, exporter, true, true, undefined, false);
-        writeVariationTree(pgnEl, exporter.toString(), gameHistory);
+        if (webExploreMode) {
+            currentPosition.explore = true;
+            gameHistory.hasExploreMoves = true;
+        }
+        refreshPgnMoveWindow();
     }
 }
 
@@ -1463,7 +1363,9 @@ var onSnapEnd = async function (source, target) {
         currentPosition = {};
         currentPosition.fen = tmpGame.fen();
         gameHistory = currentPosition;
-        gameHistory.gameHeader = '<h4>Player (-) vs Player (-)</h4><h5>Board game</h5>';
+        var player = escapeHtml(headerWord('player', 'Player')) + ' (-)';
+        gameHistory.gameHeader = '<h4>' + player + ' ' + escapeHtml(headerWord('vs', 'vs')) + ' ' + player +
+            '</h4><h5>' + escapeHtml(headerWord('board_game', 'Board game')) + '</h5>';
         gameHistory.result = '*';
     }
 
@@ -1472,6 +1374,9 @@ var onSnapEnd = async function (source, target) {
         updateStatus();
         return;
     }
+
+    // fork: without its board nobody would answer this move, so the page asks; see screen-play.js
+    if (await window.PicoScreenPlay.settleMove(movingColor, function () { onSnapEnd(source, target); })) { return; }
 
     var move = await getMove(tmpGame, source, target);
     if (!move) {
@@ -1489,7 +1394,10 @@ var onSnapEnd = async function (source, target) {
         return;
     }
 
-    if (!canSubmitWebBoardMove(movingColor)) {
+    // fork: Lichess takes no move back, so it asks first; the game may have gone on or ended meanwhile
+    var before = currentPosition;
+    var sure = !canSubmitWebBoardMove(movingColor) || await window.PicoLichess.confirmMove(move);
+    if (!sure || before !== currentPosition || !canSubmitWebBoardMove(movingColor)) {
         updateChessGround();
         updateStatus();
         return;
@@ -1502,6 +1410,8 @@ var onSnapEnd = async function (source, target) {
         action: 'move', fen: currentPosition.fen, source: source, target: target,
         promotion: move.promotion ? move.promotion : ''
     }, function (data) { });
+    window.PicoLichess.checkMove();  // fork
+    window.PicoScreenPlay.checkMove();
     updateStatus();
 };
 
@@ -1600,6 +1510,67 @@ var cfg3 = {
 
 var chessground1 = new Chessground(document.getElementById('board'), cfg3);
 
+const showArtworkButton = document.getElementById('showArtworkBtn');
+
+function updateShowArtworkButton() {
+    if (!showArtworkButton) return;
+    const info = window._picoSystemInfo || {};
+    showArtworkButton.hidden = !(isLocalWebClient() &&
+        info.is_mame === true && info.rdisplay === true);
+}
+
+function showCurrentArtwork() {
+    $.post('/channel', { action: 'show_artwork' });
+}
+
+if (showArtworkButton) {
+    showArtworkButton.addEventListener('click', showCurrentArtwork);
+}
+
+// Observe the pointer independently of Chessground's legal move destinations.
+// Either colour can request artwork, including while the engine is thinking.
+function installArtworkGesture(board, ground) {
+    let drag = null;
+    function enabled() {
+        const info = window._picoSystemInfo || {};
+        return isLocalWebClient() && info.has_board === false && info.is_mame &&
+            !webExploreMode && isLiveMoveEntryPosition();
+    }
+    function square(e) {
+        return ground.getKeyAtDomPos([e.clientX, e.clientY]);
+    }
+    function cancel() { drag = null; }
+    window.addEventListener('pointerdown', function (e) {
+        cancel();
+        if (!e.isPrimary || e.button !== 0 || !board.contains(e.target) || !enabled()) return;
+        const origin = square(e);
+        if (!ground.state.pieces[origin]) return;
+        drag = {
+            id: e.pointerId, origin, fen: ground.getFen(),
+            x: e.clientX, y: e.clientY, start: e.timeStamp,
+            distance: ground.state.dom.bounds().width / 8, moved: false
+        };
+    }, true);
+    window.addEventListener('pointermove', function (e) {
+        if (!drag || e.pointerId !== drag.id) return;
+        if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) >= drag.distance) drag.moved = true;
+    }, true);
+    window.addEventListener('pointerup', function (e) {
+        const candidate = drag;
+        cancel();
+        if (!candidate || candidate.id !== e.pointerId || !candidate.moved ||
+            e.timeStamp - candidate.start > 3000 || square(e) !== candidate.origin ||
+            !enabled() || ground.getFen() !== candidate.fen) return;
+        // Clear the pending drag before mouseup/touchend can submit a move.
+        ground.cancelMove();
+        showCurrentArtwork();
+    }, true);
+    window.addEventListener('pointercancel', cancel);
+    window.addEventListener('blur', cancel);
+}
+
+installArtworkGesture(document.getElementById('board'), chessground1);
+
 chessground1.set({
     movable: { events: { after: playOtherSide() } }
 });
@@ -1665,6 +1636,7 @@ function loadGame(pgn_lines, options) {
     gameHistory.previous = null;
     currentPosition = {};
     var current_position = currentPosition;
+    current_position.historyPrefixPlies = options.historyPrefixPlies;
     gameHistory = current_position;
 
     var game_body_regex = /(%.*?[\n\r])|(\{[\s\S]*?\})|(\$[0-9]+)|(\()|(\))|(\*|1-0|0-1|1\/2-1\/2)|([NBKRQ]?[a-h]?[1-8]?[\-x]?[a-h][1-8](?:=?[nbrqNBRQ])?[\+]?|--|O-O(?:-O)?|0-0(?:-0)?)|([\?!]{1,2})/g;
@@ -1825,6 +1797,9 @@ function loadGame(pgn_lines, options) {
             }
 
             var __ret = addNewMove({ 'move': move }, variation_stack[last_variation_stack_index], board_stack[last_board_stack_index].fen(), props);
+            if (__ret.node.is_mainline && __ret.node.half_move_num === options.historyPrefixPlies) {
+                __ret.node.liveStart = true;
+            }
             variation_stack[last_variation_stack_index] = __ret.node;
         }
     }
@@ -1833,7 +1808,7 @@ function loadGame(pgn_lines, options) {
     }
     if (options.announceLastMove !== false && lastmove && (computerside == "" || (computerside != "" && lastmove.color != computerside))) {
         var tmp_board = new Chess(currentPosition.fen, chessGameType);
-        saymove(lastmove, tmp_board); // announce user move
+        saymove(lastmove, tmp_board, true); // announce user move
     }
     fenHash['last'] = fenHash[tmpGame.fen()];
 
@@ -1902,6 +1877,7 @@ function applyVariantHistory(history) {
 }
 
 function loadDgtGame(data, options) {
+    options = Object.assign({}, options, { historyPrefixPlies: data.history_prefix_plies });
     loadGame(data.pgn.split("\n"), options);
     applyVariantHistory(data.variant_history);
 }
@@ -1943,10 +1919,40 @@ function getPgnGameHeader(h) {
     return gameHeaderText;
 }
 
+// fork: the program writes its own words into the PGN in English, where they stay. Only the page shows them in
+// the chosen language. Everything else, above all the names of people, is shown as it is.
+function headerWord(key, english) {
+    var catalog = (window._picoCurrentSettings || {}).menu_catalog || {};
+    return catalog['header.' + key] || english;
+}
+
+/** A name of the PGN header as the page shows it: the default player and the level of an engine. */
+function shownName(name) {
+    var text = String(name === undefined || name === null ? '' : name);
+    var player = /^Player( [AB])?$/.exec(text);
+    if (player) { return headerWord('player', 'Player') + (player[1] || ''); }
+    if (text === 'Remote Player') { return headerWord('remote_player', text); }
+    // only inside the brackets that PicoChess adds behind the name of an engine
+    return text.replace(/\(([^()]*\b\d+ ?(?:s|sec|min))[ \/]move\)/, function (all, before) {
+        return '(' + before.replace(/\d+ ?(?:s|sec|min)$/, function (time) {
+            return headerWord('per_move', '{time} move').replace('{time}', time);
+        }) + ')';
+    }).replace('(full speed)', function () { return '(' + headerWord('full_speed', 'full speed') + ')'; });
+}
+
+function refreshWebGameHeader() {
+    if (!gameHistory || !gameHistory.gameHeader) { return; }
+    if (gameHistory.originalHeader) { gameHistory.gameHeader = getWebGameHeader(gameHistory.originalHeader); }
+    refreshPgnMoveWindow();
+}
+
 function getWebGameHeader(h) {
+    var event = h.Event === 'PicoChess game' ? headerWord('game', h.Event) : h.Event;
     var gameHeaderText = '';
-    gameHeaderText += '<h4>' + h.White + ' (' + h.WhiteElo + ') vs ' + h.Black + ' (' + h.BlackElo + ')</h4>';
-    gameHeaderText += '<h5>' + h.Event + ', ' + h.Site + ' ' + h.Date + '</h5>';
+    gameHeaderText += '<h4>' + escapeHtml(shownName(h.White)) + ' (' + escapeHtml(h.WhiteElo) + ') ' +
+        escapeHtml(headerWord('vs', 'vs')) + ' ' + escapeHtml(shownName(h.Black)) +
+        ' (' + escapeHtml(h.BlackElo) + ')</h4>';  // fork: escaped
+    gameHeaderText += '<h5>' + escapeHtml(event) + ', ' + escapeHtml(h.Site) + ' ' + escapeHtml(h.Date) + '</h5>';
     return gameHeaderText;
 }
 
@@ -1960,6 +1966,8 @@ function download() {
 }
 
 function newBoard(fen) {
+    clearComputerMoveArrow();
+    lastConfirmedComputerMove = null;
     webExploreMovesActive = false;
     webHistoryMerged = false;
     setLivePgnTreeActive(true);
@@ -2027,6 +2035,7 @@ function setClockMenuActive(active) {
         forwardButton.title = active ? 'DGT clock menu enter or down' : 'Open DGT clock menu';
         forwardButton.setAttribute('aria-label', forwardButton.title);
     }
+    window.PicoGame.refresh();  // fork: these keys work the menu now, or the game again
 }
 
 function clockButton1() {
@@ -2694,7 +2703,7 @@ function analyze(position_update) {
     }
     if (!window.StockfishModule) {
         if (!window.stockfish) {
-            window.stockfish = new Worker('/static/js/stockfish.js');
+            window.stockfish = new Worker('/static/js/stockfish-19-lite-single.js');
             window.stockfish.onmessage = function (event) {
                 if (event && event.data) {
                     handleMessage(event);
@@ -2723,11 +2732,15 @@ function analyze(position_update) {
 }
 
 function updateDGTPosition(data) {
-    // Explore owns the displayed tree once a browser move has been made.
-    // Sync/Explore OFF fetches the latest live PGN; background board updates
-    // must not discard the disposable variation or move its selected node.
     if (webExploreMode && webExploreMovesActive) {
-        return;
+        // Takebacks arrive as reloads. Compare with the live position so a
+        // same-position reload or reconnect keeps the temporary line.
+        var live = fenHash.last || gameHistory;
+        var boardUpdate = (window._picoSystemInfo || {}).has_board && livePgnTreeActive &&
+            ['user', 'review', 'computer', 'reload'].includes(data.play);
+        if (!boardUpdate || !data.pgn || !data.fen || fenWithoutEnPassant(data.fen) === fenWithoutEnPassant(live.fen)) {
+            return;
+        }
     }
     setLivePgnTreeActive(true);
     var preserveExplore = webExploreMode;
@@ -2743,7 +2756,9 @@ function updateDGTPosition(data) {
         }
         return;
     }
-    if (data.pgn && !isSameGameAsPgn(data.pgn)) {
+    // Even identical PGN text can contain browser-only nodes that need replacing.
+    if (data.pgn && (gameHistory.hasExploreMoves || gameHistory.historyPrefixPlies !== data.history_prefix_plies
+            || !isSameGameAsPgn(data.pgn))) {
         loadDgtGame(data, { historyMerged: data.history_merged });
     }
     if (!goToPosition(data.fen, { preserveExplore: preserveExplore })) {
@@ -3611,7 +3626,9 @@ function goToDGTFen() {
                 updateDGTPosition(data);
                 if (window.chessground1) { window.chessground1.redrawAll(); }
                 highlightBoard(data.move, data.play);
-                addArrow(data.move, data.play);
+                // This snapshot contains only committed moves. An engine arrow
+                // is shown separately while its move is waiting to be played.
+                if (data.play !== 'computer') addArrow(data.move, data.play);
                 updateTutorMistakes(data.mistakes);
             }
         } else {
@@ -3620,6 +3637,7 @@ function goToDGTFen() {
             removeHighlights();
             removeArrow();
         }
+        if (window.PicoScreenPlay) { window.PicoScreenPlay.refresh(); }  // fork: without a board the pieces can be moved at once
     }).fail(function (jqXHR, textStatus) {
         dgtClockStatusEl.html(textStatus);
     });
@@ -3690,6 +3708,9 @@ function getAllInfo() {
         if (useLongPgnNotation() !== wasLongNotation) {
             refreshPgnMoveWindow();
         }
+        refreshWebGameHeader();  // fork: the words may have come after the header
+        window.PicoSound.setWords(data.menu_catalog, data.language);
+        window.PicoGameNotice.setWords(data.menu_catalog);
     }).fail(function () { });
     $.get('/info', { action: 'get_system_info' }, function (data) {
         window.system_info = data;
@@ -3699,6 +3720,8 @@ function getAllInfo() {
         window._picoSystemInfo = window._picoSystemInfo || {};
         Object.assign(window._picoSystemInfo, data);
         applyLichessFairPlayLock();
+        updateEboardName(data);
+        updateShowArtworkButton();
         updateDgtBatteryStatus();
         applyInitialWebExploreBoardPolicy();
         if (Object.prototype.hasOwnProperty.call(data, 'game_started') && window.setPicoGameActive) {
@@ -3738,7 +3761,7 @@ function getAllInfo() {
     }).fail(function () { });
 }
 
-var boardThemes = ['blue', 'green', 'metal', 'natural-wood', 'newspaper', 'soft', 'wood'];
+var boardThemes = ['blue', 'green', 'metal', 'natural-wood', 'newspaper', 'soft', 'wood', 'ivory'];
 var pieceSets = ['cburnett', 'chessnut', 'fantasy', 'merida'];
 
 function getCurrentBoardTheme() {
@@ -3929,13 +3952,18 @@ $(function () {
         // restores the analysis display without any extra client logic.
         var wsReconnectDelay = 2000; // start at 2 s, doubles each attempt
         var wsReconnectTimer = null;
+        var connectedBefore = false;
 
         function connectWebSocket() {
-            var ws = new WebSocket('ws://' + location.host + '/event');
+            // Fork: PicoChess has to know a page that was opened from one that has lost its connection (presence.py)
+            var ws = new WebSocket('ws://' + location.host + '/event' + (connectedBefore ? '?again=1' : ''));
+            var receivedSystemInfo = false;
 
             ws.onopen = function () {
                 // Reset backoff on successful connection.
                 wsReconnectDelay = 2000;
+                connectedBefore = true;
+                window.PicoSound.connected(ws);  // fork: a new connection does not know that this page speaks
                 // A server restart creates a fresh websocket while this page
                 // keeps its old HTTP-derived clock, engine and menu state.
                 // Refresh those snapshots; the board itself is restored by
@@ -3954,6 +3982,10 @@ $(function () {
                     case 'Fen':
                         pickPromotion(null) // reset promotion dialog if still showing
                         clearBrainHint();
+                        if (data.play === 'user' || data.play === 'review' || data.play === 'reload') {
+                            lastConfirmedComputerMove = null;
+                            clearComputerMoveArrow();
+                        }
                         updateFinishedPosition(data.fen);
                         updateDGTPosition(data);
                         // The final board and its result belong to the same update.
@@ -3989,6 +4021,8 @@ $(function () {
                             if (window.setPicoEngineTurn) window.setPicoEngineTurn(false);
                         }
                         if (data.play === 'computer') {
+                            confirmComputerMoveArrow(data.move, receivedSystemInfo);
+                            if (!(webExploreMode && webExploreMovesActive)) highlightBoard(data.move, 'computer');
                             if (window.setPicoGameActive) window.setPicoGameActive(true);
                             if (window.setPicoEngineTurn) window.setPicoEngineTurn(true);
                         }
@@ -3997,6 +4031,8 @@ $(function () {
                         }
                         break;
                     case 'Game':
+                        clearComputerMoveArrow();
+                        lastConfirmedComputerMove = null;
                         resetWebExploreForPlayablePosition();
                         _tutorMoveActive = false;
                         clearBrainHint();
@@ -4026,15 +4062,8 @@ $(function () {
                     case 'GameEnd':
                         markFinishedPosition();
                         if (data.clock_text) showBackendClockText(data.clock_text, true);
-                        if (data.result === '1-0') {
-                            talk('Game over. White wins.');
-                        } else if (data.result === '0-1') {
-                            talk('Game over. Black wins.');
-                        } else if (data.result === '1/2-1/2') {
-                            talk('Game over. Draw.');
-                        } else {
-                            talk('Game over.');
-                        }
+                        window.PicoSound.sayEnd(
+                            { '1-0': 'white_wins', '0-1': 'black_wins', '1/2-1/2': 'draw' }[data.result] || 'over');
                         break;
                     case 'Analysis':
                         updateBackendAnalysis(data.analysis);
@@ -4048,7 +4077,7 @@ $(function () {
                         }
                         break;
                     case 'Message':
-                        boardStatusEl.html(data.msg);
+                        boardStatusEl.text(data.msg);
                         break;
                     case 'Clock':
                         showBackendClockText(data.msg, data.game_result);
@@ -4064,7 +4093,7 @@ $(function () {
                         }
                         break;
                     case 'WebAudio':
-                        queueBackendAudio(data.audio);
+                        window.PicoSound.clip(data.audio);  // fork
                         break;
                     case 'Status':
                         var dgtEl = document.getElementById('picoFooterDgt');
@@ -4097,6 +4126,11 @@ $(function () {
                         }
                         break;
                     case 'Light':
+                        // The clock/LED notification can arrive after the board
+                        // update when the move was automatically played.
+                        if (data.move === lastConfirmedComputerMove) break;
+                        clearTimeout(computerMoveArrowTimer);
+                        computerMoveArrowTimer = null;
                         var tmp_board = new Chess(currentPosition.fen, chessGameType);
                         var tmp_move = tmp_board.move(data.move, { sloppy: true });
                         if (tmp_move !== null) {
@@ -4111,18 +4145,15 @@ $(function () {
                             _tutorMoveActive = false;
                             _tutorMoveShownAt = 0;
                             if (_remaining > 0) {
-                                setTimeout(function () {
-                                    _brainHintActive = false;
-                                    highlightBoard(_lightMove, 'computer');
-                                    addArrow(_lightMove, 'computer');
+                                computerMoveArrowTimer = setTimeout(function () {
+                                    computerMoveArrowTimer = null;
+                                    showComputerMoveArrow(_lightMove);
                                 }, _remaining);
                                 break;
                             }
                         }
                         _tutorMoveActive = false;
-                        _brainHintActive = false;
-                        highlightBoard(data.move, 'computer');
-                        addArrow(data.move, 'computer');
+                        showComputerMoveArrow(data.move);
                         break;
                     case 'TutorMove':
                         showTutorMove(data.move, data.min_secs);
@@ -4148,19 +4179,45 @@ $(function () {
                         setTitle(data['ip_info']);
                         break;
                     case 'Broadcast':
-                        boardStatusEl.html(data.msg);
+                        boardStatusEl.text(data.msg);
                         break;
                     case 'PromotionDlg':
                         // for e-boards that do not feature piece recognition
                         promotionDialog(data.move);
                         break;
+                    case 'BoardView':  // fork: which pieces stand wrong, see board-hints.js
+                        window.PicoBoardHints.show(data.msg);
+                        break;
+                    case 'Needed':  // fork: shown when nobody hears it, see game-notice.js
+                        window.PicoGameNotice.needed(data);
+                        break;
+                    case 'Control':  // fork: who may control the game, see control.js
+                        window.PicoControl.news(data.msg);
+                        break;
+                    case 'ControlNews':
+                        window.PicoControl.say(data.msg);
+                        break;
+                    case 'DrawRefused':  // fork: the engine wants to play on, see game-keys.js
+                        window.PicoGame.drawRefused();
+                        break;
                     case 'SystemInfo':
+                        receivedSystemInfo = true;
                         // Live update of interaction_mode / play_mode so the
                         // diagram immediately locks/unlocks when mode changes.
                         var _analysisClockModeChanged = updateAnalysisClockSystemInfo(data.msg);
                         updateDgtBatteryStatus();
                         applyLichessFairPlayLock();
+                        updateEboardName(data.msg);
+                        updateShowArtworkButton();
                         applyInitialWebExploreBoardPolicy();
+                        window.PicoSound.info(data.msg);  // fork
+                        document.dispatchEvent(new CustomEvent('picoinfo', {detail: data.msg}));  // fork: clock.html
+                        if (Object.prototype.hasOwnProperty.call(data.msg, 'engine_ready')) {
+                            window.PicoGame.engineReady(!data.msg.engine_ready);  // fork
+                        }
+                        if (Object.prototype.hasOwnProperty.call(data.msg, 'language')) {
+                            document.dispatchEvent(new CustomEvent('picolanguage'));  // fork: clock.html
+                        }
                         // Refresh the clock on entry and exit, preserving a finished
                         // position's result when entering Ponder/free-analysis mode.
                         if (_analysisClockModeChanged) {
@@ -4177,8 +4234,6 @@ $(function () {
                         if (Object.prototype.hasOwnProperty.call(data.msg, 'web_audio_backend_remote')) {
                             if (window.setPicoPhoneSpeaker) {
                                 window.setPicoPhoneSpeaker(Boolean(data.msg.web_audio_backend_remote));
-                            } else {
-                                applyWebAudioBackendRemote(Boolean(data.msg.web_audio_backend_remote));
                             }
                         }
                         if (window.setTutorSettings && Object.prototype.hasOwnProperty.call(data.msg, 'tutor_watcher')) {

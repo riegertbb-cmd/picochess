@@ -5,7 +5,7 @@
   This file is part of PicoChess and is licensed under the GNU General Public
   License, version 3 or (at your option) any later version. See LICENSE.
 -->
-<html lang="en">
+<html lang="{{ language }}">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -55,12 +55,15 @@
         pre { margin: .6rem 0 0; max-height: 16rem; overflow: auto; font-size: .8rem; white-space: pre-wrap; overflow-wrap: anywhere; }
         summary { cursor: pointer; }
     </style>
+    {% if look == 'ivory' %}
+    <link rel="stylesheet" href="/static/css/ivory-pages.css?v=1">
+    {% end %}
 </head>
 <body>
 <main>
     <h1><span data-t="title">Board for chess apps</span> <a href="/" data-t="back">PicoChess</a></h1>
 
-    <section>
+    <section class="iv-black-side">
         <div class="state" id="state">…</div>
         <div class="error hidden" id="error"></div>
         <p class="muted hidden" id="hint"></p>
@@ -109,6 +112,7 @@
         </details>
     </section>
 </main>
+<script src="/words.js?lang={{ language }}"></script>
 <script>
 (function () {
     'use strict';
@@ -147,15 +151,19 @@
     // reasons and answers of PicoChess: English form or key -> [English, German] (appboard/texts.py)
     var MESSAGES = {% raw messages %};
     var PIECES = { k: '\u265A', q: '\u265B', r: '\u265C', b: '\u265D', n: '\u265E', p: '\u265F' };
-    var german = (navigator.language || 'en').toLowerCase().indexOf('de') === 0;
+    var german = window.picoWords.lang === 'de';  // fork: the language of PicoChess, not of the browser
     var status = {}, from = null, turned = false;
-    var ANSWER_SHOWN = 15000, answerUntil = 0;  // milliseconds; after that, the reason may no longer be true
+    var ANSWER_SHOWN = 15000, answerUntil = 0, refused = '';  // milliseconds; after that, the reason may no longer be true
 
-    function t(key) { return TEXT[german ? 'de' : 'en'][key] || key; }
+    var OWN = german ? TEXT.de : window.picoWords.dict(TEXT.en);
+    function t(key) { return OWN[key] || key; }
     function byId(id) { return document.getElementById(id); }
     function show(node, visible) { node.classList.toggle('hidden', !visible); }
     function all(selector) { return Array.prototype.slice.call(document.querySelectorAll(selector)); }
-    function words(message) { return MESSAGES[message] ? MESSAGES[message][german ? 1 : 0] : message; }
+    function words(message) {
+        if (!MESSAGES[message]) { return message; }
+        return german ? MESSAGES[message][1] : window.picoWords.tr(MESSAGES[message][0]);
+    }
 
     all('[data-t]').forEach(function (node) { node.textContent = t(node.getAttribute('data-t')); });
 
@@ -204,7 +212,7 @@
         status = news;
         var on = Boolean(status.enabled), state = status.state || 'off';
         byId('state').textContent = t('s_' + (state === 'connected' && status.spoken ? 'spoken' : state));
-        var error = status.message && Date.now() < answerUntil ? words(status.message) : '';
+        var error = Date.now() >= answerUntil ? '' : refused || (status.message ? words(status.message) : '');
         if (state === 'error') { error = words(status.reason) + (status.detail ? ' (' + status.detail + ')' : ''); }
         byId('error').textContent = error;
         show(byId('error'), Boolean(error));
@@ -238,7 +246,12 @@
 
     function send(action, value) {
         answerUntil = Date.now() + ANSWER_SHOWN;
+        refused = '';
         fetch('/appboard/action', {method: 'POST', body: new URLSearchParams({action: action, value: value || ''})})
+            .then(function (answer) {
+                // somebody else plays against the engine, see gamecontrol.py
+                return answer.status === 403 ? answer.json().then(function (data) { refused = data.text || ''; }) : null;
+            })
             .then(function () {
                 window.setTimeout(refresh, 150);
                 window.setTimeout(refresh, 600);

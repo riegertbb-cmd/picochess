@@ -9,12 +9,16 @@
     if (window.picochessAppliance) { return; }  // jQuery runs scripts again when it moves parts of a page
     window.picochessAppliance = true;
     var settings = JSON.parse(document.currentScript.dataset.settings || '{}');
-    var german = settings.language === 'de';
     var LATER_KEY = 'picoUpdateLater';
     var LATER_FOR = 3 * 24 * 3600 * 1000;  // "later" means some days, or until there is something newer
     var ASK_EVERY = 30000;
+    var ASK_EVERY_WITH_BAR = 4000;  // a game may begin, and then the bar has to go
+    var HEALTH_KEY = 'picoHealthLater';  // with the name of the problem behind it
+    var HEALTH_LATER_FOR = 24 * 3600 * 1000;
 
-    function t(de, en) { return german ? de : en; }
+    // fork: the words are in web/words, and the language may change while the main page is open
+    function german() { return (window.picoWords ? window.picoWords.lang : settings.language) === 'de'; }
+    function t(de, en) { return german() ? de : window.picoWords ? window.picoWords.tr(en) : en; }
 
     function make(tag, className, text) {
         var element = document.createElement(tag);
@@ -48,9 +52,26 @@
         'border:1px solid #7f8c99;background:#fff;color:#111}',
         '.pa-ask div{display:flex;gap:.6rem;justify-content:flex-end}'
     ].join('');
+    if (settings.look === 'ivory') {  // the colours of ivory-base.css
+        style.textContent += [
+            '.pa-bar,.pa-ask form{background:#151412;color:#ece5d3;border:2px solid #ece5d3;border-radius:0;box-shadow:none}',
+            '.pa-bar{top:0;flex-wrap:wrap;justify-content:flex-end;padding:.4rem .4rem .4rem 1rem;font-size:18px;width:max-content}',
+            '.pa-bar span{flex:1 1 14rem;max-width:26rem}@media(max-width:720px){.pa-bar span{flex:1 0 100%}}',
+            '.pa-bar,.pa-ask,.pa-home,.pa-row button{font-family:"Atkinson Hyperlegible Next",system-ui,sans-serif}',
+            '.pa-bar button,.pa-ask button{min-height:60px;border:0;border-radius:0;background:#4a463f;font-weight:600}',
+            '.pa-bar button.pa-main,.pa-ask button.pa-main{background:#1f4fc0;color:#fff}',
+            '.pa-ask{background:rgba(21,20,18,.8)}',
+            '.pa-ask input{min-height:52px;border:0;border-radius:0;background:#fffaeb}',
+            '.pa-home{right:0;bottom:0;min-height:60px;border-radius:0;background:#1f4fc0;box-shadow:none;font-weight:600}',
+            '.pa-keys{background:#151412}',
+            '.pa-row button{height:3.6rem;border-radius:0;background:#ece5d3;color:#151412;font-weight:600}',
+            '.pa-row button.pa-wide{background:#2b2926;color:#ece5d3}',
+            '.pa-row button:active,.pa-row button.pa-on{background:#1f4fc0;color:#fff}'
+        ].join('');
+    }
     document.head.appendChild(style);
 
-    /* -- a word about updates, never while somebody plays -- */
+    /* -- a word about updates, or that something is wrong with the computer (health.py), never while somebody plays -- */
 
     var bar = null;
 
@@ -58,10 +79,10 @@
         if (bar) { bar.remove(); bar = null; }
     }
 
-    function putOff(notice) {
+    function putOff(notice, key, duration) {
         try {
-            var later = JSON.parse(localStorage.getItem(LATER_KEY) || '{}');
-            return later.notice === notice && Date.now() - later.time < LATER_FOR;
+            var later = JSON.parse(localStorage.getItem(key) || '{}');
+            return later.notice === notice && Date.now() - later.time < duration;
         } catch (error) {
             return false;
         }
@@ -80,19 +101,29 @@
         return t('Update verfügbar: ', 'Update available: ') + parts.join(t(' und ', ' and '));
     }
 
-    function showBar(status) {
-        if (bar && bar.dataset.notice === status.notice) { return; }
+    function healthWords(name) {
+        var HEALTH = {
+            power: t('Das Netzteil liefert zu wenig Spannung.', 'The power supply gives too little voltage.'),
+            heat: t('Der Schachcomputer ist zu heiß geworden und rechnet langsamer.', 'The chess computer got too hot and works more slowly.'),
+            disk: t('Die Speicherkarte ist fast voll.', 'The card is almost full.')
+        };
+        return HEALTH[name];
+    }
+
+    function showBar(notice, text, address, key) {
+        if (bar && bar.dataset.notice === notice) { return; }
         hideBar();
         bar = make('div', 'pa-bar');
-        bar.dataset.notice = status.notice;
+        bar.dataset.notice = notice;
         bar.setAttribute('role', 'status');
-        bar.appendChild(make('span', '', describe(status)));
+        bar.appendChild(make('span', '', text));
         var look = make('button', 'pa-main', t('Ansehen', 'Show'));
-        look.addEventListener('click', function () { location.href = '/update'; });
+        look.addEventListener('click', function () { location.href = address; });
         var later = make('button', '', t('Später', 'Later'));
         later.addEventListener('click', function () {
-            localStorage.setItem(LATER_KEY, JSON.stringify({ notice: status.notice, time: Date.now() }));
+            localStorage.setItem(key, JSON.stringify({ notice: notice, time: Date.now() }));
             hideBar();
+            askForUpdates();  // there may be something else to tell
         });
         bar.append(look, later);
         document.body.appendChild(bar);
@@ -100,13 +131,24 @@
 
     function askForUpdates() {
         fetch('/update/status').then(function (answer) { return answer.json(); }).then(function (status) {
-            if (status.notice && !putOff(status.notice)) { showBar(status); } else { hideBar(); }
+            var problem = location.pathname === '/network' ? '' : (status.health || []).filter(function (name) {
+                return healthWords(name) && !putOff(name, HEALTH_KEY + name, HEALTH_LATER_FOR);
+            })[0];
+            if (problem) {
+                showBar(problem, healthWords(problem), '/network', HEALTH_KEY + problem);
+            } else if (status.notice && !putOff(status.notice, LATER_KEY, LATER_FOR)) {
+                showBar(status.notice, describe(status), '/update', LATER_KEY);
+            } else {
+                hideBar();
+            }
         }).catch(function () { hideBar(); });
     }
 
     if (location.pathname !== '/update') {
         askForUpdates();
         setInterval(askForUpdates, ASK_EVERY);
+        setInterval(function () { if (bar) { askForUpdates(); } }, ASK_EVERY_WITH_BAR);
+        document.addEventListener('picopagewords', function () { hideBar(); askForUpdates(); });
     }
 
     if (!settings.kiosk) { return; }
@@ -160,12 +202,19 @@
 
     /* -- keyboard on the display -- */
 
-    var LETTERS = german
-        ? ['qwertzuiopü', 'asdfghjklöä', 'yxcvbnmß']
-        : ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
+    // fork: the letters of each language of PicoChess, with the accented ones it needs most
+    var LETTERS = {
+        en: ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'],
+        de: ['qwertzuiopü', 'asdfghjklöä', 'yxcvbnmß'],
+        nl: ['qwertyuiopë', 'asdfghjklï', 'zxcvbnmé'],
+        fr: ['azertyuiopéîï', 'qsdfghjklmèôë', 'wxcvbnàçêùâû'],
+        es: ['qwertyuiopá', 'asdfghjklñé', 'zxcvbnmíóú'],
+        it: ['qwertyuiopè', 'asdfghjklàò', 'zxcvbnméìù']
+    };
+    function letters() {
+        return LETTERS[window.picoWords ? window.picoWords.lang : settings.language] || LETTERS.en;
+    }
     var LAYERS = {
-        letters: LETTERS,
-        capitals: LETTERS.map(function (row) { return row.replace(/ß/g, '').toUpperCase(); }),
         digits: ['1234567890', '-/:;()&@"\'', '.,?!+=#%'],
         signs: ['[]{}^*~|\\<>', '€$£§°`´_', '.,?!+=#%']
     };
@@ -208,7 +257,9 @@
 
     function drawKeys() {
         keys.textContent = '';
-        LAYERS[layer].forEach(function (letters, index) {
+        var rows = LAYERS[layer] || letters();
+        if (layer === 'capitals') { rows = rows.map(function (row) { return row.replace(/ß/g, '').toUpperCase(); }); }
+        rows.forEach(function (signs, index) {
             var row = make('div', 'pa-row');
             if (index === 2) {
                 if (layer === 'letters' || layer === 'capitals') {
@@ -223,7 +274,7 @@
                     }, 'pa-wide');
                 }
             }
-            Array.from(letters).forEach(function (letter) { key(row, letter, function () { type(letter); }); });
+            Array.from(signs).forEach(function (letter) { key(row, letter, function () { type(letter); }); });
             if (index === 2) {
                 key(row, '⌫', function () { document.execCommand('delete'); }, 'pa-wide');
             }
@@ -250,6 +301,7 @@
         }
         drawKeys();
         document.body.style.paddingBottom = keys.offsetHeight + 'px';
+        document.documentElement.style.setProperty('--pa-keys', keys.offsetHeight + 'px');  // for what is fixed to the screen
         field.scrollIntoView({ block: 'center' });
     });
 
@@ -259,6 +311,7 @@
                 keys.remove();
                 keys = null;
                 document.body.style.paddingBottom = '';
+                document.documentElement.style.removeProperty('--pa-keys');
             }
         }, 0);
     });

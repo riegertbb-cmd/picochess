@@ -10,7 +10,6 @@
     <link rel="stylesheet" href="/static/css/chessground/chessground.css" />
     <link rel="stylesheet" href="/static/css/chessground/theme.css?v=2" />
     <link rel="stylesheet" href="/static/css/chessground/theme_{{ board }}.css" />
-    <link rel="stylesheet" type="text/css" href="/static/css/datatables.min.css" />
     <link rel="stylesheet" href="/static/css/font-awesome.min.css" />
     {% try %}
     {% if theme=='dark' %}
@@ -22,9 +21,9 @@
     {% except %}
     <link rel="stylesheet" href="/static/css/mdb.dark.min.css" />
     {% end %}
-    <link rel="stylesheet" href="/static/css/select.dataTables.css" />
-    <link rel="stylesheet" href="/static/css/dataTables.bootstrap5.min.css" />
-    <link rel="stylesheet" href="/static/css/base.css?v=16" />
+    <link rel="stylesheet" href="/static/css/select.dataTables.css?v=1.7.1" />
+    <link rel="stylesheet" href="/static/css/dataTables.bootstrap5.min.css?v=1.13.11" />
+    <link rel="stylesheet" href="/static/css/base.css?v=21" />
     <link rel="stylesheet" href="/static/css/responsive/mobile.css" />
     <link rel="stylesheet" href="/static/css/responsive/desktop.css" />
     <style>
@@ -484,7 +483,7 @@
             overflow-x: hidden;
         }
 
-        /* Wider scrollbars for touch/thick-finger use */
+        /* Compact scrollbars for precise pointers */
         ::-webkit-scrollbar {
             width: 18px;
             height: 18px;
@@ -507,10 +506,25 @@
         * {
             scrollbar-width: auto;
         }
+
+        /* Finger-sized scrollbars on touch-first devices */
+        @media (pointer: coarse), (any-pointer: coarse) {
+            ::-webkit-scrollbar {
+                width: 40px;
+                height: 40px;
+            }
+            ::-webkit-scrollbar-track {
+                border-radius: 20px;
+            }
+            ::-webkit-scrollbar-thumb {
+                border-radius: 20px;
+                border-width: 2px;
+            }
+        }
     </style>
 
 
-    <script type="text/javascript" src="/static/js/jquery-3.6.1.min.js"></script>
+    <script type="text/javascript" src="/static/js/jquery-3.8.0.min.js"></script>
     <script>
         // Parche global para prevenir errores de Bootstrap
         (function () {
@@ -537,12 +551,27 @@
             };
         })();
     </script>
-    <script type="text/javascript" src="/static/js/datatables.min.js"></script>
-    <script type="text/javascript" src="/static/js/dataTables.select.min.js"></script>
-    <script type="text/javascript" src="/static/js/dataTables.bootstrap5.min.js"></script>
+    <script type="text/javascript" src="/static/js/jquery.dataTables.min.js?v=1.13.11"></script>
+    <script type="text/javascript" src="/static/js/dataTables.select.min.js?v=1.7.1"></script>
+    <script type="text/javascript" src="/static/js/dataTables.bootstrap5.min.js?v=1.13.11"></script>
     <script type="text/javascript" src="/static/js/bootstrap-5.5.2.min.js"></script>
     <script type="text/javascript" src="/static/js/chess960.min.js"></script>
     <script type="text/javascript" src="/static/js/chessground.min.js"></script>
+    <link rel="stylesheet" href="/static/css/boardview.css?v=1" />
+    <link rel="stylesheet" href="/static/css/game-keys.css?v=5" />
+    <link rel="stylesheet" href="/static/css/lichess-view.css?v=3" />
+    <link rel="stylesheet" href="/static/css/control.css?v=1" />
+    <link rel="stylesheet" href="/static/css/account-strip.css?v=1" />
+    {% if look == 'ivory' %}
+    <script>
+        // an old browser could not draw this look
+        if (!(window.CSS && CSS.supports && CSS.supports('height', '1dvh') && CSS.supports('selector(:has(a))'))) {
+            window.location.replace('/?look=classic');
+        }
+    </script>
+    <link rel="stylesheet" href="/static/css/clock-dial.css?v=1" />
+    <link rel="stylesheet" href="/static/css/ivory.css?v=10" />
+    {% end %}
 </head>
 
 <body>
@@ -643,12 +672,15 @@
                                         </button>
                                     </span>
                                     <span class="clock-control-right">
+                                        <button type="button" id="showArtworkBtn" class="pico-clock-action pico-show-artwork-btn" aria-label="Show MAME artwork" title="Show MAME artwork" hidden>
+                                            <i class="fa fa-arrow-right" aria-hidden="true"></i>
+                                        </button>
                                         <span id="clockPgnActions" class="pico-clock-pgn-actions" role="group" aria-label="PGN controls">
                                             <button type="button" id="downloadBtn" class="pico-clock-action pico-clock-pgn-btn" aria-label="Download PGN" title="Download PGN">
                                                 <i class="fa fa-download" aria-hidden="true"></i>
                                             </button>
                                         </span>
-                                        <button id="btn-mute" class="pico-clock-action pico-clock-mute-btn" onclick="toggleMute()" aria-label="Toggle web audio" title="Toggle web audio">
+                                        <button id="btn-mute" class="pico-clock-action pico-clock-mute-btn" onclick="PicoSound.toggle()" aria-label="Toggle web audio" title="Toggle web audio">
                                             <span>🔊</span>
                                         </button>
                                     </span>
@@ -672,6 +704,14 @@
                         </form>
                         <!-- Hidden: menuButtons div (JS scan toggle compatibility) -->
                         <div id="menuButtons" style="display:none;"></div>
+
+                        <!-- fork: start and end a game, see static/js/game-keys.js -->
+                        <div id="row-game-keys">
+                            <button type="button" id="newGameBtn" class="gk-key"><i class="fa fa-plus-square-o" aria-hidden="true"></i><span data-gk="game.new">New Game</span></button>
+                            <button type="button" id="drawBtn" class="gk-key" disabled><i class="fa fa-adjust" aria-hidden="true"></i><span data-gk="game.draw">Draw</span></button>
+                            <button type="button" id="resignBtn" class="gk-key" disabled><i class="fa fa-flag-o" aria-hidden="true"></i><span data-gk="game.resign">Resign</span></button>
+                            <button type="button" id="lichessOffBtn" class="gk-key lv-off" hidden><i class="fa fa-times" aria-hidden="true"></i><span data-gk="lv.off">Lichess off</span></button>
+                        </div>
 
                         <!-- ── MOVE LIST ─────────────────────────────────── -->
                         <div class="row min-h-0" id="row-movelist">
@@ -768,7 +808,7 @@
                                                 <!-- SF18 analysis (static header, JS updates content + extra PVs) -->
                                                 <div class="pv-two-row" id="sf18Row">
                                                     <div class="pv-header">
-                                                        <span class="engine-name-badge" title="Web client Stockfish 18">Web</span>
+                                                        <span class="engine-name-badge" title="Web client Stockfish 19">Web</span>
                                                         <div id="sf18Meta"></div>
                                                     </div>
                                                     <div id="sf18Pv1Body" class="pv-container"></div>
@@ -837,8 +877,6 @@
 
                         <!-- Hidden: button IDs kept for inline JS handlers -->
                         <div id="row-remote" style="display:none" aria-hidden="true">
-                            <button id="newGameBtn"></button>
-                            <button id="resignBtn"></button>
                             <button id="scanBtn"></button>
                             <button id="replayBtn"></button>
                             <button id="saveGameBtn"></button>
@@ -859,7 +897,21 @@
             window.picoWebConfig.appliance = {{ "true" if appliance else "false" }};
             window.picoWebConfig.lichessLock = {{ "true" if lichess_lock else "false" }};
         </script>
-        <script type="text/javascript" src="/static/js/app.js?v=29-lichess3"></script>
+        {% if look == 'ivory' %}
+        <script type="text/javascript" src="/static/js/clock-dial.js?v=1"></script>
+        <script type="text/javascript" src="/static/js/ivory.js?v=10"></script>
+        {% end %}
+        <script type="text/javascript" src="/static/js/boardview.js?v=1"></script>
+        <script type="text/javascript" src="/static/js/board-hints.js?v=2"></script>
+        <script type="text/javascript" src="/static/js/lichess-view.js?v=2"></script>
+        <script type="text/javascript" src="/static/js/control.js?v=4"></script>
+        <script type="text/javascript" src="/static/js/screen-play.js?v=2"></script>
+        <script type="text/javascript" src="/static/js/game-keys.js?v=7"></script>
+        <script type="text/javascript" src="/static/js/stay-awake.js?v=1"></script>
+        <script type="text/javascript" src="/static/js/account-strip.js?v=6"></script>
+        <script type="text/javascript" src="/static/js/page-sound.js?v=9"></script>
+        <script type="text/javascript" src="/static/js/game-notice.js?v=1"></script>
+        <script type="text/javascript" src="/static/js/app.js?v=43-442"></script>
         <script>
             document.addEventListener('DOMContentLoaded', function () {
                 // Script del input de movimientos
@@ -870,11 +922,12 @@
                     const submitKeyboardMove = async function(move) {
                         move = (move || '').toString().trim();
                         if (!move) return;
-                        await fetch('/channel', {
+                        const answer = await fetch('/channel', {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
                             body: 'action=command&command=' + encodeURIComponent(move)
                         });
+                        window.PicoControl.refused(answer);  // fork: somebody else plays
                     };
                     const focusMoveInput = () => {
                         try {
@@ -936,46 +989,11 @@
                             var _ovl = document.getElementById('pico-menu-overlay');
                             if (_ovl && _ovl.contains(e.target)) return; // overlay is open and was clicked
                             if (e.target !== moveInput && moveInput) {
-                                setTimeout(focusMoveInput, 10);
+                                // fork: nor from a question with something to type in, see game-keys.js
+                                setTimeout(function () { if (!document.querySelector('.gk-types')) { focusMoveInput(); } }, 10);
                             }
                         });
                     }
-                }
-
-                // New Game button event handler
-                const newGameBtn = document.getElementById('newGameBtn');
-                if (newGameBtn) {
-                    newGameBtn.addEventListener('click', async function () {
-                        if (confirm('New Game ??')) {
-                            try {
-                                await fetch('/channel', {
-                                    method: 'POST',
-                                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                                    body: 'action=new_game'
-                                });
-                            } catch (error) {
-                                console.error('Error starting new game:', error);
-                            }
-                        }
-                    });
-                }
-
-                // Resign button event handler
-                const resignBtn = document.getElementById('resignBtn');
-                if (resignBtn) {
-                    resignBtn.addEventListener('click', async function () {
-                        if (confirm('Resign Game ??')) {
-                            try {
-                                await fetch('/channel', {
-                                    method: 'POST',
-                                    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                                    body: 'action=resign_game'
-                                });
-                            } catch (error) {
-                                console.error('Error resigning game:', error);
-                            }
-                        }
-                    });
                 }
 
                 // Replay button event handler
@@ -1039,6 +1057,7 @@
                         var pendingEngineMove = systemInfo.pending_engine_move === true;
                         var engineThinking = clockRunning && engineMode && hasUserColor && turnColor && turnColor !== userColor;
                         var running = clockRunning || pgnReplayRunning;
+                        window.PicoGame.refresh();  // fork
                         if (pauseBtn) {
                             var icon = pauseBtn.querySelector('.fa');
                             if (icon) {
@@ -1170,6 +1189,7 @@
                 var walker = document.createTreeWalker(overlay, NodeFilter.SHOW_TEXT);
                 var node;
                 while ((node = walker.nextNode())) {
+                    if (node.parentElement && node.parentElement.closest('[data-plain]')) continue;  // fork: names of users
                     if (!node._picoMenuSource || node.nodeValue !== node._picoMenuTranslated) {
                         node._picoMenuSource = node.nodeValue;
                     }
@@ -1195,8 +1215,31 @@
                 if (!settings || !settings.menu_text) return;
                 menuTextMap = settings.menu_text;
                 menuCatalog = settings.menu_catalog || {};
+                window.PicoGame.setWords(menuCatalog);
+                window.PicoLichess.setWords(menuCatalog);  // fork
+                window.PicoScreenPlay.setWords(menuCatalog);
+                window.PicoControl.setWords(menuCatalog);
+                window.PicoSound.setWords(menuCatalog, settings.language);
+                window.PicoGameNotice.setWords(menuCatalog);
+                window.PicoAccount.setWords(menuCatalog);
                 translateStaticMenu();
             }
+
+            // fork: the server says that the language has changed, here or on another device. The words that
+            // are on the page already have to follow, and so does the mark in the list of languages.
+            document.addEventListener('picolanguage', function() {
+                fetch('/info?action=get_current_settings')
+                    .then(function(r) { return r.json(); })
+                    .then(function(d) {
+                        window._picoCurrentSettings = Object.assign(window._picoCurrentSettings || {}, d);
+                        applyMenuText(d);
+                        if (currentView) currentView();
+                        updateTileStates();
+                        refreshWebGameHeader();
+                        document.dispatchEvent(new CustomEvent('picowords'));
+                    })
+                    .catch(function() {});
+            });
 
             new MutationObserver(function() {
                 if (Object.keys(menuTextMap).length) translateStaticMenu();
@@ -1206,6 +1249,9 @@
             var engineTurn = false;
             var navStack = [];
             var currentView = null;
+            var returning = null;  // fork: {then, note}, where one page of the menu leads back to, see openAt()
+            var openings = 0;
+            var navigationRevision = 0;
             var overlayPanelPaths = {
                 'overlay-scan': 'Sync Board',
                 'overlay-mode': 'Mode',
@@ -1224,10 +1270,65 @@
             function setOverlayPath(path) {
                 if (pathEl) pathEl.textContent = menuPath(path || 'PicoChess Menu');
             }
+            // fork: what was sent last, until it is clear whether PicoChess has taken it, see close()
+            var sending = null;
+            var choices = 0;     // fork: how often something was sent, see ask()
+            var tutorNews = 0;   // fork: how often the settings of the tutor have changed, see refreshTutorSettings()
+            var tutorChosen = null;  // fork: a choice for the tutor that PicoChess has not confirmed yet
+            // Answers with true when PicoChess refused it. Then the menu stays, says so and shows again what is set.
+            // Otherwise with the response, or with false when none came.
             function post(body) {
-                return fetch('/channel', { method: 'POST',
+                choices += 1;
+                var mine = fetch('/channel', { method: 'POST',
                     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                    body: body }).catch(function() {});
+                    body: body }).then(function(answer) {
+                        if (answer.ok) return answer;
+                        window.PicoAccount.refuse(body, answer.headers.get('X-PicoChess-Login'));
+                        tutorChosen = null;
+                        reloadSettings();
+                        return true;
+                    }).catch(function() { return false; });
+                sending = mine;
+                mine.then(function() {
+                    setTimeout(function() { if (sending === mine) sending = null; }, 500);  // some choices close the menu a moment later
+                });
+                return mine;
+            }
+            // fork: reads from PicoChess what is set. A choice that is still on its way is waited for, and after one that
+            // was made meanwhile it asks again. An answer from before the choice would put the old value back on its tile.
+            function ask(what, starts) {
+                var mine;
+                return Promise.race([sending, new Promise(function(late) { setTimeout(late, 1500); })])
+                    .then(function() {
+                        mine = choices;
+                        if (starts) starts();
+                        return fetch('/info?action=' + what);
+                    })
+                    .then(function(r) { return r.json(); })
+                    .then(function(found) { return mine === choices ? found : ask(what, starts); });
+            }
+            function reloadSettings() {
+                var info = ask('get_system_info');
+                return Promise.all([info, refreshTutorSettings()]).then(function(found) {
+                    window._picoSystemInfo = Object.assign(window._picoSystemInfo || {}, found[0]);
+                    if (currentView) currentView();
+                    updateTileStates();
+                    window.PicoGame.refresh();
+                }).catch(function() {});
+            }
+            document.addEventListener('picosettings', reloadSettings);
+            // Something was chosen elsewhere: on the clock, on another device or by a direct key
+            document.addEventListener('picoinfo', function(event) {
+                if (event.detail && event.detail.time_control) setCurrentSetting('time_control', event.detail.time_control);
+                if (overlay.classList.contains('open')) { updateTileStates(); updateGameSubpanel(); }
+            });
+            /** What another device may only do after signing in is no wrong position: the strip of the menu says it. */
+            function unlessRefused(show) {
+                return function(r) {
+                    if (!r.headers.get('X-PicoChess-Login')) return r.json();
+                    show();
+                    return new Promise(function() {});
+                };
             }
             function settingInt(value, fallback, min, max) {
                 var n = parseInt(value, 10);
@@ -1262,11 +1363,9 @@
                 if ((m = /^lang&val=([^&]+)$/.exec(action))) {
                     setCurrentSetting('language', decodeURIComponent(m[1]));
                 }
-                if ((m = /^beep&val=([^&]+)$/.exec(action))) {
+                if ((m = /^beep&val=([^&]+)(?:&tones=(\w+))?$/.exec(action))) {
                     setCurrentSetting('beep', decodeURIComponent(m[1]));
-                }
-                if ((m = /^eboard&type=([^&]+)$/.exec(action))) {
-                    setCurrentSetting('board_type', decodeURIComponent(m[1]));
+                    if (m[2]) getAnnouncements().tones = m[2];
                 }
             }
             function overlayTurnColor() {
@@ -1291,11 +1390,13 @@
             }
 
             function updateOverlayBack() {
-                if (backBtn) backBtn.style.display = navStack.length ? '' : 'none';
-                if (manualBtn) manualBtn.style.display = navStack.length ? 'none' : '';
+                var deeper = navStack.length || returning;
+                if (backBtn) backBtn.style.display = deeper ? '' : 'none';
+                if (manualBtn) manualBtn.style.display = deeper ? 'none' : '';
             }
 
             function navigateTo(viewFn) {
+                navigationRevision += 1;
                 if (currentView) navStack.push(currentView);
                 viewFn();
                 currentView = viewFn;
@@ -1303,7 +1404,12 @@
             }
 
             function goBack() {
+                navigationRevision += 1;
                 var previous = navStack.pop();
+                if (!previous && returning) {  // fork
+                    leave(returning.then);
+                    return;
+                }
                 if (previous) {
                     previous();
                     currentView = previous;
@@ -1472,8 +1578,7 @@
                 if (mg) mg.style.display = '';
                 if (sp) sp.style.display = 'none';
                 updateTimeSubpanel();
-                fetch('/info?action=get_current_settings')
-                    .then(function(r) { return r.json(); })
+                ask('get_current_settings')
                     .then(function(d) {
                         window._picoCurrentSettings = d;
                         applyMenuText(d);
@@ -1482,15 +1587,16 @@
                     .catch(function() {});
             }
             function refreshTutorSettings() {
-                return fetch('/info?action=get_current_settings')
-                    .then(function(r) { return r.json(); })
+                var news;
+                return ask('get_current_settings', function() { news = tutorNews; })
                     .then(function(d) {
                         window._picoCurrentSettings = d;
                         applyMenuText(d);
-                        if (window.setTutorSettings) window.setTutorSettings(d);
+                        // fork: what was chosen just now, or told over the websocket meanwhile, is newer than this answer
+                        if (window.setTutorSettings && !tutorChosen && news === tutorNews) window.setTutorSettings(d, true);
                     })
                     .catch(function() {
-                        if (window.setTutorSettings) window.setTutorSettings(window._picoTutorSettings || {});
+                        if (window.setTutorSettings) window.setTutorSettings(window._picoTutorSettings || {}, true);
                     });
             }
             function applyCachedTutorSettings() {
@@ -1498,7 +1604,8 @@
                 window.setTutorSettings(
                     window._picoTutorSettings ||
                     (window.picoWebConfig && window.picoWebConfig.tutorSettings) ||
-                    { tutor_watcher: Boolean(window.picoWebConfig && window.picoWebConfig.tutorWatchActive) }
+                    { tutor_watcher: Boolean(window.picoWebConfig && window.picoWebConfig.tutorWatchActive) },
+                    true
                 );
             }
             function renderTutorTiles() {
@@ -1724,11 +1831,9 @@
                 document.getElementById('ovl-sys-sub-panel').style.display = 'none';
                 document.getElementById('ovl-sys-sub-content').innerHTML = '';
                 document.getElementById('ovl-sys-cat-grid').style.display = '';
-                updateSystemSubpanel();
                 renderSysCatGrid();
                 // Pre-fetch current settings so tick marks are ready when a category is opened
-                fetch('/info?action=get_current_settings')
-                    .then(function(r) { return r.json(); })
+                ask('get_current_settings')
                     .then(function(d) {
                         window._picoCurrentSettings = d;
                         applyMenuText(d);
@@ -1736,7 +1841,6 @@
                             window._picoSystemInfo = window._picoSystemInfo || {};
                             window._picoSystemInfo.web_audio_backend_remote = Boolean(d.web_audio_backend_remote);
                         }
-                        updateSystemSubpanel();
                         updateTileStates();
                     })
                     .catch(function() {});
@@ -2054,7 +2158,7 @@
                         blackCastleQueen: c.bq
                     })
                 })
-                .then(function(r) { return r.json(); })
+                .then(unlessRefused(renderPositionTiles))
                 .then(function(d) {
                     if (d.success) {
                         if (d.fen) _positionSettings.scannedFen = d.fen;
@@ -2135,20 +2239,137 @@
 
             /* ── display picker (board / pieces / theme / clock) ─ */
             var currentThemeSetting = {% raw theme_setting_json %};
+            var themeRequestPending = false;
+            var lastThemeRequest = -Infinity;
+
+            function applyWebTheme(theme) {
+                if ('{{ look }}' === 'ivory') return;  // fork: it has its own colours
+                var root = document.documentElement;
+                if ((theme !== 'light' && theme !== 'dark') || root.getAttribute('data-theme') === theme) {
+                    return;
+                }
+                var stylesheet = document.querySelector('link[href*="mdb.dark"], link[href*="mdb.min"]');
+                if (!stylesheet) {
+                    stylesheet = document.createElement('link');
+                    stylesheet.rel = 'stylesheet';
+                    document.head.appendChild(stylesheet);
+                }
+                stylesheet.onload = function() {
+                    if (window.chessground1) window.chessground1.redrawAll();
+                };
+                stylesheet.href = theme === 'light' ? '/static/css/mdb.min.css' : '/static/css/mdb.dark.min.css';
+                root.setAttribute('data-theme', theme);
+            }
+
+            function refreshAutomaticTheme() {
+                var setting = currentThemeSetting;
+                var now = performance.now();
+                if ('{{ look }}' === 'ivory' || document.hidden || themeRequestPending || now - lastThemeRequest < 20000 ||
+                    (setting !== 'auto' && setting !== 'time')) {
+                    return;
+                }
+                themeRequestPending = true;
+                lastThemeRequest = now;
+                fetch('/info?action=get_web_theme', {cache: 'no-store'})
+                    .then(function(response) { return response.ok ? response.json() : {}; })
+                    .then(function(data) {
+                        if (currentThemeSetting === setting) applyWebTheme(data.theme);
+                    })
+                    .catch(function() {})
+                    .finally(function() { themeRequestPending = false; });
+            }
+
+            // Catch clock or network corrections soon after the kiosk starts.
+            [30000, 60000, 120000].forEach(function(delay) {
+                setTimeout(refreshAutomaticTheme, delay);
+            });
+            setInterval(refreshAutomaticTheme, 300000);
+            document.addEventListener('visibilitychange', refreshAutomaticTheme);
 
             var DISPLAY_CATS = {
+                look: {  // fork: see static/js/ivory.js
+                    label: 'Look',
+                    items: [
+                        ['Ivory and Black', 'ivory'],
+                        ['Classic',         'classic']
+                    ],
+                    getCurrent: function() { return '{{ look }}'; },
+                    apply: function(val) {
+                        if (val === '{{ look }}' && val === '{{ saved_look }}') return;
+                        // the board that belongs to the look comes and goes with it
+                        var entries = [{key:'web-look',value:val,enabled:true}];
+                        var board = DISPLAY_CATS.board.getCurrent();
+                        if (val === 'ivory' || board === 'ivory') {
+                            entries.push({key:'web-board-theme',value:val === 'ivory' ? 'ivory' : 'natural_wood',enabled:true});
+                        }
+                        fetch('/settings/save', {method:'POST', headers:{'Content-Type':'application/json'},
+                            body: JSON.stringify({entries:entries})})
+                            .then(function(response) {
+                                if (response.ok) window.location.assign('/');  // without ?look=
+                            }).catch(function(){});
+                    }
+                },
+                hints: {  // fork: see static/js/board-hints.js
+                    label: 'Setup help',
+                    items: [
+                        ['Blinking', 'blink'],
+                        ['Steady',   'steady'],
+                        ['Off',      'off']
+                    ],
+                    current: '{{ board_hints }}',
+                    getCurrent: function() { return DISPLAY_CATS.hints.current; },
+                    apply: function(val) {
+                        fetch('/settings/save', {method:'POST', headers:{'Content-Type':'application/json'},
+                            body: JSON.stringify({entries:[{key:'board-hints',value:val,enabled:true}]})})
+                            .then(function(response) {
+                                if (response.ok) DISPLAY_CATS.hints.current = val;
+                            }).catch(function(){});
+                    }
+                },
+                below: {  // fork: see sideBelow() in static/js/game-keys.js
+                    label: 'At the bottom',
+                    items: [
+                        ['Your own pieces', 'True'],
+                        ['Always White',    'False']
+                    ],
+                    getCurrent: function() { return (window._picoSystemInfo || {}).player_below === false ? 'False' : 'True'; },
+                    apply: function(val) {
+                        fetch('/settings/save', {method:'POST', headers:{'Content-Type':'application/json'},
+                            body: JSON.stringify({entries:[{key:'player-below',value:val,enabled:true}]})}).catch(function(){});
+                    }
+                },
+                hands: {  // fork: see clockhands.py and static/js/ivory.js
+                    label: 'Clock with hands',
+                    note: 'display.hands_note',
+                    items: [
+                        ['Digits',           'digits'],
+                        ['Hands and digits', 'hands'],
+                        ['Hands only',       'hands-only']
+                    ],
+                    getCurrent: function() { return ((window._picoSystemInfo || {}).clock_hands || {}).face; },
+                    apply: function(val) { post('action=clock_hands&name=face&value=' + val); }
+                },
+                handsounds: {
+                    label: 'Sounds of the clock with hands',
+                    items: [
+                        ['Gong',             'gong'],
+                        ['Ticking',          'tick'],
+                        ['Gong and ticking', 'both'],
+                        ['Off',              'off']
+                    ],
+                    getCurrent: function() { return ((window._picoSystemInfo || {}).clock_hands || {}).sounds; },
+                    apply: function(val) { post('action=clock_hands&name=sounds&value=' + val); }
+                },
                 clock: {
                     label: 'Clock Only',
                     items: [
                         ['Retro touch display', 'retro'],
-                        ['DGT 3000 Original', 'original'],
-                        ['DGT 3000 Limited Edition', 'limited'],
                         ['Chess clock for two players', 'chessclock']
                     ],
                     getCurrent: function() { return null; },
                     apply: function(val) {
                         if (val === 'chessclock') { window.location.assign('/chessclock'); return; }
-                        window.location.assign(val === 'retro' ? '/clock' : '/clock?artwork=' + val);
+                        window.location.assign('/clock');
                     }
                 },
                 board: {
@@ -2160,12 +2381,13 @@
                         ['Natural Wood', 'natural-wood'],
                         ['Newspaper',    'newspaper'],
                         ['Soft',         'soft'],
-                        ['Wood',         'wood']
+                        ['Wood',         'wood'],
+                        ['Ivory',        'ivory']
                     ],
                     getCurrent: function() {
                         var sec = document.getElementById('xboardsection');
                         if (!sec) return '';
-                        var themes = ['blue','green','metal','natural-wood','newspaper','soft','wood'];
+                        var themes = ['blue','green','metal','natural-wood','newspaper','soft','wood','ivory'];
                         for (var i = 0; i < themes.length; i++) {
                             if (sec.classList.contains(themes[i])) return themes[i];
                         }
@@ -2174,7 +2396,7 @@
                     apply: function(val) {
                         var sec = document.getElementById('xboardsection');
                         if (!sec) return;
-                        ['blue','green','metal','natural-wood','newspaper','soft','wood'].forEach(function(t) { sec.classList.remove(t); });
+                        ['blue','green','metal','natural-wood','newspaper','soft','wood','ivory'].forEach(function(t) { sec.classList.remove(t); });
                         sec.classList.add(val);
                         // Dynamically load CSS if not already present
                         var cssId = 'theme-css-' + val;
@@ -2187,7 +2409,9 @@
                         }
                         var stored = val.replace(/-/g,'_');
                         fetch('/settings/save', {method:'POST', headers:{'Content-Type':'application/json'},
-                            body: JSON.stringify({entries:[{key:'web-board-theme',value:stored,enabled:true}]})}).catch(function(){});
+                            body: JSON.stringify({entries:[{key:'web-board-theme',value:stored,enabled:true},
+                                {key:'web-look',value:'{{ saved_look }}',enabled:true}]})  // fork: now both are chosen, see picochess.py
+                            }).catch(function(){});
                         var sub = document.getElementById('ovl-display-sub');
                         if (sub) sub.textContent = val.replace('-',' ').replace(/\b\w/g,function(c){return c.toUpperCase();});
                     }
@@ -2243,31 +2467,7 @@
                             return;
                         }
 
-                        var currentTheme = document.documentElement.getAttribute('data-theme');
-                        if (currentTheme === val) {
-                            fetch('/settings/save', {method:'POST', headers:{'Content-Type':'application/json'},
-                                body: JSON.stringify({entries:[{key:'theme',value:val,enabled:true}]})}).catch(function(){});
-                            return;
-                        }
-
-                        // Swap MDB stylesheet client-side
-                        ['link[href*="mdb.dark"]','link[href*="mdb.min"]'].forEach(function(sel) {
-                            var el = document.querySelector(sel);
-                            if (el) el.parentNode.removeChild(el);
-                        });
-                        var link = document.createElement('link');
-                        link.rel = 'stylesheet';
-                        link.href = val === 'light' ? '/static/css/mdb.min.css' : '/static/css/mdb.dark.min.css';
-                        document.documentElement.setAttribute('data-theme', val === 'light' ? 'light' : 'dark');
-                        // After the new stylesheet is applied, Chessground must
-                        // recalculate piece positions because the layout reflowed.
-                        link.onload = function() {
-                            if (window.chessground1) {
-                                window.chessground1.redrawAll();
-                            }
-                        };
-                        document.head.appendChild(link);
-                        // Persist for next server start
+                        applyWebTheme(val);
                         fetch('/settings/save', {method:'POST', headers:{'Content-Type':'application/json'},
                             body: JSON.stringify({entries:[{key:'theme',value:val,enabled:true}]})}).catch(function(){});
                     }
@@ -2279,12 +2479,25 @@
                 if (!gridEl) return;
                 gridEl.innerHTML = '';
                 var cats = [
+                    { icon:'🖥️', label:'Look',   key:'look'   },
                     { icon:'🎨', label:'Board',  key:'board'  },
                     { icon:'♟️', label:'Pieces', key:'pieces' },
                     { icon:'🌓', label:'Theme',  key:'theme'  },
                     { icon:'🕰️', label:'Clock Only', key:'clock' },
-                    { icon:'↳', label:'PGN Lines', key:'pgn-lines' }
-                ];
+                    { icon:'🕕', label:'Clock with hands', key:'hands' },  // fork
+                    { icon:'🔔', label:'Sounds of the clock with hands', key:'handsounds' },
+                    { icon:'🧩', label:'Setup help', key:'hints' },
+                    { icon:'🔃', label:'At the bottom', key:'below' },
+                    { icon:'↳', label:'PGN Lines', key:'pgn-lines' },
+                    { icon:'☀️', label:'Screen stays on during a game', key:'awake' }  // fork: stay-awake.js
+                ].filter(function(cat) {
+                    if (cat.key === 'awake') return window.PicoAwake.isRemote();
+                    if (cat.key === 'hands') return '{{ look }}' === 'ivory';
+                    if (cat.key === 'handsounds') {  // no sound without hands
+                        return '{{ look }}' === 'ivory' && DISPLAY_CATS.hands.getCurrent() !== 'digits';
+                    }
+                    return !(cat.key === 'theme' && '{{ look }}' === 'ivory');  // has its own colours
+                });
                 var grid = document.createElement('div');
                 grid.className = 'pico-sub-tile-grid';
                 cats.forEach(function(cat) {
@@ -2301,6 +2514,22 @@
                             renderDisplayTiles();
                         });
                         grid.appendChild(linesBtn);
+                        return;
+                    }
+                    if (cat.key === 'awake') {
+                        var awakeBtn = document.createElement('button');
+                        awakeBtn.className = 'pico-sub-tile';
+                        var awakeLabel = document.createElement('span'); awakeLabel.className = 'pico-sub-tile-label';
+                        awakeLabel.textContent = cat.icon + ' ' + cat.label;
+                        var awakeSub = document.createElement('span'); awakeSub.className = 'pico-sub-tile-sub';
+                        awakeSub.textContent = !window.PicoAwake.isPossible() ? 'Not possible in this browser'
+                            : window.PicoAwake.isWanted() ? 'On' : 'Off';
+                        awakeBtn.appendChild(awakeLabel); awakeBtn.appendChild(awakeSub);
+                        awakeBtn.addEventListener('click', function() {
+                            if (window.PicoAwake.isPossible()) window.PicoAwake.toggle();
+                            renderDisplayTiles();
+                        });
+                        grid.appendChild(awakeBtn);
                         return;
                     }
                     var dc = DISPLAY_CATS[cat.key];
@@ -2336,7 +2565,7 @@
                     board: {
                         blue:'display.blue', green:'display.green', metal:'display.metal',
                         'natural-wood':'display.natural_wood', newspaper:'display.newspaper',
-                        soft:'display.soft', wood:'display.wood'
+                        soft:'display.soft', wood:'display.wood', ivory:'display.ivory'
                     },
                     theme: {
                         dark:'display.dark', light:'display.light', time:'display.time', auto:'display.auto'
@@ -2368,6 +2597,12 @@
                     dc.apply(item.value);
                     setTimeout(close, 180);
                 });
+                if (dc.note) {  // fork
+                    var note = document.createElement('p');
+                    note.className = 'pico-sub-note';
+                    note.textContent = menuKey(dc.note);
+                    listEl.insertBefore(note, listEl.firstChild);
+                }
             }
 
             function showDisplay() {
@@ -2381,7 +2616,8 @@
             var _engCatDefs = [
                 { icon: '💻', labelKey: 'modern',    fallbackLabel: 'Modern',     value: 'modern'    },
                 { icon: '🕰️', labelKey: 'retro',     fallbackLabel: 'Retro',      value: 'retro'     },
-                { icon: '🧩', labelKey: 'favorites', fallbackLabel: 'Special',    value: 'favorites' },
+                { icon: '🧩', labelKey: 'special',   fallbackLabel: 'Special',    value: 'special'   },
+                { icon: '★', labelKey: 'favorites', fallbackLabel: 'Favorites',  value: 'favorites' },
                 { icon: '↕️', labelKey: 'sort',      fallbackLabel: 'Sort Order', value: 'sort'      },
                 { icon: 'ℹ️', labelKey: 'info',      fallbackLabel: 'Engine Info', value: 'info'     }
             ];
@@ -2435,6 +2671,13 @@
                     var btn = document.createElement('button');
                     var currentCategory = (window._picoCurrentSettings || {}).engine_category || '';
                     btn.className = 'pico-tile' + (cat.value === currentCategory ? ' selected' : '');
+                    var isCatalog = cat.value !== 'sort' && cat.value !== 'info';
+                    var isEmpty = isCatalog && window._picoEngineCatalogsLoaded
+                        && !_engAllData.some(function(eng) { return eng.category === cat.value; });
+                    if (isEmpty) {
+                        btn.disabled = true;
+                        btn.classList.add('disabled');
+                    }
                     var lEl = document.createElement('span'); lEl.className = 'pico-tile-label';
                     lEl.textContent = cat.icon + ' ' + _engineCatLabel(cat);
                     btn.appendChild(lEl);
@@ -2449,7 +2692,12 @@
                         infoSub.textContent = _mameCapabilitySummary();
                         btn.appendChild(infoSub);
                     }
-                    btn.addEventListener('click', function() {
+                    if (isEmpty) {
+                        var emptyEl = document.createElement('span');
+                        emptyEl.className = 'pico-tile-sub';
+                        emptyEl.textContent = menuKey('engine.no_engines');
+                        btn.appendChild(emptyEl);
+                    } else btn.addEventListener('click', function() {
                         if (cat.value === 'sort') {
                             navigateTo(showEngineSort);
                         } else if (cat.value === 'info') {
@@ -2571,7 +2819,8 @@
             }
 
             function openEngineCat(cat) {
-                _engCurrentCat = cat;
+                var viewRevision = navigationRevision;
+                var favoriteRevision = _engFavoriteRevision;
                 var catDef = _engCatDefs.find(function(d) { return d.value === cat; }) || { icon: '', fallbackLabel: cat, value: cat };
                 setOverlayPath('Engine > ' + _engineCatLabel(catDef));
                 document.getElementById('ovl-engine-cat-grid').style.display = 'none';
@@ -2582,20 +2831,22 @@
                 document.getElementById('ovl-engine-sub-panel').style.display = 'flex';
                 var listEl  = document.getElementById('ovl-engine-list');
                 var levelEl = document.getElementById('ovl-level-col');
+                delete listEl.dataset.engineCategory;
                 listEl.innerHTML = '<div style="opacity:0.5;font-size:0.8rem;padding:0.3rem;">Loading…</div>';
                 levelEl.style.display = 'none';
                 document.getElementById('ovl-level-list').innerHTML = '';
-                _engAllData = [];
                 Promise.all([
-                    fetch('/info?action=get_current_settings').then(function(r) { return r.json(); }),
+                    ask('get_current_settings'),
                     fetch('/info?action=get_engines').then(function(r) { return r.json(); })
                 ])
                     .then(function(results) {
+                        if (viewRevision !== navigationRevision) return;
                         var settings = results[0] || {};
                         var data = results[1] || {};
                         window._picoCurrentSettings = settings;
                         applyMenuText(settings);
                         _engAllData = data.engines || [];
+                        if (favoriteRevision !== _engFavoriteRevision) _applyFavoriteIds(_engFavoriteIds);
                         setCurrentSetting('engine_menu_sort', data.engine_menu_sort || 'file');
                         if (data.engine_menu_labels) setCurrentSetting('engine_menu_labels', data.engine_menu_labels);
                         if (!_engAllData.length) { listEl.innerHTML = '<div style="opacity:0.5;font-size:0.8rem;padding:0.3rem;">No engines found</div>'; return; }
@@ -2611,21 +2862,35 @@
                             _showEngineList(cat);
                         }
                     })
-                    .catch(function() { listEl.innerHTML = '<div style="opacity:0.5;font-size:0.8rem;padding:0.3rem;">Failed to load</div>'; });
+                    .catch(function() {
+                        if (viewRevision === navigationRevision) {
+                            listEl.innerHTML = '<div style="opacity:0.5;font-size:0.8rem;padding:0.3rem;">Failed to load</div>';
+                        }
+                    });
             }
 
             function showEngine() {
+                var viewRevision = navigationRevision;
+                var favoriteRevision = _engFavoriteRevision;
                 showSubpanel('overlay-engine');
                 document.getElementById('ovl-engine-sub-panel').style.display = 'none';
                 document.getElementById('ovl-engine-cat-back').style.display = 'none';
                 document.getElementById('ovl-engine-sub-label').style.display = 'none';
                 document.getElementById('ovl-engine-cat-grid').style.display = '';
                 renderEngineCatTiles();
-                fetch('/info?action=get_current_settings')
-                    .then(function(r) { return r.json(); })
-                    .then(function(d) {
-                        window._picoCurrentSettings = d;
-                        applyMenuText(d);
+                Promise.all([
+                    ask('get_current_settings'),
+                    fetch('/info?action=get_engines').then(function(r) { return r.json(); })
+                ])
+                    .then(function(results) {
+                        if (viewRevision !== navigationRevision) return;
+                        var settings = results[0] || {};
+                        var engines = results[1] || {};
+                        window._picoCurrentSettings = settings;
+                        _engAllData = engines.engines || [];
+                        if (favoriteRevision !== _engFavoriteRevision) _applyFavoriteIds(_engFavoriteIds);
+                        window._picoEngineCatalogsLoaded = true;
+                        applyMenuText(settings);
                         renderEngineCatTiles();
                     })
                     .catch(function() {});
@@ -2658,7 +2923,9 @@
             }
 
             function applyEngine(file, level) {
-                post('action=new_engine&file=' + encodeURIComponent(file) + '&level=' + encodeURIComponent(level));
+                window.PicoGame.engineChosen();  // fork: a new game waits until it is ready
+                post('action=new_engine&file=' + encodeURIComponent(file) + '&level=' + encodeURIComponent(level))
+                    .then(function(refused) { if (refused) window.PicoGame.engineChosen(true); });
                 close();
             }
 
@@ -2671,8 +2938,10 @@
                               values: ['1+1','3+2','5+3','10+5','15+10','30+15','60+20','90+30','0+5','0+10','0+15','0+20','0+30','0+60','0+90'],
                               raw: [[1,1],[3,2],[5,3],[10,5],[15,10],[30,15],[60,20],[90,30],[0,5],[0,10],[0,15],[0,20],[0,30],[0,60],[0,90]] },
                 tournament: { label: 'Tournament format', mode_id: 3,
-                              values: ['10m/10 +5s','20m/15 +15s','30m/40 +15s','40m/120 +90s','40m/60 +15+30s','40m/60 +30+30s','40m/90 +30+30s','40m/90 +15+60s','40m/90 +30+60s'],
-                              raw: ['10 10 0 5','20 15 0 15','30 40 0 15','40 120 0 90','40 60 15 30','40 60 30 30','40 90 30 30','40 90 15 60','40 90 30 60'] },
+                              // moves/minutes, then +minutes for the rest, +seconds per move; the DGT tournament presets
+                              values: ['10/10m +5m','20/15m +15m','40/30m +15m','40/120m +90m','40/60m +30m +15s','40/60m +30m +30s','40/90m +30m +30s','40/90m +60m +15s','40/90m +60m +30s'],
+                              // new_time order: moves_to_go blitz blitz2 fischer
+                              raw: ['10 10 5 0','20 15 15 0','40 30 15 0','40 120 90 0','40 60 30 15','40 60 30 30','40 90 30 30','40 90 60 15','40 90 60 30'] },
                 fixed:      { label: 'Seconds / move',    mode_id: 0,
                               values: ['1 s','3 s','5 s','10 s','15 s','30 s','60 s','90 s'],
                               raw: [1,3,5,10,15,30,60,90] },
@@ -2828,8 +3097,10 @@
             }
 
             /* ── engine category filter ──────────────── */
-            var _engCurrentCat = 'modern';
             var _engAllData    = [];
+            var _engFavoriteSaving = false;
+            var _engFavoriteIds = [];
+            var _engFavoriteRevision = 0;
             function _isCurrentEngine(eng) {
                 var settings = window._picoCurrentSettings || {};
                 if (settings.engine_file) return eng.file === settings.engine_file;
@@ -2868,6 +3139,7 @@
 
             function _showEngineList(cat, manufacturer, openCurrentLevel) {
                 var listEl  = document.getElementById('ovl-engine-list');
+                listEl.dataset.engineCategory = cat;
                 var levelEl = document.getElementById('ovl-level-col');
                 levelEl.style.display = 'none';
                 document.getElementById('ovl-level-list').innerHTML = '';
@@ -2880,25 +3152,11 @@
                     var categoryMatches = !cat || cat === 'all' || (e.category || 'modern') === cat;
                     return categoryMatches && (!manufacturer || e.manufacturer === manufacturer);
                 });
-                if (!filtered.length) { listEl.innerHTML = '<div style="opacity:0.5;font-size:0.8rem;padding:0.3rem;">None</div>'; return; }
+                if (!filtered.length) { _showEmptyEngineList(listEl); return; }
                 var currentEntry = null;
                 filtered.forEach(function(eng) {
-                    var btn = document.createElement('button');
-                    btn.className = 'pico-picker-item pico-engine-picker-item';
-                    var engName = eng.name || eng.file;
-                    var nameEl = document.createElement('strong');
-                    nameEl.textContent = engName;
-                    btn.appendChild(nameEl);
-                    if (_isCurrentEngine(eng)) {
-                        btn.classList.add('selected');
-                        currentEntry = eng;
-                    }
-                    btn.addEventListener('click', function() {
-                        listEl.querySelectorAll('.pico-picker-item').forEach(function(el) { el.classList.remove('selected'); });
-                        btn.classList.add('selected');
-                        populateLevels(eng.file, eng.levels);
-                    });
-                    listEl.appendChild(btn);
+                    if (_isCurrentEngine(eng)) currentEntry = eng;
+                    listEl.appendChild(_enginePickerRow(listEl, eng));
                 });
                 scrollSelectedMenuItem(listEl);
                 if (openCurrentLevel && currentEntry) {
@@ -2906,19 +3164,140 @@
                 }
             }
 
+            function _showEmptyEngineList(listEl) {
+                listEl.innerHTML = '<div class="pico-engine-list-empty" style="opacity:0.5;font-size:0.8rem;padding:0.3rem;">None</div>';
+            }
+
+            function _enginePickerRow(listEl, eng) {
+                var row = document.createElement('div');
+                row.className = 'pico-engine-picker-row';
+                var btn = document.createElement('button');
+                btn.className = 'pico-picker-item pico-engine-picker-item';
+                var engName = eng.name || eng.file;
+                var nameEl = document.createElement('strong');
+                nameEl.textContent = engName;
+                btn.appendChild(nameEl);
+                if (_isCurrentEngine(eng)) {
+                    btn.classList.add('selected');
+                }
+                btn.addEventListener('click', function() {
+                    listEl.querySelectorAll('.pico-picker-item').forEach(function(el) { el.classList.remove('selected'); });
+                    btn.classList.add('selected');
+                    populateLevels(eng.file, eng.levels);
+                });
+                row.appendChild(btn);
+                var star = document.createElement('button');
+                star.className = 'pico-engine-favorite';
+                star.dataset.profileId = eng.profile_id;
+                star.disabled = _engFavoriteSaving || !eng.profile_id;
+                _drawFavoriteStar(star, eng.is_favorite);
+                star.addEventListener('click', function() { _saveFavoriteStar(star); });
+                row.appendChild(star);
+                return row;
+            }
+
+            function _drawFavoriteStar(star, starred) {
+                if (star.getAttribute('aria-pressed') === String(starred)) return;
+                star.textContent = starred ? '★' : '☆';
+                star.setAttribute('aria-pressed', String(starred));
+                delete star.dataset.menuSourceAriaLabel;  // the menu would bring the old words back
+                star.setAttribute('aria-label', menuText(starred ? 'Remove favorite' : 'Add favorite'));
+            }
+
+            function _applyFavoriteIds(ids) {
+                var catalogs = _engAllData.filter(function(eng) { return eng.category !== 'favorites'; });
+                var byId = new Map();
+                catalogs.forEach(function(eng) {
+                    eng.is_favorite = ids.includes(eng.profile_id);
+                    if (!byId.has(eng.profile_id)) byId.set(eng.profile_id, eng);
+                });
+                _engAllData = catalogs.concat(ids.filter(function(id) { return byId.has(id); }).map(function(id) {
+                    return Object.assign({}, byId.get(id), {category: 'favorites', manufacturer: ''});
+                }));
+            }
+
+            function _updateFavoriteRows(ids) {
+                var listEl = document.getElementById('ovl-engine-list');
+                var buttons = listEl.querySelectorAll('.pico-engine-favorite');
+                if (listEl.dataset.engineCategory !== 'favorites') {
+                    buttons.forEach(function(star) {
+                        _drawFavoriteStar(star, ids.includes(star.dataset.profileId));
+                    });
+                    return;
+                }
+                var existing = new Set();
+                buttons.forEach(function(star) {
+                    var id = star.dataset.profileId;
+                    if (ids.includes(id)) {
+                        existing.add(id);
+                    } else {
+                        var row = star.closest('.pico-engine-picker-row');
+                        if (row.querySelector('.selected')) {
+                            document.getElementById('ovl-level-col').style.display = 'none';
+                            document.getElementById('ovl-level-list').innerHTML = '';
+                        }
+                        row.remove();
+                    }
+                });
+                var empty = listEl.querySelector('.pico-engine-list-empty');
+                if (empty) empty.remove();
+                _engAllData.forEach(function(eng) {
+                    if (eng.category === 'favorites' && !existing.has(eng.profile_id)) {
+                        listEl.appendChild(_enginePickerRow(listEl, eng));
+                    }
+                });
+                if (!listEl.children.length) _showEmptyEngineList(listEl);
+            }
+
+            function _setFavoriteSaving(saving) {
+                _engFavoriteSaving = saving;
+                document.querySelectorAll('#ovl-engine-list .pico-engine-favorite').forEach(function(star) {
+                    star.disabled = saving || !star.dataset.profileId;
+                });
+            }
+
+            async function _saveFavoriteStar(star) {
+                if (_engFavoriteSaving || !star.dataset.profileId) return;
+                var status = document.getElementById('ovl-engine-favorite-status');
+                status.textContent = '';
+                _setFavoriteSaving(true);
+                try {
+                    var desired = star.getAttribute('aria-pressed') !== 'true';
+                    var response = await post('action=set_engine_favorite&profile_id='
+                        + encodeURIComponent(star.dataset.profileId) + '&favorite=' + desired);
+                    if (response === true) return;  // fork: refused, and the strip of the menu says why
+                    if (!response || !response.ok) throw new Error('Favorite request failed');
+                    var data = await response.json();
+                    if (!data.success || !Array.isArray(data.engine_favorites)) throw new Error('Invalid favorite response');
+                    _engFavoriteIds = data.engine_favorites;
+                    _engFavoriteRevision += 1;
+                    _applyFavoriteIds(_engFavoriteIds);
+                    _updateFavoriteRows(_engFavoriteIds);
+                    if (document.getElementById('ovl-engine-cat-grid').style.display !== 'none') {
+                        renderEngineCatTiles();
+                    }
+                } catch (error) {
+                    status.textContent = menuText('Could not save engine favorites');
+                } finally {
+                    _setFavoriteSaving(false);
+                }
+            }
+
             /* ── game action picker ──────────────────── */
+            // fork: what a game needs comes first, everything on the first page
             var _gameItemDefs = [
                 { icon:'🆕', label:'New Game',    value:'new-game' },
-                { icon:'💡', label:'Hint',         value:'hint' },
+                { icon:'🏳️',label:'Resign',       value:'resign' },
+                { icon:'🤝', label:'Offer Draw',   value:'draw' },
                 { icon:'↩️', label:'Takeback',     value:'takeback' },
+                { icon:'💡', label:'Hint',         value:'hint' },
+                { icon:'🔄', label:'Switch Sides', value:'switchsides' },
                 { icon:'💾', label:'Save',          value:'save' },
                 { icon:'📂', label:'Read',          value:'read' },
-                { icon:'🏁', label:'End Game',     value:'end' },
+                { icon:'🏁', label:'Set Result',   value:'end' },
+                { icon:'⚡', label:'Move Now',     value:'move-now', needsEngTurn: true },
                 { icon:'↔️', label:'Alt Move',     value:'altmove' },
                 { icon:'▶️', label:'Cont Last',    value:'contlast' },
-                { icon:'🔄', label:'Switch Sides', value:'switchsides' },
-                { icon:'🏳️',label:'Resign',       value:'resign',   needsGame: true },
-                { icon:'⚡', label:'Move Now',     value:'move-now', needsEngTurn: true },
                 { icon:'👤', label:'Player',        value:'player' },
                 { icon:'📥', label:'Download PGN',  value:'download-pgn' },
                 { icon:'📤', label:'Upload PGN',    value:'upload-pgn' }
@@ -2929,7 +3308,9 @@
                 if (!gridEl) return;
                 var currentSettings = window._picoCurrentSettings || {};
                 var items = _gameItemDefs.map(function(def) {
-                    var disabled = (def.needsGame && !gameActive) ||
+                    // fork: like the keys of the page
+                    var key = {switchsides: 'sides'}[def.value] || def.value;
+                    var disabled = (['resign', 'draw', 'takeback', 'hint', 'sides'].indexOf(key) >= 0 && window.PicoGame.isOff(key)) ||
                                    (def.needsEngTurn && !(gameActive && engineTurn));
                     var settingKey = def.value === 'contlast' ? 'continue_game'
                                    : (def.value === 'altmove' ? 'alt_move' : '');
@@ -2944,7 +3325,9 @@
             }
 
             function handleGameTileAction(value) {
-                if (value === 'new-game')     { if (!confirm(menuKey('game.start_confirm'))) return; post('action=new_game'); close(); return; }
+                if (value === 'new-game')      { window.PicoGame.newGame(); return; }  // fork: these three ask and close the menu
+                if (value === 'resign')        { window.PicoGame.resign(); return; }
+                if (value === 'draw')          { window.PicoGame.offerDraw(); return; }
                 if (value === 'hint')          { post('action=clockbutton&button=3'); close(); return; }
                 if (value === 'takeback')      { post('action=take_back'); close(); return; }
                 if (value === 'altmove' || value === 'contlast') {
@@ -2957,7 +3340,6 @@
                     return;
                 }
                 if (value === 'switchsides')   { post('action=clockbutton&button=64'); close(); return; }
-                if (value === 'resign')        { if (!gameActive) return; if (!confirm(menuKey('game.resign_confirm'))) return; post('action=resign_game'); close(); return; }
                 if (value === 'move-now')      { if (!(gameActive && engineTurn)) return; post('action=pause_resume'); close(); return; }
                 if (value === 'download-pgn')  { if (typeof download === 'function') download(); close(); return; }
                 if (value === 'upload-pgn')    { window.location.href = 'upload'; return; }
@@ -2985,8 +3367,9 @@
                     subLabel.textContent = 'Player Info';
                     subContent.innerHTML = '';
                     var si = window._picoSystemInfo || {};
-                    var curName = (si.user_name || '').trim();
-                    var curElo  = (si.user_elo && si.user_elo !== '-') ? si.user_elo : '';
+                    var curName = (si.own_name || si.user_name || '').trim();  // fork: not of who has signed in
+                    var ownElo  = si.own_name ? si.own_elo : si.user_elo;
+                    var curElo  = (ownElo && ownElo !== '-') ? ownElo : '';
                     var grid = document.createElement('div');
                     grid.className = 'pico-sub-tile-grid';
                     // Name tile
@@ -3001,7 +3384,7 @@
                         if (!val) return;
                         curName = val; nSub.textContent = val;
                         window._picoSystemInfo = window._picoSystemInfo || {};
-                        window._picoSystemInfo.user_name = val;
+                        window._picoSystemInfo.own_name = val;
                         post('action=set_player&name=' + encodeURIComponent(val) + '&elo=' + encodeURIComponent(curElo || '1500'));
                     });
                     // ELO tile
@@ -3016,7 +3399,7 @@
                         if (isNaN(n) || n < 0 || n > 3000) return;
                         curElo = String(n); eSub.textContent = curElo;
                         window._picoSystemInfo = window._picoSystemInfo || {};
-                        window._picoSystemInfo.user_elo = curElo;
+                        window._picoSystemInfo.own_elo = curElo;
                         post('action=set_player&name=' + encodeURIComponent(curName) + '&elo=' + encodeURIComponent(curElo));
                     });
                     grid.appendChild(nameBtn); grid.appendChild(eloBtn);
@@ -3035,6 +3418,8 @@
                 subContent.innerHTML = '';
                 var goItems = go.items.map(function(pair) { return { label: gameOptionText(pair[0]), value: pair[1] }; });
                 renderSubTileGrid(subContent, goItems, 0, undefined, function(item, btn, grid) {
+                    var setsResult = /^game_end&result=(.+)$/.exec(item.value);
+                    if (setsResult) { window.PicoGame.setResult(setsResult[1], item.label); return; }  // fork: asks first
                     grid.querySelectorAll('.pico-sub-tile').forEach(function(t) { t.classList.remove('selected'); });
                     btn.classList.add('selected');
                     post('action=' + item.value);
@@ -3084,11 +3469,13 @@
                 var grid = document.createElement('div');
                 grid.className = 'pico-sub-tile-grid';
 
+                var onePage  = '{{ look }}' === 'ivory' && items.length > 9;  // fork: four in a row, no pages
+                if (onePage) { grid.className += ' iv-many'; page = 0; }
                 var hasPrev  = page > 0;
                 var start    = hasPrev ? (8 + (page - 1) * 7) : 0;
                 // On page 0: if everything fits in 9 slots, use all 9 (no pagination)
                 var allFit   = !hasPrev && items.length <= 9;
-                var slots    = hasPrev ? 7 : (allFit ? 9 : 8);
+                var slots    = onePage ? items.length : hasPrev ? 7 : (allFit ? 9 : 8);
                 var end      = Math.min(start + slots, items.length);
                 var hasNext  = end < items.length;
                 var tileIdx  = 0;
@@ -3133,7 +3520,7 @@
                 }
 
                 // Pad up to slot 8
-                while (tileIdx < 8) {
+                while (tileIdx < 8 || (onePage && tileIdx % 4)) {
                     grid.appendChild(makeTile('pico-empty-tile', '', null));
                     tileIdx++;
                 }
@@ -3149,6 +3536,7 @@
                 }
 
                 container.appendChild(grid);
+                if (onePage) { scrollSelectedMenuItem(grid); }
             }
 
             function showPlayerOpts() {
@@ -3160,12 +3548,14 @@
                 listEl.innerHTML = '';
 
                 var si = window._picoSystemInfo || {};
-                var curName = (si.user_name || '').trim();
-                var curElo  = (si.user_elo && si.user_elo !== '-') ? si.user_elo : '';
+                var curName = (si.own_name || si.user_name || '').trim();  // fork: not of who has signed in
+                var ownElo  = si.own_name ? si.own_elo : si.user_elo;
+                var curElo  = (ownElo && ownElo !== '-') ? ownElo : '';
 
                 var nameBtn = document.createElement('button');
                 nameBtn.className = 'pico-picker-item';
-                nameBtn.innerHTML = '<strong>Name</strong><span class="picker-sub">' + (curName || '—') + '</span>';
+                nameBtn.innerHTML = '<strong>Name</strong><span class="picker-sub"></span>';
+                nameBtn.querySelector('.picker-sub').textContent = curName || '—';  // fork: a name is text
                 nameBtn.addEventListener('click', function() {
                     var val = prompt(menuKey('game.player_name_prompt'), curName);
                     if (val === null) return;
@@ -3174,14 +3564,15 @@
                     curName = val;
                     nameBtn.querySelector('.picker-sub').textContent = val;
                     window._picoSystemInfo = window._picoSystemInfo || {};
-                    window._picoSystemInfo.user_name = val;
+                    window._picoSystemInfo.own_name = val;
                     post('action=set_player&name=' + encodeURIComponent(val) + '&elo=' + encodeURIComponent(curElo || '1500'));
                 });
                 listEl.appendChild(nameBtn);
 
                 var eloBtn = document.createElement('button');
                 eloBtn.className = 'pico-picker-item';
-                eloBtn.innerHTML = '<strong>ELO</strong><span class="picker-sub">' + (curElo || '—') + '</span>';
+                eloBtn.innerHTML = '<strong>ELO</strong><span class="picker-sub"></span>';
+                eloBtn.querySelector('.picker-sub').textContent = curElo || '—';
                 eloBtn.addEventListener('click', function() {
                     var val = prompt(menuKey('game.elo_prompt'), curElo || '1500');
                     if (val === null) return;
@@ -3190,7 +3581,7 @@
                     curElo = String(n);
                     eloBtn.querySelector('.picker-sub').textContent = curElo;
                     window._picoSystemInfo = window._picoSystemInfo || {};
-                    window._picoSystemInfo.user_elo = curElo;
+                    window._picoSystemInfo.own_elo = curElo;
                     post('action=set_player&name=' + encodeURIComponent(curName) + '&elo=' + encodeURIComponent(curElo));
                 });
                 listEl.appendChild(eloBtn);
@@ -3200,7 +3591,9 @@
             /* ── system category picker ──────────────── */
             var SYS_OPT = {
                 power:   { label: 'Power', items: [['Shutdown','sys_shutdown'],['Reboot','sys_reboot'],['Exit PicoChess','sys_exit'],['Update PicoChess','sys_update']] },
-                sound:   { label: 'Sound (Beep)', items: [['Off','beep&val=off'],['Some','beep&val=some'],['On','beep&val=on'],['Sample','beep&val=sample']] },
+                sound:   { label: 'Beeps and tones', items: [['Off','beep&val=off'],['Some beeps','beep&val=some'],['All beeps','beep&val=on'],
+                    // fork: the sounds of the tones, see build/make_tones.py
+                    ['Wooden blocks','beep&val=sample&tones=wood'],['Marimba','beep&val=sample&tones=marimba'],['Bells','beep&val=sample&tones=bell'],['Simple tones','beep&val=sample&tones=simple']] },
                 lang:    { label: 'Language', items: [['English','lang&val=en'],['Deutsch','lang&val=de'],['Nederlands','lang&val=nl'],['Français','lang&val=fr'],['Español','lang&val=es'],['Italiano','lang&val=it']] },
                 eboard:  { label: 'E-Board Type', items: [['DGT','eboard&type=dgt'],['Certabo','eboard&type=certabo'],['ChessLink','eboard&type=chesslink'],['ChessNut','eboard&type=chessnut'],['iChessOne','eboard&type=ichessone'],['Novag Citrine','eboard&type=citrine'],['Saitek OSA','eboard&type=osa'],['None','eboard&type=none']] },
                 wifi:    { label: 'WiFi / BT', items: [['Toggle Hotspot','wifi_hotspot'],['Toggle BT','bt_toggle'],['Fix BT','bt_fix']] }
@@ -3210,7 +3603,9 @@
                 var a = {};
                 if (!s) return a;
                 if (s.language)    a['lang&val='     + s.language]    = true;
-                if (s.beep)        a['beep&val='     + s.beep]        = true;
+                if (s.beep) {
+                    a['beep&val=' + s.beep + (s.beep === 'sample' ? '&tones=' + (getAnnouncements().tones || 'wood') : '')] = true;
+                }
                 if (s.board_type) {
                     var bt = s.board_type === 'noeboard' ? 'none' : s.board_type;
                     a['eboard&type=' + bt] = true;
@@ -3223,64 +3618,139 @@
                 if (s.audio_backend) a['audio_backend&backend=' + s.audio_backend] = true;
                 return a;
             }
+            // fork: the likely ones first; sound and retro computers have a page of their own
             var _sysCatItems = [
-                { label:(window.picoWebConfig.appliance ? '🔌' : '⏻') + ' Power', value:'power' },
-                { label:'ℹ️ Info',           value:'info'  },
-                { label:'📝 Picochess.ini',  value:'raw-settings' },
-                { label:'♞ Lichess',        value:'lichess' },
-                { label:'📱 App Board',      value:'appboard' },
-                { label:'⏱ Chess Clock',    value:'chessclock' },
-                { label:'⚖️ Licenses',       value:'licenses' },
-                { label:'🔇 Phone Speaker',  value:'phone-speaker' },
-                { label:'🛠 Audio Backend',  value:'audio-backend' },
-                { label:'🔔 DGT Beep',       value:'sound' },
+                { label:'🔊 Sound',          value:'sound-group', tile:'ovl-sound' },
                 { label:'🌐 Language',       value:'lang'  },
-                { label:'🎙️ Comp Voice',    value:'comp-voice' },
-                { label:'👤 User Voice',     value:'user-voice' },
-                { label:'⏩ Voice Speed',    value:'voice-speed' },
-                { label:'🔊 Volume',         value:'voice-volume' },
-                { label:'🕹️ Retro Speed',   value:'rspeed' },
-                { label:'🔈 Retro Sound',   value:'rsound' },
-                { label:'🖼️ Retro Display', value:'rdisplay' },
-                { label:'🪟 Retro Window',  value:'rwindow' },
-                { label:'⚙️ Preferences',   value:'display' },
                 { label:'🎲 EBoard',         value:'eboard' },
-                { label:'📶 WiFi/BT',        value:'wifi'  }
+                { label:'📡 Network and System', value:'network', tile:'iv-tile-network' },
+                { label:'♞ Lichess',        value:'lichess', tile:'iv-tile-lichess' },
+                { label:'📱 App Board',      value:'appboard', tile:'iv-tile-appboard' },
+                { label:'⏱ Chess Clock',    value:'chessclock', tile:'iv-tile-clock' },
+                { label:'🎓 Trainer',       value:'trainer', tile:'iv-tile-trainer' },  // fork: docs/trainer.md
+                { label:(window.picoWebConfig.appliance ? '🔌' : '⏻') + ' Power', value:'power', tile:'ovl-power' },
+                { label:'⚙️ Preferences',   value:'display' },
+                { label:'🕹️ Retro Computers', value:'retro-group' },
+                { label:'📶 WiFi/BT',        value:'wifi'  },
+                { label:'📝 Picochess.ini',  value:'raw-settings' },
+                { label:'ℹ️ Info',           value:'info'  },
+                { label:'👥 Users',          value:'users' },  // fork: docs/accounts.md
+                { label:'⚖️ Licenses',       value:'licenses' }
             ];
+            var _sysGroups = {
+                'sound-group': { path: 'Sound', items: [
+                    { label:'🔊 Sound on this device', value:'page-sound', remote:true },  // fork: the sound key
+                    { label:'🔊 Volume',         value:'voice-volume' },
+                    { label:'🎙️ Comp Voice',    value:'comp-voice' },
+                    { label:'👤 User Voice',     value:'user-voice' },
+                    { label:'⏩ Voice Speed',    value:'voice-speed' },
+                    { label:'💬 Announcements',  value:'announce-group' },  // fork: announcements.py
+                    { label:'🔔 Beeps and tones', value:'sound' },
+                    { label:'📱 Only phone/PC speaks', value:'phone-speaker' },
+                    { label:'🛠 Audio Backend',  value:'audio-backend' }
+                ] },
+                'announce-group': { path: 'Sound > Announcements', items: [
+                    { label:'💬 Announced moves', choice:'moves',
+                      subs: { none:'No moves', opponent:"Only the opponent's", both:'Both sides' } },
+                    { label:'♟ Say the pawn', choice:'pawn' },
+                    { label:'⚔ Announce captures', choice:'captures', subs: { natural:'In full', brief:'Brief' } },
+                    { label:'📍 Say the start square', choice:'origin' },
+                    { label:'🏰 Castling is called', choice:'castling_name',
+                      subs: { short:'Kingside, queenside', small:'Short, long' } },
+                    { label:'🗣 Pronunciation of castling', choice:'castling',
+                      subs: { rochade:'Rochade', roschade:'Roschade' } }
+                ] },
+                'retro-group': { path: 'Retro Computers', items: [
+                    { label:'🕹️ Retro Speed',   value:'rspeed' },
+                    { label:'🔈 Retro Sound',   value:'rsound' },
+                    { label:'🖼️ Retro Display', value:'rdisplay' },
+                    { label:'🪟 Retro Window',  value:'rwindow' },
+                    { label:'🔄 Retro View',    value:'rview' }
+                ] }
+            };
 
-            function renderSysCatGrid() {
+            var _sysGroupShown;
+
+            function showSysGroup(group) {
+                showSystem();
+                setOverlayPath((document.getElementById('ovl-sound') ? '' : 'System > ') + _sysGroups[group].path);
+                renderSysCatGrid(group);
+            }
+
+            function renderSysCatGrid(group) {
                 var gridEl = document.getElementById('ovl-sys-cat-grid');
                 if (!gridEl) return;
-                var items = _sysCatItems.map(function(it) {
+                _sysGroupShown = group;
+                var source = group ? _sysGroups[group].items.filter(function(it) {
+                    // only some speakers have the clips for both ways to say it
+                    if (it.choice && it.choice !== 'moves') {
+                        return (getAnnouncements().offered || []).indexOf(it.choice) >= 0;
+                    }
+                    return !it.remote || window.PicoSound.isRemote();
+                }) : _sysCatItems.filter(function(it) {
+                    return !it.tile || !document.getElementById(it.tile);  // the look "Ivory and Black" has tiles for them
+                });
+                var items = source.map(function(it) {
                     if (it.value === 'phone-speaker') {
                         var on = getPhoneSpeakerEnabled();
-                        return { label: (on ? '🔊' : '🔇') + ' Phone Speaker',
+                        return { label: '📱 Only phone/PC speaks',
                                  value: 'phone-speaker', sub: on ? 'On' : 'Off' };
+                    }
+                    if (it.value === 'page-sound') {
+                        var here = window.PicoSound.isOn();
+                        return { label: (here ? '🔊' : '🔇') + ' Sound on this device',
+                                 value: 'page-sound', sub: here ? 'On' : 'Off' };
+                    }
+                    if (it.choice) {
+                        var chosen = getAnnouncements()[it.choice];
+                        return { label: it.label, choice: it.choice, subs: it.subs,
+                                 sub: it.subs ? it.subs[chosen] : (chosen ? 'On' : 'Off') };
                     }
                     return it;
                 });
                 renderSubTileGrid(gridEl, items, 0, undefined, function(item) {
+                    if (item.choice) {  // a tap takes the next way
+                        var now = getAnnouncements()[item.choice];
+                        var ways = Object.keys(item.subs || {});
+                        setAnnouncement(item.choice, item.subs ? ways[(ways.indexOf(now) + 1) % ways.length] : !now);
+                        return;
+                    }
                     if (item.value === 'phone-speaker') {
-                        var next = !getPhoneSpeakerEnabled();
-                        setPhoneSpeakerState(next);
-                        post('action=phone_speaker&enabled=' + (next ? 'true' : 'false'));
-                        renderSysCatGrid();
+                        togglePhoneSpeaker();
+                        renderSysCatGrid(group);
+                        return;
+                    }
+                    if (item.value === 'page-sound') {  // the same as the sound key
+                        window.PicoSound.toggle();
+                        return;
+                    }
+                    if (_sysGroups[item.value]) {
+                        navigateTo(function() { showSysGroup(item.value); });
+                        return;
+                    }
+                    if (item.value === 'rview') {
+                        // next artwork view; the menu stays open for another tap
+                        post('action=rview');
                         return;
                     }
                     if (item.value === 'raw-settings') {
                         window.location.href = '/settings';
                         return;
                     }
-                    if (item.value === 'lichess' || item.value === 'appboard') {
+                    if (item.value === 'lichess' || item.value === 'appboard' || item.value === 'network') {
                         window.location.href = '/' + item.value;
+                        return;
+                    }
+                    if (item.value === 'trainer') {
+                        window.location.href = '/trainer';
                         return;
                     }
                     if (item.value === 'chessclock') {
                         window.location.href = '/chessclock';
                         return;
                     }
-                    if (item.value === 'licenses') {
-                        window.location.href = '/licenses';
+                    if (item.value === 'licenses' || item.value === 'users') {
+                        window.location.href = '/' + item.value;
                         return;
                     }
                     navigateTo(function() { showSysCat(item.value); });
@@ -3301,11 +3771,16 @@
                     'audio-backend': 'Audio Backend',
                     display: 'Preferences'
                 };
-                setOverlayPath('System > ' + (sysPathLabels[cat] || (SYS_OPT[cat] && SYS_OPT[cat].label) || cat));
+                var ownTile = cat === 'power' && document.querySelector('#ovl-power .pico-tile-label');  // fork
+                if (ownTile) { setOverlayPath(ownTile.textContent); }
+                else setOverlayPath('System > ' + (sysPathLabels[cat] || (SYS_OPT[cat] && SYS_OPT[cat].label) || cat));
                 // Hide cat grid, show sub-panel
                 var catGrid = document.getElementById('ovl-sys-cat-grid');
                 if (catGrid) catGrid.style.display = 'none';
-                col.style.display = '';
+                var isVoicePicker = cat === 'comp-voice' || cat === 'user-voice';
+                col.style.display = isVoicePicker ? 'flex' : '';
+                col.style.minHeight = isVoicePicker ? '0' : '';
+                listEl.classList.toggle('pico-subpanel-list', isVoicePicker);
                 // Info category: display read-only info
                 if (cat === 'info') {
                     lbl.textContent = 'System Info';
@@ -3332,7 +3807,7 @@
                     return;
                 }
                 // Voice (comp / user): fetch speakers for current language, show list
-                if (cat === 'comp-voice' || cat === 'user-voice') {
+                if (isVoicePicker) {
                     var vtype = (cat === 'user-voice') ? 'user' : 'comp';
                     lbl.textContent = (cat === 'user-voice') ? 'User Speaker' : 'Comp Speaker';
                     listEl.innerHTML = '<div style="opacity:0.5;font-size:0.8rem;padding:0.3rem;">Loading…</div>';
@@ -3350,6 +3825,7 @@
                             var _curVoice = (cat === 'user-voice') ? (_cs.user_voice || '') : (_cs.comp_voice || '');
                             var _curVoiceLang = (cat === 'user-voice') ? (_cs.user_voice_lang || '') : (_cs.comp_voice_lang || '');
                             var _listLang = (data && data.lang) || '';
+                            var added = (data && data.added) || [];  // fork: speakers that the user has added
                             // prepend Mute option
                             ['mute'].concat(speakers).forEach(function(sp) {
                                 var btn = document.createElement('button');
@@ -3358,7 +3834,10 @@
                                     ? sp === _curVoice
                                     : sp === _curVoice && _curVoiceLang === _listLang;
                                 if (isSelected) btn.classList.add('selected');
-                                btn.innerHTML = '<strong>' + (sp === 'mute' ? menuKey('system.mute') : sp) + '</strong>';
+                                var spName = document.createElement('strong');  // a folder name of the user: text, not HTML
+                                spName.textContent = (sp === 'mute' ? menuKey('system.mute') : sp) +
+                                    (added.indexOf(sp) >= 0 ? ' *' : '');
+                                btn.appendChild(spName);
                                 btn.addEventListener('click', function() {
                                     listEl.querySelectorAll('.pico-picker-item').forEach(function(el) { el.classList.remove('selected'); });
                                     btn.classList.add('selected');
@@ -3369,6 +3848,18 @@
                                 });
                                 listEl.appendChild(btn);
                             });
+                            if (added.length) {
+                                var note = document.createElement('p');
+                                note.id = 'ovl-voices-added';
+                                note.style.cssText = 'font-size:0.8rem;opacity:0.8;margin:0.6rem 0.9rem;';
+                                note.textContent = menuKey('system.voices_added') + ' ';
+                                var licences = document.createElement('a');
+                                licences.href = '/licenses';
+                                licences.style.cssText = 'color:inherit;text-decoration:underline;';
+                                licences.textContent = menuKey('system.licenses');
+                                note.appendChild(licences);
+                                listEl.appendChild(note);
+                            }
                         })
                         .catch(function() {
                             listEl.innerHTML = '<div style="opacity:0.5;font-size:0.8rem;padding:0.3rem;">Failed to load voices</div>';
@@ -3649,12 +4140,46 @@
                     .map(function(pair)    { return pair[1]; })[0];
                 renderSubTileGrid(listEl, _soItems, 0, _selectedAction, function(item) {
                     var action = item.value;
-                    if (action === 'sys_shutdown' && !confirm(menuKey('system.shutdown_confirm'))) return;
-                    if (action === 'sys_reboot'   && !confirm(menuKey('system.reboot_confirm'))) return;
                     if (action === 'sys_update'   && window.picoWebConfig.appliance) { window.location.href = '/update'; return; }
-                    setCurrentSettingFromAction(action);
-                    post('action=' + action);
-                    setTimeout(close, 180);
+                    if (cat === 'eboard') {
+                        // fork: another board starts PicoChess anew, and the time of a Lichess game goes on
+                        (window.PicoLichess.runs() ? window.PicoAsk({
+                            title: item.label + '?', text: menuKey('lv.ends'),
+                            choices: [{word: menuKey('play.cancel')}, {word: item.label, value: 'yes', kind: 'danger'}]
+                        }) : Promise.resolve('yes'))
+                            .then(function(yes) { return yes ? post('action=' + action) : true; })
+                            .then(function(response) {
+                                if (response === true) return;  // fork: refused, and the strip of the menu says why
+                                if (!response || !response.ok) throw new Error('Eboard setting failed');
+                                return response.json().then(function(result) {
+                                    setCurrentSetting('board_type', result.board_type);
+                                    close();
+                                    if (result.restart_message) {  // fork: a dialog of the page
+                                        window.PicoAsk({title: result.restart_message, choices: [{word: 'OK'}]});
+                                    }
+                                });
+                            })
+                            .catch(function() { window.PicoGame.say(menuKey('system.eboard_save_failed')); });
+                        return;
+                    }
+                    var question = {sys_shutdown: 'system.shutdown_confirm', sys_reboot: 'system.reboot_confirm'}[action];
+                    var ends = (window.PicoLichess.runs() || window.PicoControl.watches()) && /^sys_(shutdown|reboot|exit|update)/.test(action);  // fork
+                    var sure = !question && !ends ? Promise.resolve(true) : window.PicoAsk({  // fork: a dialog of the page
+                        title: question ? menuKey(question) : item.label + '?',
+                        text: ends && window.PicoLichess.runs() ? menuKey('lv.ends') : window.PicoControl.watches() ? menuKey('control.ends') : '',
+                        choices: [{word: menuKey('play.cancel')}, {word: item.label, value: 'yes', kind: 'danger'}]
+                    });
+                    sure.then(function(yes) {
+                        if (!yes) return;
+                        setCurrentSettingFromAction(action);
+                        var sent = post('action=' + action);
+                        // fork: on a PC the menu stays at the side, so it has to show the new choice
+                        if (document.documentElement.classList.contains('iv-desk')) {
+                            sent.then(function() { if (currentView) currentView(); });
+                        } else {
+                            setTimeout(close, 180);
+                        }
+                    });
                 });
             }
 
@@ -3676,7 +4201,6 @@
             }
 
             function updateTileStates() {
-                var audioState = getPhoneSpeakerControlState();
                 var sysInfo = window._picoSystemInfo || {};
                 if (Object.prototype.hasOwnProperty.call(sysInfo, 'game_started')) {
                     gameActive = Boolean(sysInfo.game_started);
@@ -3687,7 +4211,7 @@
                 if ((el = document.getElementById('ovl-game-sub'))) {
                     el.textContent = gameActive ? menuKey('state.game_in_progress') : menuKey('state.no_active_game');
                 }
-                if ((el = document.getElementById('ovl-system-sub'))) el.textContent = audioState.tileText;
+                if ((el = document.getElementById('ovl-system-sub'))) el.textContent = soundTileText();
                 if ((el = document.getElementById('ovl-mode-sub')))   el.textContent = modeLabel(sysInfo.interaction_mode);
                 if ((el = document.getElementById('ovl-engine-sub'))) el.textContent = sysInfo.engine_name || '—';
                 if ((el = document.getElementById('ovl-book-sub')))   el.textContent = sysInfo.book_name  || 'Off';
@@ -3740,36 +4264,48 @@
                 window._picoSystemInfo.web_audio_backend_remote = enabled;
                 window._picoCurrentSettings = window._picoCurrentSettings || {};
                 window._picoCurrentSettings.web_audio_backend_remote = enabled;
-                if (typeof applyWebAudioBackendRemote === 'function') {
-                    applyWebAudioBackendRemote(enabled);
-                }
-                updateSystemSubpanel();
                 updateTileStates();
             }
 
             window.setPicoPhoneSpeaker = setPhoneSpeakerState;
 
-            function getPhoneSpeakerControlState() {
-                var enabled = getPhoneSpeakerEnabled();
-                return {
-                    disabled: false,
-                    enabled: enabled,
-                    icon: enabled ? '🔊' : '🔇',
-                    label: 'Phone Speaker',
-                    subtitle: enabled ? 'Remote PicoTalker stream on' : 'Remote PicoTalker stream off',
-                    tileText: enabled ? 'Phone speaker on' : 'Phone speaker off'
-                };
+            // fork: what the tile "Sound" says. On a phone or a computer in the network it is the state of the sound
+            // key, at the chess computer itself who speaks.
+            function soundTileText() {
+                if (window.PicoSound.isRemote()) {
+                    return menuKey(window.PicoSound.isOn() ? 'sound.here_on' : 'sound.here_off');
+                }
+                return menuKey(getPhoneSpeakerEnabled() ? 'system.phone_speaker' : 'sound.at_computer');
             }
 
-            function updateSystemSubpanel() {
-                var audioState = getPhoneSpeakerControlState();
-                var icon  = document.getElementById('sys-ps-icon');
-                var sub   = document.getElementById('sys-ps-sub');
-                var item  = document.getElementById('ovl-sys-phone-speaker');
-                if (icon) icon.textContent = audioState.icon;
-                if (sub)  sub.textContent  = audioState.enabled ? 'On' : 'Off';
-                if (item) item.classList.toggle('active', audioState.enabled);
+            function togglePhoneSpeaker() {
+                var next = !getPhoneSpeakerEnabled();
+                setPhoneSpeakerState(next);
+                if (next && window.PicoSound.isRemote()) window.PicoSound.set(true);  // or nobody would speak
+                post('action=phone_speaker&enabled=' + (next ? 'true' : 'false'));
             }
+
+            // fork: Sound > Announcements. The server answers with the new state, which draws the tiles again.
+            function getAnnouncements() {
+                return (window._picoSystemInfo || {}).announcements || {};
+            }
+
+            function setAnnouncement(name, value) {
+                post('action=announcements&name=' + name + '&value=' + value);
+            }
+
+            document.addEventListener('picoinfo', function(event) {
+                var grid = document.getElementById('ovl-sys-cat-grid');
+                if (event.detail.announcements && _sysGroupShown === 'announce-group' && grid && grid.style.display !== 'none') {
+                    renderSysCatGrid('announce-group');
+                }
+            });
+
+            document.addEventListener('picosound', function() {
+                updateTileStates();
+                var grid = document.getElementById('ovl-sys-cat-grid');
+                if (_sysGroupShown === 'sound-group' && grid && grid.style.display !== 'none') renderSysCatGrid('sound-group');
+            });
 
             function normalizeTutorSettings(settings) {
                 settings = settings || {};
@@ -3864,8 +4400,15 @@
             }
 
             function setTutorSettingsOptimistic(settings) {
+                // fork: PicoChess can need half a second until it confirms. If it never does, it has refused.
+                var mine = tutorChosen = {};
+                setTimeout(function() {
+                    if (tutorChosen !== mine) return;
+                    tutorChosen = null;
+                    refreshTutorSettings();
+                }, 3000);
                 if (window.setTutorSettings) {
-                    window.setTutorSettings(settings);
+                    window.setTutorSettings(settings, true);
                 } else {
                     applyTutorSettings(settings);
                 }
@@ -3876,12 +4419,9 @@
                 switch (action) {
                     // GAME
                     case 'new-game':
-                        if (!confirm(menuKey('game.start_confirm'))) return;
-                        post('action=new_game'); close(); break;
+                        window.PicoGame.newGame(); break;
                     case 'resign':
-                        if (!gameActive) return;
-                        if (!confirm(menuKey('game.resign_confirm'))) return;
-                        post('action=resign_game'); close(); break;
+                        window.PicoGame.resign(); break;
                     case 'takeback':
                         if (!gameActive) return;
                         post('action=take_back'); close(); break;
@@ -3984,11 +4524,7 @@
                     case 'tutor-hint':
                         post('action=clockbutton&button=3'); close(); break;
                     // SYSTEM
-                    case 'phone-speaker': {
-                        var nextPhoneSpeaker = !getPhoneSpeakerEnabled();
-                        setPhoneSpeakerState(nextPhoneSpeaker);
-                        post('action=phone_speaker&enabled=' + (nextPhoneSpeaker ? 'true' : 'false'));
-                        break; }
+                    case 'phone-speaker': togglePhoneSpeaker(); break;
                     case 'sound':
                         // dead-code path — Sound tile uses data-sys-cat, not data-action
                         close(); break;
@@ -4005,43 +4541,59 @@
             /* ── open / close ────────────────────────── */
             function open() {
                 applyCachedTutorSettings();
-                refreshTutorSettings();
+                openings++;
+                returning = null;
+                window.PicoAccount.opened();
                 navStack = [];
                 showTiles();
                 currentView = showTiles;
                 updateOverlayBack();
                 overlay.classList.add('open');
                 document.body.style.overflow = 'hidden';
-                // Fetch fresh system info so tile subtitles reflect current
-                // engine/book/time even if the page was loaded before these
-                // values arrived via WebSocket.
-                fetch('/info?action=get_system_info')
-                    .then(function(r) { return r.json(); })
-                    .then(function(data) {
-                        window._picoSystemInfo = window._picoSystemInfo || {};
-                        Object.assign(window._picoSystemInfo, data);
-                    })
-                    .catch(function() {})
-                    .finally(function() { updateTileStates(); });
+                updateTileStates();
+                // Fetch what is set now, so that the tiles and the marks in the lists are right even if the page
+                // was loaded before, or something was chosen on the clock or on another device.
+                reloadSettings();
             }
 
-            function close() {
+            /** fork: closes the menu at once, as its own key and Escape do, and goes on with then(). */
+            function leave(then) {
+                navigationRevision += 1;
                 overlay.classList.remove('open');
                 document.body.style.overflow = '';
                 navStack = [];
                 currentView = null;
+                returning = null;
                 updateOverlayBack();
+                if (then) then();
+            }
+            function closeNow() { leave(null); }
+
+            /** Closes the menu after a choice, as soon as PicoChess has taken it. A refused choice leaves the menu open. */
+            function close() {
+                var mine = openings;
+                function done(refused) {
+                    if (refused === true || mine !== openings || !overlay.classList.contains('open')) return;
+                    leave(returning && returning.then);
+                    // Lichess, the trainer and a chess app refuse without an answer to the page
+                    if (window.PicoAccount.guest()) setTimeout(reloadSettings, 700);
+                }
+                if (!sending) { done(); return; }
+                Promise.race([sending, new Promise(function(late) { setTimeout(late, 1500); })]).then(done);
             }
 
             /* ── event delegation ────────────────────── */
+            var tileViews = { 'ovl-mode': showMode, 'ovl-engine': showEngine, 'ovl-time': showTime,
+                              'ovl-book': showEngineBook, 'ovl-tutor': showTutor, 'ovl-position': showPosition,
+                              'ovl-game': showGame, 'ovl-system': showSystem, 'ovl-display': showDisplay,
+                              // fork: tiles of the look "Ivory and Black"
+                              'ovl-sound': function() { showSysGroup('sound-group'); },
+                              'ovl-power': function() { showSystem(); showSysCat('power'); } };
             // Tile grid: each tile opens its sub-panel
             tilesEl.addEventListener('click', function(e) {
                 var tile = e.target.closest('.pico-tile');
                 if (!tile) return;
-                var fns = { 'ovl-mode': showMode, 'ovl-engine': showEngine, 'ovl-time': showTime,
-                            'ovl-book': showEngineBook, 'ovl-tutor': showTutor, 'ovl-position': showPosition,
-                            'ovl-game': showGame, 'ovl-system': showSystem, 'ovl-display': showDisplay };
-                var fn = fns[tile.id];
+                var fn = tileViews[tile.id];
                 if (fn) navigateTo(fn);
             });
 
@@ -4134,7 +4686,7 @@
                             blackCastleQueen: c.bq
                         })
                     })
-                    .then(function(r) { return r.json(); })
+                    .then(unlessRefused(function() { if (scanBtn) scanBtn.innerHTML = origHtml; }))
                     .then(function(d) {
                         if (d.success) {
                             if (d.fen) _positionSettings.scannedFen = d.fen;
@@ -4187,17 +4739,27 @@
             });
 
             if (menuBtn)  menuBtn.addEventListener('click', open);
-            if (backdrop) backdrop.addEventListener('click', close);
-            if (closeBtn) closeBtn.addEventListener('click', close);
+            if (backdrop) backdrop.addEventListener('click', closeNow);
+            if (closeBtn) closeBtn.addEventListener('click', closeNow);
             if (backBtn)  backBtn.addEventListener('click', goBack);
             document.addEventListener('keydown', function(e) {
-                if (e.key === 'Escape' && overlay.classList.contains('open')) close();
+                if (e.key === 'Escape' && overlay.classList.contains('open')) closeNow();
             });
 
             /* ── public API ──────────────────────────── */
             window.picoOverlay = {
                 open: open,
-                close: close,
+                close: closeNow,
+                // fork: one page of the menu, without a way back to the tiles. With then() a choice and the way back lead
+                // there; note is kept for it while somebody signs in.
+                openAt: function(tileId, then, note) {
+                    open();
+                    returning = then ? {then: then, note: note} : null;
+                    currentView = tileViews[tileId];
+                    currentView();
+                    updateOverlayBack();
+                },
+                waitingFor: function() { return returning ? returning.note : ''; },
                 showTiles: function() {
                     navStack = [];
                     showTiles();
@@ -4246,7 +4808,11 @@
             // Keep tutor watch state in sync with overlay
             window.setTutorWatchState = window.setTutorWatchState || function() {};
             var _origSetTutorWatch = window.setTutorWatchState;
-            window.setTutorSettings = function(settings) {
+            window.setTutorSettings = function(settings, known) {  // fork: known says that this is no news
+                if (!known) {
+                    tutorNews += 1;
+                    tutorChosen = null;
+                }
                 settings = applyTutorSettings(settings);
                 _origSetTutorWatch(settings.tutor_active);
             };
@@ -4333,22 +4899,6 @@
                     }
                 }, 100);
             });
-
-            function toggleMute() {
-                var btn = document.getElementById('btn-mute');
-                if (!btn || (typeof webAudioMode === 'string' && webAudioMode === 'off')) {
-                    return;
-                }
-
-                // 1. Cambiamos el aspecto visual (Rojo/Normal)
-                btn.classList.toggle('is-muted');
-                var isMuted = btn.classList.contains('is-muted');
-
-                // 2. Silenciamos/activamos el cliente web (speechSynthesis)
-                if (typeof setSpeechMuted === 'function') {
-                    setSpeechMuted(isMuted);
-                }
-            }
         </script>
 
         <!-- JavaScript para los controles del tab Scan -->
@@ -4562,6 +5112,7 @@
                     <span class="pico-picker-title">Engine</span>
                 </div>
                 <div id="ovl-engine-cat-grid"></div>
+                <div id="ovl-engine-favorite-status" role="status"></div>
                 <button class="pico-col-back" id="ovl-engine-cat-back" style="display:none;">‹ Back</button>
                 <div class="pico-sub-grid-label" id="ovl-engine-sub-label" style="display:none;"></div>
                 <div style="display:none; flex:1; gap:10px; min-height:0;" id="ovl-engine-sub-panel">
