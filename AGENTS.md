@@ -1042,21 +1042,27 @@ Some of its rules count beyond Lichess, so read it for these as well: anything t
 a change of `app.js`, a new clock text of this fork, announcements, speaker clips and voices, a new event or a
 new action of `/channel` (Lichess lets an unknown event pass), a new key of the main page, a new setting or entry
 of the clock menu, a new way to end or restart PicoChess, and passwords, codes or deleting users in `accounts/`.
+Also for a new way to make an engine search or analyse, starting or stopping the clock, its buttons and lever, a
+text that can cover its open menu, how positions and moves of the board are taken, and a new network connection.
 
 ## App Board: Chess Apps Use The Board (Fork Feature)
 
 The rules are in [`appboard/AGENTS.md`](appboard/AGENTS.md). Read that file before changing anything of
 the app board: the package `appboard/`, and every place elsewhere that deals with it (such as
 `mainloop.py`, `dgt/`, `eboard/`, `etc/`, `install-appboard.sh`).
-It counts beyond the app board for a new action of `/channel` or a new event that concerns a game.
+It counts beyond the app board for every new event (an unknown one is refused, a harmless one too), a new
+action of `/channel` that concerns a game, the buttons and lever of the clock, and anything that uses
+Bluetooth, such as a new board.
 
 ## Appliance: Kiosk, Updates And Switching Off (Fork Feature)
 
 The rules are in [`appliance/AGENTS.md`](appliance/AGENTS.md). Read that file before changing anything of
 the appliance: the package `appliance/`, `install-appliance.sh`, and every place elsewhere that asks for
 it (such as `server.py`, `mainloop.py`, `dgt/`, `install-picochess.sh`).
-Some of its rules count beyond the appliance, so read it for these as well: a new system package, unit or
-right, a new network connection, a page that has to work on the display, and a new kind of game.
+Some of its rules count beyond the appliance, so read it for these as well: a new or changed unit (also
+`gamesdb.service` and `picochess-update.service`), a new system package or right, the engine update,
+`config.txt` and `cmdline.txt`, GPIO 12, a new network connection, a page that has to work on the display,
+and a new kind of game.
 
 ## Chess Clock On The Display (Fork Feature)
 
@@ -1246,7 +1252,9 @@ display and writes the game down; see [`docs/chessclock.md`](docs/chessclock.md)
 The rules are in [`trainer/AGENTS.md`](trainer/AGENTS.md). Read that file before changing anything of
 the trainer: the package `trainer/`, the lessons in `lektionen/`, its page, and every place elsewhere that
 deals with it (such as `server.py`, `mainloop.py`, `dgt/`, `accounts/`, `web/`).
-It counts beyond the trainer for any code that asks `dgtboard` whether it is connected.
+It counts beyond the trainer for any code that asks `dgtboard` whether it is connected, every new event (an
+unknown one is refused), the buttons and lever of the clock, and everything that reads, stores, shows or logs
+players and their names.
 
 ## Signing In On Other Devices (Fork Feature)
 
